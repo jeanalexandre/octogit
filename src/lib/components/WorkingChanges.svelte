@@ -415,6 +415,11 @@
     box-shadow: var(--halo-brand);
   }
 
+  /* Au focus clavier, la lueur de focus s'ajoute à celle du bouton au lieu de la remplacer. */
+  .commit:not(:disabled):focus-visible {
+    box-shadow: var(--halo-brand), var(--halo-focus);
+  }
+
   .commit:disabled {
     border-color: var(--border);
     background: transparent;

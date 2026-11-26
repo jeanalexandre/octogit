@@ -60,7 +60,9 @@ En thème effectif sombre avec Halo coché, les lanes, nœuds (WIP et stash comp
 - [ ] Verdict du reviewer : **validé**
 
 ## Journal
-- Référence : `<commit>`
+- Référence : `350d720`
 
 | # | Agent | Résultat | Verdict |
 |---|---|---|---|
+| 1 | dev | terminé : 10 fichiers, tests/lint/build verts, e2e ciblés verts ; `--halo-danger` 55 % à 70 % | — |
+| 1 | reviewer | CA-8, CA-17, CA-41 couverts, aucun problème | validé (`stories/S-75-revue-1.md`) |

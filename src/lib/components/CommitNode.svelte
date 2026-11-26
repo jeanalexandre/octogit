@@ -64,6 +64,16 @@
     font-weight: 600;
     line-height: 1;
   }
+  /* Lueur du Halo (`none` hors du thème sombre ou Halo décoché) : couche sans contenu, de la couleur de la lane. */
+  .node::after {
+    content: "";
+    position: absolute;
+    inset: -2px;
+    border-radius: inherit;
+    color: var(--lane);
+    box-shadow: var(--halo-node);
+    pointer-events: none;
+  }
   .node.stash {
     border-radius: 5px;
   }

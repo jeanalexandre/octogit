@@ -1,4 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { Workspace } from "./helpers";
 
 let ws: Workspace;
@@ -560,4 +562,54 @@ test("choisir-l-apparence CA-11 : Kraken et Halo décoché choisis dans History 
   await expect(page.getByRole("heading", { name: "Welcome to Octogit" })).toBeVisible();
   await expect.poll(() => dataset(page, "palette")).toBe("kraken");
   await kraken();
+});
+
+test("explorer-l-historique CA-41 / choisir-l-apparence CA-8 : lanes, nœuds (commit, WIP, stash), lignes, colonne des refs, cadre et trait WIP ont une lueur en sombre avec Halo, aucune Halo décoché ni en clair", async ({
+  page,
+}) => {
+  const repo = ws.repo("refs");
+  writeFileSync(join(repo, "wip-note.txt"), "work in progress\n");
+  ws.rememberLastRepository(repo);
+
+  const glows = () =>
+    page.evaluate(() => {
+      const one = (selector: string, pseudo?: string) => {
+        const el = document.querySelector(selector);
+        if (!el) return `missing ${selector}`;
+        const style = getComputedStyle(el, pseudo);
+        return pseudo || selector.includes("[data-trait]") || selector.includes("[data-frame]")
+          ? style.boxShadow
+          : style.filter;
+      };
+      return {
+        lane: one("[data-lanes] path"),
+        commitNode: one('[data-node]:not([data-wip]):not([data-shape="square"])', "::after"),
+        wipNode: one("[data-node][data-wip]", "::after"),
+        stashNode: one('[data-node][data-shape="square"]', "::after"),
+        commitLine: one("[data-trait]"),
+        refsColumn: one("[data-refs]", "::before"),
+        frame: one("[data-frame]"),
+        wipLink: one(".wip-link-line"),
+      };
+    });
+
+  for (const [theme, halo, glowing] of [
+    ["dark", true, true],
+    ["dark", false, false],
+    ["light", true, false],
+  ] as const) {
+    ws.rememberAppearance({ theme, palette: "neon", halo });
+    await page.goto(ws.url);
+    await expect.poll(() => dataset(page, "theme")).toBe(theme);
+    await expect.poll(() => dataset(page, "halo")).toBe(halo ? "on" : "off");
+    await expect(page.locator("[data-node][data-wip]")).toBeVisible();
+    await expect(page.locator("[data-frame]")).toHaveCount(1);
+    await expect(page.locator(".wip-link-line")).toHaveCount(1);
+    const seen = await glows();
+    for (const [name, value] of Object.entries(seen)) {
+      expect(value, `${name} (${theme}, Halo ${halo})`).not.toMatch(/^missing/);
+      if (glowing) expect(value, `${name} (${theme}, Halo ${halo})`).not.toBe("none");
+      else expect(value, `${name} (${theme}, Halo ${halo})`).toBe("none");
+    }
+  }
 });

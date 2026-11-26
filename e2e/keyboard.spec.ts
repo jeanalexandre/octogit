@@ -858,6 +858,68 @@ test("choisir-l-apparence CA-13 (report S-48) : en sombre avec Halo, le focus cl
   }
 });
 
+/** Ombres d'un `box-shadow` calculé : alpha de la couleur, flou et étalement en pixels. */
+function parseShadows(value: string) {
+  const re =
+    /(rgba?\([^)]*\)|color\([^)]*\))\s+(-?[\d.]+)px\s+(-?[\d.]+)px\s+([\d.]+)px(?:\s+(-?[\d.]+)px)?/g;
+  return [...value.matchAll(re)].map((m) => {
+    const color = m[1];
+    const slash = /\/\s*([\d.]+)(%?)/.exec(color);
+    const rgba = /^rgba\(([^)]*)\)/.exec(color);
+    let alpha = 1;
+    if (slash) alpha = Number(slash[1]) / (slash[2] ? 100 : 1);
+    else if (rgba) alpha = Number(rgba[1].split(",")[3] ?? 1);
+    return { alpha, blur: Number(m[4]), spread: Number(m[5] ?? 0) };
+  });
+}
+
+test("choisir-l-apparence CA-17 : en sombre avec Halo, dans Neon et Kraken, la lueur d'un bouton brand ou danger et celle de leur focus s'étend sur au moins 8 px à au moins 60 % d'opacité", async ({
+  page,
+}) => {
+  const expectGlow = (value: string, count: number) => {
+    const shadows = parseShadows(value);
+    expect(shadows, value).toHaveLength(count);
+    for (const s of shadows) {
+      expect(s.blur + s.spread, value).toBeGreaterThanOrEqual(8);
+      expect(s.alpha, value).toBeGreaterThanOrEqual(0.6);
+    }
+  };
+  for (const palette of ["neon", "kraken"] as const) {
+    // Bouton brand : « Open folder… » de Welcome (sans dépôt mémorisé).
+    ws.rememberAppearance({ theme: "dark", palette, halo: true });
+    await page.goto(ws.url);
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.dataset.palette ?? "neon"))
+      .toBe(palette);
+    const open = page.getByRole("button", { name: /^Open folder/ });
+    await expect(open).toBeVisible();
+    expectGlow(await shadowOn(open), 1);
+    await focusByKeyboard(page, open);
+    expectGlow(await shadowOn(open), 2);
+
+    // Bouton danger : « Hard reset » de ResetHardDialog.
+    const repo = ws.repo("wip", `ca17-${palette}`);
+    ws.rememberLastRepository(repo);
+    await page.goto(ws.url);
+    await expect(page.locator("[data-node][data-wip]")).toBeVisible();
+    await focusByKeyboard(page, summaryButton(page, "Initial commit"));
+    await page.keyboard.press("Shift+F10");
+    await arrowTo(page, /^Reset main to here/);
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await expect(dialog(page)).toBeVisible();
+    const hard = dialog(page).getByRole("button", { name: "Hard reset" });
+    expectGlow(await shadowOn(hard), 1);
+    await focusByKeyboard(page, hard);
+    expectGlow(await shadowOn(hard), 2);
+    await page.keyboard.press("Escape");
+    await expect(dialog(page)).toHaveCount(0);
+    ws.rememberRecent([]);
+  }
+});
+
 // ---------------------------------------------------------------------------------------------
 // InteractiveRebase.
 // ---------------------------------------------------------------------------------------------

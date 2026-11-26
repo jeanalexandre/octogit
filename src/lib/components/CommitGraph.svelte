@@ -881,6 +881,9 @@
     inset: 0 auto 0 0;
     width: 3px;
     background: var(--lane);
+    /* Lueur du Halo (`none` hors du thème sombre ou Halo décoché). */
+    color: var(--lane);
+    box-shadow: var(--halo-row);
   }
 
   .band > span:not(.trait) {
@@ -935,6 +938,7 @@
     box-sizing: border-box;
     border: 2px solid var(--focus);
     background: var(--selection);
+    box-shadow: var(--halo-frame);
     pointer-events: none;
   }
 
@@ -950,6 +954,16 @@
     align-items: center;
     min-width: 0;
     padding-left: 8px;
+  }
+
+  /* Lueur du Halo de la colonne des refs, sous les étiquettes (`none` hors du thème sombre ou Halo décoché). */
+  .refs::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    color: var(--lane);
+    box-shadow: var(--halo-refs);
+    pointer-events: none;
   }
 
   /* Étiquette prioritaire et « +n » : la cellule se rétrécit, le nom de l'étiquette est coupé en fin par « … ». */

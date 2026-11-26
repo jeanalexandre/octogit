@@ -368,6 +368,11 @@
     cursor: pointer;
   }
 
+  /* Au focus clavier, la lueur de focus s'ajoute à celle du bouton au lieu de la remplacer. */
+  .open-folder:focus-visible {
+    box-shadow: var(--halo-brand), var(--halo-focus);
+  }
+
   kbd {
     margin-left: 8px;
     font-family: inherit;

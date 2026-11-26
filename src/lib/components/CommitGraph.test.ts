@@ -33,6 +33,78 @@ function renderGraph(hiddenColumns: ("author" | "date" | "sha")[] = []) {
   });
 }
 
+const commit = (letter: string, summary: string) => ({
+  id: letter.repeat(40),
+  summary,
+  author: "Alice Martin",
+  authorEmail: "alice@example.com",
+  timestamp: TIMESTAMP,
+  lane: 0,
+  color: 0,
+  edges: [],
+});
+
+function renderFramed(
+  selected: string | null,
+  options: { wipSelected?: boolean; hiddenColumns?: ("author" | "date" | "sha")[] } = {},
+) {
+  return render(CommitGraph, {
+    commits: [commit("a", "One"), commit("b", "Two"), commit("c", "Stashed")],
+    refs: [
+      {
+        name: "stash@{0}",
+        kind: "stash" as const,
+        target: "c".repeat(40),
+        current: false,
+        upstream: null,
+        ahead: 0,
+        behind: 0,
+      },
+    ],
+    selected,
+    hiddenColumns: options.hiddenColumns ?? [],
+    wip: { count: 2 },
+    wipSelected: options.wipSelected ?? false,
+    onselect: vi.fn(),
+    onhidecolumns: vi.fn(),
+  });
+}
+
+describe("CommitGraph selection frame", () => {
+  it("explorer-l-historique CA-36: a selected commit has one frame, in its row only", () => {
+    renderFramed("b".repeat(40));
+    const frames = document.querySelectorAll("[data-frame]");
+    expect(frames).toHaveLength(1);
+    expect(
+      frames[0].closest(".row")?.querySelector('[data-commit="' + "b".repeat(40) + '"]'),
+    ).not.toBeNull();
+  });
+
+  it("explorer-l-historique CA-36: a selected stash row has one frame", () => {
+    renderFramed("c".repeat(40));
+    const frames = document.querySelectorAll("[data-frame]");
+    expect(frames).toHaveLength(1);
+    expect(
+      frames[0].closest(".row")?.querySelector('[data-node][data-shape="square"]'),
+    ).not.toBeNull();
+  });
+
+  it("explorer-l-historique CA-36: the WIP row has the frame when selected, and no other row has one", () => {
+    renderFramed(null, { wipSelected: true });
+    const frames = document.querySelectorAll("[data-frame]");
+    expect(frames).toHaveLength(1);
+    expect(frames[0].closest(".row")?.classList.contains("wip")).toBe(true);
+  });
+
+  it("explorer-l-historique CA-36: the frame spans the grid from the Graph column to the last one, whatever columns are hidden", () => {
+    renderFramed("a".repeat(40), { hiddenColumns: ["sha"] });
+    const row = document.querySelector("[data-frame]")!.closest(".row")!;
+    expect(row.querySelector(".sha")).toBeNull();
+    expect(row.querySelector(".author")).not.toBeNull();
+    expect(document.querySelectorAll("[data-frame]")).toHaveLength(1);
+  });
+});
+
 describe("CommitGraph date tooltip", () => {
   it("explorer-l-historique CA-15: the absolute date shows when the summary button has the focus and goes away on blur", async () => {
     renderGraph();

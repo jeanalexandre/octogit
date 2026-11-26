@@ -392,7 +392,7 @@
   /** Rang (depuis 0) du résultat sélectionné par la recherche. */
   let position = $state(0);
   /** Change à chaque résultat choisi : le graphe défile alors jusqu'à lui. */
-  let reveal: { id: string } | null = $state(null);
+  let reveal: { id: string | null } | null = $state(null);
   let searchSeq = 0;
   let searchTimer: ReturnType<typeof setTimeout> | undefined;
   $effect(() => () => clearTimeout(searchTimer));
@@ -464,12 +464,47 @@
     reveal = null;
   }
 
-  /** Cmd+F : le focus va à `SearchBox`, sa saisie est sélectionnée. */
+  /** Champs de saisie, `BranchSidebar` : ils gardent leurs flèches. */
+  const OWN_ARROWS =
+    'input, textarea, select, [contenteditable]:not([contenteditable="false"]), nav';
+  /** Menus, sélecteurs, dialogues et volet flottant de `BranchSidebar` : ouverts, ils consomment les flèches. */
+  const OVERLAYS =
+    '[role="menu"], [role="listbox"], [role="dialog"], [aria-modal="true"], [data-flyout]';
+
+  /** Lignes du graphe dans l'ordre affiché : `null` pour WIP, puis les commits et stashes montrés par `CommitGraph`. */
+  const graphRows = $derived([
+    ...(showWip ? [null] : []),
+    ...(matchesOnly && results.length > 0
+      ? repository.commits.filter((c) => resultSet.has(c.id))
+      : repository.commits
+    ).map((c) => c.id),
+  ]);
+
+  /** ↑ ligne précédente (plus récente), ↓ suivante, sans bouclage ; le graphe défile pour garder la ligne en vue. */
+  function stepRow(delta: 1 | -1) {
+    const at = graphRows.indexOf(wipSelected ? null : selected);
+    const next = at < 0 ? (delta === 1 ? 0 : -1) : at + delta;
+    if (next < 0 || next >= graphRows.length || next === at) return;
+    const id = graphRows[next];
+    if (id === null) selectWip();
+    else void select(id);
+    reveal = { id };
+  }
+
   function onkeydown(event: KeyboardEvent) {
+    // Cmd+F : le focus va à `SearchBox`, sa saisie est sélectionnée.
     if (event.metaKey && !event.ctrlKey && !event.altKey && event.key.toLowerCase() === "f") {
       event.preventDefault();
       searchBox?.focus();
+      return;
     }
+    if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
+      return;
+    const target = event.target instanceof Element ? event.target : null;
+    if (target?.closest(OWN_ARROWS) || document.querySelector(OVERLAYS)) return;
+    event.preventDefault();
+    stepRow(event.key === "ArrowDown" ? 1 : -1);
   }
 
   /** Message sous le champ de la saisie en ligne ; la réponse d'une vérification périmée est ignorée. */

@@ -1563,3 +1563,195 @@ describe("History", () => {
     });
   });
 });
+
+describe("History arrow keys in the graph (J-1, J-4)", () => {
+  const titles: Record<string, string> = {
+    a: "Merge feature/profiles",
+    b: "Main work",
+    c: "Add profiles",
+  };
+  const arrows = (extra = {}) =>
+    props({
+      loadDetail: vi.fn(async (id: string) =>
+        detail({ id, message: `${titles[id[0]]}\n`, parents: [] }),
+      ),
+      ...extra,
+    });
+  const key = (name: "ArrowUp" | "ArrowDown", target: Element = document.body, init = {}) =>
+    fireEvent.keyDown(target, { key: name, ...init });
+  /** Ce que le panneau montre : `WIP`, le résumé du commit, ou rien. */
+  const shownInPanel = async (expected: string) => {
+    if (expected === "WIP") {
+      expect(await screen.findByRole("region", { name: "Working changes" })).toBeInTheDocument();
+      expect(screen.queryByRole("region", { name: "Commit detail" })).toBeNull();
+      return;
+    }
+    await vi.waitFor(() =>
+      expect(screen.getByRole("region", { name: "Commit detail" })).toHaveTextContent(expected),
+    );
+    expect(screen.queryByRole("region", { name: "Working changes" })).toBeNull();
+  };
+  const current = () =>
+    document
+      .querySelector('button.summary[aria-current="true"]')
+      ?.textContent?.replace(/\s+/g, " ")
+      .trim() ?? "";
+
+  it("explorer-l-historique CA-37: from WIP, down selects C1 then C2, up goes back to C1 then WIP, with the panel following", async () => {
+    render(History, arrows({ workingTree }));
+    expect(current()).toContain("WIP");
+    await key("ArrowDown");
+    expect(current()).toContain("Merge feature/profiles");
+    await shownInPanel("Merge feature/profiles");
+    await key("ArrowDown");
+    expect(current()).toContain("Main work");
+    await shownInPanel("Main work");
+    await key("ArrowUp");
+    expect(current()).toContain("Merge feature/profiles");
+    await shownInPanel("Merge feature/profiles");
+    await key("ArrowUp");
+    expect(current()).toContain("WIP");
+    await shownInPanel("WIP");
+  });
+
+  it("explorer-l-historique CA-37: without WIP (clean tree) the arrows walk the commits and stop at both ends", async () => {
+    const loadDetail = vi.fn(async (id: string) =>
+      detail({ id, message: `${titles[id[0]]}\n`, parents: [] }),
+    );
+    render(History, arrows({ workingTree: clean, loadDetail }));
+    await vi.waitFor(() => expect(current()).toContain("Merge feature/profiles"));
+    await key("ArrowUp");
+    expect(current()).toContain("Merge feature/profiles");
+    await key("ArrowDown");
+    await key("ArrowDown");
+    expect(current()).toContain("Add profiles");
+    await shownInPanel("Add profiles");
+    const loads = loadDetail.mock.calls.length;
+    await key("ArrowDown");
+    expect(current()).toContain("Add profiles");
+    await shownInPanel("Add profiles");
+    expect(loadDetail.mock.calls.length).toBe(loads);
+  });
+
+  it("explorer-l-historique CA-37: up on the WIP row and down on the last commit change nothing", async () => {
+    render(History, arrows({ workingTree }));
+    await key("ArrowUp");
+    expect(current()).toContain("WIP");
+    await shownInPanel("WIP");
+    await key("ArrowDown");
+    await key("ArrowDown");
+    await key("ArrowDown");
+    await key("ArrowDown");
+    expect(current()).toContain("Add profiles");
+    await shownInPanel("Add profiles");
+  });
+
+  it("explorer-l-historique CA-37: with Show matches only, the arrows walk the displayed rows", async () => {
+    const noStash = { ...repository, refs: refs.filter((r) => r.kind !== "stash") };
+    render(History, arrows({ workingTree, repository: noStash }));
+    await fireEvent.input(screen.getByRole("searchbox", { name: "Search history" }), {
+      target: { value: "Main" },
+    });
+    await vi.waitFor(() =>
+      expect(document.querySelector("[data-search-count]")).toHaveTextContent("1 / 1"),
+    );
+    await fireEvent.click(screen.getByRole("checkbox", { name: "Show matches only" }));
+    expect(document.querySelectorAll("[data-commit]")).toHaveLength(1);
+    await fireEvent.click(wipRow());
+    await key("ArrowDown");
+    expect(current()).toContain("Main work");
+    await key("ArrowDown");
+    expect(current()).toContain("Main work");
+    await key("ArrowUp");
+    expect(current()).toContain("WIP");
+  });
+
+  it("explorer-l-historique CA-37: a modifier key leaves the arrows to other handlers (Alt+arrow)", async () => {
+    render(History, arrows({ workingTree }));
+    await key("ArrowDown", document.body, { altKey: true });
+    expect(current()).toContain("WIP");
+  });
+
+  it("explorer-l-historique CA-38: in Summary, Description and SearchBox the arrows change nothing", async () => {
+    render(History, arrows({ workingTree }));
+    for (const field of [
+      screen.getByLabelText("Summary"),
+      screen.getByLabelText("Description"),
+      screen.getByRole("searchbox", { name: "Search history" }),
+    ]) {
+      (field as HTMLElement).focus();
+      await key("ArrowDown", field);
+      await key("ArrowUp", field);
+      expect(current()).toContain("WIP");
+      expect(screen.getByRole("region", { name: "Working changes" })).toBeInTheDocument();
+    }
+  });
+
+  it("explorer-l-historique CA-38: in an inline name input the arrows change nothing", async () => {
+    render(
+      History,
+      arrows({ workingTree, branchInput: { rename: "feature/profiles", source: "graph" } }),
+    );
+    const field = screen.getAllByRole("textbox", { name: "Branch name" })[0];
+    await key("ArrowDown", field);
+    expect(current()).toContain("WIP");
+  });
+
+  it("explorer-l-historique CA-38: with the focus in BranchSidebar the arrows change nothing", async () => {
+    render(History, arrows({ workingTree }));
+    const nav = screen.getByRole("navigation", { name: "Branches" });
+    await key("ArrowDown", within(nav).getAllByRole("button")[0]);
+    expect(current()).toContain("WIP");
+  });
+
+  it("explorer-l-historique CA-38: with a menu, a branch selector or a dialog open the arrows change nothing", async () => {
+    const view = render(History, arrows({ workingTree }));
+    // Menu des colonnes.
+    await fireEvent.contextMenu(screen.getByRole("group", { name: "Column headers" }));
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+    await key("ArrowDown", screen.getByRole("menu"));
+    expect(current()).toContain("WIP");
+    await key("ArrowDown");
+    expect(current()).toContain("WIP");
+    await key("Escape" as never);
+    view.unmount();
+
+    // Sélecteur de branche.
+    render(History, arrows({ workingTree }));
+    await fireEvent.click(screen.getByRole("button", { name: /Switch branch/ }));
+    expect(screen.getByRole("listbox", { name: "Branches" })).toBeInTheDocument();
+    await key("ArrowDown", screen.getByRole("combobox", { name: "Filter branches" }));
+    await key("ArrowDown");
+    expect(current()).toContain("WIP");
+  });
+
+  it("explorer-l-historique CA-38: with the BranchSidebar flyout open the arrows change nothing", async () => {
+    render(History, arrows({ workingTree, panelCollapsed: true }));
+    const nav = screen.getByRole("navigation", { name: "Branches" });
+    const sectionButton = nav.querySelector<HTMLElement>("button[data-section]")!;
+    await fireEvent.click(sectionButton);
+    const flyout = document.querySelector<HTMLElement>("[data-flyout]");
+    expect(flyout).not.toBeNull();
+    const target = within(flyout!).queryAllByRole("button")[0] ?? flyout!;
+    target.focus();
+    await key("ArrowDown", target);
+    await key("ArrowUp", target);
+    await key("ArrowDown");
+    expect(current()).toContain("WIP");
+    expect(document.querySelector("[data-flyout]")).not.toBeNull();
+  });
+
+  it("explorer-l-historique CA-38: with a dialog open anywhere the arrows change nothing", async () => {
+    render(History, arrows({ workingTree }));
+    const dialog = document.createElement("div");
+    dialog.setAttribute("role", "dialog");
+    dialog.setAttribute("aria-modal", "true");
+    document.body.appendChild(dialog);
+    try {
+      await key("ArrowDown");
+      expect(current()).toContain("WIP");
+    } finally {
+      dialog.remove();
+    }
+  });
+});

@@ -441,7 +441,7 @@
       {/each}
     </nav>
     {#if flySection}
-      <section class="flyout" aria-label={flySection.title}>
+      <section class="flyout" data-flyout aria-label={flySection.title}>
         {@render block(flySection)}
       </section>
     {/if}

@@ -36,7 +36,7 @@ La ligne sélectionnée du graphe (commit, stash ou WIP) est encadrée d'un seul
 ## Interface à vérifier
 - **Écrans et états** : `History` : ligne WIP sélectionnée encadrée · commit sélectionné encadré, une seule ligne encadrée · stash sélectionné · colonne SHA masquée (cadre à la dernière colonne visible) · ↓ de WIP à C1 puis C2, ↑ jusqu'à WIP · ↑ sur la première et ↓ sur la dernière ligne (rien ne change) · ligne sélectionnée hors zone visible (graphe défilé) · focus dans Summary, `SearchBox`, menu ouvert, `BranchSidebar` (sélection inchangée)
 - **Tailles d'écran** : 1 500×900 (portable, plein écran), 1 280×720 (minimum de `stack.md`)
-- **Adresse** : `http://localhost:1420` par `pnpm dev:web` (port du créneau dans `.env.local` en worktree)
+- **Adresse** : `http://localhost:1422` par `pnpm dev:web` (port du créneau dans `.env.local` en worktree)
 
 ## Tests à écrire d'abord
 - [ ] explorer-l-historique CA-36 → test composant `CommitGraph` (une seule ligne encadrée parmi commit, stash, WIP ; cadre englobant jusqu'à la dernière colonne visible quand SHA masquée) ; e2e : cadre de la colonne Graph à la colonne SHA mesuré (boîte englobante), un seul cadre
@@ -59,8 +59,21 @@ La ligne sélectionnée du graphe (commit, stash ou WIP) est encadrée d'un seul
 - [ ] Documentation listée ci-dessus à jour
 - [ ] Verdict du reviewer : **validé**
 
+## Worktree
+- Chemin : `/Users/jaja/Dev/Perso/octogit-wt/S-73` ; branche `story/S-73` ; base `main`
+- Fichier d'environnement local : `.env.local` (créneau 2) : `OCTOGIT_PORT=1422`, `OCTOGIT_DATA_DIR=.dev-data/slot-2`
+- Commandes : `pnpm --dir <chemin> <script>`, `git -C <chemin> …`, sans préfixe
+
 ## Journal
-- Référence : `<commit>`
+- Référence : `cde262fb41db6c8634ffd06e7a1d85eac27cf0e1` (merge-base main)
 
 | # | Agent | Résultat | Verdict |
 |---|---|---|---|
+| 1 | dev | passage 1 terminé : tests, lint, build, e2e verts ; écarts non contractuels (`data-flyout` sur le volet de `BranchSidebar`, cadre `[data-frame]`, `scrollToCommit` corrigé, `contrast.spec.ts` adapté) | — |
+| 1 | reviewer | `stories/S-73-revue-1.md` : 1 bloquant (volet flottant de `BranchSidebar` non testé) | à corriger |
+| 2 | dev | rebase sur main (4747423, CA-24 de `refs.spec.ts` réparé) ; test du volet flottant avec rouge constaté sans `[data-flyout]` ; tests, lint, build, `pnpm e2e` (636) verts | — |
+| 2 | reviewer | `stories/S-73-revue-2.md` : bloquant levé, contre-épreuve confirmée | validé |
+
+## Décisions de l'humain
+### Après la revue 2
+- Point « pour information » (dialogue de CA-38 testé avec un `div role="dialog"` fabriqué) : pris en compte (pour information). Aucune note de production.

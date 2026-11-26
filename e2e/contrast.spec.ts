@@ -47,6 +47,15 @@ async function contrast(locator: Locator, measure: Measure): Promise<number> {
         const c = rgba(getComputedStyle(n).backgroundColor);
         if (c[3] > 0) layers.push(c);
         if (c[3] === 1) break;
+        // Le cadre de la ligne sélectionnée passe sous sa bande (frère, non ancêtre) : son fond est derrière le texte.
+        const frame = n.classList.contains("band")
+          ? n.parentElement?.querySelector("[data-frame]")
+          : null;
+        if (frame) {
+          const f = rgba(getComputedStyle(frame).backgroundColor);
+          if (f[3] > 0) layers.push(f);
+          if (f[3] === 1) break;
+        }
       }
       let acc = [255, 255, 255];
       for (const layer of layers.reverse()) acc = over(layer, [...acc, 1]);
@@ -124,7 +133,10 @@ for (const appearance of APPEARANCES) {
     await summary.click();
     await expect(summary).toHaveAttribute("aria-current", "true");
     const band = page.locator(".band:has(.summary[aria-current='true'])");
-    const selection = await band.evaluate((el) => getComputedStyle(el).backgroundColor);
+    // Le fond `--selection` est celui du cadre, qui entoure la ligne de la colonne Graph à SHA.
+    const frame = page.locator("[data-frame]");
+    await expect(frame).toHaveCount(1);
+    const selection = await frame.evaluate((el) => getComputedStyle(el).backgroundColor);
     const root = await page.evaluate(() => {
       const probe = document.createElement("span");
       probe.style.backgroundColor = "var(--selection)";

@@ -44,7 +44,8 @@
     /** « Show matches only » : seules les lignes des commits surlignés restent affichées (les lanes restent celles de tout l'historique). */
     matchesOnly?: boolean;
     /** Une nouvelle valeur fait défiler le graphe jusqu'à la ligne de ce commit (résultat de recherche choisi). */
-    reveal?: { id: string } | null;
+    /** Ligne à montrer : `id` d'un commit, ou `null` pour la ligne WIP. */
+    reveal?: { id: string | null } | null;
     /** Clic droit (ou touche menu, Maj+F10 sur le résumé) sur une ligne de commit : l'identifiant du commit. */
     oncommitcontextmenu?: (id: string, event: MouseEvent) => void;
     /** Saisie en ligne d'un nom, à la place des étiquettes de la ligne de ce commit. */
@@ -86,6 +87,8 @@
   const OVERSCAN = 8;
   /** Hauteur supposée tant que la zone n'est pas mesurée. */
   const FALLBACK_HEIGHT = 600;
+  /** Hauteur de l'en-tête collant tant qu'il n'est pas mesuré. */
+  const HEAD = 26;
   /** Entrées du menu qui prennent le focus (« Commit message » est cochée et désactivée). */
   const ENABLED_ITEMS = '[role=menuitemcheckbox]:not([aria-disabled="true"])';
   const COLUMNS: { id: Column; label: string }[] = [
@@ -130,10 +133,18 @@
     const index = rows.findIndex((c) => c.id === id);
     const element = rowsElement;
     if (index < 0 || !element) return;
-    const top = index * ROW;
+    // Position dans le contenu : l'en-tête collant, puis la ligne WIP (dans le flux), puis la liste virtualisée.
+    const head = headElement?.offsetHeight || HEAD;
+    const top = head + (wip ? ROW : 0) + index * ROW;
     const height = element.clientHeight || FALLBACK_HEIGHT;
-    if (top < element.scrollTop || top + ROW > element.scrollTop + height)
+    // L'en-tête collant recouvre le haut de la zone visible.
+    if (top < element.scrollTop + head || top + ROW > element.scrollTop + height)
       element.scrollTop = Math.max(0, top - Math.floor(height / 2));
+  }
+
+  /** La ligne WIP est en tête du contenu : la montrer revient à remonter la liste. */
+  function scrollToWip() {
+    if (rowsElement) rowsElement.scrollTop = 0;
   }
 
   // La saisie en ligne s'ouvre sur une ligne que la liste virtualisée peut ne pas montrer : on la fait défiler en vue.
@@ -155,7 +166,7 @@
   $effect(() => {
     const target = reveal;
     if (target === null) return;
-    untrack(() => scrollToCommit(target.id));
+    untrack(() => (target.id === null ? scrollToWip() : scrollToCommit(target.id)));
   });
 
   /** Clic droit sur une ligne de commit (hors étiquette de ref, qui a son propre menu). */
@@ -388,6 +399,7 @@
       </div>
       {#if wip}
         <div class="row wip" style="--lane: var(--lane-{wipColor + 1})">
+          {#if wipSelected}<span class="frame" data-frame aria-hidden="true"></span>{/if}
           <div class="refs"></div>
           <div class="lanes" data-lanes>
             <svg width={graphWidth} height={ROW} aria-hidden="true">
@@ -428,6 +440,8 @@
             style="--lane: var(--lane-{commit.color + 1}); top: {(first + i) * ROW}px"
             oncontextmenu={(event) => oncommitmenu(commit.id, event)}
           >
+            {#if selected === commit.id}<span class="frame" data-frame aria-hidden="true"
+              ></span>{/if}
             <div class="refs" data-refs>
               {#if inline && inline.commit === commit.id}
                 <RefLabel name="" variant="synced" input={inline} />
@@ -860,10 +874,21 @@
     outline-offset: -2px;
   }
 
-  .band:has(.summary[aria-current="true"]) {
+  /* Cadre de la ligne sélectionnée : un seul, de la colonne Graph à la dernière colonne visible (la grille suit les colonnes masquées). */
+  .frame {
+    position: absolute;
+    grid-column: 2 / -1;
+    grid-row: 1;
+    inset: 2px 0;
+    box-sizing: border-box;
+    border: 2px solid var(--focus);
     background: var(--selection);
-    outline: 2px solid var(--focus);
-    outline-offset: -2px;
+    pointer-events: none;
+  }
+
+  /* Le fond du cadre passe sous la bande : elle ne le recouvre pas de sa teinte (la sélection l'emporte sur un résultat de recherche). */
+  .band:has(.summary[aria-current="true"]) {
+    background: transparent;
   }
 
   .refs {

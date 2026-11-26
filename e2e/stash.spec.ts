@@ -206,7 +206,7 @@ test("preparer-un-commit CA-21 : un Pop en conflit garde le stash et signale le 
   const row = panel(page).getByRole("list", { name: "Unstaged" }).getByRole("listitem").filter({
     hasText: "file.txt",
   });
-  await expect(row).toContainText("U");
+  await expect(row.getByRole("img")).toHaveAttribute("title", "Conflict");
   await expect(row).toContainText("Conflict");
   await expect(panel(page).getByRole("status")).toContainText("1 file in conflict");
   expect(stashCount(repo)).toBe(1);

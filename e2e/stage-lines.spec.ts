@@ -161,6 +161,20 @@ test("preparer-un-commit CA-9 : suivant et précédent parcourent les fichiers n
   await expect(panel(page)).toBeVisible();
 });
 
+test("preparer-un-commit CA-31 : en mode travail, l'icône de tête est ? « Untracked » pour un fichier non suivi, puis le crayon « Modified » au fichier modifié suivant", async ({
+  page,
+}) => {
+  await openUnstaged(page, /ProfileBadge\.svelte/);
+  const view = diffView(page);
+  await expect(view).toContainText("File 2 / 4");
+  await expect(view.getByRole("img", { name: "Untracked" })).toHaveAttribute("title", "Untracked");
+  await expect(view.getByRole("img")).toHaveCount(1);
+  await view.getByRole("button", { name: "Next file" }).click();
+  await expect(view).toContainText("lines.txt");
+  await expect(view.getByRole("img", { name: "Modified" })).toHaveAttribute("title", "Modified");
+  await expect(view.getByRole("img")).toHaveCount(1);
+});
+
 test("preparer-un-commit CA-24 : un fichier indexé s'ouvre en mode indexé, Unstage hunk, lignes et fichier retirent exactement le visé", async ({
   page,
 }) => {

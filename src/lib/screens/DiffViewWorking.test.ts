@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import { describe, expect, it, vi } from "vitest";
 import DiffView from "./DiffView.svelte";
 import type { FileChangeView, FileDiffView_Serialize as FileDiffView } from "../bindings";
@@ -80,6 +80,28 @@ function open(mode: "work" | "staged", start = 0, extra: Record<string, unknown>
 const line = (index: number) => document.querySelector<HTMLElement>(`[data-line="${index}"]`)!;
 
 describe("DiffView, working modes", () => {
+  for (const mode of ["work", "staged"] as const) {
+    it(`preparer-un-commit CA-31: in ${mode} mode the header shows the status icon of the file, no letter, and it follows the file`, async () => {
+      const mixed: FileChangeView[] = [
+        { path: "lines.txt", status: "modified" },
+        { path: "u.txt", status: "untracked" },
+        { path: "d.txt", status: "deleted" },
+        { path: "notes.txt", status: "added" },
+      ];
+      const loadDiff = vi.fn(async (file: string) => ({ ...diffs["notes.txt"], path: file }));
+      open(mode, 0, { files: mixed, loadDiff });
+      const header = document.querySelector("header") as HTMLElement;
+      const icon = () => within(header).getByRole("img");
+      await waitFor(() => expect(loadDiff).toHaveBeenCalledWith("lines.txt"));
+      expect(icon()).toHaveAttribute("title", "Modified");
+      expect(icon().textContent?.trim()).toBe("");
+      for (const title of ["Untracked", "Deleted", "Added"]) {
+        await fireEvent.click(screen.getByRole("button", { name: "Next file" }));
+        expect(icon()).toHaveAttribute("title", title);
+      }
+    });
+  }
+
   it("preparer-un-commit CA-6: the working mode is unified with Stage file, one Stage hunk per block and File i / n", async () => {
     open("work");
     await screen.findByText("L02");

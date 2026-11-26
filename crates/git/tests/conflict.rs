@@ -7,7 +7,7 @@ use std::process::Command;
 use octogit_git::{
     abort_merge, continue_merge, continue_merge_with_home, list_conflicts, merge,
     read_conflict_file, resolve_conflict_file, resolve_unmergeable, ConflictGroup, Keep,
-    NonMergeable,
+    MergedStatus, NonMergeable,
 };
 
 struct Fixture {
@@ -141,6 +141,51 @@ fn resoudre_les_conflits_ca_1_the_files_are_grouped_like_git_status() {
     assert_eq!(paths(&list, ConflictGroup::AutoMerged), merged);
     assert_eq!(merged, ["c.txt"]);
     assert!(paths(&list, ConflictGroup::Resolved).is_empty());
+}
+
+#[test]
+fn resoudre_les_conflits_ca_1_an_auto_merged_file_carries_its_status() {
+    let fx = Fixture::empty();
+    fx.write("a.txt", b"top\nfirst\nbottom\n");
+    fx.write("c.txt", b"c1\nc2\nc3\nc4\nc5\nc6\nc7\n");
+    fx.write("d.txt", b"d1\nd2\nd3\n");
+    fx.write("r.txt", b"r1\nr2\nr3\nr4\nr5\nr6\n");
+    fx.commit("Base");
+    fx.git(&["checkout", "-q", "-b", "feature/profiles"]);
+    fx.write("a.txt", b"top\nfirst theirs\nbottom\n");
+    fx.write("c.txt", b"c1 theirs\nc2\nc3\nc4\nc5\nc6\nc7\n");
+    fx.write("n.txt", b"new\n");
+    fx.git(&["rm", "-q", "d.txt"]);
+    fx.git(&["mv", "r.txt", "moved.txt"]);
+    fx.commit("Feature");
+    fx.git(&["checkout", "-q", "develop"]);
+    fx.write("a.txt", b"top\nfirst ours\nbottom\n");
+    fx.write("c.txt", b"c1\nc2\nc3\nc4\nc5\nc6\nc7 ours\n");
+    fx.commit("Develop");
+    assert!(
+        merge(fx.path(), "feature/profiles", "develop")
+            .unwrap()
+            .conflict
+    );
+
+    let list = list_conflicts(fx.path(), "feature/profiles", &[]).unwrap();
+
+    let status = |file: &str| {
+        list.files
+            .iter()
+            .find(|f| f.path == file && f.group == ConflictGroup::AutoMerged)
+            .unwrap_or_else(|| panic!("{file} is not auto-merged"))
+            .status
+    };
+    assert_eq!(status("c.txt"), Some(MergedStatus::Modified));
+    assert_eq!(status("n.txt"), Some(MergedStatus::Added));
+    assert_eq!(status("d.txt"), Some(MergedStatus::Deleted));
+    assert_eq!(status("moved.txt"), Some(MergedStatus::Renamed));
+    assert!(list
+        .files
+        .iter()
+        .filter(|f| f.group != ConflictGroup::AutoMerged)
+        .all(|f| f.status.is_none()));
 }
 
 #[test]

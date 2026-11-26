@@ -31,11 +31,23 @@ pub enum KeepView {
     Delete,
 }
 
+/// Statut d'un fichier fusionné automatiquement.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum MergedStatusView {
+    Modified,
+    Added,
+    Deleted,
+    Renamed,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ConflictEntryView {
     pub path: String,
     pub group: ConflictGroupView,
+    /// Statut du fichier fusionné automatiquement ; `null` pour Conflicted et Resolved.
+    pub status: Option<MergedStatusView>,
     /// Faux : sans Result, seuls des choix sur le fichier entier.
     pub mergeable: bool,
     /// Le type du fichier non fusionnable ; `null` s'il est fusionnable.
@@ -85,6 +97,12 @@ impl From<octogit_git::ConflictList> for ConflictListView {
                         octogit_git::ConflictGroup::Resolved => ConflictGroupView::Resolved,
                         octogit_git::ConflictGroup::AutoMerged => ConflictGroupView::AutoMerged,
                     },
+                    status: f.status.map(|s| match s {
+                        octogit_git::MergedStatus::Modified => MergedStatusView::Modified,
+                        octogit_git::MergedStatus::Added => MergedStatusView::Added,
+                        octogit_git::MergedStatus::Deleted => MergedStatusView::Deleted,
+                        octogit_git::MergedStatus::Renamed => MergedStatusView::Renamed,
+                    }),
                     mergeable: f.mergeable,
                     kind: f.kind.map(|k| match k {
                         octogit_git::NonMergeable::Binary => NonMergeableView::Binary,

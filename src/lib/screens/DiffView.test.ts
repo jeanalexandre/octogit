@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import { describe, expect, it, vi } from "vitest";
 import DiffView from "./DiffView.svelte";
 import type { FileChangeView, FileDiffView_Serialize as FileDiffView } from "../bindings";
@@ -101,6 +101,24 @@ describe("DiffView", () => {
     expect(document.querySelector("[data-side]")).toBeNull();
     const unified = document.querySelector("[data-layout=unified]")!;
     expect(rows(unified).map((r) => r.kind)).toEqual(["context", "removed", "added", "context"]);
+  });
+
+  it("explorer-l-historique CA-42: the header shows the status icon of the file, no letter, and it follows the file", async () => {
+    open(3);
+    await screen.findByText("TWO");
+    const header = document.querySelector("header")!;
+    const icon = () => within(header as HTMLElement).getByRole("img");
+    expect(icon()).toHaveAttribute("title", "Modified");
+    expect(icon().textContent?.trim()).toBe("");
+    expect(icon().nextElementSibling).toHaveTextContent("notes.txt");
+
+    await fireEvent.click(screen.getByRole("button", { name: "Previous file" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Previous file" }));
+    await screen.findByText("old");
+    expect(icon()).toHaveAttribute("title", "Deleted");
+    await fireEvent.click(screen.getByRole("button", { name: "Previous file" }));
+    await screen.findByText("alpha");
+    expect(icon()).toHaveAttribute("title", "Added");
   });
 
   it("explorer-l-historique CA-27: File i / n, next and previous show the neighbouring file of the commit", async () => {

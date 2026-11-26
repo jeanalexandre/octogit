@@ -69,7 +69,7 @@ fn preparer_un_commit_ca_1_reads_three_changed_files_split_between_unstaged_and_
         names(&tree.unstaged),
         [
             ("file.txt", ChangeStatus::Modified),
-            ("notes.txt", ChangeStatus::Added)
+            ("notes.txt", ChangeStatus::Untracked)
         ]
     );
     assert_eq!(names(&tree.staged), [("keep.txt", ChangeStatus::Modified)]);
@@ -88,8 +88,8 @@ fn preparer_un_commit_ca_3_statuses_are_modified_added_and_deleted_on_both_sides
         names(&tree.unstaged),
         [
             ("file.txt", ChangeStatus::Deleted),
-            ("keep.txt", ChangeStatus::Added),
-            ("notes.txt", ChangeStatus::Added)
+            ("keep.txt", ChangeStatus::Untracked),
+            ("notes.txt", ChangeStatus::Untracked)
         ]
     );
     assert_eq!(
@@ -99,6 +99,19 @@ fn preparer_un_commit_ca_3_statuses_are_modified_added_and_deleted_on_both_sides
             ("keep.txt", ChangeStatus::Deleted)
         ]
     );
+}
+
+#[test]
+fn preparer_un_commit_ca_3_an_untracked_file_is_untracked_and_an_intent_to_add_file_is_added() {
+    let fx = Fixture::new("wip");
+    std::fs::write(fx.0.join("intent.txt"), "i\n").unwrap();
+    fx.git(&["add", "-N", "intent.txt"]);
+    let tree = read_working_tree(&fx.0).unwrap();
+    assert!(names(&tree.unstaged).contains(&("notes.txt", ChangeStatus::Untracked)));
+    assert!(names(&tree.unstaged).contains(&("intent.txt", ChangeStatus::Added)));
+    assert!(!names(&tree.staged)
+        .iter()
+        .any(|(_, s)| *s == ChangeStatus::Untracked));
 }
 
 #[test]
@@ -128,7 +141,10 @@ fn preparer_un_commit_ca_11_a_repository_without_commit_is_clean_then_lists_new_
     assert!(read_working_tree(&fx.0).unwrap().is_clean());
     std::fs::write(fx.0.join("first.txt"), "x\n").unwrap();
     let tree = read_working_tree(&fx.0).unwrap();
-    assert_eq!(names(&tree.unstaged), [("first.txt", ChangeStatus::Added)]);
+    assert_eq!(
+        names(&tree.unstaged),
+        [("first.txt", ChangeStatus::Untracked)]
+    );
     let tree = stage_all(&fx.0).unwrap();
     assert_eq!(names(&tree.staged), [("first.txt", ChangeStatus::Added)]);
     assert!(unstage_all(&fx.0).unwrap().staged.is_empty());
@@ -160,7 +176,7 @@ fn preparer_un_commit_ca_5_stage_all_puts_everything_in_the_index_and_unstage_al
         [
             ("file.txt", ChangeStatus::Modified),
             ("keep.txt", ChangeStatus::Modified),
-            ("notes.txt", ChangeStatus::Added)
+            ("notes.txt", ChangeStatus::Untracked)
         ]
     );
     assert_eq!(
@@ -195,8 +211,8 @@ fn preparer_un_commit_ca_4_a_change_made_outside_octogit_is_reported_in_under_a_
         names(&tree.unstaged),
         [
             ("file.txt", ChangeStatus::Modified),
-            ("fresh.txt", ChangeStatus::Added),
-            ("notes.txt", ChangeStatus::Added)
+            ("fresh.txt", ChangeStatus::Untracked),
+            ("notes.txt", ChangeStatus::Untracked)
         ]
     );
 }

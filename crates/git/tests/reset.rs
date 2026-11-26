@@ -114,7 +114,7 @@ fn revenir_en_arriere_ca_12_mixed_moves_the_branch_keeps_the_tree_and_empties_th
     let untracked: Vec<_> = tree
         .unstaged
         .iter()
-        .filter(|f| f.status == ChangeStatus::Added)
+        .filter(|f| f.status == ChangeStatus::Untracked)
         .map(|f| f.path.as_str())
         .collect();
     assert!(untracked.contains(&"one.txt") && untracked.contains(&"two.txt"));

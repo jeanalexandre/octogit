@@ -172,8 +172,14 @@ for (const size of sizes) {
     const files = dialog(page).getByRole("list", { name: "Files" }).getByRole("listitem");
     await expect(files).toHaveCount(3);
     await expect(files.filter({ hasText: "scratch.txt" })).toHaveCount(0);
-    await expect(files.filter({ hasText: "file.txt" })).toContainText("M");
-    await expect(files.filter({ hasText: "notes.txt" })).toContainText("A");
+    await expect(files.filter({ hasText: "file.txt" }).getByRole("img")).toHaveAttribute(
+      "title",
+      "Modified",
+    );
+    await expect(files.filter({ hasText: "notes.txt" }).getByRole("img")).toHaveAttribute(
+      "title",
+      "Added",
+    );
     await expect(dialog(page).getByRole("button", { name: "Cancel" })).toBeVisible();
     await expect(dialog(page).getByRole("button", { name: "Hard reset" })).toBeVisible();
     // Rien n'a bougé avant la confirmation.

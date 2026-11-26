@@ -36,6 +36,7 @@ fn view(files: Vec<octogit_git::FileChange>) -> Vec<FileChangeView> {
                 octogit_git::ChangeStatus::Modified => ChangeStatusView::Modified,
                 octogit_git::ChangeStatus::Added => ChangeStatusView::Added,
                 octogit_git::ChangeStatus::Deleted => ChangeStatusView::Deleted,
+                octogit_git::ChangeStatus::Untracked => ChangeStatusView::Untracked,
                 octogit_git::ChangeStatus::Conflicted => ChangeStatusView::Conflicted,
             },
         })
@@ -550,7 +551,7 @@ mod tests {
             paths(&tree.unstaged),
             [
                 ("file.txt", ChangeStatusView::Modified),
-                ("notes.txt", ChangeStatusView::Added)
+                ("notes.txt", ChangeStatusView::Untracked)
             ]
         );
         assert_eq!(

@@ -44,7 +44,7 @@ pub use clone::{
 pub use conflict::{
     list_conflicts, list_stash_conflicts, read_conflict_file, resolve_conflict_file,
     resolve_unmergeable, ConflictContent, ConflictEntry, ConflictGroup, ConflictList, ConflictSide,
-    Keep, NonMergeable,
+    Keep, MergedStatus, NonMergeable,
 };
 pub use diff::{
     read_file_diff, read_working_diff, DiffLine, DiffLineKind, FileDiff, FileDiffContent,
@@ -149,6 +149,8 @@ pub enum ChangeStatus {
     Modified,
     Added,
     Deleted,
+    /// Fichier non suivi : seul l'arbre de travail non indexé en rend.
+    Untracked,
     /// Fichier en conflit (Pop ou Apply d'un stash) : seul l'arbre de travail en rend.
     Conflicted,
 }

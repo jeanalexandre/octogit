@@ -182,7 +182,12 @@ test("explorer-l-historique CA-24 : un clic sur un commit ouvre CommitDetail ave
   page,
 }) => {
   await openRefs(page);
-  await expect(panel(page)).toHaveCount(0);
+  // Arbre propre : le dernier commit est déjà sélectionné (preparer-un-commit CA-27), pas « Rework files ».
+  await expect(row(page, "Rework files").getByRole("button")).not.toHaveAttribute(
+    "aria-current",
+    "true",
+  );
+  await expect(panel(page).getByRole("heading", { name: "Rework files" })).toHaveCount(0);
   await row(page, "Rework files").getByRole("button", { name: "Rework files" }).click();
   await expect(panel(page)).toBeVisible();
   await expect(panel(page)).toHaveAttribute("data-variant", "commit");
@@ -194,7 +199,12 @@ test("explorer-l-historique CA-24 : un clic sur un commit ouvre CommitDetail ave
   const sha = await row(page, "Rework files").locator(".sha").textContent();
   await expect(panel(page).locator(".sha").first()).toHaveText(new RegExp(`^${sha}[0-9a-f]{33}$`));
   const files = panel(page).getByRole("listitem");
-  await expect(files).toHaveText(["M file.txt", "D main.txt", "A new.txt"]);
+  await expect(files).toHaveText(["file.txt", "main.txt", "new.txt"]);
+  await expect
+    .poll(() =>
+      files.getByRole("img").evaluateAll((els) => els.map((el) => el.getAttribute("title"))),
+    )
+    .toEqual(["Modified", "Deleted", "Added"]);
   await expect(row(page, "Rework files").getByRole("button")).toHaveAttribute(
     "aria-current",
     "true",
@@ -219,7 +229,7 @@ test("explorer-l-historique CA-25 : un commit de merge affiche la variante merge
   await expect(panel(page)).toHaveAttribute("data-variant", "merge");
   await expect(panel(page)).toContainText("Merge commit");
   await expect(panel(page)).toContainText("against first parent");
-  await expect(panel(page).getByRole("listitem")).toHaveText(["M file.txt"]);
+  await expect(panel(page).getByRole("listitem")).toHaveText(["file.txt"]);
   await row(page, "Main work").getByRole("button", { name: "Main work" }).click();
   await expect(panel(page)).toHaveAttribute("data-variant", "commit");
 });

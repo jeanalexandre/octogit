@@ -44,10 +44,21 @@ pub enum Keep {
     Delete,
 }
 
+/// Statut d'un fichier fusionné automatiquement (différence de l'index avec `HEAD`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MergedStatus {
+    Modified,
+    Added,
+    Deleted,
+    Renamed,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ConflictEntry {
     pub path: String,
     pub group: ConflictGroup,
+    /// Statut du fichier fusionné automatiquement ; `None` pour les groupes Conflicted et Resolved.
+    pub status: Option<MergedStatus>,
     /// Faux pour un fichier qui n'est pas du texte UTF-8 ou dont un côté manque (suppression) : jamais de Result.
     pub mergeable: bool,
     /// Le type du fichier non fusionnable ; `None` si `mergeable`.
@@ -275,6 +286,7 @@ fn grouped_files(path: &Path, seen: &[String]) -> Result<Vec<ConflictEntry>, Git
             ConflictEntry {
                 path: u.file.clone(),
                 group: ConflictGroup::Conflicted,
+                status: None,
                 mergeable: kind.is_none(),
                 kind,
             }
@@ -290,21 +302,38 @@ fn grouped_files(path: &Path, seen: &[String]) -> Result<Vec<ConflictEntry>, Git
     files.extend(resolved.iter().map(|p| ConflictEntry {
         path: (*p).clone(),
         group: ConflictGroup::Resolved,
+        status: None,
         mergeable: true,
         kind: None,
     }));
 
-    let (_, changed) = git(path, &["diff", "--cached", "--name-only", "-z"])?;
-    let mut auto: Vec<String> = changed
+    let (_, changed) = git(path, &["diff", "--cached", "--name-status", "-M", "-z"])?;
+    let mut auto: Vec<(String, MergedStatus)> = Vec::new();
+    // `-z` : « statut NUL chemin NUL », deux chemins (ancien puis nouveau) pour un renommage ou une copie.
+    let mut fields = changed
         .split(|b| *b == 0)
         .filter(|e| !e.is_empty())
-        .map(|e| String::from_utf8_lossy(e).into_owned())
-        .filter(|p| !conflicted_paths.contains(p.as_str()) && !seen.contains(p))
-        .collect();
-    auto.sort();
-    files.extend(auto.into_iter().map(|p| ConflictEntry {
+        .map(|e| String::from_utf8_lossy(e).into_owned());
+    while let Some(code) = fields.next() {
+        let Some(first) = fields.next() else { break };
+        let (file, status) = match code.chars().next() {
+            Some('R' | 'C') => {
+                let Some(new) = fields.next() else { break };
+                (new, MergedStatus::Renamed)
+            }
+            Some('A') => (first, MergedStatus::Added),
+            Some('D') => (first, MergedStatus::Deleted),
+            _ => (first, MergedStatus::Modified),
+        };
+        if !conflicted_paths.contains(file.as_str()) && !seen.contains(&file) {
+            auto.push((file, status));
+        }
+    }
+    auto.sort_by(|a, b| a.0.cmp(&b.0));
+    files.extend(auto.into_iter().map(|(p, status)| ConflictEntry {
         path: p,
         group: ConflictGroup::AutoMerged,
+        status: Some(status),
         mergeable: true,
         kind: None,
     }));

@@ -69,11 +69,12 @@ describe("WorkingChanges conflicts", () => {
     staged: [],
   };
 
-  it("preparer-un-commit CA-21: a file in conflict is told by its letter, its name and the word Conflict, not by colour alone", () => {
+  it("preparer-un-commit CA-21: a file in conflict is told by its icon, its tooltip and the word Conflict, not by colour alone", () => {
     render(WorkingChanges, props({ tree: conflicted }));
     const unstaged = screen.getByRole("list", { name: "Unstaged" });
-    expect(rows(unstaged)).toEqual(["U lib/a.txt Conflict", "A notes.txt"]);
-    expect(within(unstaged).getByLabelText("conflicted")).toHaveTextContent("U");
+    expect(rows(unstaged)).toEqual(["lib/a.txt Conflict", "notes.txt"]);
+    const icon = within(unstaged).getAllByRole("img", { name: "Conflict" })[0];
+    expect(icon).toHaveAttribute("title", "Conflict");
   });
 
   it("preparer-un-commit CA-21: the panel counts the files in conflict", () => {
@@ -89,25 +90,42 @@ describe("WorkingChanges conflicts", () => {
 });
 
 describe("WorkingChanges", () => {
-  it("preparer-un-commit CA-3: files are split in Unstaged · n and Staged · n, each with a status letter and its path", () => {
+  it("preparer-un-commit CA-3: files are split in Unstaged · n and Staged · n, each with a status icon and its path", () => {
     render(WorkingChanges, props());
     const panel = screen.getByRole("region", { name: "Working changes" });
     expect(within(panel).getByRole("heading", { name: "Unstaged · 3" })).toBeInTheDocument();
     expect(within(panel).getByRole("heading", { name: "Staged · 1" })).toBeInTheDocument();
     expect(rows(within(panel).getByRole("list", { name: "Unstaged" }))).toEqual([
-      "M profile/inject.rs",
-      "A lib/ProfileBadge.svelte",
-      "D old.txt",
+      "profile/inject.rs",
+      "lib/ProfileBadge.svelte",
+      "old.txt",
     ]);
-    expect(rows(within(panel).getByRole("list", { name: "Staged" }))).toEqual(["M git/command.rs"]);
+    expect(rows(within(panel).getByRole("list", { name: "Staged" }))).toEqual(["git/command.rs"]);
   });
 
-  it("preparer-un-commit CA-3: the status is told by its letter and its name, not by colour alone", () => {
-    render(WorkingChanges, props());
+  it("preparer-un-commit CA-3: each status is a 16 px icon with a tooltip naming it, no letter, in Unstaged and in Staged", () => {
+    const five: WorkingTreeView = {
+      unstaged: [
+        { path: "m.txt", status: "modified" },
+        { path: "a.txt", status: "added" },
+        { path: "d.txt", status: "deleted" },
+        { path: "u.txt", status: "untracked" },
+        { path: "c.txt", status: "conflicted" },
+      ],
+      staged: [{ path: "s.txt", status: "modified" }],
+    };
+    render(WorkingChanges, props({ tree: five }));
     const unstaged = screen.getByRole("list", { name: "Unstaged" });
-    expect(within(unstaged).getByLabelText("modified")).toHaveTextContent("M");
-    expect(within(unstaged).getByLabelText("added")).toHaveTextContent("A");
-    expect(within(unstaged).getByLabelText("deleted")).toHaveTextContent("D");
+    const names = ["Modified", "Added", "Deleted", "Untracked", "Conflict"];
+    const icons = within(unstaged).getAllByRole("img");
+    expect(icons.map((i) => i.getAttribute("title"))).toEqual(names);
+    for (const icon of icons) {
+      expect(icon.textContent?.trim()).toBe("");
+      expect(icon.querySelector("svg")?.getAttribute("width")).toBe("16");
+    }
+    expect(
+      within(screen.getByRole("list", { name: "Staged" })).getByRole("img", { name: "Modified" }),
+    ).toHaveAttribute("title", "Modified");
   });
 
   it("preparer-un-commit CA-5: Stage all and Unstage all report the click", async () => {

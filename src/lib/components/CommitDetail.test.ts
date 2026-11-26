@@ -145,7 +145,7 @@ describe("CommitDetail pendant une opération ou avec une identité bloquée", (
 });
 
 describe("CommitDetail", () => {
-  it("explorer-l-historique CA-24: shows message, author, date, full SHA, signature and files with a letter", () => {
+  it("explorer-l-historique CA-24: shows message, author, date, full SHA, signature and files with a status icon", () => {
     render(CommitDetail, { detail });
     const panel = screen.getByRole("region", { name: "Commit detail" });
     expect(panel).toHaveAttribute("data-variant", "commit");
@@ -158,10 +158,30 @@ describe("CommitDetail", () => {
     expect(panel.querySelector("time")).not.toBeNull();
     const files = within(panel).getAllByRole("listitem");
     expect(files.map((f) => f.textContent?.replace(/\s+/g, " ").trim())).toEqual([
-      "M src/file.txt",
-      "A new.txt",
-      "D main.txt",
+      "src/file.txt",
+      "new.txt",
+      "main.txt",
     ]);
+  });
+
+  it("explorer-l-historique CA-24: each file has a 16 px status icon with a tooltip naming it, and no letter M, A, D or R", () => {
+    const renamed = {
+      ...detail,
+      files: [...detail.files, { path: "moved.txt", status: "renamed" }],
+    };
+    render(CommitDetail, { detail: renamed as unknown as typeof detail });
+    const panel = screen.getByRole("region", { name: "Commit detail" });
+    const icons = within(panel).getAllByRole("img");
+    expect(icons.map((i) => i.getAttribute("title"))).toEqual([
+      "Modified",
+      "Added",
+      "Deleted",
+      "Renamed",
+    ]);
+    for (const icon of icons) {
+      expect(icon.textContent?.trim()).toBe("");
+      expect(icon.querySelector("svg")?.getAttribute("width")).toBe("16");
+    }
   });
 
   it("explorer-l-historique CA-26: a click on a file asks to open its diff by its rank in the list", async () => {

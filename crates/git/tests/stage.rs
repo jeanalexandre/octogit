@@ -127,7 +127,7 @@ fn preparer_un_commit_ca_6_the_working_diff_reads_the_tree_against_the_index_and
         .any(|l| l.text == "B02 staged" && l.kind != DiffLineKind::Context));
 
     let untracked = read_working_diff(&fx.0, "lib/ProfileBadge.svelte", false).unwrap();
-    assert_eq!(untracked.status, ChangeStatus::Added);
+    assert_eq!(untracked.status, ChangeStatus::Untracked);
     assert_eq!(text(&untracked).len(), 1);
     assert_eq!(text(&untracked)[0].kind, DiffLineKind::Added);
 

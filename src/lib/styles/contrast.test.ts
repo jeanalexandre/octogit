@@ -127,6 +127,15 @@ describe("WCAG AA contrast of tokens.css", () => {
         }
       });
 
+      it("choisir-l-apparence CA-18: gives every file status icon 3:1 on surface, surface-raised and selection", () => {
+        // Couleurs de FileStatusIcon.svelte : crayon warning, + success, − danger, → link, ? muted, ⚠ danger, ✓ success.
+        for (const token of ["warning", "success", "danger", "link", "muted"]) {
+          for (const back of ["surface", "surface-raised", "selection"]) {
+            check(`${token} on ${back}`, c(token), c(back), 3);
+          }
+        }
+      });
+
       it("keeps lane, focus and border-strong 3:1 on the derived tints", () => {
         const alpha = dark ? 0.14 : 0.1;
         for (const lane of LANES) {

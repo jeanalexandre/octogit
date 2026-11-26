@@ -3,6 +3,7 @@
   import Check from "@lucide/svelte/icons/check";
   import ExternalLink from "@lucide/svelte/icons/external-link";
   import ConflictPane from "../components/ConflictPane.svelte";
+  import FileStatusIcon, { type FileStatus } from "../components/FileStatusIcon.svelte";
   import type {
     ConflictContentView,
     ConflictEntryView,
@@ -56,11 +57,19 @@
   let error: string | null = $state(null);
   let token = 0;
 
-  const GROUPS: { group: ConflictGroupView; title: string; mark: string }[] = [
-    { group: "conflicted", title: "Conflicted", mark: "!" },
-    { group: "resolved", title: "Resolved", mark: "✓" },
-    { group: "autoMerged", title: "Auto-merged", mark: "·" },
+  const GROUPS: { group: ConflictGroupView; title: string }[] = [
+    { group: "conflicted", title: "Conflicted" },
+    { group: "resolved", title: "Resolved" },
+    { group: "autoMerged", title: "Auto-merged" },
   ];
+
+  /** ⚠ pour Conflicted, ✓ pour Resolved, le statut du fichier pour Auto-merged. */
+  const statusOf = (file: ConflictEntryView): FileStatus =>
+    file.group === "conflicted"
+      ? "conflicted"
+      : file.group === "resolved"
+        ? "resolved"
+        : (file.status ?? "modified");
 
   const filesOf = (group: ConflictGroupView): ConflictEntryView[] =>
     list?.files.filter((f) => f.group === group) ?? [];
@@ -218,14 +227,12 @@
                     aria-current={selected === file.path ? "true" : undefined}
                     onclick={() => select(file.path)}
                   >
-                    <span class="mark" aria-hidden="true">{g.mark}</span>
-                    <span class="sr">{g.title}</span>
+                    <FileStatusIcon status={statusOf(file)} />
                     <span class="path">{file.path}</span>
                   </button>
                 {:else}
                   <span class="file">
-                    <span class="mark" aria-hidden="true">{g.mark}</span>
-                    <span class="sr">{g.title}</span>
+                    <FileStatusIcon status={statusOf(file)} />
                     <span class="path">{file.path}</span>
                   </span>
                 {/if}
@@ -389,24 +396,9 @@
     outline-offset: 1px;
   }
 
-  .mark {
-    width: 12px;
-    font-family: ui-monospace, "SF Mono", monospace;
-    font-weight: 700;
-  }
-
   .path {
     font-family: ui-monospace, "SF Mono", monospace;
     overflow-wrap: anywhere;
-  }
-
-  .sr {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
   }
 
   .main {

@@ -9,11 +9,11 @@
   import Rows2 from "@lucide/svelte/icons/rows-2";
   import { untrack } from "svelte";
   import type {
-    ChangeStatusView,
     DiffLineView_Serialize as DiffLineView,
     FileChangeView,
     FileDiffView_Serialize as FileDiffView,
   } from "../bindings";
+  import FileStatusIcon from "../components/FileStatusIcon.svelte";
 
   let {
     mode = "commit",
@@ -120,13 +120,6 @@
       stale = true;
     };
   });
-
-  const LETTERS: Record<ChangeStatusView, string> = {
-    modified: "M",
-    added: "A",
-    deleted: "D",
-    conflicted: "U",
-  };
 
   function step(delta: number) {
     const next = index + delta;
@@ -291,7 +284,7 @@
       <span class="summary">{summary}</span>
     {/if}
     <span class="grow"></span>
-    <span class="status {file.status}" aria-label={file.status}>{LETTERS[file.status]}</span>
+    <FileStatusIcon status={file.status} />
     <span class="path">{file.path}</span>
     {#if loaded.kind === "ready" && !loaded.diff.binary}
       {@const total = counts(loaded.diff.lines)}
@@ -571,32 +564,6 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-
-  .status {
-    display: inline-grid;
-    flex: none;
-    place-items: center;
-    width: 16px;
-    height: 16px;
-    border-radius: 4px;
-    color: var(--on-label);
-    font-size: 12px;
-    font-weight: 700;
-    line-height: 1;
-  }
-
-  .status.modified {
-    background: var(--warning);
-  }
-
-  .status.added {
-    background: var(--success);
-  }
-
-  .status.deleted,
-  .status.conflicted {
-    background: var(--danger);
   }
 
   .error {

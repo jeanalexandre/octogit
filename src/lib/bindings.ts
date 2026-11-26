@@ -434,6 +434,8 @@ export type BranchNameCheckView = "valid" |
 "invalid";
 
 export type ChangeStatusView = "modified" | "added" | "deleted" | 
+/**  Fichier non suivi (arbre de travail non indexé et diff de travail seulement). */
+"untracked" | 
 /**  Fichier en conflit après un Pop ou un Apply (arbre de travail seulement). */
 "conflicted";
 
@@ -560,6 +562,8 @@ export type ConflictEntryView = ConflictEntryView_Serialize | ConflictEntryView_
 export type ConflictEntryView_Deserialize = {
 	path: string,
 	group: ConflictGroupView,
+	/**  Statut du fichier fusionné automatiquement ; `null` pour Conflicted et Resolved. */
+	status?: MergedStatusView | null,
 	/**  Faux : sans Result, seuls des choix sur le fichier entier. */
 	mergeable: boolean,
 	/**  Le type du fichier non fusionnable ; `null` s'il est fusionnable. */
@@ -569,6 +573,8 @@ export type ConflictEntryView_Deserialize = {
 export type ConflictEntryView_Serialize = {
 	path: string,
 	group: ConflictGroupView,
+	/**  Statut du fichier fusionné automatiquement ; `null` pour Conflicted et Resolved. */
+	status: MergedStatusView | null,
 	/**  Faux : sans Result, seuls des choix sur le fichier entier. */
 	mergeable: boolean,
 	/**  Le type du fichier non fusionnable ; `null` s'il est fusionnable. */
@@ -803,6 +809,9 @@ export type LostCommitView = {
 	id: string,
 	summary: string,
 };
+
+/**  Statut d'un fichier fusionné automatiquement. */
+export type MergedStatusView = "modified" | "added" | "deleted" | "renamed";
 
 /**  Écart entre le `.git/config` local et le profil rattaché : rien n'a été écrit. */
 export type MismatchView = MismatchView_Serialize | MismatchView_Deserialize;

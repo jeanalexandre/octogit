@@ -101,11 +101,11 @@ pub fn reset_hard_loss(path: &Path, target: &str) -> Result<ResetLoss, GitError>
 
     let tree = read_working_tree(path)?;
     let mut files: Vec<FileChange> = Vec::new();
-    // Non indexé « ajouté » = fichier non suivi (ou intention d'ajout) : jamais perdu.
+    // Non suivi ou intention d'ajout (« ajouté » non indexé) : jamais perdu.
     for f in tree
         .unstaged
         .iter()
-        .filter(|f| f.status != ChangeStatus::Added)
+        .filter(|f| !matches!(f.status, ChangeStatus::Added | ChangeStatus::Untracked))
     {
         files.push(f.clone());
     }

@@ -132,7 +132,7 @@ fn preparer_un_commit_ca_18_pop_of_a_named_stash_restores_its_files_untracked_in
         [
             ("file.txt", ChangeStatus::Modified),
             ("keep.txt", ChangeStatus::Modified),
-            ("notes.txt", ChangeStatus::Added)
+            ("notes.txt", ChangeStatus::Untracked)
         ]
     );
     assert_eq!(fx.read("notes.txt"), "new\n");
@@ -148,7 +148,10 @@ fn preparer_un_commit_ca_18_pop_without_a_name_takes_the_last_stash() {
     fx.dirty("second.txt");
     stash_push(&fx.0, Some("second")).unwrap();
     let tree = stash_pop(&fx.0, None).unwrap();
-    assert_eq!(names(&tree.unstaged), [("second.txt", ChangeStatus::Added)]);
+    assert_eq!(
+        names(&tree.unstaged),
+        [("second.txt", ChangeStatus::Untracked)]
+    );
     let list = fx.stashes();
     assert_eq!(list.len(), 1);
     assert!(list[0].ends_with("first"), "{list:?}");
@@ -173,7 +176,10 @@ fn preparer_un_commit_ca_20_drop_removes_the_stash_from_the_list_and_touches_not
     fx.dirty("stays.txt");
     let tree = stash_drop(&fx.0, "stash@{0}").unwrap();
     assert!(fx.stashes().is_empty());
-    assert_eq!(names(&tree.unstaged), [("stays.txt", ChangeStatus::Added)]);
+    assert_eq!(
+        names(&tree.unstaged),
+        [("stays.txt", ChangeStatus::Untracked)]
+    );
 }
 
 #[test]

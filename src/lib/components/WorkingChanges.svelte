@@ -4,12 +4,8 @@
   import Plus from "@lucide/svelte/icons/plus";
   import Wrench from "@lucide/svelte/icons/wrench";
   import { isMenuKey, menuEventAt } from "../menuKey";
-  import type {
-    ChangeStatusView,
-    FileChangeView,
-    MismatchView,
-    WorkingTreeView,
-  } from "../bindings";
+  import type { FileChangeView, MismatchView, WorkingTreeView } from "../bindings";
+  import FileStatusIcon from "./FileStatusIcon.svelte";
 
   let {
     tree,
@@ -54,12 +50,6 @@
     identity?: { profile: string; email: string } | null;
   } = $props();
 
-  const LETTERS: Record<ChangeStatusView, string> = {
-    modified: "M",
-    added: "A",
-    deleted: "D",
-    conflicted: "U",
-  };
   /** Fichiers en conflit après un Pop ou un Apply (le stash est resté dans la liste). */
   const conflicts = $derived(tree.unstaged.filter((f) => f.status === "conflicted").length);
   /** Fichiers modifiés, un fichier présent des deux côtés compté une fois (comme la ligne WIP). */
@@ -259,7 +249,7 @@
             onfilecontextmenu?.(file, menuEventAt(event.currentTarget));
           }}
         >
-          <span class="status {file.status}" aria-label={file.status}>{LETTERS[file.status]}</span>
+          <FileStatusIcon status={file.status} />
           <span class="path">{file.path}</span>
           {#if file.status === "conflicted"}<span class="conflict">Conflict</span>{/if}
         </button>
@@ -473,32 +463,6 @@
     font-family: ui-monospace, "SF Mono", monospace;
     font-size: 12px;
     overflow-wrap: anywhere;
-  }
-
-  .status {
-    display: inline-grid;
-    flex: none;
-    place-items: center;
-    width: 16px;
-    height: 16px;
-    border-radius: 4px;
-    color: var(--on-label);
-    font-size: 12px;
-    font-weight: 700;
-    line-height: 1;
-  }
-
-  .modified {
-    background: var(--warning);
-  }
-
-  .added {
-    background: var(--success);
-  }
-
-  .deleted,
-  .conflicted {
-    background: var(--danger);
   }
 
   .conflicts,

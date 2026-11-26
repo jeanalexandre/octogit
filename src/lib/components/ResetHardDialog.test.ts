@@ -53,10 +53,13 @@ describe("ResetHardDialog", () => {
       "listitem",
     );
     expect(files).toHaveLength(3);
-    expect(files[0]).toHaveTextContent("M");
     expect(files[0]).toHaveTextContent("src/a.ts");
-    expect(files[1]).toHaveTextContent("D");
-    expect(files[2]).toHaveTextContent("A");
+    expect(files.map((f) => f.textContent?.trim())).toEqual(["src/a.ts", "src/b.ts", "src/c.ts"]);
+    expect(files.map((f) => within(f).getByRole("img").getAttribute("title"))).toEqual([
+      "Modified",
+      "Deleted",
+      "Added",
+    ]);
     expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Hard reset" })).toBeInTheDocument();
   });

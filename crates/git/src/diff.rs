@@ -196,6 +196,7 @@ pub fn read_working_diff(path: &Path, file: &str, staged: bool) -> Result<FileDi
     let repo = gix::open(path).map_err(|_| GitError::NotARepository)?;
     let (old, new) = working_sides(&repo, path, file, staged)?;
     let status = match (&old, &new) {
+        (None, Some(_)) if !staged => ChangeStatus::Untracked,
         (None, Some(_)) => ChangeStatus::Added,
         (Some(_), None) => ChangeStatus::Deleted,
         _ => ChangeStatus::Modified,

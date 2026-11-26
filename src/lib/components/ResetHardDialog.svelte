@@ -7,7 +7,8 @@
   import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
   import { restoreFocus } from "../restoreFocus";
   import X from "@lucide/svelte/icons/x";
-  import type { ChangeStatusView, FileChangeView, LostCommitView } from "../bindings";
+  import type { FileChangeView, LostCommitView } from "../bindings";
+  import FileStatusIcon from "./FileStatusIcon.svelte";
 
   let {
     branch,
@@ -35,13 +36,6 @@
     /** Cancel ou Échap : ferme sans rien changer. */
     oncancel: () => void;
   } = $props();
-
-  const LETTERS: Record<ChangeStatusView, string> = {
-    modified: "M",
-    added: "A",
-    deleted: "D",
-    conflicted: "U",
-  };
 
   let dialog: HTMLElement | undefined = $state();
 
@@ -101,8 +95,7 @@
       <ul class="list" aria-label="Files">
         {#each files as file (file.path)}
           <li>
-            <span class="letter {file.status}" aria-label={file.status}>{LETTERS[file.status]}</span
-            >
+            <FileStatusIcon status={file.status} />
             {file.path}
           </li>
         {/each}
@@ -182,28 +175,6 @@
 
   .sha {
     color: var(--muted);
-  }
-
-  .letter {
-    flex: none;
-    width: 16px;
-    border-radius: 4px;
-    color: var(--on-label);
-    font-weight: 700;
-    text-align: center;
-  }
-
-  .modified {
-    background: var(--warning);
-  }
-
-  .added {
-    background: var(--success);
-  }
-
-  .deleted,
-  .conflicted {
-    background: var(--danger);
   }
 
   .error {

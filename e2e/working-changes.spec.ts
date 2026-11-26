@@ -65,8 +65,15 @@ for (const size of sizes) {
           .getByRole("listitem")
           .allTextContents()
       ).map((t) => t.replace(/\s+/g, " ").trim());
-    expect(await rows("Unstaged")).toEqual(["M file.txt", "A notes.txt"]);
-    expect(await rows("Staged")).toEqual(["M keep.txt"]);
+    expect(await rows("Unstaged")).toEqual(["file.txt", "notes.txt"]);
+    expect(await rows("Staged")).toEqual(["keep.txt"]);
+    const titles = (name: string) =>
+      panel(page)
+        .getByRole("list", { name, exact: true })
+        .getByRole("img")
+        .evaluateAll((els) => els.map((el) => el.getAttribute("title")));
+    expect(await titles("Unstaged")).toEqual(["Modified", "Untracked"]);
+    expect(await titles("Staged")).toEqual(["Modified"]);
   });
 }
 

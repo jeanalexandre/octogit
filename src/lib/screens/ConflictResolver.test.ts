@@ -11,6 +11,7 @@ const list = (
   resolved: string[],
   auto: string[],
   notMergeable: string[] = [],
+  autoStatus: Record<string, "modified" | "added" | "deleted" | "renamed"> = {},
 ): ConflictListView => ({
   ours,
   theirs,
@@ -30,6 +31,7 @@ const list = (
     ...auto.map((path) => ({
       path,
       group: "autoMerged" as const,
+      status: autoStatus[path] ?? ("modified" as const),
       mergeable: true,
       kind: null,
     })),
@@ -101,14 +103,29 @@ describe("resoudre-les-conflits CA-1 : fichiers par statut", () => {
     expect(within(group(/^Auto-merged/)).getByText("c.txt")).toBeTruthy();
   });
 
-  it("marks each status with a symbol and a word, not the color alone", async () => {
-    open(list(["a.txt"], ["r.txt"], ["c.txt"]));
+  it("marks each file with a 16 px status icon and a tooltip, not the color alone, and no ! or · mark", async () => {
+    open(
+      list(["a.txt"], ["r.txt"], ["c.txt", "n.txt", "d.txt", "m.txt"], [], {
+        "n.txt": "added",
+        "d.txt": "deleted",
+        "m.txt": "renamed",
+      }),
+    );
 
     await waitFor(() => expect(screen.getByText("Conflicted · 1")).toBeTruthy());
-    expect(within(group(/^Conflicted/)).getByText("!")).toBeTruthy();
-    expect(within(group(/^Resolved/)).getByText("✓")).toBeTruthy();
-    expect(within(group(/^Auto-merged/)).getByText("·")).toBeTruthy();
-    expect(within(group(/^Conflicted/)).getByText("Conflicted", { selector: ".sr" })).toBeTruthy();
+    const title = (name: RegExp) =>
+      within(group(name))
+        .getAllByRole("img")
+        .map((i) => i.getAttribute("title"));
+    expect(title(/^Conflicted/)).toEqual(["Conflict"]);
+    expect(title(/^Resolved/)).toEqual(["Resolved"]);
+    expect(title(/^Auto-merged/)).toEqual(["Modified", "Added", "Deleted", "Renamed"]);
+    for (const icon of screen.getAllByRole("img")) {
+      expect(icon.textContent?.trim()).toBe("");
+      expect(icon.querySelector("svg")?.getAttribute("width")).toBe("16");
+    }
+    expect(screen.queryByText("!")).toBeNull();
+    expect(screen.queryByText("·")).toBeNull();
   });
 
   it("selects the first conflicted file and shows it", async () => {

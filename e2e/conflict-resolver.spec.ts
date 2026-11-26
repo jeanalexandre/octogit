@@ -79,6 +79,14 @@ for (const size of sizes) {
     await expect(resolver(page).getByText("Conflicted · 2")).toBeVisible();
     await expect(resolver(page).getByText("Resolved · 0")).toBeVisible();
     await expect(resolver(page).getByText("Auto-merged · 1")).toBeVisible();
+    // Une icône de statut par fichier, sans marque « ! » ni « · » : ⚠ en Conflicted, le statut en Auto-merged.
+    const groupTitles = (group: RegExp) =>
+      resolver(page)
+        .getByRole("group", { name: group })
+        .getByRole("img")
+        .evaluateAll((els) => els.map((el) => el.getAttribute("title")));
+    expect(await groupTitles(/^Conflicted/)).toEqual(["Conflict", "Conflict"]);
+    expect(await groupTitles(/^Auto-merged/)).toEqual(["Modified"]);
     await expect(fileButton(page, "settings.txt")).toBeVisible();
     await expect(fileButton(page, "notes.txt")).toBeVisible();
     await fileButton(page, "settings.txt").click();

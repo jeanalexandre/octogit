@@ -401,7 +401,7 @@
       x = box.left;
       y = box.bottom;
     }
-    refMenu = { name: file.path, kind: "file", untracked: file.status === "added", x, y };
+    refMenu = { name: file.path, kind: "file", untracked: file.status === "untracked", x, y };
   }
 
   async function discardFile() {
@@ -1223,7 +1223,8 @@
       integrate: () => integrate(kind, source, receivingName),
       dirty: () =>
         workingTree !== null &&
-        (workingTree.staged.length > 0 || workingTree.unstaged.some((f) => f.status !== "added")),
+        (workingTree.staged.length > 0 ||
+          workingTree.unstaged.some((f) => f.status !== "added" && f.status !== "untracked")),
     });
   }
 

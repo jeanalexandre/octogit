@@ -202,4 +202,85 @@ for (const appearance of APPEARANCES) {
       AA_GRAPHIC,
     );
   });
+
+  test(`choisir-l-apparence CA-18 : CommitDetail et DiffView en ${name(appearance)}, chaque icône de statut tient 3:1 sur le fond de sa ligne`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1500, height: 900 });
+    await openHistory(page, appearance);
+    await page.getByRole("button", { name: "Rework files" }).click();
+    const detail = page.getByRole("region", { name: "Commit detail" });
+    await expectIconsContrast(detail, 3);
+    await detail.getByRole("button", { name: /file\.txt/ }).click();
+    await expectIconsContrast(page.getByRole("region", { name: "File diff" }), 1);
+  });
+
+  test(`choisir-l-apparence CA-18 : WorkingChanges et DiffView en mode travail en ${name(appearance)}, chaque icône de statut tient 3:1 sur le fond de sa ligne`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1500, height: 900 });
+    ws.rememberAppearance(appearance);
+    ws.rememberRecent([ws.repo("stage")]);
+    await page.goto(ws.url);
+    const panel = page.getByRole("region", { name: "Working changes" });
+    await expect(panel).toBeVisible();
+    await expectIconsContrast(panel, 2);
+    // Ligne sous le pointeur : fond selection.
+    const row = panel
+      .getByRole("list", { name: "Unstaged", exact: true })
+      .getByRole("button")
+      .first();
+    await row.hover();
+    await expectIconsContrast(row, 1);
+    await panel
+      .getByRole("list", { name: "Unstaged", exact: true })
+      .getByRole("button", { name: /lines\.txt/ })
+      .click();
+    await expectIconsContrast(page.getByRole("region", { name: "File diff" }), 1);
+  });
+
+  test(`choisir-l-apparence CA-18 : ConflictResolver en ${name(appearance)}, chaque icône de statut tient 3:1 sur le fond de sa ligne, sélectionnée ou non`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1500, height: 900 });
+    const repo = ws.repo("conflict-merge");
+    ws.attachWork(repo, FIXTURE_IDENTITY);
+    ws.rememberAppearance(appearance);
+    ws.rememberRecent([repo]);
+    await page.goto(ws.urlWithFetchInterval(3_600_000));
+    await page
+      .getByRole("navigation", { name: "Branches" })
+      .locator(".items")
+      .first()
+      .getByRole("button", { name: "develop" })
+      .click({ button: "right" });
+    await page
+      .getByRole("menuitem", { name: "Merge develop into feature/profiles", exact: true })
+      .click();
+    const resolver = page.getByRole("region", { name: "Resolve conflicts" });
+    await expect(resolver).toBeVisible();
+    const files = resolver.getByRole("navigation", { name: "Files in conflict" });
+    await expectIconsContrast(files, 3);
+    // Le premier fichier en conflit est sélectionné : sa ligne a le fond selection.
+    await expectIconsContrast(files.locator('button[aria-current="true"]'), 1);
+    // Mark as resolved : la ligne passe dans Resolved avec l'icône ✓.
+    await resolver.getByRole("button", { name: "Take all theirs", exact: true }).click();
+    await resolver.getByRole("button", { name: "Mark as resolved", exact: true }).click();
+    await expect(resolver.getByText("Resolved · 1")).toBeVisible();
+    await expect(files.getByRole("img", { name: "Resolved" })).toHaveCount(1);
+    await expectIconsContrast(files, 3);
+  });
+}
+
+/** Chaque icône de statut (au moins `min`) atteint 3:1 sur le fond réel de sa ligne. */
+async function expectIconsContrast(scope: Locator, min: number) {
+  const icons = scope.getByRole("img").locator("svg");
+  await expect(icons.first()).toBeVisible();
+  const count = await icons.count();
+  expect(count).toBeGreaterThanOrEqual(min);
+  for (let i = 0; i < count; i++) {
+    const icon = icons.nth(i);
+    const title = await icon.locator("xpath=..").getAttribute("title");
+    expect(await contrast(icon, "stroke"), `icône ${title}`).toBeGreaterThanOrEqual(AA_GRAPHIC);
+  }
 }

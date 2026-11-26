@@ -11,6 +11,8 @@ pub enum ChangeStatusView {
     Modified,
     Added,
     Deleted,
+    /// Fichier non suivi (arbre de travail non indexé et diff de travail seulement).
+    Untracked,
     /// Fichier en conflit après un Pop ou un Apply (arbre de travail seulement).
     Conflicted,
 }
@@ -60,6 +62,7 @@ pub fn commit_detail(path: &Path, id: &str) -> Result<CommitDetailView, String> 
                     octogit_git::ChangeStatus::Modified => ChangeStatusView::Modified,
                     octogit_git::ChangeStatus::Added => ChangeStatusView::Added,
                     octogit_git::ChangeStatus::Deleted => ChangeStatusView::Deleted,
+                    octogit_git::ChangeStatus::Untracked => ChangeStatusView::Untracked,
                     octogit_git::ChangeStatus::Conflicted => ChangeStatusView::Conflicted,
                 },
             })
@@ -122,6 +125,7 @@ fn file_diff_view(d: octogit_git::FileDiff) -> FileDiffView {
         octogit_git::ChangeStatus::Modified => ChangeStatusView::Modified,
         octogit_git::ChangeStatus::Added => ChangeStatusView::Added,
         octogit_git::ChangeStatus::Deleted => ChangeStatusView::Deleted,
+        octogit_git::ChangeStatus::Untracked => ChangeStatusView::Untracked,
         octogit_git::ChangeStatus::Conflicted => ChangeStatusView::Conflicted,
     };
     match d.content {

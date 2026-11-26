@@ -47,7 +47,7 @@ Remplacer toute lettre ou marque de statut de fichier (M / A / D / R, `!`, `✓`
 ## Interface à vérifier
 - **Écrans et états** : `History` : `CommitDetail` d'un commit aux fichiers modifiés, ajoutés, supprimés, renommés ; `WorkingChanges` aux fichiers Unstaged et Staged (modifié, ajouté, supprimé, renommé, non suivi, conflit de Pop) ; ligne sélectionnée et non sélectionnée. `DiffView` : modes commit, travail et indexé, fichier de chaque statut. `ResetHardDialog` avec 3 fichiers modifiés. `ConflictResolver` : groupes Conflicted, Resolved, Auto-merged. Infobulle au survol de chaque icône. Les quatre combinaisons Neon / Kraken × sombre / clair, Halo coché ou non.
 - **Tailles d'écran** : 1500×900 (portable au bureau, plein écran) ; 1920×1080 (second écran dédié à la maison, plein écran) ; 1280×720 (minimum de fenêtre, `stack.md`)
-- **Adresse** : `http://localhost:1420` (lancé par `pnpm dev:web`, port du créneau dans `.env.local` en worktree)
+- **Adresse** : `http://localhost:1421` (lancé par `pnpm dev:web`, port du créneau dans `.env.local` en worktree)
 
 ## Tests à écrire d'abord
 - [ ] explorer-l-historique CA-24 → `CommitDetail` : un fichier de chaque statut affiche l'icône de 16 px, aucune lettre M / A / D / R, infobulle « Modified », « Added », « Deleted », « Renamed »
@@ -75,9 +75,32 @@ Remplacer toute lettre ou marque de statut de fichier (M / A / D / R, `!`, `✓`
 - [ ] Documentation listée ci-dessus à jour
 - [ ] Verdict du reviewer : **validé**
 
+## Worktree
+- Chemin : `/Users/jaja/Dev/Perso/octogit-wt/S-72` ; branche `story/S-72` ; base `main`
+- Fichier d'environnement local : `.env.local` (créneau 1) : `OCTOGIT_PORT=1421`, `OCTOGIT_DATA_DIR=.dev-data/slot-1`
+- Commandes : `pnpm --dir <chemin> <script>`, `git -C <chemin> …`, sans préfixe
+
+## Décisions de l'humain
+### Après la revue 1
+- Renommages (→ « Renamed ») non détectés dans `CommitDetail`, `DiffView`, `WorkingChanges` : traité d'office comme « à décider » (changement de périmètre / de contrat, demande une story de détection via `/ksm:plan`). La story continue sans ce point : écart accepté provisoirement, → ne s'affiche que dans `ConflictResolver`. (d'office)
+- Problèmes 1 et 2 (statut `Untracked` absent du cœur, tests par cast) : traiter (d'office), passage 2.
+- `refs.spec.ts` CA-24 (assertion d'avant clic cassée, icônes jamais exécutées) : traiter (d'office), passage 2.
+
+### Après la revue 2
+- Mineur README.md:57 (« comptés comme ajoutés » obsolète) : traiter (d'office), passage 3.
+- Discard d'un fichier `git add -N` : texte « will be lost » au lieu de « will be deleted » : pris en compte (pour information).
+
 ## Journal
-- Référence : `<commit>`   <!-- Noté par /story avant le premier passage. En parallèle, sans objet : l'agent calcule git merge-base dans le worktree. -->
+- Référence : `cde262fb41db6c8634ffd06e7a1d85eac27cf0e1` (git merge-base main HEAD, worktree)
 
 <!-- Rempli par l'agent story-runner : une ligne par passage dev ou reviewer. -->
 | # | Agent | Résultat | Verdict |
 |---|---|---|---|
+| 1 | dev | terminé : FileStatusIcon, 5 écrans, ConflictEntry.status ; tests, lint, format, audit, build verts ; e2e 627/628 (refs.spec.ts:181 instable) | — |
+| 1 | reviewer (opus) | 2 bloquants : `Untracked` jamais produit (non suivi rendu `Added`), tests du ? par cast ; refs CA-24 cassé | à corriger |
+| 2 | dev | terminé : ChangeStatus::Untracked (cœur, vue, bindings), casts retirés, refs CA-24 réparé ; tests, lint, build verts ; e2e touchés 57/57 | — |
+| 2 | reviewer (opus) | 1 mineur (README.md:57) | validé |
+| 3 | dev | terminé : README.md:57 corrigé ; format:check vert | — |
+| 3 | reviewer | mineur levé, aucun problème | validé |
+
+Plan : détection des renommages dans `CommitDetail`, `DiffView` et `WorkingChanges` (icône → de CA-24, CA-42, CA-3, CA-31) : renvoi vers `/ksm:plan`.

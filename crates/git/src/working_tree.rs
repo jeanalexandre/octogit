@@ -17,7 +17,7 @@ use crate::{read_error, read_operation, ChangeStatus, FileChange, GitError};
 /// Fichiers modifiés de l'arbre de travail, triés par chemin.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct WorkingTree {
-    /// Modifiés, supprimés ou non suivis (non suivi : `Added`), par rapport à l'index.
+    /// Modifiés, supprimés ou non suivis (`Untracked` ; intention d'ajout : `Added`), par rapport à l'index.
     pub unstaged: Vec<FileChange>,
     /// Différences entre l'index et `HEAD`.
     pub staged: Vec<FileChange>,
@@ -86,7 +86,7 @@ pub fn read_working_tree(path: &Path) -> Result<WorkingTree, GitError> {
                 );
                 if entry.status == DirStatus::Untracked && is_file {
                     tree.unstaged
-                        .push(change(entry.rela_path.as_ref(), ChangeStatus::Added));
+                        .push(change(entry.rela_path.as_ref(), ChangeStatus::Untracked));
                 }
             }
             Item::IndexWorktree(WorktreeItem::Rewrite { .. }) => {}

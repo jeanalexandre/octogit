@@ -5,7 +5,8 @@
   import Pencil from "@lucide/svelte/icons/pencil";
   import Undo2 from "@lucide/svelte/icons/undo-2";
   import Wrench from "@lucide/svelte/icons/wrench";
-  import type { ChangeStatusView, CommitDetailView, MismatchView, RefView } from "../bindings";
+  import type { CommitDetailView, MismatchView, RefView } from "../bindings";
+  import FileStatusIcon from "./FileStatusIcon.svelte";
   import { formatAbsolute, formatRelative } from "../relativeTime";
 
   let {
@@ -135,12 +136,6 @@
       closeChooser(false);
   }
 
-  const LETTERS: Record<ChangeStatusView, string> = {
-    modified: "M",
-    added: "A",
-    deleted: "D",
-    conflicted: "U",
-  };
   const isMerge = $derived(detail.parents.length > 1);
   const lines = $derived(detail.message.replace(/\n+$/, "").split("\n"));
   const title = $derived(lines[0] ?? "");
@@ -350,7 +345,7 @@
     {#each detail.files as file, i (file.path)}
       <li>
         <button type="button" class="file" data-file={file.path} onclick={() => onopenfile?.(i)}>
-          <span class="status {file.status}" aria-label={file.status}>{LETTERS[file.status]}</span>
+          <FileStatusIcon status={file.status} />
           <span class="path">{file.path}</span>
         </button>
       </li>
@@ -642,30 +637,5 @@
   .file:focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: 1px;
-  }
-
-  .status {
-    display: inline-grid;
-    flex: none;
-    place-items: center;
-    width: 16px;
-    height: 16px;
-    border-radius: 4px;
-    color: var(--on-label);
-    font-size: 12px;
-    font-weight: 700;
-    line-height: 1;
-  }
-
-  .modified {
-    background: var(--warning);
-  }
-
-  .added {
-    background: var(--success);
-  }
-
-  .deleted {
-    background: var(--danger);
   }
 </style>

@@ -305,6 +305,15 @@
     const target = refs.find((r) => r.kind === "branch" && r.current)?.target;
     return commits.find((c) => c.id === target);
   });
+  /**
+   * Hauteur du trait WIP dans la liste : de son haut jusqu'au haut du nœud du dernier commit de la courante
+   * (nœud à 5 px du haut de sa ligne). `null` sans commit désigné par HEAD, ou s'il n'est pas dans les lignes.
+   */
+  const wipLinkHeight = $derived.by(() => {
+    if (!headCommit) return null;
+    const index = rows.findIndex((c) => c.id === headCommit.id);
+    return index < 0 ? null : index * ROW + 5;
+  });
   const wipLane = $derived(headCommit?.lane ?? 0);
   const wipColor = $derived(headCommit?.color ?? 0);
   const wipLabel = $derived(
@@ -471,6 +480,7 @@
                     name={labels[0].name}
                     variant={labels[0].variant}
                     published={labels[0].published}
+                    current={labels[0].current}
                     color={commit.color}
                     onclick={onrefclick}
                     ondblclick={onrefdblclick}
@@ -485,6 +495,7 @@
                           name={label.name}
                           variant={label.variant}
                           published={label.published}
+                          current={label.current}
                           color={commit.color}
                           full
                           onclick={onrefclick}
@@ -597,6 +608,21 @@
             </div>
           </div>
         {/each}
+        {#if wip && wipLinkHeight !== null && x(wipLane) < graphWidth}
+          <!-- Après les lignes : le trait passe devant les lanes ; son contour de la couleur du fond interrompt la lane croisée. -->
+          <div class="wip-link-layer" style="grid-template-columns: {REFS_WIDTH} {graphWidth}px">
+            <svg
+              data-wip-link
+              width={graphWidth}
+              height={wipLinkHeight}
+              aria-hidden="true"
+              style="--lane: var(--lane-{wipColor + 1})"
+            >
+              <path class="wip-link-gap" d="M{x(wipLane)} 0V{wipLinkHeight}" />
+              <path class="wip-link-line" d="M{x(wipLane)} 0V{wipLinkHeight}" />
+            </svg>
+          </div>
+        {/if}
       </div>
     </div>
     <!-- Un séparateur focusable (valeurs, flèches) est un « window splitter » d'ARIA 1.2 : un widget, que la règle de Svelte ne reconnaît pas. -->
@@ -766,6 +792,32 @@
 
   /* Lien en pointillés du nœud WIP vers le commit que HEAD désigne. */
   .link {
+    stroke-dasharray: 3 3;
+  }
+
+  /* Trait WIP dans la liste : une seule couche, hors de la virtualisation, qui ne reçoit aucun geste. */
+  .wip-link-layer {
+    position: absolute;
+    z-index: 1;
+    top: 0;
+    left: 0;
+    right: 0;
+    display: grid;
+    pointer-events: none;
+  }
+
+  .wip-link-layer svg {
+    position: static;
+    grid-column: 2;
+  }
+
+  path.wip-link-gap {
+    stroke: var(--surface);
+    stroke-width: 4;
+    filter: none;
+  }
+
+  path.wip-link-line {
     stroke-dasharray: 3 3;
   }
 

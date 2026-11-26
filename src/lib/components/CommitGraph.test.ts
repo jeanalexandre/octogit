@@ -105,6 +105,75 @@ describe("CommitGraph selection frame", () => {
   });
 });
 
+describe("CommitGraph WIP link", () => {
+  const headRef = (letter: string) => ({
+    name: "main",
+    kind: "branch" as const,
+    target: letter.repeat(40),
+    current: true,
+    upstream: null,
+    ahead: 0,
+    behind: 0,
+  });
+
+  function renderWip(wip: { count: number } | null, head = "c") {
+    return render(CommitGraph, {
+      commits: [commit("a", "One"), commit("b", "Two"), commit("c", "Three"), commit("d", "Four")],
+      refs: [headRef(head)],
+      selected: null,
+      hiddenColumns: [],
+      wip,
+      onselect: vi.fn(),
+      onhidecolumns: vi.fn(),
+    });
+  }
+
+  it("explorer-l-historique CA-39: a dashed link in the lane colour of the current branch goes from the WIP row to the last commit, drawn after the rows", () => {
+    renderWip({ count: 1 });
+    const link = document.querySelector("[data-wip-link]") as SVGElement;
+    expect(link).not.toBeNull();
+    expect(link.querySelector("path.wip-link-line")).not.toBeNull();
+    expect(link.getAttribute("height")).toBe(String(2 * 34 + 5));
+    expect(link.style.getPropertyValue("--lane")).toBe("var(--lane-1)");
+    const rows = [...document.querySelectorAll(".spacer > .row")];
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows[rows.length - 1].compareDocumentPosition(link)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+  });
+
+  it("explorer-l-historique CA-39: the link spans rows that are not rendered, up to the last commit of a long history", () => {
+    const many = Array.from({ length: 300 }, (_, i) => ({
+      ...commit("a", `Commit ${i}`),
+      id: String(i).padStart(40, "0"),
+    }));
+    render(CommitGraph, {
+      commits: many,
+      refs: [{ ...headRef("0"), target: many[250].id }],
+      selected: null,
+      hiddenColumns: [],
+      wip: { count: 1 },
+      onselect: vi.fn(),
+      onhidecolumns: vi.fn(),
+    });
+    expect(document.querySelectorAll(".spacer > .row").length).toBeLessThan(250);
+    const link = document.querySelector("[data-wip-link]") as SVGElement;
+    expect(link.getAttribute("height")).toBe(String(250 * 34 + 5));
+  });
+
+  it("explorer-l-historique CA-39: a clean tree has neither a WIP node nor a link", () => {
+    renderWip(null);
+    expect(document.querySelector("[data-wip-link]")).toBeNull();
+    expect(document.querySelector("[data-node][data-wip]")).toBeNull();
+  });
+
+  it("explorer-l-historique CA-39: with the last commit on the first row, the link still reaches its node", () => {
+    renderWip({ count: 1 }, "a");
+    expect(document.querySelector("[data-wip-link]")?.getAttribute("height")).toBe("5");
+    expect(document.querySelector("[data-node][data-wip]")).not.toBeNull();
+  });
+});
+
 describe("CommitGraph date tooltip", () => {
   it("explorer-l-historique CA-15: the absolute date shows when the summary button has the focus and goes away on blur", async () => {
     renderGraph();

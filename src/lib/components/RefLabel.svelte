@@ -1,6 +1,7 @@
 <script lang="ts">
   import Archive from "@lucide/svelte/icons/archive";
   import Cloud from "@lucide/svelte/icons/cloud";
+  import Crosshair from "@lucide/svelte/icons/crosshair";
   import Monitor from "@lucide/svelte/icons/monitor";
   import Tag from "@lucide/svelte/icons/tag";
   import { untrack } from "svelte";
@@ -17,6 +18,7 @@
     variant,
     color = 0,
     published = false,
+    current = false,
     full = false,
     ondblclick,
     oncontextmenu,
@@ -40,6 +42,8 @@
     color?: number;
     /** Branche locale dont la distante suivie désigne le même commit. */
     published?: boolean;
+    /** Branche locale courante : icône cible à la place de l'ordinateur, nom en gras. */
+    current?: boolean;
     /** Étiquette entière (flottante) : le nom n'est jamais coupé. Sinon il l'est en fin, par « … ». */
     full?: boolean;
     /** Double-clic sur l'étiquette : rappel avec le nom de sa ref (le geste lui-même vient avec S-25). */
@@ -121,7 +125,9 @@
   <span
     class="ref {variant}"
     class:full
+    class:current={current && local}
     data-ref
+    data-current={current && local ? "" : undefined}
     data-variant={variant}
     data-full={full ? "" : undefined}
     title={name}
@@ -132,7 +138,10 @@
     ondblclick={() => ondblclick?.(name)}
     oncontextmenu={(event) => oncontextmenu?.(name, event)}
     ><span class="name">{name}</span>
-    {#if local}<span class="icon" data-icon="local"><Monitor size={14} strokeWidth={1.8} /></span
+    {#if local && current}<span class="icon" data-icon="current"
+        ><Crosshair size={14} strokeWidth={1.8} /></span
+      >{:else if local}<span class="icon" data-icon="local"
+        ><Monitor size={14} strokeWidth={1.8} /></span
       >{/if}
     {#if published || variant === "remote"}<span class="icon" data-icon="remote"
         ><Cloud size={14} strokeWidth={1.8} /></span
@@ -231,9 +240,14 @@
     border: 1.5px solid transparent;
     border-radius: 5px;
     font-size: 12px;
-    font-weight: 600;
+    font-weight: 400;
     line-height: 16px;
     white-space: nowrap;
+  }
+
+  /* Nom en gras : la branche courante se lit aussi sans la couleur ni l'icône. */
+  .current .name {
+    font-weight: 700;
   }
 
   /* Étiquette flottante : entière, rien n'est coupé. */

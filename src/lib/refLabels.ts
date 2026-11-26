@@ -5,6 +5,8 @@ export type RefLabelData = {
   variant: "synced" | "ahead" | "remote" | "tag" | "stash";
   /** Branche locale dont la distante suivie désigne le même commit : elle porte aussi l'icône nuage. */
   published: boolean;
+  /** Branche locale courante (HEAD) : icône cible et nom en gras. */
+  current: boolean;
 };
 
 /** Rang d'affichage : courante, locale, distante seule, tag, stash. */
@@ -50,6 +52,7 @@ export function labelsByCommit(refs: RefView[]): Record<string, RefLabelData[]> 
             : "synced"
           : ref.kind,
       published: ref.kind === "branch" && published.includes(ref.name),
+      current: ref.kind === "branch" && ref.current,
     });
   }
   return map;

@@ -215,6 +215,35 @@ describe("RefLabel", () => {
     });
   });
 
+  it("explorer-l-historique CA-40: the current branch carries the crosshair icon instead of the local icon, with its name marked bold", () => {
+    const { container } = render(RefLabel, {
+      name: "feature/profiles",
+      variant: "synced",
+      published: true,
+      current: true,
+    });
+    const label = container.querySelector("[data-ref]") as HTMLElement;
+    expect(label).toHaveAttribute("data-current");
+    expect(
+      [...label.querySelectorAll("[data-icon]")].map((i) => (i as HTMLElement).dataset.icon),
+    ).toEqual(["current", "remote"]);
+    expect(label.querySelectorAll("svg")).toHaveLength(2);
+  });
+
+  it("explorer-l-historique CA-40: another local branch and an origin label keep their icons and are not marked current", () => {
+    const local = render(RefLabel, { name: "develop", variant: "synced" });
+    const localLabel = local.container.querySelector("[data-ref]") as HTMLElement;
+    expect(localLabel).not.toHaveAttribute("data-current");
+    expect(localLabel.querySelector("[data-icon=local]")).not.toBeNull();
+    expect(localLabel.querySelector("[data-icon=current]")).toBeNull();
+    local.unmount();
+    const remote = render(RefLabel, { name: "origin/feature/profiles", variant: "remote" });
+    const remoteLabel = remote.container.querySelector("[data-ref]") as HTMLElement;
+    expect(remoteLabel).not.toHaveAttribute("data-current");
+    expect(remoteLabel.querySelector("[data-icon=remote]")).not.toBeNull();
+    expect(remoteLabel.querySelector("[data-icon=current]")).toBeNull();
+  });
+
   it("explorer-l-historique CA-8: a remote-only label carries the cloud icon, a tag the tag icon, a stash the archive icon", () => {
     expect(icons({ variant: "remote" })).toEqual({ found: ["remote"], drawn: 1 });
     expect(icons({ variant: "tag" })).toEqual({ found: ["tag"], drawn: 1 });

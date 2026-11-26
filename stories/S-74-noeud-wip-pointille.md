@@ -57,7 +57,20 @@ Le nœud de la ligne WIP devient un cercle vide en pointillé relié au dernier 
 - [ ] Verdict du reviewer : **validé**
 
 ## Journal
-- Référence : `<commit>`
+- Référence : `f917e4b`
 
 | # | Agent | Résultat | Verdict |
 |---|---|---|---|
+| 1 | dev | terminé (passage 1) : tests, lint, build verts ; fixture `wip-crossing.sh`, trait WIP en couche SVG, `RefLabel` courante ◎ | — |
+| 2 | reviewer | revue 1 : `stories/S-74-revue-1.md` | validé (1 mineur) |
+| 3 | dev | terminé (passage 2) : `.wip-link-gap` 6 vers 4, qualité verte | — |
+| 4 | reviewer | revue 2 : `stories/S-74-revue-2.md` | validé (mineur résiduel acceptable) |
+
+## Décisions de l'humain
+
+### Après la revue 1
+- Mineur 1 (contour du trait WIP, thème sombre) : traiter (d'office), passage 2.
+- Graisse de base des `RefLabel` 600 vers 400 : pris en compte (pour information).
+
+### Après la revue 2
+- Mineur 1 résiduel (bande étroite du contour en thème sombre, presque invisible à l'échelle 1) : conservé (d'office), la revue 2 n'exige aucun correctif ; l'éliminer demanderait de suivre le fond réel de chaque ligne.

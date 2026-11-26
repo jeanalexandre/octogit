@@ -84,6 +84,7 @@ export class Workspace {
       | "large"
       | "search"
       | "wip"
+      | "wip-crossing"
       | "stage",
     name = "my-repo",
   ): string {

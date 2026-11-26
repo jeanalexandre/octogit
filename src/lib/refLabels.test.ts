@@ -53,6 +53,18 @@ describe("labelsByCommit", () => {
     expect(labels["a".repeat(40)][0].variant).toBe("ahead");
   });
 
+  it("explorer-l-historique CA-40: only the current local branch is flagged current", () => {
+    const labels = labelsByCommit([
+      ref({ name: "feat", current: true }),
+      ref({ name: "other" }),
+      ref({ name: "origin/feat", kind: "remote" }),
+    ])["a".repeat(40)];
+    expect(labels.map((l) => [l.name, l.current])).toEqual([
+      ["feat", true],
+      ["other", false],
+    ]);
+  });
+
   it("synchroniser CA-13: a current branch without upstream is ahead (not published), and synced once it tracks a branch", () => {
     const unpublished = labelsByCommit([ref({ name: "local-only", current: true })]);
     expect(unpublished["a".repeat(40)][0].variant).toBe("ahead");

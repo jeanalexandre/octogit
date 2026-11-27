@@ -72,7 +72,7 @@ Précisions du plan (périmètre de la story) : seuil 50 % ; `CommitDetail` et `
 - [ ] Verdict du reviewer : **validé**
 
 ## Journal
-- Référence : `<commit>`
+- Référence : `24be5ed`
 
 | # | Agent | Résultat | Verdict |
 |---|---|---|---|

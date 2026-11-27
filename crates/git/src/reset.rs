@@ -110,8 +110,26 @@ pub fn reset_hard_loss(path: &Path, target: &str) -> Result<ResetLoss, GitError>
         files.push(f.clone());
     }
     for f in &tree.staged {
-        if !files.iter().any(|known| known.path == f.path) {
-            files.push(f.clone());
+        // Pas de détection de renommage dans ce dialogue : un renommage indexé redevient Deleted + Added.
+        let split = match &f.old_path {
+            Some(old) if f.status == ChangeStatus::Renamed => vec![
+                FileChange {
+                    path: old.clone(),
+                    old_path: None,
+                    status: ChangeStatus::Deleted,
+                },
+                FileChange {
+                    path: f.path.clone(),
+                    old_path: None,
+                    status: ChangeStatus::Added,
+                },
+            ],
+            _ => vec![f.clone()],
+        };
+        for entry in split {
+            if !files.iter().any(|known| known.path == entry.path) {
+                files.push(entry);
+            }
         }
     }
     files.sort_by(|a, b| a.path.cmp(&b.path));

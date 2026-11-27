@@ -34,11 +34,13 @@ fn change(path: &gix::bstr::BStr, status: ChangeStatus) -> FileChange {
     FileChange {
         path: path.to_string(),
         status,
+        old_path: None,
     }
 }
 
-/// Lit l'arbre de travail du dépôt `path` : lecture seule (l'index n'est pas réécrit), sans
-/// détection de renommage, fichiers non suivis listés un à un.
+/// Lit l'arbre de travail du dépôt `path` : lecture seule (l'index n'est pas réécrit), renommages
+/// détectés seulement dans l'index contre `HEAD` (un déplacement non indexé reste supprimé et non suivi),
+/// fichiers non suivis listés un à un.
 pub fn read_working_tree(path: &Path) -> Result<WorkingTree, GitError> {
     use gix::dir::entry::Status as DirStatus;
     use gix::status::index_worktree::Item as WorktreeItem;
@@ -51,7 +53,9 @@ pub fn read_working_tree(path: &Path) -> Result<WorkingTree, GitError> {
         .map_err(|e| read_error(&e))?
         .untracked_files(gix::status::UntrackedFiles::Files)
         .index_worktree_rewrites(None)
-        .tree_index_track_renames(gix::status::tree_index::TrackRenames::Disabled);
+        .tree_index_track_renames(gix::status::tree_index::TrackRenames::Given(
+            gix::diff::Rewrites::default(),
+        ));
     let mut tree = WorkingTree::default();
     for item in platform
         .into_iter(Vec::<gix::bstr::BString>::new())
@@ -92,6 +96,20 @@ pub fn read_working_tree(path: &Path) -> Result<WorkingTree, GitError> {
             Item::IndexWorktree(WorktreeItem::Rewrite { .. }) => {}
             Item::TreeIndex(diff) => {
                 use gix::diff::index::Change as Staged;
+                if let Staged::Rewrite {
+                    source_location,
+                    location,
+                    copy: false,
+                    ..
+                } = &diff
+                {
+                    tree.staged.push(FileChange {
+                        path: location.to_string(),
+                        status: ChangeStatus::Renamed,
+                        old_path: Some(source_location.to_string()),
+                    });
+                    continue;
+                }
                 let status = match diff {
                     Staged::Addition { .. } => ChangeStatus::Added,
                     Staged::Deletion { .. } => ChangeStatus::Deleted,

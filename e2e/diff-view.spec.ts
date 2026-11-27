@@ -100,6 +100,35 @@ test("explorer-l-historique CA-27 : File i / n, suivant puis précédent affiche
   await expect(view.getByRole("button", { name: "Previous file" })).toBeDisabled();
 });
 
+test("explorer-l-historique CA-24 et CA-42 : un renommage est une seule ligne au nouveau chemin, avec l'icône Renamed dans CommitDetail et en tête de DiffView", async ({
+  page,
+}) => {
+  ws.rememberRecent([ws.repo("rename")]);
+  await page.goto(ws.url);
+  await page.getByRole("button", { name: "Move files" }).click();
+  await expect(panel(page).getByRole("heading", { name: "Move files" })).toBeVisible();
+
+  const rows = panel(page).getByRole("listitem");
+  await expect(rows).toHaveText(["docs/notes.txt", "report-v2.txt", "small.txt", "tiny.txt"]);
+  const titles = await panel(page)
+    .getByRole("img")
+    .evaluateAll((els) => els.map((el) => el.getAttribute("title")));
+  expect(titles).toEqual(["Renamed", "Renamed", "Deleted", "Added"]);
+
+  await openFile(page, "docs/notes.txt");
+  const view = diffView(page);
+  await expect(view).toContainText("File 1 / 4");
+  await expect(view.locator("header").getByRole("img")).toHaveAttribute("title", "Renamed");
+  await expect(view.locator("header .path")).toHaveText("docs/notes.txt");
+  await expect(view.locator("[data-kind=removed], [data-kind=added]")).toHaveCount(0);
+
+  await view.getByRole("button", { name: "Next file" }).click();
+  await expect(view).toContainText("File 2 / 4");
+  await expect(view.locator("header .path")).toHaveText("report-v2.txt");
+  await expect(before(page).locator("[data-kind=removed]")).toHaveText(["3 − report line 03"]);
+  await expect(after(page).locator("[data-kind=added]")).toHaveText(["3 + report line 03 edited"]);
+});
+
 test("explorer-l-historique CA-28 : un seul côté pour un ajout ou une suppression, l'état binaire pour un binaire", async ({
   page,
 }) => {

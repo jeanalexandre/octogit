@@ -72,6 +72,8 @@
 
   const working = $derived(mode !== "commit");
   const verb = $derived(mode === "staged" ? "Unstage" : "Stage");
+  /** Un renommage indexé ne se désindexe que en entier : ni bloc ni lignes (seul Unstage file reste). */
+  const wholeFileOnly = $derived(mode === "staged" && files[index].status === "renamed");
 
   /** Au-delà de ce nombre de lignes rendues, le diff est replié : rien n'est rendu avant « Show diff ». */
   const LINE_LIMIT = 5000;
@@ -312,7 +314,7 @@
         <button
           type="button"
           class="control"
-          disabled={selected.length === 0 || busy}
+          disabled={selected.length === 0 || busy || wholeFileOnly}
           onclick={() => run(selected)}>{@render verbIcon()}{verb} selected lines</button
         >
       {/if}
@@ -374,8 +376,11 @@
                 {@const block = blocks.find((b) => b[0] === i)!}
                 <div class="hunk bar">
                   <span>Hunk {blocks.indexOf(block) + 1} / {blocks.length}</span>
-                  <button type="button" class="control" disabled={busy} onclick={() => run(block)}
-                    >{@render verbIcon()}{verb} hunk</button
+                  <button
+                    type="button"
+                    class="control"
+                    disabled={busy || wholeFileOnly}
+                    onclick={() => run(block)}>{@render verbIcon()}{verb} hunk</button
                   >
                 </div>
               {/if}

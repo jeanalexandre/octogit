@@ -102,6 +102,31 @@ describe("DiffView, working modes", () => {
     });
   }
 
+  it("preparer-un-commit CA-31: a staged rename shows the Renamed icon, and only Unstage file stays enabled", async () => {
+    const renamed: FileChangeView[] = [
+      { path: "docs/lines.txt", oldPath: "lines.txt", status: "renamed" },
+    ];
+    const loadDiff = vi.fn(async () => ({
+      ...lines,
+      path: "docs/lines.txt",
+      oldPath: "lines.txt",
+      status: "renamed" as const,
+    }));
+    const { apply } = open("staged", 0, { files: renamed, loadDiff });
+    await screen.findByText("L02");
+    const header = document.querySelector("header") as HTMLElement;
+    expect(within(header).getByRole("img")).toHaveAttribute("title", "Renamed");
+    expect(header).toHaveTextContent("docs/lines.txt");
+    for (const hunk of screen.getAllByRole("button", { name: "Unstage hunk" })) {
+      expect(hunk).toBeDisabled();
+    }
+    await fireEvent.click(screen.getAllByRole("button", { name: "Select added line 2" })[0]);
+    expect(screen.getByRole("button", { name: "Unstage selected lines" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Unstage file" })).toBeEnabled();
+    await fireEvent.click(screen.getByRole("button", { name: "Unstage file" }));
+    expect(apply).toHaveBeenCalledWith({ file: "docs/lines.txt", lines: null });
+  });
+
   it("preparer-un-commit CA-6: the working mode is unified with Stage file, one Stage hunk per block and File i / n", async () => {
     open("work");
     await screen.findByText("L02");

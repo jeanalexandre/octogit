@@ -16,6 +16,7 @@ mod operation;
 mod pull;
 mod push;
 mod rebase_plan;
+mod rename;
 mod reset;
 mod rewrite;
 mod stage;
@@ -153,12 +154,17 @@ pub enum ChangeStatus {
     Untracked,
     /// Fichier en conflit (Pop ou Apply d'un stash) : seul l'arbre de travail en rend.
     Conflicted,
+    /// Fichier renommé (seuil de similarité par défaut de Git) : `FileChange::old_path` porte l'ancien chemin.
+    /// Seuls un commit et l'index contre `HEAD` en rendent ; un déplacement non indexé reste `Deleted` et `Untracked`.
+    Renamed,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileChange {
     pub path: String,
     pub status: ChangeStatus,
+    /// Ancien chemin d'un fichier `Renamed` ; `None` sinon.
+    pub old_path: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -175,7 +181,8 @@ pub struct CommitDetailInfo {
     /// Identifiants des parents, le premier parent d'abord.
     pub parents: Vec<String>,
     /// Fichiers modifiés, triés par chemin. Pour un merge : par rapport au premier parent.
-    /// Pour un commit racine : tous ses fichiers, ajoutés. Sans détection de renommage.
+    /// Pour un commit racine : tous ses fichiers, ajoutés. Un renommage (similarité d'au moins 50 %)
+    /// n'est listé qu'une fois, sous son nouveau chemin, avec `old_path`.
     pub files: Vec<FileChange>,
 }
 
@@ -431,6 +438,7 @@ pub fn read_commit_detail(path: &Path, id: &str) -> Result<CommitDetailInfo, Git
     };
     let mut files = Vec::new();
     diff_trees(&repo, before, Some(tree), "", &mut files)?;
+    rename::apply_renames(&mut files, &rename::commit_renames(path, id)?);
     files.sort_by(|a, b| a.path.cmp(&b.path));
     Ok(CommitDetailInfo {
         id: id.to_string(),
@@ -502,6 +510,7 @@ fn diff_trees(
                         out.push(FileChange {
                             path,
                             status: ChangeStatus::Modified,
+                            old_path: None,
                         });
                     }
                 }
@@ -524,6 +533,7 @@ fn whole(
         out.push(FileChange {
             path: path.to_string(),
             status,
+            old_path: None,
         });
         return Ok(());
     }

@@ -32,7 +32,9 @@ fn view(files: Vec<octogit_git::FileChange>) -> Vec<FileChangeView> {
         .into_iter()
         .map(|f| FileChangeView {
             path: f.path,
+            old_path: f.old_path,
             status: match f.status {
+                octogit_git::ChangeStatus::Renamed => ChangeStatusView::Renamed,
                 octogit_git::ChangeStatus::Modified => ChangeStatusView::Modified,
                 octogit_git::ChangeStatus::Added => ChangeStatusView::Added,
                 octogit_git::ChangeStatus::Deleted => ChangeStatusView::Deleted,

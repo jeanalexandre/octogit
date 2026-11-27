@@ -8,6 +8,7 @@ use std::process::{Command, Stdio};
 use crate::diff::{
     check_file, head_content, index_entry, raw_lines, text_diff, working_sides, DiffLineKind,
 };
+use crate::rename::{old_path_of, staged_renames};
 use crate::working_tree::{read_working_tree, remember};
 use crate::{GitError, WorkingTree};
 
@@ -57,9 +58,14 @@ pub fn stage_file(path: &Path, file: &str) -> Result<WorkingTree, GitError> {
     done(path)
 }
 
-/// Unstage file : le fichier revient à `HEAD` dans l'index ; l'arbre de travail est intact.
+/// Unstage file : le fichier revient à `HEAD` dans l'index ; l'arbre de travail est intact. Pour le nouveau
+/// chemin d'un renommage indexé, l'ancien chemin revient aussi à `HEAD` (le renommage est défait en entier).
 pub fn unstage_file(path: &Path, file: &str) -> Result<WorkingTree, GitError> {
     check_file(file)?;
+    if let Some(old) = old_path_of(&staged_renames(path)?, file) {
+        git(path, &["reset", "--quiet", "--", &old, file], None)?;
+        return done(path);
+    }
     let repo = gix::open(path).map_err(|_| GitError::NotARepository)?;
     if head_content(&repo, file)?.is_some() {
         git(path, &["reset", "--quiet", "--", file], None)?;
@@ -95,6 +101,11 @@ fn move_lines(
     check_file(file)?;
     if selected.is_empty() {
         return Err(GitError::Read("No line selected".to_string()));
+    }
+    if staged && old_path_of(&staged_renames(path)?, file).is_some() {
+        return Err(GitError::Read(
+            "A renamed file is unstaged as a whole".to_string(),
+        ));
     }
     let repo = gix::open(path).map_err(|_| GitError::NotARepository)?;
     let (old, new) = working_sides(&repo, path, file, staged)?;

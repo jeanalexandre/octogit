@@ -184,6 +184,21 @@ describe("CommitDetail", () => {
     }
   });
 
+  it("explorer-l-historique CA-24: a renamed file is listed once, under its new path only, with the Renamed icon", () => {
+    const moved = {
+      ...detail,
+      files: [{ path: "docs/notes.txt", oldPath: "notes.txt", status: "renamed" as const }],
+    };
+    render(CommitDetail, { detail: moved });
+    const panel = screen.getByRole("region", { name: "Commit detail" });
+    const files = within(panel).getAllByRole("listitem");
+    expect(files.map((f) => f.textContent?.replace(/\s+/g, " ").trim())).toEqual([
+      "docs/notes.txt",
+    ]);
+    expect(within(panel).getByRole("img", { name: "Renamed" })).toHaveAttribute("title", "Renamed");
+    expect(panel).not.toHaveTextContent("notes.txt →");
+  });
+
   it("explorer-l-historique CA-26: a click on a file asks to open its diff by its rank in the list", async () => {
     const onopenfile = vi.fn();
     render(CommitDetail, { detail, onopenfile });

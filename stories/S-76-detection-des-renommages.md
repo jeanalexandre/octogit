@@ -26,6 +26,16 @@ Précisions du plan (périmètre de la story) : seuil 50 % ; `CommitDetail` et `
 1. Unstage / Discard d'une ligne renommée de `WorkingChanges` : 1a, ils agissent sur l'ancien et le nouveau chemin ensemble (décision de l'humain du 27/11/2026)
 2. Unstage hunk / Unstage selected lines dans `DiffView` indexé sur un renommage : 2a, désactivés pour un renommage, seul Unstage file reste (décision de l'humain du 27/11/2026)
 
+### Après la revue 1 (27/11/2026)
+- Bloquant 1 (`reset_hard_loss` rend un renommage) : corriger au passage 2.
+- Mineur 2 (test Rust du refus d'`unstage_lines` sur renommage) : traiter (d'office), passage 2.
+- Mineur 3 (`#[specta(optional)]` sur `FileChangeView.old_path`) : traiter (d'office), passage 2.
+- À décider : renommage pur en `DiffView` indexé affiche « No more changes in this file » (état non décrit par `ux.md`) : en attente de l'humain, la story continue sans lui (« À décider »).
+- Appariement différent gix / `git diff-index -M` sur contenus supprimés identiques : pris en compte (pour information).
+
+### Après la revue 2 (27/11/2026)
+- Mineur 1 (scission `_Serialize` / `_Deserialize` des bindings) : non traité (d'office). `dev` a essayé `#[specta(optional)]`, `#[serde(default, skip_serializing_if)]` et aucun attribut : la scission vient du `Deserialize` de `FileChangeView`, que `WorkingTreeView` et `ResetLossView` dérivent aussi. La lever demande de retirer `Deserialize` de toute la chaîne, hors fiche. Les deux variantes sont identiques ; va dans « À décider ».
+
 ## Outillage
 - Tests ciblés : Vitest `pnpm test:js <fichier> [-t <nom>]` ; Rust `pnpm test:rs -p <crate> [<filtre>]` ; Playwright `pnpm e2e <fichier> [-g <nom>]` (lit `.env.local`)
 - Environnement local : `pnpm dev:web` (interface sur `http://localhost:1420`, pont de test et dépôts d'exemple) ; `pnpm tauri dev` pour l'application
@@ -76,3 +86,7 @@ Précisions du plan (périmètre de la story) : seuil 50 % ; `CommitDetail` et `
 
 | # | Agent | Résultat | Verdict |
 |---|---|---|---|
+| 1 | dev | terminé : 19 fichiers, tests/lint/build verts ; détection par le binaire `git` (`crates/git/src/rename.rs`) | — |
+| 1 | reviewer | 1 bloquant (`ResetHardDialog` affiche un renommage, hors périmètre), 2 mineurs, 1 à décider | à corriger (`stories/S-76-revue-1.md`) |
+| 2 | dev | terminé : bloquant 1 levé, test du refus d'`unstage_lines` ; mineur 3 non atteint (cause : `Deserialize` de `FileChangeView`) | — |
+| 2 | reviewer | 1 mineur (scission `_Serialize` / `_Deserialize` des bindings) | validé (`stories/S-76-revue-2.md`) |

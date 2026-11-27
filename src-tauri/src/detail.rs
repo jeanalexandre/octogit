@@ -15,12 +15,17 @@ pub enum ChangeStatusView {
     Untracked,
     /// Fichier en conflit après un Pop ou un Apply (arbre de travail seulement).
     Conflicted,
+    /// Fichier renommé (commit, ou index contre `HEAD`) : le nouveau chemin est celui de la ligne.
+    Renamed,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct FileChangeView {
     pub path: String,
+    /// Ancien chemin d'un fichier renommé, absent sinon.
+    #[specta(optional)]
+    pub old_path: Option<String>,
     pub status: ChangeStatusView,
 }
 
@@ -58,7 +63,9 @@ pub fn commit_detail(path: &Path, id: &str) -> Result<CommitDetailView, String> 
             .into_iter()
             .map(|f| FileChangeView {
                 path: f.path,
+                old_path: f.old_path,
                 status: match f.status {
+                    octogit_git::ChangeStatus::Renamed => ChangeStatusView::Renamed,
                     octogit_git::ChangeStatus::Modified => ChangeStatusView::Modified,
                     octogit_git::ChangeStatus::Added => ChangeStatusView::Added,
                     octogit_git::ChangeStatus::Deleted => ChangeStatusView::Deleted,
@@ -94,6 +101,9 @@ pub struct DiffLineView {
 #[serde(rename_all = "camelCase")]
 pub struct FileDiffView {
     pub path: String,
+    /// Ancien chemin d'un fichier renommé, absent sinon : le nouveau chemin seul s'affiche.
+    #[specta(optional)]
+    pub old_path: Option<String>,
     pub status: ChangeStatusView,
     /// Fichier binaire : `lines` est vide, seules les tailles sont connues.
     pub binary: bool,
@@ -122,6 +132,7 @@ pub fn working_file_diff(path: &Path, file: &str, staged: bool) -> Result<FileDi
 
 fn file_diff_view(d: octogit_git::FileDiff) -> FileDiffView {
     let status = match d.status {
+        octogit_git::ChangeStatus::Renamed => ChangeStatusView::Renamed,
         octogit_git::ChangeStatus::Modified => ChangeStatusView::Modified,
         octogit_git::ChangeStatus::Added => ChangeStatusView::Added,
         octogit_git::ChangeStatus::Deleted => ChangeStatusView::Deleted,
@@ -131,6 +142,7 @@ fn file_diff_view(d: octogit_git::FileDiff) -> FileDiffView {
     match d.content {
         octogit_git::FileDiffContent::Binary { old_size, new_size } => FileDiffView {
             path: d.path,
+            old_path: d.old_path,
             status,
             binary: true,
             old_size: old_size.map(|s| s as f64),
@@ -139,6 +151,7 @@ fn file_diff_view(d: octogit_git::FileDiff) -> FileDiffView {
         },
         octogit_git::FileDiffContent::Text(lines) => FileDiffView {
             path: d.path,
+            old_path: d.old_path,
             status,
             binary: false,
             old_size: None,

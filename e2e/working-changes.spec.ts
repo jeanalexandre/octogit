@@ -77,6 +77,32 @@ for (const size of sizes) {
   });
 }
 
+test("preparer-un-commit CA-3 et CA-31 : un git mv indexé est une seule ligne Renamed dans Staged, un déplacement non indexé reste − et ?", async ({
+  page,
+}) => {
+  ws.rememberRecent([ws.repo("rename")]);
+  await page.goto(ws.url);
+  await expect(wip(page)).toBeVisible();
+  await expect(panel(page).getByRole("heading", { name: "Unstaged · 2" })).toBeVisible();
+  await expect(panel(page).getByRole("heading", { name: "Staged · 1" })).toBeVisible();
+  const list = (name: string) => panel(page).getByRole("list", { name, exact: true });
+  await expect(list("Staged").getByRole("listitem")).toHaveText(["staged-new.txt"]);
+  await expect(list("Staged").getByRole("img")).toHaveAttribute("title", "Renamed");
+  await expect(list("Unstaged").getByRole("listitem")).toHaveText(["loose.txt", "moved/loose.txt"]);
+  const titles = await list("Unstaged")
+    .getByRole("img")
+    .evaluateAll((els) => els.map((el) => el.getAttribute("title")));
+  expect(titles).toEqual(["Deleted", "Untracked"]);
+
+  await list("Staged")
+    .getByRole("button", { name: /staged-new\.txt/ })
+    .click();
+  const view = page.getByRole("region", { name: "File diff" });
+  await expect(view.locator("header").getByRole("img")).toHaveAttribute("title", "Renamed");
+  await expect(view.locator("header .path")).toHaveText("staged-new.txt");
+  await expect(view.getByRole("button", { name: "Unstage file" })).toBeEnabled();
+});
+
 test("preparer-un-commit CA-2 : cliquer la ligne WIP remplace CommitDetail par WorkingChanges", async ({
   page,
 }) => {

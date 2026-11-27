@@ -4,6 +4,7 @@ use std::path::Path;
 
 use gix::diff::blob::{diff_with_slider_heuristics, Algorithm, InternedInput};
 
+use crate::rename::{commit_renames, old_path_of, staged_renames};
 use crate::{read_error, tree_entries, ChangeStatus, GitError};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -37,6 +38,8 @@ pub enum FileDiffContent {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileDiff {
     pub path: String,
+    /// Ancien chemin d'un fichier `Renamed` (le côté « avant » du diff) ; `None` sinon.
+    pub old_path: Option<String>,
     pub status: ChangeStatus,
     pub content: FileDiffContent,
 }
@@ -58,12 +61,21 @@ pub fn read_file_diff(path: &Path, id: &str, file: &str) -> Result<FileDiff, Git
         ),
         None => None,
     };
-    let old = blob_at(&repo, before_tree, file)?;
+    let mut old = blob_at(&repo, before_tree, file)?;
     let new = blob_at(&repo, Some(after_tree), file)?;
+    let mut old_path = None;
+    if old.is_none() && new.is_some() {
+        // Un renommage : le côté « avant » est l'ancien chemin dans le premier parent.
+        old_path = old_path_of(&commit_renames(path, id)?, file);
+        if let Some(from) = &old_path {
+            old = blob_at(&repo, before_tree, from)?;
+        }
+    }
     let status = match (old, new) {
         (None, None) => return Err(GitError::Read(format!("{file} is not in this commit"))),
         (None, Some(_)) => ChangeStatus::Added,
         (Some(_), None) => ChangeStatus::Deleted,
+        (Some(_), Some(_)) if old_path.is_some() => ChangeStatus::Renamed,
         (Some(_), Some(_)) => ChangeStatus::Modified,
     };
     let read = |blob: Option<gix::ObjectId>| -> Result<Option<Vec<u8>>, GitError> {
@@ -76,12 +88,13 @@ pub fn read_file_diff(path: &Path, id: &str, file: &str) -> Result<FileDiff, Git
     };
     let old_data = read(old)?;
     let new_data = read(new)?;
-    Ok(diff_of(file, status, old_data, new_data))
+    Ok(diff_of(file, old_path, status, old_data, new_data))
 }
 
 /// Le diff de deux contenus. Binaire comme Git : un octet nul dans les 8 000 premiers octets d'un côté.
 fn diff_of(
     file: &str,
+    old_path: Option<String>,
     status: ChangeStatus,
     old_data: Option<Vec<u8>>,
     new_data: Option<Vec<u8>>,
@@ -100,6 +113,7 @@ fn diff_of(
     };
     FileDiff {
         path: file.to_string(),
+        old_path,
         status,
         content,
     }
@@ -194,14 +208,23 @@ pub(crate) fn working_sides(
 pub fn read_working_diff(path: &Path, file: &str, staged: bool) -> Result<FileDiff, GitError> {
     check_file(file)?;
     let repo = gix::open(path).map_err(|_| GitError::NotARepository)?;
-    let (old, new) = working_sides(&repo, path, file, staged)?;
+    let (mut old, new) = working_sides(&repo, path, file, staged)?;
+    let mut old_path = None;
+    if staged && old.is_none() && new.is_some() {
+        // Renommage indexé : le côté « avant » est l'ancien chemin dans `HEAD`. Le mode travail n'en détecte pas.
+        old_path = old_path_of(&staged_renames(path)?, file);
+        if let Some(from) = &old_path {
+            old = head_content(&repo, from)?;
+        }
+    }
     let status = match (&old, &new) {
         (None, Some(_)) if !staged => ChangeStatus::Untracked,
         (None, Some(_)) => ChangeStatus::Added,
         (Some(_), None) => ChangeStatus::Deleted,
+        (Some(_), Some(_)) if old_path.is_some() => ChangeStatus::Renamed,
         _ => ChangeStatus::Modified,
     };
-    Ok(diff_of(file, status, old, new))
+    Ok(diff_of(file, old_path, status, old, new))
 }
 
 /// Les lignes du texte avec leur fin de ligne, comme `lines_of` sans l'ôter.

@@ -78,7 +78,7 @@ export const commands = {
 	/**  Mémorise la largeur du graphe de `path` ; `None` revient au défaut. Un échec d'écriture est ignoré. */
 	setGraphWidth: (path: string, width: number | null) => __TAURI_INVOKE<void>("set_graph_width", { path, width }),
 	/**  Détail d'un commit du dépôt `path` (message, auteur, date, signature, fichiers modifiés). */
-	getCommitDetail: (path: string, id: string) => typedError<CommitDetailView, string>(__TAURI_INVOKE("get_commit_detail", { path, id })),
+	getCommitDetail: (path: string, id: string) => typedError<CommitDetailView_Serialize, string>(__TAURI_INVOKE("get_commit_detail", { path, id })),
 	/**
 	 *  Plage d'un rebase interactif : base (parent de `commit`) et commits de `commit` au sommet de la branche
 	 *  courante, du plus ancien au plus récent. Lecture seule : rien n'est lancé ni écrit.
@@ -104,28 +104,28 @@ export const commands = {
 	 */
 	searchCommitMessages: (path: string, query: string) => typedError<string[], string>(__TAURI_INVOKE("search_commit_messages", { path, query })),
 	/**  Fichiers non indexés et indexés du dépôt `path` (`WorkingChanges`, compteur de la ligne WIP). */
-	getWorkingTree: (path: string) => typedError<WorkingTreeView, string>(__TAURI_INVOKE("get_working_tree", { path })),
+	getWorkingTree: (path: string) => typedError<WorkingTreeView_Serialize, string>(__TAURI_INVOKE("get_working_tree", { path })),
 	/**  Stage all : tout l'arbre de travail passe dans l'index ; rend le nouvel état. */
-	stageAll: (path: string) => typedError<WorkingTreeView, string>(__TAURI_INVOKE("stage_all", { path })),
+	stageAll: (path: string) => typedError<WorkingTreeView_Serialize, string>(__TAURI_INVOKE("stage_all", { path })),
 	/**  Unstage all : l'index revient à `HEAD` ; rend le nouvel état. */
-	unstageAll: (path: string) => typedError<WorkingTreeView, string>(__TAURI_INVOKE("unstage_all", { path })),
+	unstageAll: (path: string) => typedError<WorkingTreeView_Serialize, string>(__TAURI_INVOKE("unstage_all", { path })),
 	/**
 	 *  Diff du fichier `file` dans l'arbre de travail (`staged` faux) ou dans l'index (`staged` vrai) du dépôt
 	 *  `path` (`DiffView`, modes travail et indexé).
 	 */
 	workingFileDiff: (path: string, file: string, staged: boolean) => typedError<FileDiffView_Serialize, string>(__TAURI_INVOKE("working_file_diff", { path, file, staged })),
 	/**  Stage file (`stage` vrai) ou Unstage file : le fichier entier ; rend le nouvel état. */
-	moveFile: (path: string, file: string, stage: boolean) => typedError<WorkingTreeView, string>(__TAURI_INVOKE("move_file", { path, file, stage })),
+	moveFile: (path: string, file: string, stage: boolean) => typedError<WorkingTreeView_Serialize, string>(__TAURI_INVOKE("move_file", { path, file, stage })),
 	/**
 	 *  Stage ou Unstage (`stage`) de lignes choisies de `file` (rangs dans le diff, un bloc : toutes ses
 	 *  lignes) ; rend le nouvel état.
 	 */
-	moveLines: (path: string, file: string, lines: number[], stage: boolean) => typedError<WorkingTreeView, string>(__TAURI_INVOKE("move_lines", { path, file, lines, stage })),
+	moveLines: (path: string, file: string, lines: number[], stage: boolean) => typedError<WorkingTreeView_Serialize, string>(__TAURI_INVOKE("move_lines", { path, file, lines, stage })),
 	/**
 	 *  Discard changes : un fichier suivi non indexé retrouve l'index, un fichier non suivi est supprimé ;
 	 *  rend le nouvel état.
 	 */
-	discardFile: (path: string, file: string) => typedError<WorkingTreeView, string>(__TAURI_INVOKE("discard_file", { path, file })),
+	discardFile: (path: string, file: string) => typedError<WorkingTreeView_Serialize, string>(__TAURI_INVOKE("discard_file", { path, file })),
 	/**
 	 *  Commit des fichiers indexés (ou amend du dernier commit) avec l'identité du `.git/config` local ;
 	 *  rend l'arbre de travail et le dépôt relus. L'erreur est la sortie de Git.
@@ -151,7 +151,7 @@ export const commands = {
 	 */
 	resetBranch: (path: string, target: string, mode: ResetModeView) => typedError<CommittedView_Serialize, string>(__TAURI_INVOKE("reset_branch", { path, target, mode })),
 	/**  Ce qu'un Hard reset de la branche courante sur `target` ferait perdre (lecture seule). */
-	previewResetHard: (path: string, target: string) => typedError<ResetLossView, string>(__TAURI_INVOKE("preview_reset_hard", { path, target })),
+	previewResetHard: (path: string, target: string) => typedError<ResetLossView_Serialize, string>(__TAURI_INVOKE("preview_reset_hard", { path, target })),
 	/**
 	 *  Hard reset de la branche courante sur `target` : l'index et les fichiers suivis prennent l'état de `target`,
 	 *  les fichiers non suivis ne bougent pas. Aucun commit n'est créé.
@@ -399,7 +399,7 @@ export const commands = {
 export const events = {
 	cloneProgress: makeEvent<CloneProgress, CloneProgress>("clone-progress"),
 	repoConfigChanged: makeEvent<RepoConfigChanged, RepoConfigChanged>("repo-config-changed"),
-	workingTreeChanged: makeEvent<WorkingTreeChanged, WorkingTreeChanged>("working-tree-changed"),
+	workingTreeChanged: makeEvent<WorkingTreeChanged_Serialize, WorkingTreeChanged_Deserialize>("working-tree-changed"),
 };
 
 /* Types */
@@ -437,7 +437,9 @@ export type ChangeStatusView = "modified" | "added" | "deleted" |
 /**  Fichier non suivi (arbre de travail non indexé et diff de travail seulement). */
 "untracked" | 
 /**  Fichier en conflit après un Pop ou un Apply (arbre de travail seulement). */
-"conflicted";
+"conflicted" | 
+/**  Fichier renommé (commit, ou index contre `HEAD`) : le nouveau chemin est celui de la ligne. */
+"renamed";
 
 /**  Choix de la confirmation du checkout d'une `origin/…` dont la locale diffère (Cancel : aucun appel). */
 export type CheckoutChoiceView = 
@@ -490,7 +492,9 @@ export type CloneProgress = {
 /**  Colonnes du graphe que l'on peut masquer. */
 export type Column = "author" | "date" | "sha";
 
-export type CommitDetailView = {
+export type CommitDetailView = CommitDetailView_Serialize | CommitDetailView_Deserialize;
+
+export type CommitDetailView_Deserialize = {
 	id: string,
 	/**  Message complet. */
 	message: string,
@@ -503,7 +507,23 @@ export type CommitDetailView = {
 	/**  Identifiants des parents : plusieurs pour un commit de merge. */
 	parents: string[],
 	/**  Fichiers modifiés (pour un merge : par rapport au premier parent). */
-	files: FileChangeView[],
+	files: FileChangeView_Deserialize[],
+};
+
+export type CommitDetailView_Serialize = {
+	id: string,
+	/**  Message complet. */
+	message: string,
+	author: string,
+	email: string,
+	/**  Secondes depuis l'epoch. */
+	timestamp: number | null,
+	/**  Une signature est présente (GPG ou SSH) ; sa validité n'est pas vérifiée. */
+	signed: boolean,
+	/**  Identifiants des parents : plusieurs pour un commit de merge. */
+	parents: string[],
+	/**  Fichiers modifiés (pour un merge : par rapport au premier parent). */
+	files: FileChangeView_Serialize[],
 };
 
 /**  Champ en cause d'un commit à pousser fautif (marque « ✕ author » / « ✕ committer »). */
@@ -536,7 +556,7 @@ export type CommittedView = CommittedView_Serialize | CommittedView_Deserialize;
  *  en tête du graphe). Le profil et l'écart du dépôt ne sont pas relus : l'appelant garde les siens.
  */
 export type CommittedView_Deserialize = {
-	tree: WorkingTreeView,
+	tree: WorkingTreeView_Deserialize,
 	repository: RepositoryView_Deserialize,
 };
 
@@ -545,7 +565,7 @@ export type CommittedView_Deserialize = {
  *  en tête du graphe). Le profil et l'écart du dépôt ne sont pas relus : l'appelant garde les siens.
  */
 export type CommittedView_Serialize = {
-	tree: WorkingTreeView,
+	tree: WorkingTreeView_Serialize,
 	repository: RepositoryView_Serialize,
 };
 
@@ -695,8 +715,19 @@ export type FetchFailureView =
 /**  Un autre échec (refus d'authentification, dépôt illisible…). */
 { kind: "failed"; message: string };
 
-export type FileChangeView = {
+export type FileChangeView = FileChangeView_Serialize | FileChangeView_Deserialize;
+
+export type FileChangeView_Deserialize = {
 	path: string,
+	/**  Ancien chemin d'un fichier renommé, absent sinon. */
+	oldPath?: string | null,
+	status: ChangeStatusView,
+};
+
+export type FileChangeView_Serialize = {
+	path: string,
+	/**  Ancien chemin d'un fichier renommé, absent sinon. */
+	oldPath?: string | null,
 	status: ChangeStatusView,
 };
 
@@ -706,6 +737,8 @@ export type FileDiffView = FileDiffView_Serialize | FileDiffView_Deserialize;
 /**  Diff d'un fichier dans un commit (`DiffView`, mode commit). */
 export type FileDiffView_Deserialize = {
 	path: string,
+	/**  Ancien chemin d'un fichier renommé, absent sinon : le nouveau chemin seul s'affiche. */
+	oldPath?: string | null,
 	status: ChangeStatusView,
 	/**  Fichier binaire : `lines` est vide, seules les tailles sont connues. */
 	binary: boolean,
@@ -720,6 +753,8 @@ export type FileDiffView_Deserialize = {
 /**  Diff d'un fichier dans un commit (`DiffView`, mode commit). */
 export type FileDiffView_Serialize = {
 	path: string,
+	/**  Ancien chemin d'un fichier renommé, absent sinon : le nouveau chemin seul s'affiche. */
+	oldPath?: string | null,
 	status: ChangeStatusView,
 	/**  Fichier binaire : `lines` est vide, seules les tailles sont connues. */
 	binary: boolean,
@@ -859,7 +894,7 @@ export type OperationOutcomeView = OperationOutcomeView_Serialize | OperationOut
  *  pas un refus).
  */
 export type OperationOutcomeView_Deserialize = {
-	tree: WorkingTreeView,
+	tree: WorkingTreeView_Deserialize,
 	repository: RepositoryView_Deserialize,
 	conflict: boolean,
 };
@@ -870,7 +905,7 @@ export type OperationOutcomeView_Deserialize = {
  *  pas un refus).
  */
 export type OperationOutcomeView_Serialize = {
-	tree: WorkingTreeView,
+	tree: WorkingTreeView_Serialize,
 	repository: RepositoryView_Serialize,
 	conflict: boolean,
 };
@@ -1166,9 +1201,24 @@ export type RepositoryView_Serialize = {
  *  Ce qu'un Hard reset fait perdre : commits retirés de la branche courante (du plus récent au plus ancien) et
  *  fichiers suivis modifiés (les non suivis ne sont pas listés : ils ne bougent pas).
  */
-export type ResetLossView = {
+export type ResetLossView = ResetLossView_Serialize | ResetLossView_Deserialize;
+
+/**
+ *  Ce qu'un Hard reset fait perdre : commits retirés de la branche courante (du plus récent au plus ancien) et
+ *  fichiers suivis modifiés (les non suivis ne sont pas listés : ils ne bougent pas).
+ */
+export type ResetLossView_Deserialize = {
 	commits: LostCommitView[],
-	files: FileChangeView[],
+	files: FileChangeView_Deserialize[],
+};
+
+/**
+ *  Ce qu'un Hard reset fait perdre : commits retirés de la branche courante (du plus récent au plus ancien) et
+ *  fichiers suivis modifiés (les non suivis ne sont pas listés : ils ne bougent pas).
+ */
+export type ResetLossView_Serialize = {
+	commits: LostCommitView[],
+	files: FileChangeView_Serialize[],
 };
 
 /**  Mode d'un reset qui garde l'arbre de travail (Hard : autre geste, avec confirmation). */
@@ -1290,16 +1340,34 @@ export type TodoEntryView_Serialize = {
 };
 
 /**  Événement `working-tree-changed` (typé par tauri-specta) : le dépôt surveillé et son nouvel état. */
-export type WorkingTreeChanged = {
+export type WorkingTreeChanged = WorkingTreeChanged_Serialize | WorkingTreeChanged_Deserialize;
+
+/**  Événement `working-tree-changed` (typé par tauri-specta) : le dépôt surveillé et son nouvel état. */
+export type WorkingTreeChanged_Deserialize = {
 	path: string,
-	tree: WorkingTreeView,
+	tree: WorkingTreeView_Deserialize,
 };
 
-export type WorkingTreeView = {
+/**  Événement `working-tree-changed` (typé par tauri-specta) : le dépôt surveillé et son nouvel état. */
+export type WorkingTreeChanged_Serialize = {
+	path: string,
+	tree: WorkingTreeView_Serialize,
+};
+
+export type WorkingTreeView = WorkingTreeView_Serialize | WorkingTreeView_Deserialize;
+
+export type WorkingTreeView_Deserialize = {
 	/**  Modifiés, supprimés ou non suivis (non suivi : ajouté), triés par chemin. */
-	unstaged: FileChangeView[],
+	unstaged: FileChangeView_Deserialize[],
 	/**  Différences entre l'index et `HEAD`, triées par chemin. */
-	staged: FileChangeView[],
+	staged: FileChangeView_Deserialize[],
+};
+
+export type WorkingTreeView_Serialize = {
+	/**  Modifiés, supprimés ou non suivis (non suivi : ajouté), triés par chemin. */
+	unstaged: FileChangeView_Serialize[],
+	/**  Différences entre l'index et `HEAD`, triées par chemin. */
+	staged: FileChangeView_Serialize[],
 };
 
 /* Tauri Specta runtime */

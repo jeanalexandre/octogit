@@ -128,6 +128,22 @@ describe("WorkingChanges", () => {
     ).toHaveAttribute("title", "Modified");
   });
 
+  it("preparer-un-commit CA-3: a staged rename shows the Renamed icon and the new path only, once", () => {
+    const moved: WorkingTreeView = {
+      unstaged: [],
+      staged: [{ path: "docs/new.txt", oldPath: "old.txt", status: "renamed" }],
+    };
+    render(WorkingChanges, props({ tree: moved }));
+    const staged = screen.getByRole("list", { name: "Staged" });
+    expect(rows(staged)).toEqual(["docs/new.txt"]);
+    expect(within(staged).getByRole("img", { name: "Renamed" })).toHaveAttribute(
+      "title",
+      "Renamed",
+    );
+    expect(screen.getByRole("heading", { name: "Staged · 1" })).toBeInTheDocument();
+    expect(screen.queryByText(/old\.txt/)).toBeNull();
+  });
+
   it("preparer-un-commit CA-5: Stage all and Unstage all report the click", async () => {
     const p = props();
     render(WorkingChanges, p);

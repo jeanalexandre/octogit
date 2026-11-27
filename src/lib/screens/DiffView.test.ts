@@ -121,6 +121,34 @@ describe("DiffView", () => {
     expect(icon()).toHaveAttribute("title", "Added");
   });
 
+  it("explorer-l-historique CA-42: a renamed file shows the Renamed icon and its new path only, and File i / n counts it once", async () => {
+    const moved: FileChangeView[] = [
+      { path: "docs/notes.txt", oldPath: "notes.txt", status: "renamed" },
+      { path: "tiny.txt", status: "added" },
+    ];
+    const loadDiff = vi.fn(async (file: string) => ({
+      path: file,
+      oldPath: file === "docs/notes.txt" ? "notes.txt" : undefined,
+      status: file === "docs/notes.txt" ? ("renamed" as const) : ("added" as const),
+      binary: false,
+      oldSize: null,
+      newSize: null,
+      lines: [{ kind: "context" as const, oldNumber: 1, newNumber: 1, text: "same" }],
+    }));
+    open(0, { files: moved, loadDiff });
+    await screen.findAllByText("same");
+    const header = document.querySelector("header") as HTMLElement;
+    const icon = within(header).getByRole("img");
+    expect(icon).toHaveAttribute("title", "Renamed");
+    expect(icon.nextElementSibling).toHaveTextContent("docs/notes.txt");
+    expect(header).not.toHaveTextContent("→ docs");
+    expect(screen.getByText("File 1 / 2")).toBeInTheDocument();
+    await fireEvent.click(screen.getByRole("button", { name: "Next file" }));
+    await waitFor(() => expect(loadDiff).toHaveBeenLastCalledWith("tiny.txt"));
+    expect(screen.getByText("File 2 / 2")).toBeInTheDocument();
+    expect(within(header).getByRole("img")).toHaveAttribute("title", "Added");
+  });
+
   it("explorer-l-historique CA-27: File i / n, next and previous show the neighbouring file of the commit", async () => {
     const { loadDiff } = open(2);
     await screen.findByText("Binary file", { exact: false });

@@ -30,11 +30,11 @@ Précisions du plan (périmètre de la story) : seuil 50 % ; `CommitDetail` et `
 - Bloquant 1 (`reset_hard_loss` rend un renommage) : corriger au passage 2.
 - Mineur 2 (test Rust du refus d'`unstage_lines` sur renommage) : traiter (d'office), passage 2.
 - Mineur 3 (`#[specta(optional)]` sur `FileChangeView.old_path`) : traiter (d'office), passage 2.
-- À décider : renommage pur en `DiffView` indexé affiche « No more changes in this file » (état non décrit par `ux.md`) : en attente de l'humain, la story continue sans lui (« À décider »).
+- À décider : renommage pur en `DiffView` indexé affiche « No more changes in this file » (état non décrit par `ux.md`) : 1a, conserver l'affichage actuel (décision de l'humain du 27/11/2026).
 - Appariement différent gix / `git diff-index -M` sur contenus supprimés identiques : pris en compte (pour information).
 
 ### Après la revue 2 (27/11/2026)
-- Mineur 1 (scission `_Serialize` / `_Deserialize` des bindings) : non traité (d'office). `dev` a essayé `#[specta(optional)]`, `#[serde(default, skip_serializing_if)]` et aucun attribut : la scission vient du `Deserialize` de `FileChangeView`, que `WorkingTreeView` et `ResetLossView` dérivent aussi. La lever demande de retirer `Deserialize` de toute la chaîne, hors fiche. Les deux variantes sont identiques ; va dans « À décider ».
+- Mineur 1 (scission `_Serialize` / `_Deserialize` des bindings) : non traité (d'office). `dev` a essayé `#[specta(optional)]`, `#[serde(default, skip_serializing_if)]` et aucun attribut : la scission vient du `Deserialize` de `FileChangeView`, que `WorkingTreeView` et `ResetLossView` dérivent aussi. La lever demande de retirer `Deserialize` de toute la chaîne, hors fiche. Les deux variantes sont identiques : 2a, conserver (décision de l'humain du 27/11/2026).
 
 ## Outillage
 - Tests ciblés : Vitest `pnpm test:js <fichier> [-t <nom>]` ; Rust `pnpm test:rs -p <crate> [<filtre>]` ; Playwright `pnpm e2e <fichier> [-g <nom>]` (lit `.env.local`)

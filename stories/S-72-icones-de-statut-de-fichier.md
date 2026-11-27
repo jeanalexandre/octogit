@@ -83,6 +83,7 @@ Remplacer toute lettre ou marque de statut de fichier (M / A / D / R, `!`, `✓`
 ## Décisions de l'humain
 ### Après la revue 1
 - Renommages (→ « Renamed ») non détectés dans `CommitDetail`, `DiffView`, `WorkingChanges` : traité d'office comme « à décider » (changement de périmètre / de contrat, demande une story de détection via `/ksm:plan`). La story continue sans ce point : écart accepté provisoirement, → ne s'affiche que dans `ConflictResolver`. (d'office)
+- S-72.1 : décidé par l'humain le 27/11/2026 : option b, planifier une story de détection des renommages dans `CommitDetail`, `DiffView` et `WorkingChanges` via `/ksm:plan`.
 - Problèmes 1 et 2 (statut `Untracked` absent du cœur, tests par cast) : traiter (d'office), passage 2.
 - `refs.spec.ts` CA-24 (assertion d'avant clic cassée, icônes jamais exécutées) : traiter (d'office), passage 2.
 

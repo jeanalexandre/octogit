@@ -148,7 +148,8 @@ pnpm install
 
 | Commande            | Rôle                                                                 |
 | ------------------- | -------------------------------------------------------------------- |
-| `pnpm lint`         | `cargo clippy` (avertissements en erreur) puis ESLint                |
+| `pnpm lint:rs`      | `cargo clippy` (avertissements en erreur)                            |
+| `pnpm lint`         | ESLint                                                               |
 | `pnpm format:check` | `cargo fmt --check` puis Prettier (`pnpm format` écrit)              |
 | `pnpm test`         | `cargo test --workspace` puis Vitest                                 |
 | `pnpm e2e`          | Playwright sur l'interface servie par `pnpm dev:web`                 |

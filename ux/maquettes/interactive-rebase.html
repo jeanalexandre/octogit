@@ -73,11 +73,21 @@
   .col { display: flex; flex-direction: column; gap: 0; font-size: 12px; }
   .col .band { padding: 3px 6px; }
   .foot { display: flex; gap: 8px; justify-content: flex-end; padding: 10px 12px; border-top: 1px solid #bbb; }
+  /* 28/11/2026 : raison de Start rebase désactivé en infobulle, refus en Toast (aucune couleur nouvelle) */
+  .tip { position: absolute; background: #333; color: #fff; padding: 4px 8px; border-radius: 4px; font-size: 12px; white-space: nowrap; z-index: 2; }
+  .tip.flow { position: static; display: block; align-self: flex-start; white-space: normal; max-width: 330px; }
+  .stage { position: relative; height: 170px; background: #f7f7f7; border: 2px solid #999; width: 100%; }
+  .toasts { position: absolute; left: 12px; bottom: 12px; display: flex; flex-direction: column; gap: 6px; width: calc(100% - 24px); max-width: 360px; }
+  .toast { background: #333; color: #fff; border-radius: 7px; padding: 8px 10px; display: flex; gap: 8px; align-items: flex-start; box-shadow: 0 4px 14px rgba(0,0,0,.3); font-size: 12px; }
+  .toast.err { border-left: 4px solid #fff; }
+  .toast .x { margin-left: auto; border: 1px solid #aaa; border-radius: 4px; width: 20px; height: 20px; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+  .toast .x .ai { width: 12px; height: 12px; }
+  .toast u { white-space: nowrap; }
 </style>
 </head>
 <body>
 <h1>InteractiveRebase</h1>
-<p class="note">Low fidelity (colours: <code>ux/direction/neon.html</code>). Opened by right-click on a commit › “Interactive rebase from here”. Each commit is a lane band, as in History. Git's own rebase engine runs underneath.</p>
+<p class="note">Low fidelity (colours: <code>ux/direction/neon.html</code>). Opened by right-click on a commit › “Interactive rebase from here”. Each commit is a lane band, as in History. Git's own rebase engine runs underneath. Update of 28/11/2026: Start rebase disabled is dimmed with no text added, its reason is a tooltip on hover and keyboard focus; launch refusals (uncommitted changes, range with a merge, identity) are an error Toast with no Details and no message line in the screen; the « already pushed » alert and the « Rebase complete » line stay in the screen.</p>
 
 <h2>1 · Composing the rebase</h2>
 <div class="frame">
@@ -126,10 +136,27 @@
     <div class="muted">Applying “injection de core.sshCommand par profil”…</div></div></div>
   <div class="state"><div class="label">Conflict → ConflictResolver</div><div class="card">
     <div class="banner" style="margin:-12px -12px 0"><strong>Rebase in progress</strong> · 1 / 2 · 1 conflict<span class="grow"></span><span class="btn"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="18" r="2"/><circle cx="6" cy="6" r="2"/><path d="M6 8v13M6 8c0 5 4 10 10 10"/></svg>Resolve</span><span class="btn disabled"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 5l12 7-12 7z"/></svg>Continue</span><span class="btn"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg>Abort</span></div>
-    <div class="muted small">ConflictResolver opens automatically.</div></div></div>
+    <span class="tip flow">1 file still conflicted.</span>
+    <div class="muted small">ConflictResolver opens automatically. Continue dimmed, tooltip on hover and keyboard focus.</div></div></div>
   <div class="state"><div class="label">Done</div><div class="card">
     <div>✓ Rebase complete · 5 → 2 commits. Graph updated.</div>
     <div><span class="btn"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V9M7 14l5-5 5 5M5 4h14"/></svg>Force push</span></div></div></div>
+  <div class="state"><div class="label">Composing → Start rebase disabled: squash first (tooltip on hover and keyboard focus)</div><div class="card">
+    <div class="band todo"><span class="select">squash ▾</span><span class="node">VO</span><span class="grow">feat(profils): modèle Profile + stockage SQLite</span><span class="mono muted">c41d8e0</span></div>
+    <div class="band todo"><span class="select">pick ▾</span><span class="node">VO</span><span class="grow">wip ssh</span><span class="mono muted">b72e110</span></div>
+    <div class="foot" style="padding:0;border:0"><span class="btn">Cancel</span><span class="btn primary disabled" style="opacity:.45">Start rebase</span></div>
+    <span class="tip flow" style="align-self:flex-end">A squash or fixup cannot be the first line.</span></div></div>
+  <div class="state"><div class="label">Composing → Start rebase disabled: empty message</div><div class="card">
+    <div class="band todo sel"><span class="select">reword ▾</span><span class="node">VO</span><span class="grow">wip ssh</span><span class="mono muted">b72e110</span><div class="edit"><div class="muted small">New message</div><div class="input empty">&nbsp;</div></div></div>
+    <div class="foot" style="padding:0;border:0"><span class="btn">Cancel</span><span class="btn primary disabled" style="opacity:.45">Start rebase</span></div>
+    <span class="tip flow" style="align-self:flex-end">A message is empty.</span></div></div>
+  <div class="state"><div class="label">Launch refused → error Toast, no Details, nothing in the screen</div>
+    <div class="stage" style="height:230px"><div class="toasts">
+      <div class="toast err"><span>Identity does not match profile Work.</span><span class="x"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></span></div>
+      <div class="toast err"><span>Commit or stash your changes before rebasing.</span><span class="x"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></span></div>
+      <div class="toast err"><span>Range contains a merge commit (c41d8e0). Choose a later starting commit.</span><span class="x"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></span></div>
+    </div></div>
+    <div class="muted small">One Toast per gesture: the identity refusal comes first, the two others only once the identity is fixed. Error from Git: Toast with « Details ».</div></div>
 </div>
 
 </body>

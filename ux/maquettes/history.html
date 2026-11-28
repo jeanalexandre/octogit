@@ -94,28 +94,58 @@
   .refcut { max-width: 150px; overflow: hidden; text-overflow: ellipsis; display: inline-block; }
   .more { font-size: 10px; border: 1px solid #777; border-radius: 8px; padding: 0 5px; background: #fff; }
   .tip { position: absolute; background: #333; color: #fff; padding: 4px 8px; border-radius: 4px; font-size: 12px; white-space: nowrap; }
+  /* 28/11/2026 : barre en deux lignes, boutons d'action carrés, recherche compacte, Toast */
+  .toolbar.t1 { border-bottom: 0; }
+  .toolbar.t2 { display: grid; grid-template-columns: 1fr auto 1fr; padding: 6px 10px; }
+  .agroup { display: inline-flex; gap: 6px; }
+  .abtn { position: relative; width: 56px; height: 56px; border: 1px solid #999; background: #fafafa; border-radius: 7px; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
+  .abtn small { font-size: 10px; line-height: 1; color: #555; }
+  .abtn .ab { width: 24px; height: 24px; }
+  .abtn .chev { position: absolute; right: 4px; bottom: 2px; font-size: 9px; font-style: normal; color: #666; }
+  .abtn.disabled { color: #aaa; border-color: #ccc; background: #f4f4f4; }
+  .abtn.disabled small { color: #aaa; }
+  .abtn.danger { border: 2px solid #333; background: #ddd; }
+  .abtn.busy .ab { border-radius: 50%; border: 2px dotted #555; padding: 3px; }
+  .abtn.dot::after { content: ""; position: absolute; right: 4px; top: 4px; width: 8px; height: 8px; border-radius: 50%; background: #333; }
+  .search.compact { justify-self: end; display: inline-flex; align-items: center; gap: 4px; width: 170px; padding: 3px 7px; font-size: 12px; }
+  .search.compact .ai { margin-right: 0; flex: none; }
+  .sync { font-size: 12px; white-space: nowrap; }
+  .toasts { position: absolute; left: 12px; bottom: 12px; display: flex; flex-direction: column; gap: 6px; width: 360px; }
+  .toast { background: #333; color: #fff; border-radius: 7px; padding: 8px 10px; display: flex; gap: 8px; align-items: flex-start; box-shadow: 0 4px 14px rgba(0,0,0,.3); font-size: 12px; }
+  .toast.err { border-left: 4px solid #fff; }
+  .toast .x { margin-left: auto; border: 1px solid #aaa; border-radius: 4px; width: 20px; height: 20px; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+  .toast .x .ai { width: 12px; height: 12px; margin: 0; }
+  .toast u { white-space: nowrap; }
+  .stage { position: relative; height: 230px; background: #f7f7f7; border: 2px solid #999; width: 700px; max-width: 100%; }
+  /* 28/11/2026 (2) : raison d'un contrôle désactivé en infobulle, variantes du Toast (aucune couleur nouvelle) */
+  .tip.flow { position: static; display: block; align-self: flex-start; white-space: normal; max-width: 330px; margin: 2px 0 4px; }
+  .stage.tall { height: 340px; }
+  .toast .n { margin-left: auto; border: 1px solid #aaa; border-radius: 9px; padding: 0 6px; font-size: 11px; flex: none; }
+  .toast .n + .x { margin-left: 0; }
+  .toast.open { flex-wrap: wrap; }
+  .toast .det { flex-basis: 100%; order: 3; max-height: 240px; overflow-y: auto; background: #222; border: 1px solid #777; border-radius: 4px; padding: 6px 8px; font: 11px/1.4 ui-monospace, Menlo, monospace; white-space: pre-wrap; }
+  .toasts .dismiss { align-self: flex-start; border: 1px solid #aaa; background: #555; color: #fff; border-radius: 4px; padding: 1px 8px; font-size: 11px; }
 </style>
 </head>
 <body>
 <h1>History — main screen</h1>
-<p class="note">Low fidelity: layout and content only (colours: <code>ux/direction/neon.html</code>). Width ≈ 1 500 px. WIP selected by default on repo open when there are changes, otherwise the last commit (section 2, « No changes »). Graph column is at least 64 px wide. Layout from the reference of 05/11/2026.</p>
+<p class="note">Low fidelity: layout and content only (colours: <code>ux/direction/neon.html</code>). Width ≈ 1 500 px. WIP selected by default on repo open when there are changes, otherwise the last commit (section 2, « No changes »). Graph column is at least 64 px wide. Layout from the reference of 05/11/2026. Two toolbar rows since 28/11/2026: context (repository, branch, profile, ahead / behind, theme), then actions (Fetch, Push, Branch, Stash, Pop) centred and search on the right. Update of 28/11/2026 (2): a disabled button or menu entry is dimmed with no text added, its reason is a tooltip on hover and keyboard focus (<code>.tip</code>, drawn beside or under the element); refusals and errors are a Toast (section 9); the J-13 identity block follows the same rules (sections 2, 3, 5, 9).</p>
 
 <h2>1 · Default: WIP selected, identity matches profile</h2>
 <div class="frame lofi">
-  <div class="toolbar">
-    <span class="btn"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h6l2 2h10v11H3z"/></svg>client-git ▾</span>
-    <span class="btn"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="7" r="2"/><path d="M6 7v10M18 9v1a5 5 0 0 1-5 5H9a3 3 0 0 0-3 3"/></svg>feature/profils</span>
-    <span class="sep"></span>
-    <span class="btn"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Fetch All ▾</span>
-    <span class="btn"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V9M7 14l5-5 5 5M5 4h14"/></svg>Push 2</span>
-    <span class="btn"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="7" r="2"/><path d="M6 7v10M18 9v1a5 5 0 0 1-5 5H9a3 3 0 0 0-3 3"/></svg>Branch</span>
-    <span class="btn"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 13v6h16v-6M4 13h4l1 2h6l1-2h4M12 3v8M9 8l3 3 3-3"/></svg>Stash</span>
-    <span class="btn"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 13v6h16v-6M4 13h4l1 2h6l1-2h4M12 11V3M9 6l3-3 3 3"/></svg>Pop</span>
+  <div class="toolbar t1">
+    <span class="btn"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h6l2 2h10v11H3z"/></svg> client-git ▾</span>
+    <span class="btn"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="7" r="2"/><path d="M6 7v10M18 9v1a5 5 0 0 1-5 5H9a3 3 0 0 0-3 3"/></svg> feature/profiles ▾</span>
     <span class="grow"></span>
-    <span class="search">Message, author, SHA  ⌘F</span>
-    <span class="muted small">fetched 2 min ago</span>
-    <span class="seg"><span><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14A8 8 0 1 1 10 4a6 6 0 0 0 10 10z"/></svg></span><span class="on"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5M17.5 6.5 19 5"/></svg></span><span><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/></svg></span><span>▾</span></span>
+    <span class="sync muted">fetched 2 min ago</span>
+    <span class="sync">↑2 ↓0</span>
     <span class="badge">● Pro · @compte-pro</span>
+    <span class="seg" aria-label="Theme"><span title="Light"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5M17.5 6.5 19 5"/></svg></span><span class="on" title="Dark"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14A8 8 0 1 1 10 4a6 6 0 0 0 10 10z"/></svg></span><span title="System"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/></svg></span><span title="Palette and Halo">▾</span></span>
+  </div>
+  <div class="toolbar t2">
+    <span></span>
+    <span class="agroup"><span class="abtn "><small>Fetch</small><svg class="ab" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><i class="chev">▾</i></span><span class="abtn "><small>Push</small><svg class="ab" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V9M7 14l5-5 5 5M5 4h14"/></svg></span><span class="abtn "><small>Branch</small><svg class="ab" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="7" r="2"/><path d="M6 7v10M18 9v1a5 5 0 0 1-5 5H9a3 3 0 0 0-3 3"/></svg></span><span class="abtn "><small>Stash</small><svg class="ab" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 13v6h16v-6M4 13h4l1 2h6l1-2h4M12 3v8M9 8l3 3 3-3"/></svg></span><span class="abtn "><small>Pop</small><svg class="ab" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 13v6h16v-6M4 13h4l1 2h6l1-2h4M12 11V3M9 6l3-3 3 3"/></svg></span></span>
+    <span class="search compact"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-5-5"/></svg><span>Message, author, SHA  ⌘F</span></span>
   </div>
   <div class="gbody">
     <div class="side">
@@ -210,6 +240,8 @@
         <div style="margin-top:8px"><span class="btn">Fix repository identity</span></div>
       </div>
       <span class="btn disabled" style="text-align:center">Commit to feature/profiles</span>
+      <span class="tip flow">Identity does not match profile Work.</span>
+      <div class="muted small">Commit dimmed, tooltip on hover and keyboard focus. Cmd+Enter refused: error Toast « Identity does not match profile Work. » (section 9).</div>
     </div>
   </div>
   <div class="state">
@@ -243,7 +275,7 @@
     </div>
   </div>
   <div class="state">
-    <div class="label">No changes, identity mismatch → Amend refused (J-13)</div>
+    <div class="label">No changes, identity mismatch → Amend disabled (J-13)</div>
     <div class="card panel">
       <div><span class="mono">a3f9c21</span> <span class="btn" style="padding:0 6px">Copy SHA</span> <span class="muted">✓ Signed</span></div>
       <h3>feat(profiles): inject core.sshCommand per profile</h3>
@@ -252,7 +284,8 @@
       <div class="muted small">Description</div>
       <div class="input textarea">Every git command gets -c core.sshCommand with the profile key.</div>
       <span class="btn disabled" style="text-align:center">Amend a3f9c21  ⌘↵</span>
-      <div class="small">Identity does not match profile Work. <span class="btn" style="padding:0 6px">Fix repository identity</span></div>
+      <span class="tip flow">Identity does not match profile Work.</span>
+      <div class="small"><span class="btn" style="padding:0 6px">Fix repository identity</span></div>
     </div>
   </div>
 </div>
@@ -289,37 +322,37 @@
     </div>
   </div>
   <div class="state">
-    <div class="label">Pull refused (diverged)</div>
-    <div class="card panel">
-      <div class="warn">Branch has diverged: 2 local, 3 on origin. Pull (fast-forward only) not possible.</div>
-    </div>
+    <div class="label">Pull refused (diverged) → Toast, stays until closed</div>
+    <div class="stage"><div class="toasts"><div class="toast err"><span>Branch has diverged: 2 local, 3 on origin. Pull (fast-forward only) not possible. <u>Details</u></span><span class="x"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6 6 18"/></svg></span></div></div></div>
   </div>
   <div class="state">
-    <div class="label">Push after rewrite → Force push</div>
+    <div class="label">Push after rewrite → same Push button, opens ForcePushDialog</div>
     <div class="card panel">
-      <span class="btn" style="border-width:2px;border-style:dashed">⇡ Force push</span>
+      <span class="abtn "><small>Push</small><svg class="ab" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V9M7 14l5-5 5 5M5 4h14"/></svg></span>
       <div class="muted small">Opens ForcePushDialog: lists the 2 remote commits that will be overwritten. Always --force-with-lease.</div>
     </div>
   </div>
   <div class="state">
     <div class="label">Push blocked: commit with another identity (J-13)</div>
     <div class="card panel">
-      <span class="btn disabled">⇡ Push 2</span>
-      <div class="warn small">1 of 2 commits authored as jag@perso.fr. Profile Work expects jag@work.fr.<br>
-        <span class="mono">a3f9c21 feat(profiles): inject core.sshCommand</span> <span class="muted">✕ author</span><br>
-        <span class="mono">b72e110 wip ssh</span> <span class="muted">✓</span></div>
-      <div class="muted small">Committer mismatch: « 1 of 2 commits committed as &lt;name and address&gt;. Profile Work expects &lt;name and address of Work&gt;. », commit marked ✕ committer. A colleague as author does not block.</div>
-      <div class="muted small">Offending commits marked in the graph (✕ author / ✕ committer). No push until fixed.</div>
-      <div style="text-align:right"><span class="btn primary">Fix commit identity</span></div>
-      <div class="muted small">One action: rewrites every offending commit, keeps a colleague as author, then a normal push. With uncommitted changes: « Commit or stash your changes before fixing commit identity. »</div>
+      <span class="abtn disabled dot" title="Identity does not match profile Work."><small>Push</small><svg class="ab" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V9M7 14l5-5 5 5M5 4h14"/></svg></span>
+      <span class="tip flow">1 of 2 commits authored as jag@perso.fr. Profile Work expects jag@work.fr.</span>
+      <div class="muted small">Tooltip on hover and keyboard focus; no list of commits under the button. Committer mismatch: « 1 of 2 commits committed as &lt;name and address&gt;. Profile Work expects &lt;name and address of Work&gt;. ». A colleague as author does not block.</div>
+      <div class="muted small">Offending commits stay marked in the graph (✕ author / ✕ committer), e.g. <span class="mono">a3f9c21</span> ✕ author. No push until fixed.</div>
+      <div><span class="badge alert">⚠ Work · identity mismatch</span></div>
+      <div class="card panel" style="width:260px">
+        <div class="btn primary">Fix repository identity</div>
+        <div class="btn primary">Fix commit identity</div>
+        <div class="btn">✓ Work</div>
+        <div class="btn">Edit profiles…</div>
+      </div>
+      <div class="muted small">Fix commit identity, in the ProfileBadge menu: rewrites every offending commit, keeps a colleague as author, then a normal push. With uncommitted changes: « Commit or stash your changes before fixing commit identity. »</div>
     </div>
   </div>
   <div class="state">
-    <div class="label">Offline / error</div>
-    <div class="card panel">
-      <div><span class="muted">○ offline — auto-fetch paused</span></div>
-      <div class="warn small">Fetch failed: Permission denied (publickey). <u>Details</u></div>
-    </div>
+    <div class="label">Offline / error → Toast (error stays until closed)</div>
+    <div class="stage"><div class="toasts"><div class="toast err"><span>Fetch failed: Permission denied (publickey). <u>Details</u></span><span class="x"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6 6 18"/></svg></span></div></div></div>
+    <div class="muted small">Offline: « fetched 2 min ago » in the first row becomes « offline » (auto-fetch paused; resumes at the next minute that succeeds, or after a manual Fetch that succeeds).</div>
   </div>
   <div class="state">
     <div class="label">Search active</div>
@@ -333,13 +366,14 @@
     <div class="label">Operation in progress (all screens)</div>
     <div class="frame wide">
       <div class="banner"><strong>Rebase in progress</strong> · step 2 / 5 · 1 conflict <span class="grow"></span><span class="btn">Resolve</span><span class="btn">Continue</span><span class="btn">Abort</span></div>
-      <div class="toolbar"><span class="btn">client-git ▾</span><span class="btn disabled">feature/profiles ▾</span><span class="btn disabled">⇣ Fetch All</span><span class="btn disabled">⇡ Push</span><span class="grow"></span><span class="badge">● Work · @jag-work</span></div>
+      <div class="toolbar t1"><span class="btn">client-git ▾</span><span class="btn disabled">feature/profiles ▾</span><span class="grow"></span><span class="badge">● Work · @jag-work</span></div>
+      <div class="toolbar t2"><span></span><span class="agroup"><span class="abtn disabled" title="Operation in progress."><small>Fetch</small><svg class="ab" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><i class="chev">▾</i></span><span class="abtn disabled" title="Operation in progress."><small>Push</small><svg class="ab" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V9M7 14l5-5 5 5M5 4h14"/></svg></span><span class="abtn disabled" title="Operation in progress."><small>Branch</small><svg class="ab" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="7" r="2"/><path d="M6 7v10M18 9v1a5 5 0 0 1-5 5H9a3 3 0 0 0-3 3"/></svg></span><span class="abtn disabled" title="Operation in progress."><small>Stash</small><svg class="ab" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 13v6h16v-6M4 13h4l1 2h6l1-2h4M12 3v8M9 8l3 3 3-3"/></svg></span><span class="abtn disabled" title="Operation in progress."><small>Pop</small><svg class="ab" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 13v6h16v-6M4 13h4l1 2h6l1-2h4M12 11V3M9 6l3-3 3 3"/></svg></span></span><span class="search compact"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-5-5"/></svg><span>Message, author, SHA  ⌘F</span></span></div>
     </div>
   </div>
   <div class="state">
     <div class="label">No profile matched</div>
     <div class="frame wide">
-      <div class="toolbar"><span class="btn">side-project ▾</span><span class="grow"></span><span class="badge alert">⚠ No profile</span></div>
+      <div class="toolbar t1"><span class="btn">side-project ▾</span><span class="grow"></span><span class="badge alert">⚠ No profile</span></div>
     </div>
   </div>
 </div>
@@ -366,8 +400,9 @@
     <div class="card panel">
       <div class="btn">Checkout</div>
       <div class="btn">Rename</div>
-      <div class="btn">Delete local</div>
-      <div class="muted small">On the current branch: Delete local disabled · « Current branch cannot be deleted. »</div>
+      <div class="btn disabled">Delete local</div>
+      <span class="tip flow">Current branch cannot be deleted.</span>
+      <div class="muted small">On the current branch: Delete local dimmed, no text added to the entry; reason in a tooltip on hover and keyboard focus.</div>
       <div class="muted small">Merged into the current branch: deleted at once, no dialog.</div>
     </div>
   </div>
@@ -390,7 +425,7 @@
     <div class="card panel">
       <div class="btn">Checkout</div>
       <div class="btn">Delete from origin…</div>
-      <div class="muted small">Identity mismatch or No profile: Delete from origin refused with the Push reason; Checkout stays available.</div>
+      <div class="muted small">Identity mismatch or No profile: Delete from origin stays active; refused on click by an error Toast with the Push reason, no Details; Checkout stays available.</div>
     </div>
   </div>
   <div class="state">
@@ -438,10 +473,11 @@
   <div class="state">
     <div class="label">Operation in progress</div>
     <div class="card panel">
-      <div class="btn disabled">Checkout · Operation in progress.</div>
-      <div class="btn disabled">Rename · Operation in progress.</div>
-      <div class="btn disabled">Delete local · Operation in progress.</div>
-      <div class="muted small">Same for Branch, Create branch here, Delete from origin.</div>
+      <div class="btn disabled">Checkout</div>
+      <div class="btn disabled">Rename</div>
+      <div class="btn disabled">Delete local</div>
+      <span class="tip flow">Operation in progress.</span>
+      <div class="muted small">Same for Branch, Create branch here, Delete from origin. Entries dimmed, no text added; reason in a tooltip on hover and keyboard focus. Exception: Interactive rebase, Cherry-pick and Revert stay dimmed with no reason.</div>
     </div>
   </div>
 </div>
@@ -453,19 +489,25 @@
     <div class="card panel">
       <div class="btn">Create branch here</div>
       <div class="btn">Rebase feature/profiles onto 7d2e4a1</div>
-      <div class="btn disabled">Cherry-pick · Merge commits cannot be cherry-picked or reverted.</div>
-      <div class="btn disabled">Revert · Merge commits cannot be cherry-picked or reverted.</div>
+      <div class="btn disabled">Cherry-pick</div>
+      <div class="btn disabled">Revert</div>
+      <span class="tip flow">Merge commits cannot be cherry-picked or reverted.</span>
       <div class="btn">Reset feature/profiles to here ›</div>
-      <div class="muted small">Detached HEAD (opened from the terminal): Cherry-pick, Revert, Reset, Interactive rebase disabled · « No current branch. »</div>
+      <div class="muted small">Detached HEAD (opened from the terminal): Cherry-pick, Revert, Reset, Interactive rebase dimmed, no text added; one tooltip:</div>
+      <div class="btn disabled">Cherry-pick</div>
+      <span class="tip flow">No current branch.</span>
+      <div class="muted small">Tooltip on hover and keyboard focus.</div>
     </div>
   </div>
   <div class="state">
     <div class="label">Cherry-pick / revert refused</div>
     <div class="card panel">
-      <div class="warn small">c41d8e0 brings no changes to feature/profiles.</div>
-      <div class="warn small">Commit or stash your changes before cherry-picking.</div>
-      <div class="warn small">Cherry-pick failed: &lt;one line from Git&gt; <u>Details</u></div>
-      <div class="muted small">Nothing has moved after a refusal.</div>
+      <div class="stage" style="width:100%;height:170px"><div class="toasts" style="width:calc(100% - 24px)">
+        <div class="toast err"><span>c41d8e0 brings no changes to feature/profiles.</span><span class="x"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6 6 18"/></svg></span></div>
+        <div class="toast err"><span>Commit or stash your changes before cherry-picking.</span><span class="x"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6 6 18"/></svg></span></div>
+        <div class="toast err"><span>Cherry-pick failed: &lt;one line from Git&gt; <u>Details</u></span><span class="x"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6 6 18"/></svg></span></div>
+      </div></div>
+      <div class="muted small">Error Toasts, stay until closed. Details only for the error from Git. Nothing has moved after a refusal.</div>
     </div>
   </div>
   <div class="state">
@@ -482,10 +524,12 @@
       <div><span class="badge alert">⚠ Work · identity mismatch</span></div>
       <div class="card panel" style="width:260px">
         <div class="btn primary">Fix repository identity</div>
+        <div class="btn primary">Fix commit identity</div>
         <div class="btn">✓ Work</div>
         <div class="btn">Perso</div>
         <div class="btn">Edit profiles…</div>
-        <div class="btn">Reset to rules</div>
+        <div class="btn disabled">Reset to rules</div>
+        <span class="tip flow">No manual choice to reset.</span>
       </div>
     </div>
   </div>
@@ -516,11 +560,15 @@
   <div class="state">
     <div class="label">Operation in progress / refused</div>
     <div class="card panel">
-      <div class="btn disabled" style="white-space:normal">Merge develop into feature/profiles · Operation in progress.</div>
-      <div class="btn disabled" style="white-space:normal">Rebase feature/profiles onto develop · Operation in progress.</div>
-      <div class="warn small">Commit or stash your changes before merging.</div>
-      <div class="ok small">Already up to date.</div>
-      <div class="muted small">Identity mismatch or No profile: merge and rebase refused with the Commit reason (J-13).</div>
+      <div class="btn disabled" style="white-space:normal">Merge develop into feature/profiles</div>
+      <div class="btn disabled" style="white-space:normal">Rebase feature/profiles onto develop</div>
+      <span class="tip flow">Operation in progress.</span>
+      <div class="muted small">Entries dimmed, no text added; tooltip on hover and keyboard focus.</div>
+      <div class="stage" style="width:100%;height:130px"><div class="toasts" style="width:calc(100% - 24px)">
+        <div class="toast err"><span>Commit or stash your changes before merging.</span><span class="x"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6 6 18"/></svg></span></div>
+        <div class="toast"><span>Already up to date.</span><span class="x"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6 6 18"/></svg></span></div>
+      </div></div>
+      <div class="muted small">Refusal: error Toast, no Details. Already up to date: simple Toast. Identity mismatch or No profile: merge and rebase stay active; refused on click by an error Toast with the Commit reason (J-13), no Details.</div>
     </div>
   </div>
 </div>
@@ -678,9 +726,20 @@
       <div class="file"><span class="mono" style="font-weight:600">client-git</span><span class="muted small">~/Dev/Pro/client-git · now</span></div>
       <div class="file"><span class="mono">api-gateway</span><span class="muted small">~/Dev/Pro/api-gateway · 2 days ago</span></div>
       <div class="file"><span class="mono">infra</span><span class="muted small">~/Dev/Pro/infra · 1 week ago</span></div>
-      <div class="muted small">Choosing Perso filters the list and opens its last opened repository, otherwise the first one. « All profiles » only filters. Disabled during an operation (« Operation in progress. »).</div>
+      <div class="muted small">Choosing Perso filters the list and opens its last opened repository, otherwise the first one. « All profiles » only filters. During an operation the selector and the list are dimmed, with one tooltip « Operation in progress. » for the whole list (next state).</div>
       <div class="btn">Open folder…</div>
       <div class="btn">Clone…</div>
+    </div>
+  </div>
+  <div class="state">
+    <div class="label">RepoPicker ▾ during an operation (merge, rebase… in progress)</div>
+    <div class="card panel">
+      <div class="seg" style="opacity:.45"><span class="on">Pro ▾</span></div>
+      <div class="file" style="opacity:.45"><span class="mono" style="font-weight:600">client-git</span><span class="muted small">~/Dev/Pro/client-git · now</span></div>
+      <div class="file" style="opacity:.45"><span class="mono">api-gateway</span><span class="muted small">~/Dev/Pro/api-gateway · 2 days ago</span></div>
+      <div class="file" style="opacity:.45"><span class="mono">infra</span><span class="muted small">~/Dev/Pro/infra · 1 week ago</span></div>
+      <span class="tip flow">Operation in progress.</span>
+      <div class="muted small">Selector and list dimmed, one tooltip for the whole list (hover and keyboard focus); no text added to the entries.</div>
     </div>
   </div>
   <div class="state">
@@ -692,6 +751,62 @@
       <div class="btn primary">Clone… (profile: Perso)</div>
     </div>
   </div>
+</div>
+
+<h2>9 · Toolbar action buttons and Toast — added on 28/11</h2>
+<p class="note">Square button 56 px, label above a large icon, reason in a tooltip on hover and keyboard focus. The Fetch button keeps « Fetch » or « Pull » by default action; the chevron (bottom right) opens the default-action menu without running it. Push shows no counter: ahead / behind is in the first row, right.</p>
+<div class="row">
+  <div class="state"><div class="label">Normal · Pull as default · In progress · Disabled · Push after rewrite (same button) · Blocked</div>
+    <div class="agroup"><span class="abtn "><small>Fetch</small><svg class="ab" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><i class="chev">▾</i></span><span class="abtn "><small>Pull</small><svg class="ab" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><i class="chev">▾</i></span><span class="abtn disabled busy"><small>Fetch</small><svg class="ab" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><i class="chev">▾</i></span><span class="abtn disabled"><small>Push</small><svg class="ab" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V9M7 14l5-5 5 5M5 4h14"/></svg></span><span class="abtn "><small>Push</small><svg class="ab" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V9M7 14l5-5 5 5M5 4h14"/></svg></span><span class="abtn disabled dot"><small>Push</small><svg class="ab" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V9M7 14l5-5 5 5M5 4h14"/></svg></span></div></div>
+  <div class="state"><div class="label">Disabled with reason (tooltip on hover and keyboard focus)</div>
+    <div style="position:relative;height:90px;width:260px"><span class="agroup"><span class="abtn disabled"><small>Push</small><svg class="ab" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V9M7 14l5-5 5 5M5 4h14"/></svg></span></span><span class="tip" style="left:0;top:62px">Nothing to push.</span></div></div>
+  <div class="state"><div class="label">Toast: simple message (closes after about 10 s) and error (stays until closed), bottom left, over the content</div>
+    <div class="stage"><div class="toasts">
+      <div class="toast"><span>Already up to date.</span><span class="x"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6 6 18"/></svg></span></div>
+      <div class="toast err"><span>Commit or stash your changes before switching branches.</span><span class="x"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6 6 18"/></svg></span></div>
+      <div class="toast err"><span>Push rejected: origin/feature/profiles is ahead. <u>Details</u></span><span class="x"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6 6 18"/></svg></span></div>
+    </div></div></div>
+  <div class="state"><div class="label">Push blocked (J-13): dimmed, danger dot, tooltip with the full message (tooltip on hover and keyboard focus)</div>
+    <div style="position:relative;height:110px;width:520px"><span class="agroup"><span class="abtn disabled dot"><small>Push</small><svg class="ab" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V9M7 14l5-5 5 5M5 4h14"/></svg></span></span><span class="tip" style="left:0;top:62px">1 of 2 commits authored as jag@perso.fr. Profile Work expects jag@work.fr.</span></div></div>
+  <div class="state"><div class="label">Commit and Amend blocked by identity (J-13)</div>
+    <div style="position:relative;height:110px;width:360px"><span class="btn disabled">Commit to feature/profiles</span> <span class="btn disabled">Amend a3f9c21</span><span class="tip" style="left:0;top:40px">Identity does not match profile Work.</span></div></div>
+  <div class="state"><div class="label">RepoPicker during an operation: one tooltip for the whole list</div>
+    <div style="position:relative;height:90px;width:360px"><span class="btn disabled">client-git ▾</span><span class="tip" style="left:0;top:36px">Operation in progress.</span></div></div>
+</div>
+<div class="row" style="margin-top:24px">
+  <div class="state"><div class="label">Toast: simple message repeated, counter « ×3 » (pill right of the message, before the close button)</div>
+    <div class="stage"><div class="toasts">
+      <div class="toast"><span>Already up to date.</span><span class="n">×3</span><span class="x"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6 6 18"/></svg></span></div>
+    </div></div></div>
+  <div class="state"><div class="label">Toast: Git error with Details open (max height 240 px, scrolls inside)</div>
+    <div class="stage tall"><div class="toasts">
+      <div class="toast err open"><span>Push rejected: origin/feature/profiles is ahead. <u>Details</u></span><span class="x"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6 6 18"/></svg></span><div class="det">To github.com:client/client-git.git
+ ! [rejected]        feature/profiles -> feature/profiles (fetch first)
+error: failed to push some refs to 'github.com:client/client-git.git'
+hint: Updates were rejected because the remote contains work that you do
+hint: not have locally. This is usually caused by another repository pushing
+hint: to the same ref. You may want to first integrate the remote changes
+hint: (e.g., 'git pull ...') before pushing again.
+hint: See the 'Note about fast-forwards' in 'git push --help' for details.
+remote: Resolving deltas: 100% (4/4), completed with 2 local objects.
+remote: Checking connectivity: 100%
+remote: Processing changes: refs: 1, done
+remote: error: reference update rejected by the server hook
+remote: error: see the log of the server for the full trace
+fatal: the remote end hung up unexpectedly</div></div>
+    </div></div></div>
+  <div class="state"><div class="label">Toast: more than two errors → « Dismiss all » on top of the stack, above the oldest Toast; newest at the bottom</div>
+    <div class="stage tall"><div class="toasts">
+      <span class="dismiss">Dismiss all</span>
+      <div class="toast err"><span>Fetch failed: Permission denied (publickey). <u>Details</u></span><span class="x"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6 6 18"/></svg></span></div>
+      <div class="toast err"><span>Commit or stash your changes before switching branches.</span><span class="x"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6 6 18"/></svg></span></div>
+      <div class="toast err"><span>Push rejected: origin/feature/profiles is ahead. <u>Details</u></span><span class="x"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6 6 18"/></svg></span></div>
+    </div></div></div>
+  <div class="state"><div class="label">Toast: identity refusal (Cmd+Enter, merge, cherry-pick, revert, rebase, interactive rebase, Delete from origin), no Details</div>
+    <div class="stage"><div class="toasts">
+      <div class="toast err"><span>Identity does not match profile Work.</span><span class="x"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6 6 18"/></svg></span></div>
+    </div></div>
+    <div class="muted small">Grey only: left bar for a refusal or an error, no bar for a simple message. No success Toast except Fetch, Pull, Push succeeded and « Already up to date. ».</div></div>
 </div>
 </body>
 </html>

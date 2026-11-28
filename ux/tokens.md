@@ -1,6 +1,6 @@
 # Tokens : Octogit
 
-> Extrait de `ux.md` (« Direction visuelle ») le 06/11/2026. Seule source des couleurs du code. Maquettes : `ux/direction/neon.html`, `ux/direction/neon-kraken.html`.
+> Extrait de `ux.md` (« Direction visuelle ») le 06/11/2026, amendé le 28/11/2026 (`Toast`). Seule source des couleurs du code. Maquettes : `ux/direction/neon.html`, `ux/direction/neon-kraken.html`.
 
 | Token | Neon sombre | Neon clair | Kraken sombre | Kraken clair | Rôle |
 |---|---|---|---|---|---|
@@ -23,4 +23,5 @@
 | `node-ink` | `#111316` | `#111827` | `#0b0e14` | `#111827` | initiales dans un nœud |
 
 - **Dérivés** : teinte de ligne et d'étiquette distante = lane à 10 % (clair) ou 14 % (sombre) sur `surface` ; remplissage de nœud = lane à 40 % sur blanc ; bandeau conforme = `success` à 12 % sur `surface-raised`. Toutes les paires vérifiées en AA, teintes comprises. `border-strong` et `focus` atteignent 3:1 sur `surface`, `surface-raised` et `selection` ; `ink`, `muted` et `link` atteignent 4,5:1 sur `selection` (révision du 26/11/2026).
+- **`Toast`** (28/11/2026) : aucune couleur nouvelle. Fond `surface-raised`, texte du message `ink`, lien « Details » `link`, bouton de fermeture `muted`, barre sur le bord gauche `danger` pour un refus ou une erreur, aucune barre pour un `Toast` simple (marque de forme, pas la seule couleur). Contrastes vérifiés sur `surface-raised` dans les quatre combinaisons (Neon sombre, Neon clair, Kraken sombre, Kraken clair) : `ink` de 13,6:1 à 15,7:1 et `link` de 5,6:1 à 11,2:1 (4,5:1 requis) ; `muted` de 5,7:1 à 6,9:1 (3:1 requis pour l'icône de fermeture) ; `danger` de 5,4:1 à 6,2:1 (3:1 requis pour la barre) ; le Halo ne change aucun fond.
 - **Couleurs de profil** : les 6 couleurs de lanes (`lane-1`…`lane-6`) de la palette active, au choix ; la pastille du profil (liste de `ProfileSettings`, `ProfileBadge`) suit le thème et la palette.

@@ -70,11 +70,13 @@
   .wact { border-left: 1px solid #bbb; padding: 16px; display: flex; flex-direction: column; gap: 10px; background: #f7f7f7; }
   .btn.big { padding: 10px; justify-content: flex-start; }
   .progress { height: 8px; border: 1px solid #999; border-radius: 4px; } .progress span { display: block; height: 100%; background: #555; }
+  /* 28/11/2026 : raison de Clone désactivé en infobulle */
+  .tip { position: static; display: block; align-self: flex-start; background: #333; color: #fff; padding: 4px 8px; border-radius: 4px; font-size: 12px; max-width: 330px; margin: 2px 0 4px; }
 </style>
 </head>
 <body>
 <h1>Welcome</h1>
-<p class="note">Low fidelity (colours: <code>ux/direction/neon.html</code>). Shown on first launch, or when the last repository has disappeared. Otherwise Octogit reopens the last repository in History.</p>
+<p class="note">Low fidelity (colours: <code>ux/direction/neon.html</code>). Shown on first launch, or when the last repository has disappeared. Otherwise Octogit reopens the last repository in History. Update of 28/11/2026: a disabled Clone is dimmed with no text added, its reason is a tooltip on hover and keyboard focus (section 3); a refused clone stays a state of the dialog, not a Toast.</p>
 
 <h2>1 · Recent repositories</h2>
 <div class="frame">
@@ -120,7 +122,8 @@
     <div class="muted">No profile yet</div>
     <div><span class="btn primary">Create profile…</span></div>
     <div class="muted small">After Save, back here with the new profile selected; URL and folder kept.</div>
-    <div><span class="btn disabled">Clone</span></div></div></div>
+    <div><span class="btn disabled">Clone</span></div>
+    <span class="tip">Choose a profile.</span></div></div>
   <div class="state"><div class="label">In progress</div><div class="card">
     <div>Cloning client-git with profile Pro…</div>
     <div class="progress"><span style="width:62%"></span></div>
@@ -129,7 +132,27 @@
   <div class="state"><div class="label">Error</div><div class="card">
     <div class="warn">Clone failed: <span class="mono">Permission denied (publickey).</span></div>
     <div class="muted small">Is the Pro public key added on GitHub?</div>
-    <div><span class="btn"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="1.5"/><path d="M16 8V4H4v12h4"/></svg>Copy public key</span> <span class="btn">Try again</span></div></div></div>
+    <div><span class="btn"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="1.5"/><path d="M16 8V4H4v12h4"/></svg>Copy public key</span> <span class="btn">Try again</span></div>
+    <div class="muted small">Stays a state of the dialog (raw message of Git), no Toast.</div></div></div>
+</div>
+<div class="row" style="margin-top:24px">
+  <div class="dialog">
+    <h3>Clone a repository</h3>
+    <div class="f"><label>Profile (required, no default)</label><div style="display:flex;gap:6px"><span class="btn primary">● Pro</span><span class="btn">● Perso</span><span class="btn">● Client X</span></div></div>
+    <div class="f"><label>URL</label><div class="input mono">git@github.com:pro-company/client-git.git</div></div>
+    <div class="f"><label>Folder</label><div style="display:flex;gap:8px"><div class="input mono grow" style="border-width:2px">~/Dev/Pro/client-git</div><span class="btn"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h6l2 2h10v11H3z"/></svg>Choose…</span></div>
+      <div class="warn small" style="margin-top:4px">The folder is not empty.<br><span class="mono">~/Dev/Pro/client-git</span></div></div>
+    <div class="choices"><span class="btn">Cancel</span><span class="btn primary disabled" style="opacity:.45">Clone</span></div>
+    <span class="tip" style="align-self:flex-end">The folder is not empty.</span>
+    <div class="muted small">Input message under the folder field, with the path; Clone dimmed, tooltip on hover and keyboard focus.</div>
+  </div>
+  <div class="state"><div class="label">Clone disabled → one reason in a tooltip, no text in the button</div><div class="card wide">
+    <div class="muted small">No profile chosen</div><div><span class="btn primary disabled" style="opacity:.45">Clone</span></div><span class="tip">Choose a profile.</span>
+    <div class="muted small">Empty URL</div><div><span class="btn primary disabled" style="opacity:.45">Clone</span></div><span class="tip">Enter a URL.</span>
+    <div class="muted small">No folder</div><div><span class="btn primary disabled" style="opacity:.45">Clone</span></div><span class="tip">Choose a folder.</span>
+    <div class="muted small">Folder not empty</div><div><span class="btn primary disabled" style="opacity:.45">Clone</span></div><span class="tip">The folder is not empty.</span>
+    <div class="muted small">https:// URL</div><div><span class="btn primary disabled" style="opacity:.45">Clone</span></div><span class="tip">HTTPS cloning is not supported.</span>
+  </div></div>
 </div>
 
 </body>

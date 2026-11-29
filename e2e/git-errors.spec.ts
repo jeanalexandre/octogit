@@ -183,7 +183,8 @@ test("synchroniser CA-20 : un Fetch All refusé (clé refusée) affiche la raiso
     .getByRole("button", { name: "Fetch All" })
     .click();
 
-  const alert = page.getByRole("alert").filter({ has: details(page) });
+  // Le résultat de Fetch All est un `Toast` (S-77), plus un message près du bouton.
+  const alert = page.getByRole("list", { name: "Notifications" }).getByRole("listitem");
   await expect(alert).toContainText("Fetch failed: git@github.com: Permission denied (publickey).");
   await expect(alert).not.toContainText("Could not read from remote repository");
   await details(page).click();

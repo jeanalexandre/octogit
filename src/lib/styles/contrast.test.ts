@@ -136,6 +136,14 @@ describe("WCAG AA contrast of tokens.css", () => {
         }
       });
 
+      it("choisir-l-apparence CA-23: gives the Toast message and Details 4.5:1, its close icon and error bar 3:1, on surface-raised", () => {
+        check("ink on Toast", c("ink"), c("surface-raised"), 4.5);
+        check("link (Details) on Toast", c("link"), c("surface-raised"), 4.5);
+        check("muted (close icon) on Toast", c("muted"), c("surface-raised"), 3);
+        check("border-strong (close frame) on Toast", c("border-strong"), c("surface-raised"), 3);
+        check("danger (error bar) on Toast", c("danger"), c("surface-raised"), 3);
+      });
+
       it("keeps lane, focus and border-strong 3:1 on the derived tints", () => {
         const alpha = dark ? 0.14 : 0.1;
         for (const lane of LANES) {

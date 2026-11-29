@@ -36,6 +36,12 @@ Composant `Toast` commun écrit à la main (couche, file partagée, zone `aria-l
 ## Décisions de l'humain
 ### Fiche (2026-11-28)
 1. Ombre du `Toast` (CA-22 « identique à celle des dialogues ») : 1a, ombre de la maquette `0 4px 14px` sur le `Toast`, dialogues inchangés
+### Après l'arrêt du passage 1 (2026-11-29)
+1. `.dmg` (`pnpm tauri build`, AppleEvent Finder -1712) : l'humain a répondu « relances » sans choisir entre relancer le build hors session et accepter l'échec. Lecture retenue : rejouer le build une fois ; si seule l'étape `.dmg` échoue encore avec la même erreur, la tenir pour environnementale (front et `.app` verts) et passer à la revue, en le signalant dans « Pour toi ».
+### Après la revue 1
+1. Problème 1 (bloquant) : traiter (d'office).
+2. Mineurs 2 à 6 : traiter (d'office), tous dans le périmètre de la story et sans décision de l'humain.
+3. Pour information : pas de captures des quatre palettes ; `.dmg` vert au rejeu : pris en compte (pour information).
 
 ## Outillage
 - Tests ciblés : Vitest `pnpm test:js <fichier> [-t <nom>]` ; Playwright `pnpm e2e <fichier> [-g <nom>]` (lit `.env.local`) ; Rust `pnpm test:rs -p <crate> [<filtre>]`
@@ -101,3 +107,8 @@ Composant `Toast` commun écrit à la main (couche, file partagée, zone `aria-l
 <!-- Rempli par l'agent story-runner : une ligne par passage dev ou reviewer. -->
 | # | Agent | Résultat | Verdict |
 |---|---|---|---|
+| 1 | dev | bloqué (environnement) : `pnpm tauri build` échoue à l'étape .dmg (AppleEvent Finder -1712, `bundle_dmg.sh`) ; front et .app OK. `src/livraison.test.ts` expire (instable connu). Rust : `detection_writes_nothing_in_a_repository` instable une fois. Lint, format, audit, e2e verts (`OCTOGIT_PORT=1431`, `.env.local` absent). Un second `pnpm e2e` (tâche `bjsi8rlmh`) peut tourner encore : à couper à la main. Code écrit après les tests : aucun rouge constaté. Écarts à relire : ajout de `ToastLayer.svelte`, z-index 200, ombre `color-mix`, « Dismiss all » en tête de Tab, CA-16 e2e limité à la saisie invalide. | — |
+| 1 | story-runner | `pnpm tauri build` rejoué après la décision de l'humain : vert (front, .app, .dmg) ; instabilités `livraison.test.ts` et `detection_writes_nothing…` tenues pour connues. | — |
+| 1 | reviewer | 1 bloquant (CA-1 : message long non testé), 5 mineurs (CA-2 clic traversant, Tab réel, changement d'écran, thème rendu, `windowActive` initial). Voir `S-77-revue-1.md`. | à corriger |
+| 2 | dev | terminé : 6 tests ajoutés, `windowActive` initialisé par `document.hasFocus()` ; tests, e2e (658), lint, format, build, audit verts. | — |
+| 2 | reviewer | aucun problème ; bloquant levé, mineurs traités. Voir `S-77-revue-2.md`. | validé |

@@ -34,6 +34,8 @@
   import { runFetchNow, scheduleFetch } from "./lib/fetchScheduler";
   import { sshApi } from "./lib/sshKeys";
   import { splitGitError } from "./lib/gitError";
+  import { emit } from "./lib/toasts.svelte";
+  import ToastLayer from "./lib/components/ToastLayer.svelte";
   import { parentCount } from "./lib/graphParents";
   import CloneDialog from "./lib/components/CloneDialog.svelte";
   import DiscardDialog from "./lib/components/DiscardDialog.svelte";
@@ -1091,13 +1093,15 @@
       await runFetchNow(path, async () => {
         const result = await commands.fetchAllRepository(path);
         if (result.status !== "ok") {
-          // Échec de Git : message d'une ligne et « Details » près du bouton ; le dernier âge est gardé.
+          // Échec de Git : `Toast` d'erreur (message d'une ligne et « Details ») ; le dernier âge est gardé.
+          const { message, details } = splitGitError(result.error.message);
+          emit({ variant: "error", text: message, details });
           if (screen?.screen === "history" && screen.repository.path === path) {
-            syncNotice = { path, text: result.error.message };
             fetchOffline = result.error.kind === "offline";
           }
           return;
         }
+        emit({ variant: "simple", text: "Fetched all remotes." });
         if (screen?.screen !== "history" || screen.repository.path !== path) return;
         fetchOffline = false;
         if (result.data !== null)
@@ -2666,6 +2670,9 @@
     oncancel={() => (mismatchHidden = true)}
   />
 {/if}
+
+<!-- Dernier dans le DOM : Tab y arrive après les contrôles de l'écran ; z-index au-dessus des dialogues. -->
+<ToastLayer />
 
 <style>
   .stage {

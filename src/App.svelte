@@ -1546,7 +1546,7 @@
         const result = await commands.checkoutRepository(path, name, choice);
         if (screen?.screen !== "history" || screen.repository.path !== path) return;
         if (result.status !== "ok") {
-          checkoutNotice = { path, text: result.error };
+          emitGitError(result.error);
           return;
         }
         if (result.data.kind === "confirm") {
@@ -1721,7 +1721,7 @@
         const result = await commands.createBranchRepository(path, name, commit);
         if (screen?.screen !== "history" || screen.repository.path !== path) return;
         if (result.status !== "ok") {
-          checkoutNotice = { path, text: result.error };
+          emitGitError(result.error);
           return;
         }
         screen = {
@@ -1749,6 +1749,7 @@
    */
   async function writeBranches(
     write: (path: string) => ReturnType<typeof commands.renameBranchRepository>,
+    toast = true,
   ) {
     const path = openPath;
     if (path === null || checkoutPath !== null || screen?.screen !== "history") return;
@@ -1759,7 +1760,8 @@
         const result = await write(path);
         if (screen?.screen !== "history" || screen.repository.path !== path) return;
         if (result.status !== "ok") {
-          checkoutNotice = { path, text: result.error };
+          if (toast) emitGitError(result.error);
+          else checkoutNotice = { path, text: result.error };
           return;
         }
         screen = {
@@ -1807,7 +1809,7 @@
       const plan = await commands.planDeleteBranch(path, name);
       if (openPath !== path) return;
       if (plan.status !== "ok") {
-        checkoutNotice = { path, text: plan.error };
+        emitGitError(plan.error);
         return;
       }
       if (plan.data.kind === "direct") {
@@ -1845,12 +1847,15 @@
 
   /** Create tag : tag simple, annoté si `message` n'est pas vide ; même garde que la création de branche. */
   const createTag = (name: string, commit: string, message: string) =>
-    writeBranches((path) =>
-      commands.createTagRepository(path, name, commit, message.trim() === "" ? null : message),
+    writeBranches(
+      (path) =>
+        commands.createTagRepository(path, name, commit, message.trim() === "" ? null : message),
+      false,
     );
 
   /** Push tag : pousse le tag vers `origin` (jamais de force) ; l'identité non conforme est refusée comme Push. */
-  const pushTag = (name: string) => writeBranches((path) => commands.pushTagRepository(path, name));
+  const pushTag = (name: string) =>
+    writeBranches((path) => commands.pushTagRepository(path, name), false);
 
   /** Confirmation de Delete tag : le tag, s'il est sur `origin`, et le dépôt concerné. */
   let tagDeleteConfirm: (TagDeleteConfirm & { path: string }) | null = $state(null);
@@ -1886,7 +1891,7 @@
     const pending = tagDeleteConfirm;
     tagDeleteConfirm = null;
     if (pending !== null && pending.path === openPath) {
-      void writeBranches((path) => commands.deleteTagRepository(path, pending.name));
+      void writeBranches((path) => commands.deleteTagRepository(path, pending.name), false);
     }
   }
 
@@ -1914,7 +1919,7 @@
       const plan = await commands.planDeleteRemoteBranch(path, branch);
       if (openPath !== path) return;
       if (plan.status !== "ok") {
-        checkoutNotice = { path, text: plan.error };
+        emitGitError(plan.error);
         return;
       }
       remoteDeleteConfirm = { path, branch, locals: plan.data };

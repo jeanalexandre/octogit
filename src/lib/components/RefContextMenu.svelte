@@ -54,6 +54,7 @@
 <script lang="ts">
   import Check from "@lucide/svelte/icons/check";
   import { restoreFocus } from "../restoreFocus";
+  import ReasonTip from "./ReasonTip.svelte";
   import ListOrdered from "@lucide/svelte/icons/list-ordered";
   import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
   import Trash2 from "@lucide/svelte/icons/trash-2";
@@ -192,8 +193,12 @@
     oncancel: () => void;
   } = $props();
 
-  /** `disabled` : la raison, affichée dans l'entrée, qui ne se lance alors jamais (`""` : désactivée sans raison affichée). */
-  type Entry = { id: string; label: string; run: () => void; disabled?: string };
+  /**
+   * `disabled` : la raison, affichée dans l'entrée, qui ne se lance alors jamais (`""` : désactivée sans raison affichée).
+   * `tip` : forme commune des entrées atténuées (S-83) : la raison est une infobulle au survol et au focus, sans texte
+   * ajouté dans l'entrée, qui ne se lance jamais non plus. Les autres entrées passent à `tip` avec S-84, S-85, S-86, S-91.
+   */
+  type Entry = { id: string; label: string; run: () => void; disabled?: string; tip?: string };
 
   const OPERATION_REASON = "Operation in progress.";
   /** Merge et rebase : « Operation in progress. » d'abord, sinon la raison d'identité. */
@@ -264,7 +269,7 @@
           id: "create-branch",
           label: "Create branch here",
           run: () => oncreatebranch?.(commit),
-          disabled: operationBlocked ? OPERATION_REASON : undefined,
+          tip: operationBlocked ? OPERATION_REASON : undefined,
         },
         ...rebase,
         ...pick,
@@ -302,7 +307,7 @@
       id: "checkout",
       label: "Checkout",
       run: () => oncheckout(name),
-      disabled: operationBlocked ? OPERATION_REASON : undefined,
+      tip: operationBlocked ? OPERATION_REASON : undefined,
     };
     const integrate: Entry[] =
       into !== null && into !== name
@@ -330,7 +335,8 @@
               id: "delete-remote",
               label: "Delete from origin",
               run: () => ondeleteremote?.(branch),
-              disabled: operationBlocked ? OPERATION_REASON : (deleteRemoteBlocked ?? undefined),
+              tip: operationBlocked ? OPERATION_REASON : undefined,
+              disabled: operationBlocked ? undefined : (deleteRemoteBlocked ?? undefined),
             },
           ]
         : [];
@@ -344,13 +350,13 @@
         id: "rename",
         label: "Rename",
         run: () => onrenamebranch?.(name),
-        disabled: operationBlocked ? OPERATION_REASON : undefined,
+        tip: operationBlocked ? OPERATION_REASON : undefined,
       },
       {
         id: "delete-local",
         label: "Delete local",
         run: () => ondeletebranch?.(name),
-        disabled: operationBlocked
+        tip: operationBlocked
           ? OPERATION_REASON
           : isCurrent
             ? "Current branch cannot be deleted."
@@ -417,7 +423,7 @@
   }
 
   function runEntry(entry: Entry) {
-    if (entry.disabled !== undefined) return;
+    if (entry.disabled !== undefined || entry.tip !== undefined) return;
     onclose();
     entry.run();
   }
@@ -505,16 +511,24 @@
     style="left: {menu.x}px; top: {menu.y}px"
   >
     {#each entries as entry, i (entry.id)}
-      <button
-        type="button"
-        role="menuitem"
-        class="entry"
-        class:disabled={entry.disabled !== undefined}
-        aria-disabled={entry.disabled !== undefined ? "true" : undefined}
-        use:focusIf={i === 0}
-        onclick={() => runEntry(entry)}
-        >{entry.label}{#if entry.disabled}<span class="reason">{entry.disabled}</span>{/if}</button
-      >
+      <ReasonTip reason={entry.tip ?? null}>
+        {#snippet children(tipAttributes)}
+          <button
+            type="button"
+            role="menuitem"
+            class="entry"
+            class:disabled={entry.disabled !== undefined || entry.tip !== undefined}
+            aria-disabled={entry.disabled !== undefined || entry.tip !== undefined
+              ? "true"
+              : undefined}
+            use:focusIf={i === 0}
+            {...tipAttributes}
+            onclick={() => runEntry(entry)}
+            >{entry.label}{#if entry.disabled}<span class="reason">{entry.disabled}</span
+              >{/if}</button
+          >
+        {/snippet}
+      </ReasonTip>
     {/each}
     {#if hasReset}
       <button
@@ -701,6 +715,8 @@
   }
 
   .entry {
+    box-sizing: border-box;
+    width: 100%;
     padding: 4px 10px;
     border: 0;
     border-radius: 4px;

@@ -1,7 +1,7 @@
 import { appendFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { Workspace } from "./helpers";
+import { toasts, Workspace } from "./helpers";
 
 let ws: Workspace;
 test.beforeEach(() => {
@@ -117,6 +117,15 @@ test("gerer-les-branches CA-3 : clic droit › Checkout sur une branche locale d
 
   await section(page, 0).getByRole("button", { name: "profiles" }).click({ button: "right" });
   await expect(page.getByRole("menu")).toBeVisible();
+  // Chaque entrée occupe toute la largeur du menu : fond de survol et zone cliquable pleine largeur.
+  const menuBox = await page.getByRole("menu").boundingBox();
+  const entryBoxes = await page
+    .getByRole("menuitem")
+    .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().width));
+  expect(entryBoxes.length).toBeGreaterThan(0);
+  for (const width of entryBoxes) {
+    expect(width).toBeGreaterThan(menuBox!.width - 24);
+  }
   // `develop` (courante) reçoit : la source `feature/profiles` propose Merge et Rebase (S-36).
   await expect(page.getByRole("menuitem")).toHaveText([
     "Checkout",
@@ -296,24 +305,87 @@ test("gerer-les-branches CA-21 : la confirmation s'ouvre aussi depuis le menu et
   expect(current(repo)).toBe("main");
 });
 
-test("gerer-les-branches CA-6, CA-23 : un checkout qui écraserait une modification est refusé, message d'une ligne, rien ne change", async ({
+const dirtyGestures: Record<string, (page: Page) => Promise<void>> = {
+  "double-clic sur la branche du panneau": async (page) => {
+    await section(page, 0).getByRole("button", { name: "profiles" }).dblclick();
+  },
+  "sélecteur de branche": async (page) => {
+    await page.getByRole("button", { name: /Switch branch/ }).click();
+    await page.getByRole("combobox", { name: "Filter branches" }).fill("profiles");
+    await page.getByRole("option", { name: "feature/profiles", exact: true }).click();
+  },
+  "clic droit › Checkout": async (page) => {
+    await section(page, 0).getByRole("button", { name: "profiles" }).click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Checkout" }).click();
+  },
+  "Create branch here": async (page) => {
+    await page
+      .locator('[role="listitem"]')
+      .filter({ hasText: "Add profiles" })
+      .first()
+      .getByRole("button", { name: /Add profiles/ })
+      .click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Create branch here" }).click();
+    await page.getByRole("textbox", { name: "Branch name" }).fill("fix/dirty");
+    await page.keyboard.press("Enter");
+  },
+};
+
+for (const [gesture, run] of Object.entries(dirtyGestures)) {
+  test(`gerer-les-branches CA-6, CA-23 : un checkout qui écraserait une modification, lancé par ${gesture}, est refusé en Toast sans Details, rien ne change`, async ({
+    page,
+  }) => {
+    await page.clock.install();
+    const repo = ws.repo("refs");
+    await open(page, repo);
+    // `file.txt` diffère entre develop et feature/profiles : modifié, Git refuse de l'écraser.
+    appendFileSync(join(repo, "file.txt"), "dirty\n");
+    const before = snapshot(repo);
+    const status = ws.git(repo, "status", "--porcelain");
+    const index = ws.git(repo, "diff", "--cached");
+    const branches = ws.git(repo, "for-each-ref", "refs/heads");
+
+    await run(page);
+
+    const toast = toasts(page);
+    await expect(toast).toHaveCount(1);
+    await expect(toast).toContainText("Commit or stash your changes before switching branches.");
+    await expect(toast.getByRole("button", { name: "Details" })).toHaveCount(0);
+    await expect(toast.getByRole("button", { name: "Close notification" })).toBeVisible();
+    await expect(page.locator("main.history p.error")).toHaveCount(0);
+    await expect(page.getByRole("banner").locator("p.error, .notice")).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Commit detail" }).locator(".error")).toHaveCount(
+      0,
+    );
+    await page.clock.fastForward(12_000);
+    await expect(toasts(page)).toHaveCount(1);
+    expect(current(repo)).toBe("develop");
+    expect(ws.git(repo, "status", "--porcelain")).toBe(status);
+    expect(ws.git(repo, "diff", "--cached")).toBe(index);
+    expect(ws.git(repo, "for-each-ref", "refs/heads")).toBe(branches);
+    expectSafe(repo, before);
+    await toast.getByRole("button", { name: "Close notification" }).click();
+    await expect(toasts(page)).toHaveCount(0);
+  });
+}
+
+test("gerer-les-branches CA-25 : un checkout réussi n'émet aucun Toast, et la confirmation d'une origin/… puis Cancel non plus", async ({
   page,
 }) => {
   const repo = ws.repo("refs");
+  ws.git(repo, "switch", "-q", "main");
   await open(page, repo);
-  // `file.txt` diffère entre develop et feature/profiles : modifié, Git refuse de l'écraser.
-  appendFileSync(join(repo, "file.txt"), "dirty\n");
-  const before = snapshot(repo);
-  const status = ws.git(repo, "status", "--porcelain");
+
+  await section(page, 1).getByRole("button", { name: "develop" }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Checkout" }).click();
+  await expect(dialog(page)).toBeVisible();
+  await expect(toasts(page)).toHaveCount(0);
+  await dialog(page).getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(toasts(page)).toHaveCount(0);
 
   await section(page, 0).getByRole("button", { name: "profiles" }).dblclick();
-
-  const notice = page
-    .getByRole("alert")
-    .filter({ hasText: "Commit or stash your changes before switching branches." });
-  await expect(notice).toHaveCount(1);
-  expect(current(repo)).toBe("develop");
-  expect(ws.git(repo, "status", "--porcelain")).toBe(status);
-  await expect(sidebar(page).locator(".items [aria-current='true']").first()).toHaveText(/develop/);
-  expectSafe(repo, before);
+  await expect.poll(() => current(repo)).toBe("feature/profiles");
+  await expect(headerBranch(page)).toHaveText("feature/profiles");
+  await expect(toasts(page)).toHaveCount(0);
 });

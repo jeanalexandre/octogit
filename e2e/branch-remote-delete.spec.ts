@@ -1,7 +1,7 @@
-import { writeFileSync } from "node:fs";
+import { renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { Workspace } from "./helpers";
+import { toasts, Workspace } from "./helpers";
 
 let ws: Workspace;
 test.beforeEach(() => {
@@ -63,15 +63,18 @@ for (const size of sizes) {
     );
     await expect(dialog(page).getByRole("button", { name: "Cancel" })).toBeFocused();
     await expect(dialog(page).getByRole("button", { name: "Delete from origin" })).toBeVisible();
+    await expect(toasts(page)).toHaveCount(0);
     expect(lsRemote(repo)).toBe(remote);
     await dialog(page).getByRole("button", { name: "Cancel" }).click();
     await expect(dialog(page)).toHaveCount(0);
+    await expect(toasts(page)).toHaveCount(0);
 
     await remoteRef(page, "feature/profiles").click({ button: "right" });
     await entry(page).click();
     await expect(dialog(page)).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(dialog(page)).toHaveCount(0);
+    await expect(toasts(page)).toHaveCount(0);
 
     expect(lsRemote(repo)).toBe(remote);
     expect(localConfig(repo)).toBe(config);
@@ -114,6 +117,7 @@ for (const size of sizes) {
 
     await expect(dialog(page)).toHaveCount(0);
     await expect(remoteRef(page, "develop")).toHaveCount(0);
+    await expect(toasts(page)).toHaveCount(0);
     await expect(page.locator("header .sync")).toContainText("Not published");
     expect(lsRemote(repo)).not.toContain("refs/heads/develop");
     expect(lsRemote(repo)).toContain("refs/heads/spike/gix");
@@ -150,6 +154,38 @@ for (const size of sizes) {
     expect(ws.git(repo, "branch", "--show-current")).toBe("develop");
   });
 }
+
+test("gerer-les-branches CA-22 : origin injoignable, Delete from origin est un Toast d'erreur avec Details, encore là 12 s après, rien n'a changé", async ({
+  page,
+}) => {
+  await page.setViewportSize(sizes[0]);
+  await page.clock.install();
+  const repo = conformRepo();
+  const before = heads(repo);
+  await open(page, repo);
+  // Octogit écrit l'identité de Work à l'ouverture : l'état de référence est celui d'après.
+  const config = localConfig(repo);
+  await remoteRef(page, "feature/profiles").click({ button: "right" });
+  await entry(page).click();
+  await expect(dialog(page)).toBeVisible();
+  renameSync(`${repo}-origin.git`, `${repo}-origin-away.git`);
+
+  await dialog(page).getByRole("button", { name: "Delete from origin" }).click();
+
+  const toast = toasts(page);
+  await expect(toast).toHaveCount(1);
+  await expect(toast.getByRole("button", { name: "Details" })).toBeVisible();
+  await expect(toast.locator("pre")).toHaveCount(0);
+  await toast.getByRole("button", { name: "Details" }).click();
+  await expect(toast.locator("pre")).not.toBeEmpty();
+  await page.clock.fastForward(12_000);
+  await expect(toasts(page)).toHaveCount(1);
+  await expect(remoteRef(page, "feature/profiles")).toBeVisible();
+  expect(heads(repo)).toBe(before);
+  expect(localConfig(repo)).toBe(config);
+  renameSync(`${repo}-origin-away.git`, `${repo}-origin.git`);
+  expect(lsRemote(repo)).toContain("refs/heads/feature/profiles");
+});
 
 test("gerer-les-branches CA-18 : un nom long sans suivi se termine par une ellipse et « Not published » reste entière dans la ligne", async ({
   page,

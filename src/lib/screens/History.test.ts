@@ -134,7 +134,10 @@ describe("History pendant une opération", () => {
     const onrefdblclick = vi.fn();
     const oncheckout = vi.fn();
     render(History, props({ onrefdblclick, oncheckout, operationBlocked: true }));
-    expect(screen.getByRole("button", { name: /Switch branch/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Switch branch/ })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
     expect(screen.getByRole("button", { name: "Branch" })).toHaveAttribute("aria-disabled", "true");
     expect(screen.getByRole("button", { name: "Stash" })).toHaveAttribute("aria-disabled", "true");
     expect(screen.getByRole("button", { name: "Pop" })).toHaveAttribute("aria-disabled", "true");
@@ -161,7 +164,9 @@ describe("History pendant une opération", () => {
 
   it("resoudre-les-conflits CA-16: without an operation the header gestures are enabled", () => {
     render(History, props());
-    expect(screen.getByRole("button", { name: /Switch branch/ })).toBeEnabled();
+    expect(screen.getByRole("button", { name: /Switch branch/ })).not.toHaveAttribute(
+      "aria-disabled",
+    );
     expect(screen.getByRole("button", { name: "Branch" })).toHaveAttribute(
       "aria-disabled",
       "false",

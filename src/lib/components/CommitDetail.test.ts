@@ -42,9 +42,20 @@ describe("CommitDetail pendant une opération ou avec une identité bloquée", (
     render(CommitDetail, p);
     for (const name of ["Checkout", "Create branch here"]) {
       const button = screen.getByRole("button", { name });
-      expect(button).toBeDisabled();
-      expect(button).toHaveAttribute("title", "Operation in progress.");
+      expect(button).toHaveAttribute("aria-disabled", "true");
+      expect(button).not.toBeDisabled();
+      expect(button).not.toHaveAttribute("title");
+      expect(button).not.toHaveTextContent("Operation in progress.");
       await fireEvent.click(button);
+      expect(screen.queryByRole("tooltip")).toBeNull();
+      await fireEvent.mouseEnter(button.parentElement as HTMLElement);
+      expect(screen.getByRole("tooltip")).toHaveTextContent("Operation in progress.");
+      expect(button).toHaveAttribute("aria-describedby", screen.getByRole("tooltip").id);
+      await fireEvent.mouseLeave(button.parentElement as HTMLElement);
+      expect(screen.queryByRole("tooltip")).toBeNull();
+      await fireEvent.focus(button);
+      expect(screen.getByRole("tooltip")).toHaveTextContent("Operation in progress.");
+      await fireEvent.blur(button);
     }
     for (const name of ["Cherry-pick", "Revert"]) {
       const button = screen.getByRole("button", { name });
@@ -286,7 +297,10 @@ describe("CommitDetail Checkout and Create branch here", () => {
     expect(screen.getByRole("menu", { name: "Checkout" })).toBeInTheDocument();
     await rerender({ operationBlocked: true });
     expect(screen.queryByRole("menu")).toBeNull();
-    expect(screen.getByRole("button", { name: "Checkout" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Checkout" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
     expect(oncheckout).not.toHaveBeenCalled();
   });
 

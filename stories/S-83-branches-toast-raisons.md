@@ -74,7 +74,24 @@ Faire émettre aux gestes de branche (checkout, création, Rename, « Delete loc
 - [ ] Verdict du reviewer : **validé**
 
 ## Journal
-- Référence : `<commit>`
+- Référence : `9d7e39b`
 
 | # | Agent | Résultat | Verdict |
 |---|---|---|---|
+| 1 | dev | terminé ; tests, lint, build verts ; e2e 699/700 (profiles CA-15 instable, passe seul) | — |
+| 1 | reviewer | `stories/S-83-revue-1.md` : 4 bloquants (largeur des entrées de menu, tests CA-6, CA-22, CA-25 incomplets), 2 mineurs | à corriger |
+| 2 | dev | terminé ; tests, lint, build, e2e (706) verts ; CA-22 « origin injoignable » instable une fois | — |
+| 2 | reviewer | `stories/S-83-revue-2.md` : 1 bloquant (test « Delete from origin » instable, viewport non fixé) ; bloquants 1, 2, 4 et mineurs 5, 6 levés | à corriger |
+| 3 | dev | terminé ; viewport déjà fixé (1500x900) ; test « origin injoignable » 10/10, fichier 12/12 ; tests, lint, build verts | — |
+| 3 | reviewer | `stories/S-83-revue-3.md` : aucun problème ; bloquant de la revue 2 levé | validé |
+
+### Après la revue 3
+- Pour information : `RefContextMenu` sans repli dans la fenêtre (déjà consigné) ; pris en compte (pour information).
+
+### Après la revue 2
+- Pour information : `RefContextMenu` sans repli dans la fenêtre à 720 px de haut, défaut préexistant ; pris en compte (pour information), repris dans « Pour toi ».
+
+### Après la revue 1
+- Mineur 5 (README, phrases contradictoires) : traiter (d'office), passage 2.
+- Mineur 6 (`operation-guard.spec.ts:150`, boucle muette) : traiter (d'office), passage 2.
+- Pour information : forme `tip` commune pour S-84, S-85, S-86, S-91 ; pris en compte (pour information).

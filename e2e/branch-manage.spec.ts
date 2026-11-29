@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { Workspace } from "./helpers";
+import { toasts, Workspace } from "./helpers";
 
 let ws: Workspace;
 test.beforeEach(() => {
@@ -74,6 +74,7 @@ test("gerer-les-branches CA-12 : Rename depuis le graphe met le champ à la plac
   expect(originRefs(repo)).toContain("refs/heads/feature/profiles");
   expect(current(repo)).toBe("develop");
   await expect(field(page)).toHaveCount(0);
+  await expect(toasts(page)).toHaveCount(0);
   await expect(
     row(page, "Add profiles").locator("[data-ref][title='feature/lanes']"),
   ).toBeVisible();
@@ -102,6 +103,7 @@ test("gerer-les-branches CA-12 : Rename depuis la barre latérale de la branche 
   expect(ws.git(repo, "rev-parse", "--abbrev-ref", "dev@{upstream}")).toBe("origin/develop");
   await expect(localRow(page, "dev")).toBeVisible();
   await expect(localRow(page, "dev")).toHaveAttribute("aria-current", "true");
+  await expect(toasts(page)).toHaveCount(0);
   expectSafe(repo, before);
 });
 
@@ -164,6 +166,7 @@ test("gerer-les-branches CA-10 et CA-11 : nom pris ou invalide refusé sous le c
   );
   await page.keyboard.press("Enter");
   await expect(field(page)).toBeVisible();
+  await expect(toasts(page)).toHaveCount(0);
   expect(ws.git(repo, "for-each-ref", "refs/heads")).toBe(heads);
 
   await page.keyboard.press("Escape");
@@ -184,7 +187,14 @@ test("gerer-les-branches CA-13 : « Delete local » de la branche courante est d
   await menuOf(page, "develop");
   const entry = page.getByRole("menuitem", { name: /Delete local/ });
   await expect(entry).toHaveAttribute("aria-disabled", "true");
-  await expect(entry).toContainText("Current branch cannot be deleted.");
+  await expect(entry).not.toContainText("Current branch cannot be deleted.");
+  await entry.hover();
+  await expect(page.getByRole("tooltip")).toHaveText("Current branch cannot be deleted.");
+  await page.mouse.move(0, 0);
+  await page.getByRole("menuitem", { name: "Rename", exact: true }).focus();
+  await expect(page.getByRole("tooltip")).toHaveCount(0);
+  await entry.focus();
+  await expect(page.getByRole("tooltip")).toHaveText("Current branch cannot be deleted.");
   await entry.click({ force: true });
   await entry.focus();
   await page.keyboard.press("Enter");
@@ -207,6 +217,7 @@ test("gerer-les-branches CA-14 : une branche entièrement dans la courante est s
   await expect.poll(() => hasBranch(repo, "feature/profiles")).toBe(false);
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(localRow(page, "profiles")).toHaveCount(0);
+  await expect(toasts(page)).toHaveCount(0);
   expect(ws.git(repo, "branch", "-r")).toContain("origin/feature/profiles");
   expectSafe(repo, before);
 });
@@ -223,9 +234,11 @@ test("gerer-les-branches CA-15 : des commits portés par aucune autre branche de
   await menuOf(page, "lanes");
   await page.getByRole("menuitem", { name: /Delete local/ }).click();
   await expect(dialog).toContainText(text);
+  await expect(toasts(page)).toHaveCount(0);
   expect(hasBranch(repo, "wip/lanes")).toBe(true);
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(dialog).toHaveCount(0);
+  await expect(toasts(page)).toHaveCount(0);
   expect(hasBranch(repo, "wip/lanes")).toBe(true);
 
   await menuOf(page, "lanes");
@@ -233,6 +246,7 @@ test("gerer-les-branches CA-15 : des commits portés par aucune autre branche de
   await expect(dialog).toContainText(text);
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
+  await expect(toasts(page)).toHaveCount(0);
   expect(hasBranch(repo, "wip/lanes")).toBe(true);
 
   await menuOf(page, "lanes");
@@ -241,6 +255,7 @@ test("gerer-les-branches CA-15 : des commits portés par aucune autre branche de
   await expect.poll(() => hasBranch(repo, "wip/lanes")).toBe(false);
   await expect(dialog).toHaveCount(0);
   await expect(localRow(page, "lanes")).toHaveCount(0);
+  await expect(toasts(page)).toHaveCount(0);
   expect(current(repo)).toBe("develop");
   // Les 3 commits n'étaient portés que par la branche supprimée : le compte `--all` baisse de 3, rien n'est créé.
   expect(() => ws.git(repo, "symbolic-ref", "-q", "HEAD")).not.toThrow();
@@ -265,5 +280,6 @@ test("gerer-les-branches CA-16 : des commits dans origin/develop seulement nomme
   await dialog.getByRole("button", { name: "Delete local" }).click();
   await expect.poll(() => hasBranch(repo, "topic/remote-work")).toBe(false);
   await expect(dialog).toHaveCount(0);
+  await expect(toasts(page)).toHaveCount(0);
   expectSafe(repo, before);
 });

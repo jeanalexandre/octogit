@@ -5,6 +5,7 @@
   import type { Snippet } from "svelte";
   import type { RefView } from "../bindings";
   import ActionSquare from "./ActionSquare.svelte";
+  import ReasonTip from "./ReasonTip.svelte";
 
   /**
    * `Toolbar` en deux lignes. Ligne 1 : `repo` (sélecteur de dépôt), le sélecteur de branche (liste filtrable des
@@ -114,25 +115,29 @@
   <div class="row1">
     {@render repo?.()}
     <div class="branches" bind:this={host}>
-      <button
-        type="button"
-        class="trigger"
-        bind:this={trigger}
-        disabled={operationBlocked}
-        title={operationBlocked ? "Operation in progress." : undefined}
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        aria-label="Switch branch: {current ?? 'no branch'}"
-        onclick={() => {
-          if (operationBlocked) return;
-          if (open) close(false);
-          else show();
-        }}
-      >
-        <GitBranch size={16} strokeWidth={1.8} aria-hidden="true" />
-        <span class="current">{current ?? "No branch"}</span>
-        <ChevronDown size={16} strokeWidth={1.8} aria-hidden="true" />
-      </button>
+      <ReasonTip reason={operationBlocked ? "Operation in progress." : null} placement="below">
+        {#snippet children(tip)}
+          <button
+            type="button"
+            class="trigger"
+            bind:this={trigger}
+            aria-disabled={operationBlocked ? "true" : undefined}
+            aria-haspopup="listbox"
+            aria-expanded={open}
+            aria-label="Switch branch: {current ?? 'no branch'}"
+            {...tip}
+            onclick={() => {
+              if (operationBlocked) return;
+              if (open) close(false);
+              else show();
+            }}
+          >
+            <GitBranch size={16} strokeWidth={1.8} aria-hidden="true" />
+            <span class="current">{current ?? "No branch"}</span>
+            <ChevronDown size={16} strokeWidth={1.8} aria-hidden="true" />
+          </button>
+        {/snippet}
+      </ReasonTip>
       {#if open}
         <div class="popover">
           <input
@@ -247,7 +252,7 @@
     flex: none;
   }
 
-  .trigger:disabled {
+  .trigger[aria-disabled="true"] {
     color: var(--muted);
     cursor: default;
   }

@@ -71,6 +71,7 @@
   let checkoutButton: HTMLButtonElement | undefined = $state();
   let chooser: HTMLElement | undefined = $state();
 
+  /** Raison de Checkout et « Create branch here » : infobulle sur bouton atténué (S-83). */
   const OPERATION_REASON = "Operation in progress.";
   /**
    * Cherry-pick et Revert : désactivés pendant une opération (sans raison affichée), sinon avec leur raison : HEAD
@@ -216,17 +217,21 @@
   <div class="actions">
     {#if targets.length > 0}
       <div class="checkout">
-        <button
-          type="button"
-          class="action"
-          bind:this={checkoutButton}
-          disabled={operationBlocked}
-          title={operationBlocked ? OPERATION_REASON : undefined}
-          aria-haspopup={targets.length > 1 ? "menu" : undefined}
-          aria-expanded={targets.length > 1 ? choosing : undefined}
-          onclick={checkout}
-          ><Check size={16} strokeWidth={1.8} aria-hidden="true" />Checkout</button
-        >
+        <ReasonTip reason={operationBlocked ? OPERATION_REASON : null}>
+          {#snippet children(tip)}
+            <button
+              type="button"
+              class="action"
+              bind:this={checkoutButton}
+              aria-disabled={operationBlocked ? "true" : undefined}
+              aria-haspopup={targets.length > 1 ? "menu" : undefined}
+              aria-expanded={targets.length > 1 ? choosing : undefined}
+              {...tip}
+              onclick={checkout}
+              ><Check size={16} strokeWidth={1.8} aria-hidden="true" />Checkout</button
+            >
+          {/snippet}
+        </ReasonTip>
         {#if choosing}
           <!-- svelte-ignore a11y_interactive_supports_focus -->
           <div
@@ -249,15 +254,19 @@
         {/if}
       </div>
     {/if}
-    <button
-      type="button"
-      class="action"
-      data-create-branch
-      disabled={operationBlocked}
-      title={operationBlocked ? OPERATION_REASON : undefined}
-      onclick={() => !operationBlocked && oncreatebranch?.(detail.id)}
-      ><GitBranchPlus size={16} strokeWidth={1.8} aria-hidden="true" />Create branch here</button
-    >
+    <ReasonTip reason={operationBlocked ? OPERATION_REASON : null}>
+      {#snippet children(tip)}
+        <button
+          type="button"
+          class="action"
+          data-create-branch
+          aria-disabled={operationBlocked ? "true" : undefined}
+          {...tip}
+          onclick={() => !operationBlocked && oncreatebranch?.(detail.id)}
+          ><GitBranchPlus size={16} strokeWidth={1.8} aria-hidden="true" />Create branch here</button
+        >
+      {/snippet}
+    </ReasonTip>
     <button
       type="button"
       class="action"
@@ -404,11 +413,12 @@
     cursor: pointer;
   }
 
-  .action:hover:not(:disabled) {
+  .action:hover:not(:disabled):not([aria-disabled="true"]) {
     background: var(--selection);
   }
 
-  .action:disabled {
+  .action:disabled,
+  .action[aria-disabled="true"] {
     color: var(--muted);
     cursor: not-allowed;
   }

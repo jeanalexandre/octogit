@@ -44,6 +44,24 @@ const disabled = (name: RegExp | string) =>
 const enabled = (name: RegExp | string) =>
   expect(item(name)).not.toHaveAttribute("aria-disabled", "true");
 
+/** La raison est une infobulle au survol et au focus, jamais du texte dans l'entrée. */
+async function tipOnHoverAndFocus(name: RegExp | string, reason = REASON) {
+  const entry = item(name);
+  expect(entry).not.toHaveTextContent(reason);
+  // La première entrée a le focus à l'ouverture du menu : sans hover ni focus, pas d'infobulle.
+  await fireEvent.blur(document.activeElement ?? entry);
+  expect(screen.queryByRole("tooltip")).toBeNull();
+  await fireEvent.mouseEnter(entry.parentElement as HTMLElement);
+  expect(screen.getByRole("tooltip")).toHaveTextContent(reason);
+  expect(entry).toHaveAttribute("aria-describedby", screen.getByRole("tooltip").id);
+  await fireEvent.mouseLeave(entry.parentElement as HTMLElement);
+  expect(screen.queryByRole("tooltip")).toBeNull();
+  await fireEvent.focus(entry);
+  expect(screen.getByRole("tooltip")).toHaveTextContent(reason);
+  await fireEvent.blur(entry);
+  expect(screen.queryByRole("tooltip")).toBeNull();
+}
+
 async function press(name: RegExp | string) {
   const entry = item(name);
   await fireEvent.click(entry);
@@ -57,7 +75,7 @@ describe("RefContextMenu pendant une opération", () => {
     render(RefContextMenu, p);
     for (const name of [/^Checkout/, /^Rename/, /^Delete local/]) {
       disabled(name);
-      expect(item(name)).toHaveTextContent(REASON);
+      await tipOnHoverAndFocus(name);
     }
     await press(/^Checkout/);
     await press(/^Rename/);
@@ -68,19 +86,19 @@ describe("RefContextMenu pendant une opération", () => {
     expect(p.onclose).not.toHaveBeenCalled();
   });
 
-  it("gerer-les-branches CA-20: the operation reason comes before the current-branch reason of Delete local", () => {
+  it("gerer-les-branches CA-20: the operation reason comes before the current-branch reason of Delete local", async () => {
     render(
       RefContextMenu,
       props({ menu: { ...local, name: "main" }, operationBlocked: true, currentBranch: "main" }),
     );
-    expect(item(/^Delete local/)).toHaveTextContent(REASON);
+    await tipOnHoverAndFocus(/^Delete local/);
   });
 
-  it("gerer-les-branches CA-20: « Create branch here » of a commit is disabled with the reason", async () => {
+  it("gerer-les-branches CA-20: « Create branch here » of a commit is disabled with the reason as a tooltip", async () => {
     const p = props({ menu: commit, operationBlocked: true });
     render(RefContextMenu, p);
     disabled(/^Create branch here/);
-    expect(item(/^Create branch here/)).toHaveTextContent(REASON);
+    await tipOnHoverAndFocus(/^Create branch here/);
     await press(/^Create branch here/);
     expect(p.oncreatebranch).not.toHaveBeenCalled();
   });
@@ -92,9 +110,11 @@ describe("RefContextMenu pendant une opération", () => {
       deleteRemoteBlocked: "Identity does not match profile Work.",
     });
     render(RefContextMenu, p);
-    expect(item(/^Delete from origin/)).toHaveTextContent(REASON);
+    disabled(/^Delete from origin/);
+    await tipOnHoverAndFocus(/^Delete from origin/);
     expect(item(/^Delete from origin/)).not.toHaveTextContent("Identity");
     disabled(/^Checkout/);
+    await tipOnHoverAndFocus(/^Checkout/);
     await press(/^Delete from origin/);
     await press(/^Checkout/);
     expect(p.ondeleteremote).not.toHaveBeenCalled();

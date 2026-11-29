@@ -53,7 +53,16 @@ describe("RefContextMenu Rename and Delete local", () => {
     render(RefContextMenu, p);
     const entry = screen.getByRole("menuitem", { name: /Delete local/ });
     expect(entry).toHaveAttribute("aria-disabled", "true");
-    expect(entry).toHaveTextContent("Current branch cannot be deleted.");
+    expect(entry).not.toHaveTextContent("Current branch cannot be deleted.");
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    await fireEvent.mouseEnter(entry.parentElement as HTMLElement);
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Current branch cannot be deleted.");
+    expect(entry).toHaveAttribute("aria-describedby", screen.getByRole("tooltip").id);
+    await fireEvent.mouseLeave(entry.parentElement as HTMLElement);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    await fireEvent.focus(entry);
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Current branch cannot be deleted.");
+    await fireEvent.blur(entry);
     await fireEvent.click(entry);
     entry.focus();
     await fireEvent.keyDown(entry, { key: "Enter" });

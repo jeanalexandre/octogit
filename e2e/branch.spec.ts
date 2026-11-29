@@ -1,7 +1,7 @@
 import { appendFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { Workspace } from "./helpers";
+import { toasts, Workspace } from "./helpers";
 
 let ws: Workspace;
 test.beforeEach(() => {
@@ -134,6 +134,7 @@ test("gerer-les-branches CA-8 : Branch ouvre la saisie à la place de la RefLabe
   await expect(page.locator("header .sync")).toContainText("Not published");
   await expect(page.getByRole("button", { name: "Switch branch: feature/graph" })).toBeVisible();
   await expect(field(page)).toHaveCount(0);
+  await expect(toasts(page)).toHaveCount(0);
   expectSafe(repo, before);
 });
 
@@ -165,6 +166,7 @@ test("gerer-les-branches CA-9 : clic droit sur un commit › Create branch here 
 
   await expect.poll(() => current(repo)).toBe("fix/graph");
   expect(ws.git(repo, "rev-parse", "fix/graph")).toBe(target);
+  await expect(toasts(page)).toHaveCount(0);
   expectSafe(repo, before);
 });
 
@@ -193,6 +195,7 @@ test("gerer-les-branches CA-9 : Maj+F10 sur un commit puis Create branch here de
 
   await expect.poll(() => current(repo)).toBe("from-detail");
   expect(ws.git(repo, "rev-parse", "from-detail")).toBe(target);
+  await expect(toasts(page)).toHaveCount(0);
   expectSafe(repo, before);
 });
 
@@ -219,6 +222,7 @@ test("gerer-les-branches CA-10 : « Branch develop already exists. » et « Inva
 
   await field(page).fill("feature/ok");
   await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(toasts(page)).toHaveCount(0);
   expect(current(repo)).toBe("develop");
   expect(ws.git(repo, "for-each-ref", "refs/heads")).toBe(heads);
   expect(hasBranch(repo, "feature graph")).toBe(false);

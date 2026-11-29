@@ -63,6 +63,7 @@ for (const size of sizes) {
   test(`gerer-les-branches CA-22 : un checkout refusé par Git affiche une ligne, Details montre la sortie brute, rien n'a changé (${size.width}x${size.height})`, async ({
     page,
   }) => {
+    await page.clock.install();
     await page.setViewportSize(size);
     const repo = ws.repo("refs");
     ws.rememberLastRepository(repo);
@@ -74,18 +75,102 @@ for (const size of sizes) {
 
     await section(page, 0).getByRole("button", { name: "profiles" }).dblclick();
 
-    const alert = page.getByRole("alert").filter({ has: details(page) });
-    await expect(alert).toBeVisible();
+    const alert = toasts(page);
+    await expect(alert).toHaveCount(1);
     await expect(alert).toContainText("Checkout failed: fatal: Unable to create");
     await expect(alert.locator("pre")).toHaveCount(0);
+    await expect(page.locator("main.history p.error")).toHaveCount(0);
     await details(page).click();
     await expect(alert.locator("pre")).toContainText("index.lock");
     await expect(details(page)).toHaveAttribute("aria-expanded", "true");
+    await page.clock.fastForward(12_000);
+    await expect(toasts(page)).toHaveCount(1);
     unlinkSync(lock);
     expect(state(repo)).toBe(before);
     expect(ws.git(repo, "branch", "--show-current")).toBe("develop");
   });
 }
+
+/** `branch-delete` ouvert, `develop` courante ; un fichier `.lock` sur une référence fait refuser l'écriture par Git. */
+async function openBranchRepo(page: Page) {
+  await page.clock.install();
+  const repo = ws.repo("branch-delete");
+  ws.rememberLastRepository(repo);
+  await page.goto(ws.url);
+  await expect(graphRow(page, "Signed work")).toBeVisible();
+  return repo;
+}
+
+/** CA-22 : un `Toast` d'erreur d'une ligne, Details montre la sortie brute, encore là 12 s après, rien ailleurs. */
+async function expectGitRefusal(page: Page, raw: string) {
+  const alert = toasts(page);
+  await expect(alert).toHaveCount(1);
+  await expect(alert.locator("pre")).toHaveCount(0);
+  await expect(alert.locator(".message")).toContainText("Branch operation failed:");
+  await details(page).click();
+  await expect(alert.locator("pre")).toContainText(raw);
+  await page.clock.fastForward(12_000);
+  await expect(toasts(page)).toHaveCount(1);
+  await expect(page.locator("main.history p.error")).toHaveCount(0);
+  await expect(sidebar(page).locator("p.error, [role='alert']")).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Commit detail" }).locator(".error")).toHaveCount(
+    0,
+  );
+}
+
+test("gerer-les-branches CA-22 : une création refusée par Git est un Toast d'une ligne avec Details, rien n'a changé", async ({
+  page,
+}) => {
+  const repo = await openBranchRepo(page);
+  const before = state(repo);
+  writeFileSync(join(repo, ".git", "refs", "heads", "fresh.lock"), "");
+
+  await page.getByRole("button", { name: "Branch", exact: true }).click();
+  await page.getByRole("textbox", { name: "Branch name" }).fill("fresh");
+  await page.keyboard.press("Enter");
+
+  await expectGitRefusal(page, "fresh.lock");
+  unlinkSync(join(repo, ".git", "refs", "heads", "fresh.lock"));
+  expect(state(repo)).toBe(before);
+  expect(ws.git(repo, "branch", "--show-current")).toBe("develop");
+});
+
+test("gerer-les-branches CA-22 : un Rename refusé par Git est un Toast d'une ligne avec Details, rien n'a changé", async ({
+  page,
+}) => {
+  const repo = await openBranchRepo(page);
+  const before = state(repo);
+  writeFileSync(join(repo, ".git", "refs", "heads", "lanes2.lock"), "");
+
+  await section(page, 0)
+    .getByRole("button", { name: /^profiles/ })
+    .click({ button: "right" });
+  await menuItem(page, "Rename").click();
+  await page.getByRole("textbox", { name: "Branch name" }).fill("lanes2");
+  await page.keyboard.press("Enter");
+
+  await expectGitRefusal(page, "lanes2.lock");
+  unlinkSync(join(repo, ".git", "refs", "heads", "lanes2.lock"));
+  expect(state(repo)).toBe(before);
+});
+
+test("gerer-les-branches CA-22 : un « Delete local » refusé par Git est un Toast d'une ligne avec Details, rien n'a changé", async ({
+  page,
+}) => {
+  const repo = await openBranchRepo(page);
+  const before = state(repo);
+  const lock = join(repo, ".git", "refs", "heads", "feature", "profiles.lock");
+  writeFileSync(lock, "");
+
+  await section(page, 0)
+    .getByRole("button", { name: /^profiles/ })
+    .click({ button: "right" });
+  await page.getByRole("menuitem", { name: /Delete local/ }).click();
+
+  await expectGitRefusal(page, "profiles.lock");
+  unlinkSync(lock);
+  expect(state(repo)).toBe(before);
+});
 
 test("integrer-une-branche CA-15 : un merge refusé pour un fichier non suivi affiche une ligne et Details, aucune opération ne reste en cours", async ({
   page,

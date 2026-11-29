@@ -94,7 +94,14 @@ for (const size of sizes) {
       /^Delete local/,
     ]) {
       await expect(item(page, name)).toHaveAttribute("aria-disabled", "true");
-      await expect(item(page, name)).toContainText(REASON);
+      if (/Merge|Rebase/.test(name.source)) {
+        await expect(item(page, name)).toContainText(REASON);
+      } else {
+        // Checkout, Rename, Delete local : raison en infobulle, aucun texte ajouté dans l'entrée.
+        await expect(item(page, name)).not.toContainText(REASON);
+        await item(page, name).focus();
+        await expect(page.getByRole("tooltip")).toHaveText(REASON);
+      }
     }
     // Clic et Entrée sur une entrée désactivée : rien ne change.
     await pressDisabled(page, /^Checkout/);
@@ -119,7 +126,9 @@ for (const size of sizes) {
     // Menu d'un commit : « Create branch here » avec la raison ; cherry-pick, revert sans raison.
     await graphRow(page, "Develop settings").click({ button: "right" });
     await expect(item(page, /^Create branch here/)).toHaveAttribute("aria-disabled", "true");
-    await expect(item(page, /^Create branch here/)).toContainText(REASON);
+    await expect(item(page, /^Create branch here/)).not.toContainText(REASON);
+    await item(page, /^Create branch here/).hover();
+    await expect(page.getByRole("tooltip")).toHaveText(REASON);
     for (const name of [/^Cherry-pick/, /^Revert/]) {
       await expect(item(page, name)).toHaveAttribute("aria-disabled", "true");
       await expect(item(page, name)).not.toContainText(REASON);
@@ -136,10 +145,17 @@ for (const size of sizes) {
     for (const name of ["Create branch here", "Cherry-pick", "Revert"]) {
       await expect(detail.getByRole("button", { name })).toHaveCSS("cursor", "not-allowed");
     }
-    await expect(detail.getByRole("button", { name: "Create branch here" })).toHaveAttribute(
-      "title",
-      REASON,
-    );
+    for (const name of ["Checkout", "Create branch here"]) {
+      const button = detail.getByRole("button", { name });
+      await expect(button).toHaveCount(1);
+      await expect(button).toHaveAttribute("aria-disabled", "true");
+      await expect(button).not.toHaveAttribute("title");
+      await expect(button).not.toContainText(REASON);
+      await button.focus();
+      await expect(page.getByRole("tooltip")).toHaveText(REASON);
+    }
+    await switcher(page).focus();
+    await expect(page.getByRole("tooltip")).toHaveText(REASON);
 
     expect(ws.git(repo, "rev-parse", "HEAD")).toBe(head);
     expect(ws.git(repo, "rev-parse", "--abbrev-ref", "HEAD")).toBe(branch);
@@ -172,7 +188,9 @@ test("gerer-les-branches CA-20 : un merge lancé au terminal désactive les gest
   await expectHeaderBlocked(page);
   await section(page, 0).getByRole("button", { name: "develop" }).click({ button: "right" });
   await expect(item(page, /^Checkout/)).toHaveAttribute("aria-disabled", "true");
-  await expect(item(page, /^Checkout/)).toContainText(REASON);
+  await expect(item(page, /^Checkout/)).not.toContainText(REASON);
+  await item(page, /^Checkout/).focus();
+  await expect(page.getByRole("tooltip")).toHaveText(REASON);
   await page.keyboard.press("Escape");
 
   ws.terminal(repo, "merge", "--abort");

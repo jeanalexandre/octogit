@@ -1,5 +1,5 @@
 <script lang="ts">
-  import RefreshCw from "@lucide/svelte/icons/refresh-cw";
+  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import type { Snippet } from "svelte";
   import type { HTMLButtonAttributes } from "svelte/elements";
 
@@ -16,6 +16,7 @@
     inactive = false,
     busy = false,
     reason = null,
+    danger = false,
     onclick,
     ...rest
   }: Omit<HTMLButtonAttributes, "children" | "onclick" | "class"> & {
@@ -30,6 +31,8 @@
     busy?: boolean;
     /** Raison du bouton désactivé, en infobulle ; `null` : pas d'infobulle. */
     reason?: string | null;
+    /** Bouton bloqué : un point `danger` sur son coin (décoratif, jamais la seule indication). */
+    danger?: boolean;
     onclick?: () => void;
   } = $props();
 
@@ -61,11 +64,14 @@
     <span class="label">{label}</span>
     <span class="icon" aria-hidden="true">
       {#if busy}
-        <span class="spin"><RefreshCw size={24} strokeWidth={1.8} /></span>
+        <span class="spin"><LoaderCircle size={24} strokeWidth={1.8} /></span>
       {:else}
         {@render icon()}
       {/if}
     </span>
+    {#if danger}
+      <span class="danger-dot" data-danger-dot aria-hidden="true"></span>
+    {/if}
   </button>
   {@render badge?.()}
   {#if showTip}
@@ -91,6 +97,7 @@
     height: 56px;
     padding: 0;
     border: 1px solid var(--border-strong);
+    position: relative;
     border-radius: 7px;
     background: var(--surface);
     color: var(--ink);
@@ -121,9 +128,15 @@
     box-shadow: var(--halo-focus);
   }
 
-  /* Réécriture : bordure pointillée de 2 px (pas la couleur seule). */
-  .square[data-force] {
-    border: 2px dashed var(--warning);
+  /* Bloqué : point `danger` sur le coin haut droit ; la raison reste dite par l'infobulle et le nom accessible. */
+  .danger-dot {
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--danger);
   }
 
   .label {

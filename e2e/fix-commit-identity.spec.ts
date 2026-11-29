@@ -1,7 +1,7 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { Workspace } from "./helpers";
+import { toasts, Workspace } from "./helpers";
 
 let ws: Workspace;
 test.beforeEach(() => {
@@ -99,9 +99,10 @@ test("proteger-l-identite CA-25 : avec des modifications non commitées, la ré�
 
   await fixButton(page).click();
 
-  await expect(
-    page.getByText("Commit or stash your changes before fixing commit identity."),
-  ).toBeVisible();
+  await expect(toasts(page)).toHaveCount(1);
+  await expect(toasts(page).first()).toContainText(
+    "Commit or stash your changes before fixing commit identity.",
+  );
   expect(ws.git(repo, "rev-parse", "HEAD")).toBe(head);
   expect(ws.git(repo, "status", "--porcelain=v2")).toBe(status);
   await expect(commitList(page).getByRole("listitem").nth(0)).toContainText("✕ author");

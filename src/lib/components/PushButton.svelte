@@ -2,11 +2,9 @@
   import ArrowUpFromLine from "@lucide/svelte/icons/arrow-up-from-line";
   import GitCommitHorizontal from "@lucide/svelte/icons/git-commit-horizontal";
   import RefreshCw from "@lucide/svelte/icons/refresh-cw";
-  import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
   import X from "@lucide/svelte/icons/x";
   import type { MismatchView, PushCheckView } from "../bindings";
   import ActionSquare from "./ActionSquare.svelte";
-  import ErrorDetails from "./ErrorDetails.svelte";
 
   /**
    * Push de la branche courante, carré de 56 px de la `Toolbar`, sans compteur (l'avance est en ligne 1) : désactivé
@@ -22,7 +20,6 @@
     ahead,
     published,
     busy = false,
-    notice = null,
     blocked = null,
     noProfile = false,
     check = null,
@@ -47,9 +44,9 @@
     oncancelremote?: () => void;
     /** Un merge, un rebase, un cherry-pick ou un revert est en cours : bouton désactivé, « Operation in progress. » d'abord. */
     operationBlocked?: boolean;
-    /** Des commits déjà poussés ont été réécrits en local : le bouton devient « Force push ». */
+    /** Des commits déjà poussés ont été réécrits en local : le clic ouvre `ForcePushDialog` (même libellé et même couleur). */
     rewrite?: boolean;
-    /** Clic sur « Force push » : ouvre `ForcePushDialog`, ne pousse rien. */
+    /** Clic après une réécriture : ouvre `ForcePushDialog`, ne pousse rien. */
     onforce?: () => void;
     /** Une réécriture « Fix commit identity » est en cours : non relançable. */
     fixing?: boolean;
@@ -65,10 +62,8 @@
     ahead: number;
     /** La branche courante suit une branche distante ; sinon « Not published ». */
     published: boolean;
-    /** Un push est en cours : progression dans le bouton, non relançable. */
+    /** Un push est en cours : indicateur d'attente à la place de l'icône, non relançable. */
     busy?: boolean;
-    /** Message d'une ligne du dernier push refusé ou échoué, ou `null`. */
-    notice?: string | null;
     /** Clic sur le bouton : lance le push. */
     onrun: () => void;
   } = $props();
@@ -95,7 +90,8 @@
    */
   const force = $derived(rewrite && !blocked && !noProfile && !faulty && !operationBlocked);
   const inactive = $derived(busy || fixing || (!force && reason !== null));
-  const label = $derived(busy ? "Pushing…" : force ? "Force push" : "Push");
+  /** Bloqué par l'identité (écart, « No profile », commit fautif) : point `danger` sur le carré. */
+  const identityBlocked = $derived(!!blocked || noProfile || faulty);
 
   function run() {
     if (inactive) return;
@@ -132,28 +128,23 @@
   }}
 />
 
-<span class="wrap" data-push-checked={check !== null ? "" : undefined}>
-  {#snippet noticeLine(below: boolean)}
-    <span class="notice" class:below role="alert">
-      <TriangleAlert size={16} strokeWidth={1.8} aria-hidden="true" />
-      <ErrorDetails text={notice ?? ""} floating={!below} />
-    </span>
-  {/snippet}
+<span
+  class="wrap"
+  data-push-checked={check !== null ? "" : undefined}
+  data-rewrite={force ? "" : undefined}
+>
   <ActionSquare
-    {label}
+    label="Push"
     {inactive}
     {busy}
+    danger={identityBlocked}
     reason={reason && !busy && !force ? reason : null}
-    data-force={force ? "" : undefined}
     onclick={run}
   >
     {#snippet icon()}
       <ArrowUpFromLine size={24} strokeWidth={1.8} />
     {/snippet}
   </ActionSquare>
-  {#if notice && !(faulty && !busy)}
-    {@render noticeLine(false)}
-  {/if}
   {#if remotes && !busy}
     <div
       class="remotes"
@@ -199,9 +190,6 @@
           Fix commit identity
         {/if}
       </button>
-      {#if notice}
-        {@render noticeLine(true)}
-      {/if}
     </div>
   {/if}
 </span>
@@ -218,25 +206,6 @@
     align-items: center;
     width: 56px;
     font-size: 13px;
-  }
-
-  /* Message du dernier refus (avant S-80) : une ligne sous le carré, à l'écart du groupe centré. */
-  .notice {
-    position: absolute;
-    top: calc(100% + 6px);
-    left: 0;
-    z-index: 20;
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    color: var(--warning);
-    white-space: nowrap;
-  }
-
-  /* Sous « Fix commit identity » : dans le panneau, sur sa propre ligne. */
-  .notice.below {
-    position: static;
-    white-space: normal;
   }
 
   /* Commits fautifs : un panneau sous le carré, avec la raison, la liste et « Fix commit identity ». */

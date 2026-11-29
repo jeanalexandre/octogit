@@ -3,10 +3,8 @@
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import GitPullRequestArrow from "@lucide/svelte/icons/git-pull-request-arrow";
   import RefreshCw from "@lucide/svelte/icons/refresh-cw";
-  import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
   import type { SyncAction } from "../bindings";
   import ActionSquare from "./ActionSquare.svelte";
-  import ErrorDetails from "./ErrorDetails.svelte";
 
   /**
    * Carré de 56 px de la `Toolbar` : le libellé de l'action par défaut (« Fetch » ou « Pull », un clic la lance) et,
@@ -16,7 +14,6 @@
     action,
     busy = false,
     published = true,
-    notice = null,
     onrun,
     onchoose,
     operationBlocked = false,
@@ -29,8 +26,6 @@
     busy?: boolean;
     /** La branche courante suit une branche distante ; sinon (« Not published ») les Pull ne s'exécutent pas. */
     published?: boolean;
-    /** Message d'une ligne du dernier refus ou échec d'un Pull (divergence, conflit abandonné…), ou `null`. */
-    notice?: string | null;
     /** Clic sur le bouton : lance l'action par défaut. */
     onrun: () => void;
     /** Une entrée du menu est cochée : elle devient l'action par défaut. */
@@ -49,7 +44,7 @@
 
   const isPull = $derived(action !== "fetchAll");
   /** Fetch All : « Fetch » ; l'un ou l'autre Pull : « Pull », sans les distinguer. */
-  const label = $derived(busy ? (isPull ? "Pulling…" : "Fetching…") : isPull ? "Pull" : "Fetch");
+  const label = $derived(isPull ? "Pull" : "Fetch");
   /** Un Pull sur une branche non publiée : seule l'exécution est grisée, avec sa raison (Fetch All reste actif). */
   const unavailable = $derived(operationBlocked || (isPull && !published));
   /** « Operation in progress. » passe avant « Branch not published. ». */
@@ -121,13 +116,6 @@
     {/snippet}
   </ActionSquare>
 
-  {#if notice}
-    <span class="notice" role="alert">
-      <TriangleAlert size={16} strokeWidth={1.8} aria-hidden="true" />
-      <ErrorDetails text={notice} floating />
-    </span>
-  {/if}
-
   {#if open}
     <div class="menu" role="menu" tabindex="-1" onkeydown={onmenukeydown}>
       <p class="hint">Default action for this button</p>
@@ -178,20 +166,6 @@
   .arrow:focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: 1px;
-  }
-
-  /* Message du dernier refus (avant S-80) : une ligne sous le carré, à l'écart du groupe centré. */
-  .notice {
-    position: absolute;
-    top: calc(100% + 6px);
-    left: 0;
-    z-index: 20;
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    color: var(--warning);
-    font-size: 13px;
-    white-space: nowrap;
   }
 
   .menu {

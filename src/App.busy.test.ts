@@ -67,6 +67,7 @@ vi.mock("./lib/theme", () => ({
 }));
 
 import App from "./App.svelte";
+import { resetToasts, toastState } from "./lib/toasts.svelte";
 
 /** Un appel resté en attente jusqu'à `release`. */
 function pending(name: string) {
@@ -76,12 +77,14 @@ function pending(name: string) {
 }
 
 beforeEach(() => {
+  resetToasts();
   vi.stubGlobal("matchMedia", () => ({
     matches: true,
     addEventListener: () => undefined,
     removeEventListener: () => undefined,
   }));
   for (const key of Object.keys(commandMock.fns)) delete commandMock.fns[key];
+  for (const key of Object.keys(commandMock.defaults)) delete commandMock.defaults[key];
   Object.assign(commandMock.defaults, {
     getTheme: "dark",
     getPalette: "neon",
@@ -102,8 +105,9 @@ beforeEach(() => {
   });
 });
 
-const fetchAll = () => screen.getByRole("button", { name: /^(Fetch|Fetching…)$/ });
-const push = () => screen.getByRole("button", { name: /^(Push|Pushing)/ });
+const fetchAll = () => screen.getByRole("button", { name: "Fetch" });
+const push = () => screen.getByRole("button", { name: "Push" });
+const spinner = (button: HTMLElement) => button.querySelector(".lucide-loader-circle");
 
 describe("App, liste des remotes de PushButton", () => {
   const unpublished = {
@@ -168,8 +172,143 @@ describe("App, état « offline » de FetchStatus", () => {
       error: { kind: "failed", message: "Permission denied (publickey)." },
     };
     delete commandMock.fns.fetchAllRepository;
-    await fireEvent.click(await screen.findByRole("button", { name: "Fetch" }));
+    await waitFor(() => expect(fetchAll()).toHaveAttribute("aria-busy", "false"));
+    await fireEvent.click(fetchAll());
     await waitFor(() => expect(screen.queryByText(/offline — retrying/)).toBeNull());
+  });
+});
+
+describe("App, résultats de la synchronisation en Toast", () => {
+  const behind = {
+    ...repository,
+    refs: [{ ...repository.refs[0], ahead: 0, behind: 3 }, repository.refs[1]],
+  };
+  const rewrite = {
+    branch: "develop",
+    upstream: "origin/develop",
+    remote: "origin",
+    expected: "b".repeat(40),
+    commits: [],
+  };
+
+  async function runPull(): Promise<void> {
+    commandMock.defaults.getSyncAction = "pullFfOnly";
+    render(App);
+    await screen.findByRole("button", { name: "Pull" });
+    await fireEvent.click(screen.getByRole("button", { name: "Pull" }));
+  }
+
+  it("synchroniser CA-4 : un Pull en retard émet « Pulled develop from origin. », un seul Toast simple", async () => {
+    commandMock.defaults.getLaunchState = { screen: "history", repository: behind };
+    commandMock.defaults.pullRepository = {
+      status: "ok",
+      data: { repository, conflict: false },
+    };
+    await runPull();
+    await screen.findAllByText("Pulled develop from origin.");
+    expect(toastState.items).toHaveLength(1);
+    expect(toastState.items[0].variant).toBe("simple");
+  });
+
+  it("synchroniser CA-28 : un Pull sans retard émet « Already up to date. »", async () => {
+    commandMock.defaults.pullRepository = {
+      status: "ok",
+      data: { repository, conflict: false },
+    };
+    await runPull();
+    await screen.findAllByText("Already up to date.");
+    expect(toastState.items).toHaveLength(1);
+    expect(toastState.items[0].variant).toBe("simple");
+  });
+
+  it("synchroniser CA-5, CA-9 : un refus de Pull est un Toast d'erreur sans « Details »", async () => {
+    commandMock.defaults.pullRepository = {
+      status: "error",
+      error: "Branch has diverged: 2 local, 3 on origin.",
+    };
+    await runPull();
+    await screen.findAllByText("Branch has diverged: 2 local, 3 on origin.");
+    expect(toastState.items).toHaveLength(1);
+    expect(toastState.items[0].variant).toBe("error");
+    expect(toastState.items[0].details).toBeUndefined();
+  });
+
+  it("synchroniser CA-20 : un échec de Git au Pull a une ligne et « Details » avec la sortie brute", async () => {
+    commandMock.defaults.pullRepository = {
+      status: "error",
+      error: "Permission denied (publickey).\nfatal: Could not read from remote repository.",
+    };
+    await runPull();
+    await screen.findAllByText("Permission denied (publickey).");
+    expect(toastState.items[0].variant).toBe("error");
+    expect(toastState.items[0].details).toBe("fatal: Could not read from remote repository.");
+  });
+
+  it("synchroniser CA-13 : un Push réussi émet « Pushed develop to origin. »", async () => {
+    render(App);
+    await screen.findByRole("button", { name: "Push" });
+    await fireEvent.click(screen.getByRole("button", { name: "Push" }));
+    await screen.findAllByText("Pushed develop to origin.");
+    expect(toastState.items[0].variant).toBe("simple");
+  });
+
+  it("synchroniser CA-15 : un push refusé (distante en avance) est un Toast d'erreur avec « Details » (sortie brute)", async () => {
+    const raw = "! [rejected] develop -> develop (fetch first)";
+    commandMock.defaults.pushRepository = {
+      status: "error",
+      error: `origin has commits you do not have locally.\n${raw}`,
+    };
+    render(App);
+    await screen.findByRole("button", { name: "Push" });
+    await fireEvent.click(screen.getByRole("button", { name: "Push" }));
+    await screen.findAllByText("origin has commits you do not have locally.");
+    expect(toastState.items[0].variant).toBe("error");
+    expect(toastState.items[0].details).toBe(raw);
+  });
+
+  it("synchroniser CA-14 : annuler la liste des remotes n'émet aucun Toast ; le remote choisi émet « Pushed … to backup. »", async () => {
+    const unpublished = {
+      ...repository,
+      refs: [{ ...repository.refs[0], upstream: null, ahead: 0 }],
+    };
+    commandMock.defaults.getLaunchState = { screen: "history", repository: unpublished };
+    commandMock.defaults.listPushRemotes = ["backup"];
+    commandMock.defaults.pushRepositoryTo = { status: "ok", data: repository };
+    render(App);
+    await screen.findByRole("button", { name: "Push" });
+    await fireEvent.click(screen.getByRole("button", { name: "Push" }));
+    await fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
+    expect(toastState.items).toHaveLength(0);
+    await fireEvent.click(screen.getByRole("button", { name: "Push" }));
+    await fireEvent.click(await screen.findByRole("menuitem", { name: "backup" }));
+    await screen.findAllByText("Pushed develop to backup.");
+  });
+
+  it("synchroniser CA-16 : après une réécriture, Push garde son libellé et un clic ouvre ForcePushDialog sans rien pousser", async () => {
+    commandMock.defaults.getForcePushCheck = rewrite;
+    render(App);
+    await screen.findByRole("button", { name: "Push" });
+    await waitFor(() => expect(commandMock.fns.getForcePushCheck).toHaveBeenCalled());
+    await fireEvent.click(screen.getByRole("button", { name: "Push" }));
+    await screen.findByRole("heading", { name: "Force push develop to origin?" });
+    expect(commandMock.fns.pushRepository).toBeUndefined();
+    expect(toastState.items).toHaveLength(0);
+  });
+
+  it("synchroniser CA-17 : Force push réussi émet « Force pushed develop to origin. »", async () => {
+    commandMock.defaults.getForcePushCheck = rewrite;
+    commandMock.defaults.forcePushRepository = {
+      status: "ok",
+      data: { kind: "pushed", repository },
+    };
+    render(App);
+    await screen.findByRole("button", { name: "Push" });
+    await waitFor(() => expect(commandMock.fns.getForcePushCheck).toHaveBeenCalled());
+    await fireEvent.click(screen.getByRole("button", { name: "Push" }));
+    await screen.findByRole("heading", { name: "Force push develop to origin?" });
+    await fireEvent.click(screen.getByRole("button", { name: "Force push" }));
+    await screen.findAllByText("Force pushed develop to origin.");
+    expect(toastState.items[0].variant).toBe("simple");
   });
 });
 
@@ -180,16 +319,17 @@ describe("App, SyncButton et PushButton occupés", () => {
     await screen.findByRole("button", { name: "Push" });
 
     await fireEvent.click(fetchAll());
-    await waitFor(() => expect(fetchAll()).toHaveTextContent("Fetching…"));
+    await waitFor(() => expect(spinner(fetchAll())).not.toBeNull());
+    expect(fetchAll()).toHaveAttribute("aria-busy", "true");
     await fireEvent.click(push());
 
     expect(commandMock.fns.pushRepository).toBeUndefined();
     expect(commandMock.fns.listPushRemotes).toBeUndefined();
     expect(push()).toHaveTextContent(/^Push$/);
-    expect(push()).not.toHaveTextContent("Pushing");
+    expect(spinner(push())).toBeNull();
 
     slow.release({ status: "ok", data: null });
-    await waitFor(() => expect(fetchAll()).toHaveTextContent(/^Fetch$/));
+    await waitFor(() => expect(spinner(fetchAll())).toBeNull());
     await fireEvent.click(push());
     await waitFor(() => expect(commandMock.fns.pushRepository).toHaveBeenCalledTimes(1));
   });
@@ -200,15 +340,16 @@ describe("App, SyncButton et PushButton occupés", () => {
     render(App);
     await screen.findByRole("button", { name: "Push" });
 
-    await fireEvent.click(screen.getByRole("button", { name: /^(Pull|Pulling…)$/ }));
-    await screen.findByText("Pulling…");
+    const pull = () => screen.getByRole("button", { name: "Pull" });
+    await fireEvent.click(pull());
+    await waitFor(() => expect(spinner(pull())).not.toBeNull());
     await fireEvent.click(push());
 
     expect(commandMock.fns.pushRepository).toBeUndefined();
-    expect(push()).not.toHaveTextContent("Pushing");
+    expect(spinner(push())).toBeNull();
 
     slow.release({ status: "ok", data: { repository, conflict: false } });
-    await waitFor(() => expect(screen.queryByText("Pulling…")).toBeNull());
+    await waitFor(() => expect(spinner(pull())).toBeNull());
   });
 
   it("synchroniser CA-19 : pendant un Push, un clic sur Fetch All ou sur le Pull ne lance rien, et SyncButton n'affiche pas l'état en cours", async () => {
@@ -217,15 +358,16 @@ describe("App, SyncButton et PushButton occupés", () => {
     await screen.findByRole("button", { name: "Push" });
 
     await fireEvent.click(push());
-    await waitFor(() => expect(push()).toHaveTextContent("Pushing…"));
+    await waitFor(() => expect(spinner(push())).not.toBeNull());
+    expect(push()).toHaveAttribute("aria-disabled", "true");
     await fireEvent.click(fetchAll());
 
     expect(commandMock.fns.fetchAllRepository).toBeUndefined();
     expect(fetchAll()).toHaveTextContent(/^Fetch$/);
-    expect(fetchAll()).not.toHaveTextContent("Fetching");
+    expect(spinner(fetchAll())).toBeNull();
 
     slow.release({ status: "ok", data: repository });
-    await waitFor(() => expect(push()).not.toHaveTextContent("Pushing"));
+    await waitFor(() => expect(spinner(push())).toBeNull());
     await fireEvent.click(fetchAll());
     await waitFor(() => expect(commandMock.fns.fetchAllRepository).toHaveBeenCalledTimes(1));
   });

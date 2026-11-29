@@ -303,7 +303,13 @@ for (const size of sizes) {
     await expect(title(page)).toHaveCount(0);
     await expect(graphRow(page, "Add SSH signing")).toBeVisible();
     await expect(graphRow(page, "debug: print args")).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Force push", exact: true })).toBeVisible();
+    // Même libellé et même couleur : c'est `ForcePushDialog`, ouvert au clic, qui nomme l'opération.
+    const push = page.locator("[data-rewrite]").getByRole("button", { name: "Push", exact: true });
+    await expect(push).toHaveAttribute("aria-disabled", "false");
+    await push.click();
+    await expect(
+      page.getByRole("dialog").getByRole("heading", { name: /^Force push / }),
+    ).toBeVisible();
   });
 
   test(`nettoyer-une-branche CA-9 : sans commit poussé ni branche suivie, aucune alerte (${size.width}x${size.height})`, async ({

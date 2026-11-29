@@ -38,6 +38,11 @@ Faire émettre à la synchronisation (Fetch All, Pull, Push, publication, Force 
 ### Fiche (2026-11-28)
 1. Messages de « Fix commit identity » (refus, échec) : 1b, passés en `Toast` d'erreur dès S-80 (texte et comportement non validés par une spec ; décision de l'humain)
 
+### Après la revue 1
+1. CA-15, « Details » sur le refus « distante en avance » : exposer `PushError::Rejected.output` demande un changement Rust (crate `git`), hors périmètre. Décision de l'humain : a, changement Rust minimal autorisé : le message d'erreur du refus inclut `output`, sans changer le contrat ni `bindings.ts`.
+2. Mineur 3 (commentaire de `push()`) : traiter (d'office), au passage suivant.
+3. Mineur 4 / « Already up to date. » : pris en compte (pour information), choix imposé par la fiche.
+
 ## Outillage
 - Tests ciblés : Vitest `pnpm test:js <fichier> [-t <nom>]` ; Playwright `pnpm e2e <fichier> [-g <nom>]` (lit `.env.local`) ; Rust `pnpm test:rs -p <crate> [<filtre>]` (inutile ici si aucun code Rust ne change)
 - Environnement local : `pnpm dev:web` (interface sur `http://localhost:1420`, ou `OCTOGIT_PORT` de `.env.local`)
@@ -104,7 +109,11 @@ Faire émettre à la synchronisation (Fetch All, Pull, Push, publication, Force 
 - [ ] Verdict du reviewer : **validé**
 
 ## Journal
-- Référence : `<commit>`
+- Référence : `9bfdea5`
 
 | # | Agent | Résultat | Verdict |
 |---|---|---|---|
+| 1 | dev | terminé (28 fichiers ; tests, lint, build verts ; écarts : `data-rewrite`, prop `danger` d'`ActionSquare`, spinner `loader-circle` commun) | — |
+| 1 | reviewer | `stories/S-80-revue-1.md` : 2 bloquants (CA-15 sans « Details », CA-6 Pull rebase sans test), 2 mineurs | à corriger |
+| 2 | dev | terminé (5 fichiers ; tests, lint, build verts ; Rust : `Display` de `PushError::Rejected` inclut `output`, autorisé par la décision de l'humain) | — |
+| 2 | reviewer | `stories/S-80-revue-2.md` : bloquants 1 et 2 et mineur 3 levés ; mineur 4 maintenu (pour information, consigné) | validé |

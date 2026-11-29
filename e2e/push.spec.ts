@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { FIXTURE_IDENTITY, Workspace } from "./helpers";
+import { FIXTURE_IDENTITY, toasts, Workspace } from "./helpers";
 
 let ws: Workspace;
 test.beforeEach(() => {
@@ -54,6 +54,8 @@ for (const size of sizes) {
     expect(originHead(repo, "develop")).toBe(local);
     expect(ws.localHeads(repo)).toBe(heads);
     expect(ws.git(repo, "status", "--porcelain=v2")).toBe(status);
+    await expect(toasts(page)).toHaveCount(1);
+    await expect(toasts(page).first()).toContainText("Pushed develop to origin.");
     await expect(page.getByRole("alert")).toHaveCount(0);
 
     // Rien en avance : désactivé, sans compteur, avec sa raison lisible.
@@ -109,6 +111,8 @@ for (const size of sizes) {
 
     await expect(page.locator("header .sync").getByText("Not published")).toHaveCount(0);
     await expect(branchLabel(page, "local-only")).toHaveAttribute("data-variant", "synced");
+    await expect(toasts(page)).toHaveCount(1);
+    await expect(toasts(page).first()).toContainText("Pushed local-only to origin.");
     await expect(tracking(page).getByLabel("0 commits ahead")).toBeVisible();
     expect(originHead(repo, "local-only")).toBe(head);
     expect(ws.git(repo, "config", "branch.local-only.remote")).toBe("origin");
@@ -120,6 +124,7 @@ for (const size of sizes) {
 test("synchroniser CA-15 : la distante a reçu des commits d'un autre clone, le push est refusé, jamais de Force push", async ({
   page,
 }) => {
+  await page.clock.install();
   const repo = pushRepo("diverged");
   ws.rememberRecent([repo]);
   await page.goto(ws.urlWithFetchInterval(3_600_000));
@@ -132,7 +137,14 @@ test("synchroniser CA-15 : la distante a reçu des commits d'un autre clone, le 
 
   await pushButton(page).click();
 
-  await expect(page.getByRole("alert")).toHaveText("origin has commits you do not have locally.");
+  await expect(toasts(page)).toHaveCount(1);
+  await expect(toasts(page).first()).toContainText("origin has commits you do not have locally.");
+  // La sortie brute de Git (`[rejected]`) est derrière « Details ».
+  await toasts(page).first().getByRole("button", { name: "Details" }).click();
+  await expect(toasts(page).first()).toContainText("[rejected]");
+  // Le `Toast` de refus reste affiché 12 s après (CA-15, CA-29).
+  await page.clock.fastForward(12_000);
+  await expect(toasts(page)).toHaveCount(1);
   await expect(page.getByText(/force push/i)).toHaveCount(0);
   await expect(page.getByRole("button", { name: /force/i })).toHaveCount(0);
   expect(originHead(repo, "develop")).toBe(remote);
@@ -153,7 +165,7 @@ test("synchroniser CA-14 (décision S-20) : sans remote origin, le push d'une br
   await expect(page.locator("header .sync").getByText("Not published")).toBeVisible();
   await expect(pushButton(page)).toHaveAttribute("aria-disabled", "false");
   await pushButton(page).click();
-  await expect(page.getByRole("alert")).toHaveText("No origin remote.");
+  await expect(toasts(page).first()).toContainText("No origin remote.");
   await expect(page.locator("header .sync").getByText("Not published")).toBeVisible();
 });
 
@@ -180,7 +192,7 @@ test("synchroniser CA-13 : origin existe sans aucune ref origin/…, le bouton e
   await pushButton(page).click();
 
   await expect(page.locator("header .sync").getByText("Not published")).toHaveCount(0);
-  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(toasts(page).first()).toContainText("Pushed local-only to origin.");
   expect(originHead(repo, "local-only")).toBe(head);
   expect(ws.git(repo, "config", "branch.local-only.remote")).toBe("origin");
 });

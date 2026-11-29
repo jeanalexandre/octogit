@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { FIXTURE_IDENTITY, Workspace } from "./helpers";
+import { FIXTURE_IDENTITY, toasts, Workspace } from "./helpers";
 
 let ws: Workspace;
 test.beforeEach(() => {
@@ -50,6 +50,8 @@ for (const size of sizes) {
 
     await expect(notPublished(page)).toHaveCount(0);
     await expect(menu).toHaveCount(0);
+    await expect(toasts(page)).toHaveCount(1);
+    await expect(toasts(page).first()).toContainText("Pushed local-only to backup.");
     expect(ws.git(backup, "rev-parse", "refs/heads/local-only")).toBe(head);
     expect(ws.git(repo, "config", "branch.local-only.remote")).toBe("backup");
     expect(ws.git(repo, "config", "branch.local-only.merge")).toBe("refs/heads/local-only");
@@ -82,6 +84,7 @@ test("synchroniser CA-14 : Échap et Cancel ferment la liste sans rien pousser, 
   await expect(remotesMenu(page)).toHaveCount(0);
 
   await expect(notPublished(page)).toBeVisible();
+  await expect(toasts(page)).toHaveCount(0);
   expect(bareRefs(backup)).toBe(refs);
   expect(ws.localHeads(repo)).toBe(heads);
   expect(ws.gitConfigBytes(repo).equals(config)).toBe(true);
@@ -120,7 +123,7 @@ test("synchroniser CA-14 : sans aucun remote, « No origin remote. » en message
   await page.goto(ws.urlWithFetchInterval(3_600_000));
   await expect(notPublished(page)).toBeVisible();
   await pushButton(page).click();
-  await expect(page.getByRole("alert")).toContainText("No origin remote.");
+  await expect(toasts(page).first()).toContainText("No origin remote.");
   await expect(page.getByRole("menu", { name: "Publish to a remote" })).toHaveCount(0);
   await expect(notPublished(page)).toBeVisible();
 });
@@ -153,7 +156,7 @@ test("proteger-l-identite : un commit fautif refuse la publication sur le remote
   await remotesMenu(page).getByRole("menuitem", { name: "backup" }).click();
 
   // Le garde est calculé pour `backup` : « Local one » (Alice Martin) n'y est pas, il est fautif ; rien n'est poussé.
-  await expect(page.getByRole("alert")).toContainText("Profile Work expects");
+  await expect(toasts(page).first()).toContainText("Profile Work expects");
   await expect(notPublished(page)).toBeVisible();
   expect(bareRefs(backup)).toBe(refs);
   expect(ws.git(repo, "config", "--local", "--list")).not.toContain("branch.local-only");

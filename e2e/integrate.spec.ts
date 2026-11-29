@@ -19,7 +19,9 @@ const section = (page: Page, index: number) =>
 const graphRow = (page: Page, summary: string) =>
   page.locator('[role="listitem"]').filter({ hasText: summary }).first();
 const menuItem = (page: Page, name: string) => page.getByRole("menuitem", { name, exact: true });
-const forceButton = (page: Page) => page.getByRole("button", { name: "Force push", exact: true });
+/** Après la réécriture, Push garde son libellé et sa couleur ; son clic ouvre `ForcePushDialog`. */
+const forceButton = (page: Page) =>
+  page.locator("[data-rewrite]").getByRole("button", { name: "Push", exact: true });
 
 const CAROL = ["-c", "user.name=Carol Dev", "-c", "user.email=carol@example.com"];
 const merge = "Merge develop into feature/profiles";
@@ -120,7 +122,9 @@ for (const size of sizes) {
     await openMenuOfDevelop(page);
     await menuItem(page, rebase).click();
 
-    await expect(forceButton(page)).toBeVisible();
+    await expect(forceButton(page)).toHaveAttribute("aria-disabled", "false");
+    await expect(forceButton(page)).toHaveText("Push");
+    await expect(page.getByText(/force push/i)).toHaveCount(0);
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.getByRole("alert")).toHaveCount(0);
     expect(current(repo)).toBe("feature/profiles");

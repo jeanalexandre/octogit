@@ -80,7 +80,10 @@ describe("SyncButton", () => {
   it("synchroniser CA-1: while a Fetch All runs, the button shows the progress and cannot be started again", async () => {
     const onrun = vi.fn();
     render(SyncButton, { action: "fetchAll", busy: true, onrun });
-    const main = screen.getByRole("button", { name: /Fetching/ });
+    const main = screen.getByRole("button", { name: "Fetch" });
+    expect(main).toHaveTextContent(/^Fetch$/);
+    expect(main.querySelector(".lucide-loader-circle")).not.toBeNull();
+    expect(main.querySelector(".lucide-refresh-cw")).toBeNull();
     expect(main).toHaveAttribute("aria-busy", "true");
     expect(main).toHaveAttribute("aria-disabled", "true");
     await fireEvent.click(main);
@@ -99,38 +102,27 @@ describe("SyncButton", () => {
   it("synchroniser CA-4: while a Pull runs, the button shows the progress and cannot be started again", async () => {
     const onrun = vi.fn();
     render(SyncButton, { action: "pullRebase", busy: true, onrun });
-    const main = screen.getByRole("button", { name: /Pulling/ });
+    const main = screen.getByRole("button", { name: "Pull" });
+    expect(main).toHaveTextContent(/^Pull$/);
+    expect(main.querySelector(".lucide-loader-circle")).not.toBeNull();
+    expect(main.querySelector(".lucide-git-pull-request-arrow")).toBeNull();
     expect(main).toHaveAttribute("aria-busy", "true");
     await fireEvent.click(main);
     expect(onrun).not.toHaveBeenCalled();
   });
 
-  it("synchroniser CA-5: a refusal is shown as a one-line message near the button", () => {
-    render(SyncButton, {
-      action: "pullFfOnly",
-      onrun: vi.fn(),
-      notice: "Branch has diverged: 2 local, 3 on origin.",
-    });
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "Branch has diverged: 2 local, 3 on origin.",
-    );
+  it("synchroniser CA-20: the button has no message line of its own (failures are Toasts)", () => {
+    render(SyncButton, { action: "fetchAll", onrun: vi.fn() });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Details" })).toBeNull();
   });
 
-  it("synchroniser CA-20: a failure of Git shows one line and Details reveals the raw output", async () => {
-    const raw =
-      "git@github.com: Permission denied (publickey).\nfatal: Could not read from remote repository.";
-    render(SyncButton, {
-      action: "fetchAll",
-      onrun: vi.fn(),
-      notice: `git@github.com: Permission denied (publickey).\n${raw}`,
-    });
-    const alert = screen.getByRole("alert");
-    expect(alert).toHaveTextContent("git@github.com: Permission denied (publickey).");
-    expect(screen.queryByText(/Could not read from remote repository/)).toBeNull();
-
-    await fireEvent.click(screen.getByRole("button", { name: "Details" }));
-
-    expect(screen.getByText(/fatal: Could not read from remote repository\./)).toBeVisible();
+  it("synchroniser CA-21: during an operation, a tooltip gives « Operation in progress. » on focus", async () => {
+    render(SyncButton, { action: "fetchAll", operationBlocked: true, onrun: vi.fn() });
+    const main = screen.getByRole("button", { name: "Fetch" });
+    expect(main).toHaveAttribute("aria-disabled", "true");
+    await fireEvent.focus(main);
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Operation in progress.");
   });
 
   it("synchroniser CA-5: no message is shown without a refusal", () => {

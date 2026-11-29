@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { appendFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { FIXTURE_IDENTITY, Workspace } from "./helpers";
+import { FIXTURE_IDENTITY, toasts, Workspace } from "./helpers";
 
 let ws: Workspace;
 test.beforeEach(() => {
@@ -82,7 +82,8 @@ for (const size of sizes) {
 
     await sync(page).getByRole("button", { name: "Pull", exact: true }).click();
 
-    await expect(page.getByRole("alert")).toHaveText(
+    await expect(toasts(page)).toHaveCount(1);
+    await expect(toasts(page).first()).toContainText(
       "Commit or stash your changes before pulling.",
     );
     expect(state(repo)).toEqual(before);

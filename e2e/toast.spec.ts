@@ -272,7 +272,7 @@ test("suivre-les-resultats CA-15 : un Toast s'affiche par-dessus un dialogue ouv
   await fetchAll(page).click();
   await expect(toasts(page)).toHaveCount(1);
 
-  await page.getByRole("button", { name: "Force push", exact: true }).click();
+  await page.locator("[data-rewrite]").getByRole("button", { name: "Push", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
 

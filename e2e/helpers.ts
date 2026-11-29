@@ -11,6 +11,10 @@ export type StoredRule = { kind: "path" | "remote_owner"; pattern: string };
  * Identité des commits des fixtures `push.sh` et `refs.sh` : un profil qui la porte rend leurs commits à pousser
  * conformes (Push n'est alors pas bloqué par S-22).
  */
+/** Les `Toast` affichés (pile « Notifications » de `ToastLayer`). */
+export const toasts = (page: Page): Locator =>
+  page.getByRole("list", { name: "Notifications" }).getByRole("listitem");
+
 export const FIXTURE_IDENTITY = { userName: "Alice Martin", userEmail: "alice@example.com" };
 
 /**

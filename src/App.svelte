@@ -830,8 +830,21 @@
   let syncAction: SyncAction = $state("fetchAll");
   /** Dépôt dont un Fetch All lancé par `SyncButton` est en cours (`null` : aucun). */
   let syncingPath: string | null = $state(null);
-  /** Message d'une ligne du dernier Pull refusé ou échoué, avec le dépôt concerné ; effacé au prochain lancement. */
-  let syncNotice: { path: string; text: string } | null = $state(null);
+
+  /** Branche courante du dépôt affiché, avec son remote de suivi (`null` : « Not published ») et son retard. */
+  function currentBranch(): { name: string; remote: string | null; behind: number } | null {
+    if (screen?.screen !== "history") return null;
+    const current = screen.repository.refs.find((r) => r.kind === "branch" && r.current);
+    if (current === undefined) return null;
+    const remote = current.upstream ? current.upstream.split("/")[0] : null;
+    return { name: current.name, remote, behind: current.behind };
+  }
+
+  /** Refus ou échec d'un geste réseau : `Toast` d'erreur (une ligne, et « Details » si Git a produit une sortie). */
+  function emitGitError(text: string) {
+    const { message, details } = splitGitError(text);
+    emit({ variant: "error", text: message, details });
+  }
 
   async function chooseSyncAction(action: SyncAction) {
     syncAction = action;
@@ -842,7 +855,6 @@
   async function sync() {
     const path = openPath;
     if (path === null || networkActionRunning() || operationBlocked) return;
-    syncNotice = null;
     syncingPath = path;
     try {
       if (syncAction === "fetchAll") await fetchAll(path);
@@ -854,8 +866,6 @@
 
   /** Dépôt dont un push lancé par `PushButton` est en cours (`null` : aucun). */
   let pushingPath: string | null = $state(null);
-  /** Message d'une ligne du dernier push refusé ou échoué, avec le dépôt concerné ; effacé au prochain lancement. */
-  let pushNotice: { path: string; text: string } | null = $state(null);
   /** Liste des remotes de `PushButton` ouverte (branche « Not published », dépôt sans `origin`), avec son dépôt. */
   let pushRemotes: { path: string; remotes: string[] } | null = $state(null);
   /** Lecture des remotes en cours (clic sur `PushButton` pas encore tranché) : un second clic est ignoré. */
@@ -877,19 +887,17 @@
   }
 
   /**
-   * Clic sur `PushButton` : pousse la branche courante (ou la publie sur `origin`), un seul push à la fois, sous la
-   * même garde que le fetch (jamais en même temps qu'un fetch du même dépôt). Le dépôt relu remplace l'affichage
-   * (refs, `ahead`, suivi) ; profil et écart sont gardés. Un refus (distante en avance) ou un échec laisse le
-   * dépôt tel quel et affiche son message d'une ligne près du bouton. Une branche « Not published » d'un dépôt sans
-   * `origin` mais avec un remote ouvre d'abord la liste des remotes (rien n'est poussé avant le choix).
+   * Clic sur `PushButton` : pousse la branche courante (ou la publie sur `origin`), un seul push à la fois, sous
+   * la même garde que le fetch (jamais en même temps qu'un fetch du même dépôt). Le dépôt relu remplace
+   * l'affichage (refs, `ahead`, suivi) ; profil et écart sont gardés. Un succès émet un `Toast` simple ; un
+   * refus (distante en avance) ou un échec laisse le dépôt tel quel et émet un `Toast` d'erreur. Une branche
+   * « Not published » d'un dépôt sans `origin` mais avec un remote ouvre d'abord la liste des remotes (rien
+   * n'est poussé avant le choix).
    */
   async function push() {
     const path = openPath;
     if (path === null || networkActionRunning() || pushRemotes !== null || operationBlocked) return;
-    pushNotice = null;
-    const published =
-      screen?.screen === "history" &&
-      screen.repository.refs.some((r) => r.kind === "branch" && r.current && r.upstream !== null);
+    const published = currentBranch()?.remote != null;
     if (!published) {
       listingRemotes = true;
       let remotes: string[];
@@ -904,7 +912,7 @@
         return;
       }
     }
-    await runPush(path, () => commands.pushRepository(path));
+    await runPush(path, currentBranch()?.remote ?? "origin", () => commands.pushRepository(path));
   }
 
   /** Choix d'un remote dans la liste de `PushButton` : la branche y est publiée (même nom, devient suivie). */
@@ -913,20 +921,25 @@
     pushRemotes = null;
     if (choice === null || openPath !== choice.path || networkActionRunning() || operationBlocked)
       return;
-    pushNotice = null;
-    await runPush(choice.path, () => commands.pushRepositoryTo(choice.path, remote));
+    await runPush(choice.path, remote, () => commands.pushRepositoryTo(choice.path, remote));
   }
 
-  async function runPush(path: string, send: () => ReturnType<typeof commands.pushRepository>) {
+  async function runPush(
+    path: string,
+    remote: string,
+    send: () => ReturnType<typeof commands.pushRepository>,
+  ) {
     pushingPath = path;
+    const branch = currentBranch()?.name ?? "";
     try {
       await runFetchNow(path, async () => {
         const result = await send();
-        if (screen?.screen !== "history" || screen.repository.path !== path) return;
         if (result.status !== "ok") {
-          pushNotice = { path, text: result.error };
+          emitGitError(result.error);
           return;
         }
+        emit({ variant: "simple", text: `Pushed ${branch} to ${remote}.` });
+        if (screen?.screen !== "history" || screen.repository.path !== path) return;
         screen = {
           screen: "history",
           repository: {
@@ -989,6 +1002,10 @@
           return;
         }
         forceDialog = null;
+        emit({
+          variant: "simple",
+          text: `Force pushed ${dialog.view.branch} to ${dialog.view.remote}.`,
+        });
         if (screen?.screen !== "history" || screen.repository.path !== path) return;
         screen = {
           screen: "history",
@@ -1018,20 +1035,19 @@
   async function fixCommitIdentity() {
     const path = openPath;
     if (path === null || networkActionRunning()) return;
-    pushNotice = null;
     fixingCommitsPath = path;
     try {
       await runFetchNow(path, async () => {
         const result = await commands.fixCommitIdentity(path);
-        if (screen?.screen !== "history" || screen.repository.path !== path) return;
         if (result.status !== "ok") {
-          pushNotice = { path, text: result.error };
+          emitGitError(result.error);
           return;
         }
         if (result.data.kind === "refused") {
-          pushNotice = { path, text: result.data.message };
+          emitGitError(result.data.message);
           return;
         }
+        if (screen?.screen !== "history" || screen.repository.path !== path) return;
         screen = {
           screen: "history",
           repository: {
@@ -1051,18 +1067,30 @@
   /**
    * Pull (fast-forward only ou rebase) du dépôt ouvert, sous la même garde que le fetch (un seul échange réseau à la
    * fois par dépôt). Le dépôt relu remplace l'affichage (refs, `ahead` / `behind`), l'arbre de travail est relu, et
-   * `FetchStatus` repart de l'instant du succès (le pull récupère d'abord la distante). Un refus ou un échec laisse
-   * le dépôt tel quel et affiche son message d'une ligne près du bouton.
+   * `FetchStatus` repart de l'instant du succès (le pull récupère d'abord la distante). Un succès émet un `Toast`
+   * simple (« Already up to date. » si la branche n'avait aucun retard avant le lancement) ; un refus ou un échec
+   * laisse le dépôt tel quel et émet un `Toast` d'erreur. Un conflit de rebase n'émet rien : `ConflictResolver`
+   * prend le relais.
    */
   async function pull(path: string, rebase: boolean) {
+    const before = currentBranch();
     try {
       await runFetchNow(path, async () => {
         const result = await commands.pullRepository(path, rebase);
-        if (screen?.screen !== "history" || screen.repository.path !== path) return;
         if (result.status !== "ok") {
-          syncNotice = { path, text: result.error };
+          emitGitError(result.error);
           return;
         }
+        if (!result.data.conflict) {
+          emit({
+            variant: "simple",
+            text:
+              before !== null && before.behind === 0
+                ? "Already up to date."
+                : `Pulled ${before?.name ?? ""} from ${before?.remote ?? "origin"}.`,
+          });
+        }
+        if (screen?.screen !== "history" || screen.repository.path !== path) return;
         screen = {
           screen: "history",
           repository: {
@@ -2370,7 +2398,6 @@
       oneditprofiles={() => (settingsOpen = true)}
       {syncAction}
       syncing={syncingPath !== null && syncingPath === openPath}
-      syncNotice={syncNotice !== null && syncNotice.path === openPath ? syncNotice.text : null}
       onsync={sync}
       onsyncaction={chooseSyncAction}
       {theme}
@@ -2380,7 +2407,6 @@
       {halo}
       onhalochange={chooseHalo}
       pushing={pushingPath !== null && pushingPath === openPath}
-      pushNotice={pushNotice !== null && pushNotice.path === openPath ? pushNotice.text : null}
       {fetchOffline}
       pushRemotes={pushRemotes !== null && pushRemotes.path === openPath
         ? pushRemotes.remotes

@@ -1,7 +1,7 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { Workspace } from "./helpers";
+import { toasts, Workspace } from "./helpers";
 
 let ws: Workspace;
 test.beforeEach(() => {
@@ -47,6 +47,8 @@ for (const size of sizes) {
     await expect(tracking(page).getByLabel("0 commits ahead")).toBeVisible();
     await expect(tracking(page).getByLabel("0 commits behind")).toBeVisible();
     expect(ws.git(repo, "rev-parse", "develop")).toBe(ws.git(repo, "rev-parse", "origin/develop"));
+    await expect(toasts(page)).toHaveCount(1);
+    await expect(toasts(page).first()).toContainText("Pulled develop from origin.");
     await expect(page.getByRole("alert")).toHaveCount(0);
   });
 }
@@ -65,12 +67,80 @@ test("synchroniser CA-5 : Pull (fast-forward only) refuse la divergence, rien ne
 
   await sync(page).getByRole("button", { name: "Pull", exact: true }).click();
 
-  await expect(page.getByRole("alert")).toHaveText("Branch has diverged: 2 local, 3 on origin.");
+  await expect(toasts(page)).toHaveCount(1);
+  await expect(toasts(page).first()).toContainText("Branch has diverged: 2 local, 3 on origin.");
+  await expect(toasts(page).first().getByRole("button", { name: "Details" })).toHaveCount(0);
   await expect(tracking(page).getByLabel("2 commits ahead")).toBeVisible();
   await expect(tracking(page).getByLabel("3 commits behind")).toBeVisible();
   expect(ws.localHeads(repo)).toBe(heads);
   expect(ws.git(repo, "status", "--porcelain=v2")).toBe(status);
 });
+
+test("synchroniser CA-5, CA-29 : le Toast de refus de la divergence est encore affiché 12 s après, et ne part que par son bouton de fermeture", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const repo = ws.pullRepo("conflict");
+  ws.rememberRecent([repo]);
+  ws.rememberSyncAction("pull_ff_only");
+  await page.goto(ws.urlWithFetchInterval(3_600_000));
+  await expect(tracking(page).getByLabel("3 commits behind")).toBeVisible();
+
+  await sync(page).getByRole("button", { name: "Pull", exact: true }).click();
+
+  await expect(toasts(page)).toHaveCount(1);
+  await page.clock.fastForward(12_000);
+  await expect(toasts(page)).toHaveCount(1);
+  await expect(toasts(page).first()).toContainText("Branch has diverged: 2 local, 3 on origin.");
+  await toasts(page).first().getByRole("button", { name: "Close notification" }).click();
+  await expect(toasts(page)).toHaveCount(0);
+});
+
+test("synchroniser CA-9 : un Pull avec des modifications non commitées est refusé par un Toast qui reste, le dépôt ne change pas", async ({
+  page,
+}) => {
+  const repo = ws.pullRepo("behind");
+  ws.rememberRecent([repo]);
+  ws.rememberSyncAction("pull_ff_only");
+  const tracked = ws.git(repo, "ls-files").split("\n")[0];
+  writeFileSync(join(repo, tracked), "dirty\n");
+  await page.goto(ws.urlWithFetchInterval(3_600_000));
+  await expect(tracking(page).getByLabel("3 commits behind")).toBeVisible();
+  const heads = ws.localHeads(repo);
+
+  await sync(page).getByRole("button", { name: "Pull", exact: true }).click();
+
+  await expect(toasts(page)).toHaveCount(1);
+  await expect(toasts(page).first()).toContainText("Commit or stash your changes before pulling.");
+  await expect(toasts(page).first().getByRole("button", { name: "Details" })).toHaveCount(0);
+  expect(ws.localHeads(repo)).toBe(heads);
+  expect(readFileSync(join(repo, tracked), "utf8")).toBe("dirty\n");
+});
+
+for (const action of ["pull_ff_only", "pull_rebase"] as const) {
+  test(`synchroniser CA-28 : un Pull sans retard (${action}) émet « Already up to date. », rien ne change`, async ({
+    page,
+  }) => {
+    const repo = ws.pullRepo("behind");
+    ws.rememberRecent([repo]);
+    ws.rememberSyncAction(action);
+    await page.goto(ws.urlWithFetchInterval(3_600_000));
+    await sync(page).getByRole("button", { name: "Pull", exact: true }).click();
+    await expect(toasts(page)).toHaveCount(1);
+    await expect(tracking(page).getByLabel("0 commits behind")).toBeVisible();
+    const heads = ws.localHeads(repo);
+    const status = ws.git(repo, "status", "--porcelain=v2");
+    await toasts(page).first().getByRole("button", { name: "Close notification" }).click();
+    await expect(toasts(page)).toHaveCount(0);
+
+    await sync(page).getByRole("button", { name: "Pull", exact: true }).click();
+
+    await expect(toasts(page)).toHaveCount(1);
+    await expect(toasts(page).first()).toContainText("Already up to date.");
+    expect(ws.localHeads(repo)).toBe(heads);
+    expect(ws.git(repo, "status", "--porcelain=v2")).toBe(status);
+  });
+}
 
 test("synchroniser CA-6, CA-7 : Pull (rebase) rejoue les 2 commits locaux au-dessus de la distante, sans commit de fusion", async ({
   page,
@@ -92,6 +162,8 @@ test("synchroniser CA-6, CA-7 : Pull (rebase) rejoue les 2 commits locaux au-des
     "Local two\nLocal one",
   );
   expect(ws.git(repo, "rev-list", "--min-parents=2", "origin/develop..develop")).toBe("");
+  await expect(toasts(page)).toHaveCount(1);
+  await expect(toasts(page).first()).toContainText("Pulled develop from origin.");
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 

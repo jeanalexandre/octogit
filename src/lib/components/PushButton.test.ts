@@ -45,59 +45,66 @@ describe("PushButton", () => {
     expect(onrun).toHaveBeenCalledTimes(1);
   });
 
-  it("synchroniser CA-14 (décision S-20): the refusal « No origin remote. » of a click shows as a one-line message", () => {
-    render(PushButton, {
-      ahead: 0,
-      published: false,
-      notice: "No origin remote.",
-      onrun: vi.fn(),
-    });
-    expect(screen.getByRole("alert")).toHaveTextContent("No origin remote.");
-    expect(screen.getByRole("button", { name: "Push" })).toHaveAttribute("aria-disabled", "false");
-  });
-
-  it("synchroniser CA-20: a failure of Git shows one line and Details reveals the raw output", async () => {
-    const raw =
-      "git@github.com: Permission denied (publickey).\nfatal: Could not read from remote repository.";
-    render(PushButton, {
-      ahead: 1,
-      published: true,
-      notice: `git@github.com: Permission denied (publickey).\n${raw}`,
-      onrun: vi.fn(),
-    });
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "git@github.com: Permission denied (publickey).",
-    );
-    expect(screen.queryByText(/Could not read from remote repository/)).toBeNull();
-
-    await fireEvent.click(screen.getByRole("button", { name: "Details" }));
-
-    expect(screen.getByText(/fatal: Could not read from remote repository\./)).toBeVisible();
-  });
-
-  it("synchroniser CA-11: while the push runs, the button shows progress and a second click starts nothing", async () => {
+  it("synchroniser CA-19: while the push runs, a spinner replaces the icon, the label stays Push, and a second click starts nothing", async () => {
     const onrun = vi.fn();
     render(PushButton, { ahead: 2, published: true, busy: true, onrun });
-    const button = screen.getByRole("button", { name: /Pushing/ });
+    const button = screen.getByRole("button", { name: "Push" });
+    expect(button).toHaveTextContent(/^Push$/);
     expect(button).toHaveAttribute("aria-busy", "true");
     expect(button).toHaveAttribute("aria-disabled", "true");
+    expect(button.querySelector(".lucide-loader-circle")).not.toBeNull();
+    expect(button.querySelector(".lucide-arrow-up-from-line")).toBeNull();
     await fireEvent.click(button);
     await fireEvent.click(button);
     expect(onrun).not.toHaveBeenCalled();
   });
 
-  it("synchroniser CA-15: a refused push shows its one-line message and never offers Force push", () => {
+  it("synchroniser CA-20: the button shows no message line of its own (results are Toasts)", () => {
+    render(PushButton, { ahead: 2, published: true, onrun: vi.fn() });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Details" })).toBeNull();
+  });
+
+  it("synchroniser CA-27: blocked by the identity, the button is disabled, keeps the label Push and wears a decorative danger dot", async () => {
+    const onrun = vi.fn();
+    const onforce = vi.fn();
     render(PushButton, {
       ahead: 2,
       published: true,
-      notice: "origin has commits you do not have locally.",
+      rewrite: true,
+      blocked: { profileName: "Work", rows: [] },
+      onrun,
+      onforce,
+    });
+    const button = screen.getByRole("button", { name: "Push" });
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    const dot = button.querySelector("[data-danger-dot]");
+    expect(dot).not.toBeNull();
+    expect(dot).toHaveAttribute("aria-hidden", "true");
+    await fireEvent.click(button);
+    expect(onrun).not.toHaveBeenCalled();
+    expect(onforce).not.toHaveBeenCalled();
+  });
+
+  it("synchroniser CA-27: no profile blocks with the dot too; an active button has none", () => {
+    const { unmount } = render(PushButton, {
+      ahead: 2,
+      published: true,
+      noProfile: true,
       onrun: vi.fn(),
     });
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "origin has commits you do not have locally.",
-    );
-    expect(screen.queryByText(/force push/i)).toBeNull();
-    expect(screen.queryByRole("button", { name: /force/i })).toBeNull();
+    expect(document.querySelector("[data-danger-dot]")).not.toBeNull();
+    unmount();
+    render(PushButton, { ahead: 2, published: true, onrun: vi.fn() });
+    expect(document.querySelector("[data-danger-dot]")).toBeNull();
+  });
+
+  it("synchroniser CA-21: during an operation, a tooltip gives « Operation in progress. » on focus", async () => {
+    render(PushButton, { ahead: 2, published: true, operationBlocked: true, onrun: vi.fn() });
+    const button = screen.getByRole("button", { name: "Push" });
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    await fireEvent.focus(button);
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Operation in progress.");
   });
 
   it("proteger-l-identite CA-19: an identity mismatch blocks the button with the same reason as Commit, no counter, no Force push", async () => {
@@ -255,22 +262,15 @@ describe("PushButton", () => {
     expect(onfix).not.toHaveBeenCalled();
   });
 
-  it("proteger-l-identite CA-25: a refused fix shows its message as text and leaves the list and the state as they were", () => {
-    const message = "Commit or stash your changes before fixing commit identity.";
+  it("proteger-l-identite CA-25: the panel of faulty commits has no message line (a refused fix is a Toast) and keeps the list and the state", () => {
     render(PushButton, {
       ahead: 2,
       published: true,
       check: authorCheck,
-      notice: message,
       onrun: vi.fn(),
       onfix: vi.fn(),
     });
-    expect(screen.getByText(message)).toBeVisible();
-    const fixButton = screen.getByRole("button", { name: "Fix commit identity" });
-    expect(
-      fixButton.compareDocumentPosition(screen.getByRole("alert")) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.getAllByRole("listitem")).toHaveLength(2);
     expect(screen.getByText(authorCheck.reason)).toBeVisible();
     expect(screen.getByRole("button", { name: "Push" })).toHaveAttribute("aria-disabled", "true");
@@ -296,14 +296,20 @@ describe("PushButton", () => {
     expect(onrun).toHaveBeenCalledTimes(1);
   });
 
-  it("synchroniser CA-16: a rewrite of pushed commits shows « Force push », and a click opens the dialog without pushing", async () => {
+  it("synchroniser CA-16: after a rewrite of pushed commits the button keeps « Push » and the same look, and a click opens the dialog without pushing", async () => {
     const onrun = vi.fn();
     const onforce = vi.fn();
+    const plain = render(PushButton, { ahead: 1, published: true, onrun, onforce });
+    const plainClass = screen.getByRole("button", { name: "Push" }).className;
+    plain.unmount();
     render(PushButton, { ahead: 1, published: true, rewrite: true, onrun, onforce });
-    const button = screen.getByRole("button", { name: "Force push" });
+    const button = screen.getByRole("button", { name: "Push" });
     expect(button).toHaveAttribute("aria-disabled", "false");
-    expect(button).toHaveAttribute("data-force");
-    expect(screen.queryByRole("button", { name: /^Push/ })).toBeNull();
+    expect(button).not.toHaveAttribute("data-force");
+    // Repère d'état pour les e2e : le bouton sait que des commits poussés ont été réécrits.
+    expect(button.closest("[data-rewrite]")).not.toBeNull();
+    expect(button.className).toBe(plainClass);
+    expect(screen.queryByText(/force push/i)).toBeNull();
     await fireEvent.click(button);
     expect(onforce).toHaveBeenCalledTimes(1);
     expect(onrun).not.toHaveBeenCalled();
@@ -333,7 +339,6 @@ describe("PushButton", () => {
       { ahead: 2, published: true },
       { ahead: 0, published: true },
       { ahead: 0, published: false },
-      { ahead: 0, published: false, notice: "No origin remote." },
       { ahead: 2, published: true, busy: true },
     ]) {
       const { unmount } = render(PushButton, { ...props, onrun: vi.fn() });

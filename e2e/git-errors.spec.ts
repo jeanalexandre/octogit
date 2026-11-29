@@ -1,7 +1,7 @@
 import { existsSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { FIXTURE_IDENTITY, isOnTop, Workspace } from "./helpers";
+import { FIXTURE_IDENTITY, isOnTop, toasts, Workspace } from "./helpers";
 
 let ws: Workspace;
 test.beforeEach(() => {
@@ -189,6 +189,56 @@ test("synchroniser CA-20 : un Fetch All refusé (clé refusée) affiche la raiso
   await expect(alert).not.toContainText("Could not read from remote repository");
   await details(page).click();
   await expect(alert.locator("pre")).toContainText("fatal: Could not read from remote repository.");
+  expect(state(repo)).toBe(before);
+});
+
+test("synchroniser CA-20, CA-29 : un Pull refusé (clé refusée) est un Toast d'erreur d'une ligne avec Details, encore là 12 s après, rien n'a changé", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const repo = ws.pullRepo("behind");
+  ws.setOrigin(repo, "git@github.com:org/app.git");
+  ws.rememberSyncAction("pull_ff_only");
+  ws.rememberLastRepository(repo);
+  await page.goto(ws.urlWith({ fake_ssh_mode: "denied", fetch_interval_ms: "3600000" }));
+  await expect(sidebar(page).locator("h2", { hasText: "Local" })).toBeVisible();
+  const before = state(repo);
+
+  await page
+    .getByRole("group", { name: "Synchronize" })
+    .getByRole("button", { name: "Pull", exact: true })
+    .click();
+
+  const toast = toasts(page);
+  await expect(toast).toHaveCount(1);
+  await expect(toast).toContainText("Permission denied (publickey).");
+  await expect(toast).not.toContainText("Could not read from remote repository");
+  await toast.getByRole("button", { name: "Details" }).click();
+  await expect(toast.locator("pre")).toContainText("fatal: Could not read from remote repository.");
+  await page.clock.fastForward(12_000);
+  await expect(toasts(page)).toHaveCount(1);
+  expect(state(repo)).toBe(before);
+});
+
+test("synchroniser CA-20 : un Push refusé (clé refusée) est un Toast d'erreur d'une ligne avec Details, rien n'a changé", async ({
+  page,
+}) => {
+  const repo = ws.pushRepo("ahead");
+  ws.attachWork(repo, FIXTURE_IDENTITY);
+  ws.setOrigin(repo, "git@github.com:org/app.git");
+  ws.rememberLastRepository(repo);
+  await page.goto(ws.urlWith({ fake_ssh_mode: "denied", fetch_interval_ms: "3600000" }));
+  await expect(sidebar(page).locator("h2", { hasText: "Local" })).toBeVisible();
+  const before = state(repo);
+
+  await page.getByRole("button", { name: "Push", exact: true }).click();
+
+  const toast = toasts(page);
+  await expect(toast).toHaveCount(1);
+  await expect(toast).toContainText("Permission denied (publickey).");
+  await expect(toast).not.toContainText("Could not read from remote repository");
+  await toast.getByRole("button", { name: "Details" }).click();
+  await expect(toast.locator("pre")).toContainText("fatal: Could not read from remote repository.");
   expect(state(repo)).toBe(before);
 });
 

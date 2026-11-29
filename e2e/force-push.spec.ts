@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { FIXTURE_IDENTITY, isOnTop, Workspace } from "./helpers";
+import { FIXTURE_IDENTITY, isOnTop, toasts, Workspace } from "./helpers";
 
 let ws: Workspace;
 test.beforeEach(() => {
@@ -19,7 +19,9 @@ const forceRepo = (scenario: Parameters<Workspace["forcePushRepo"]>[0]) => {
   return repo;
 };
 const tracking = (page: Page) => page.getByRole("group", { name: "Ahead and behind" });
-const forceButton = (page: Page) => page.getByRole("button", { name: "Force push", exact: true });
+/** Après une réécriture, le bouton garde son libellé « Push » (même couleur) : son clic ouvre `ForcePushDialog`. */
+const forceButton = (page: Page) =>
+  page.locator("[data-rewrite]").getByRole("button", { name: "Push", exact: true });
 const dialog = (page: Page) => page.getByRole("dialog");
 const originHead = (repo: string) =>
   ws.git(`${repo}-origin.git`, "rev-parse", "refs/heads/develop");
@@ -33,7 +35,9 @@ for (const size of sizes) {
     ws.rememberRecent([repo]);
     await page.goto(ws.urlWithFetchInterval(3_600_000));
     await expect(forceButton(page)).toBeVisible();
-    await expect(page.getByRole("button", { name: /^Push/ })).toHaveCount(0);
+    await expect(forceButton(page)).toHaveText("Push");
+    await expect(forceButton(page)).toHaveAttribute("aria-disabled", "false");
+    await expect(page.getByText(/force push/i)).toHaveCount(0);
     const remote = originHead(repo);
 
     await forceButton(page).click();
@@ -59,13 +63,20 @@ for (const size of sizes) {
 }
 
 for (const scenario of ["amend", "rebase", "reset"] as const) {
-  test(`synchroniser CA-16 : après ${scenario} de commits poussés, « Force push » est proposé`, async ({
+  test(`synchroniser CA-16, integrer-une-branche CA-10, revenir-en-arriere CA-16, nettoyer-une-branche CA-15 : après ${scenario} de commits poussés, Push ouvre le dialogue « Force push develop to origin? », rien n'est poussé`, async ({
     page,
   }) => {
     const repo = forceRepo(scenario);
     ws.rememberRecent([repo]);
     await page.goto(ws.urlWithFetchInterval(3_600_000));
     await expect(forceButton(page)).toBeVisible();
+    await expect(forceButton(page)).toHaveText("Push");
+    const remote = originHead(repo);
+    await forceButton(page).click();
+    await expect(
+      dialog(page).getByRole("heading", { name: "Force push develop to origin?" }),
+    ).toBeVisible();
+    expect(originHead(repo)).toBe(remote);
   });
 }
 
@@ -98,12 +109,14 @@ for (const size of sizes) {
     await dialog(page).getByRole("button", { name: "Force push" }).click();
 
     await expect(dialog(page)).toHaveCount(0);
+    await expect(toasts(page)).toHaveCount(1);
+    await expect(toasts(page).first()).toContainText("Force pushed develop to origin.");
     await expect(tracking(page).getByLabel("0 commits ahead")).toBeVisible();
     await expect(tracking(page).getByLabel("0 commits behind")).toBeVisible();
     expect(originHead(repo)).toBe(local);
     expect(ws.localHeads(repo)).toBe(heads);
     expect(ws.git(repo, "status", "--porcelain=v2")).toBe(status);
-    await expect(page.getByText(/force push/i)).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /force push/i })).toHaveCount(0);
     const idle = page.getByRole("button", { name: /^Push/ });
     await expect(idle).toHaveText("Push");
     await expect(idle).toHaveAttribute("aria-disabled", "true");
@@ -129,6 +142,7 @@ test("synchroniser CA-17 : Cancel puis Échap ferment le dialogue, la branche di
   await expect(dialog(page)).toHaveCount(0);
   expect(originHead(repo)).toBe(remote);
   await expect(forceButton(page)).toBeVisible();
+  await expect(toasts(page)).toHaveCount(0);
 });
 
 test("synchroniser CA-18 : le distant a reçu un commit depuis le dernier fetch, le force push est refusé et la branche distante garde ce commit", async ({

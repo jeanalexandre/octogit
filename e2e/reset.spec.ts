@@ -126,7 +126,9 @@ for (const size of sizes) {
 }
 
 const dialog = (page: Page) => page.getByRole("dialog");
-const forceButton = (page: Page) => page.getByRole("button", { name: "Force push", exact: true });
+/** Après la réécriture, Push garde son libellé et sa couleur ; son clic ouvre `ForcePushDialog`. */
+const forceButton = (page: Page) =>
+  page.locator("[data-rewrite]").getByRole("button", { name: "Push", exact: true });
 
 /** `wip` : `notes.txt` indexé en plus (3 fichiers suivis modifiés) et `scratch.txt` non suivi. */
 async function openWipForHard(page: Page) {
@@ -258,7 +260,11 @@ test("revenir-en-arriere CA-16 : un Hard reset sous des commits poussés propose
   ws.rememberRecent([repo]);
   await page.goto(ws.urlWithFetchInterval(3_600_000));
   await expect(tracking(page).getByLabel("0 commits ahead")).toBeVisible();
-  await expect(forceButton(page)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Push", exact: true })).toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
+  await expect(page.locator("[data-rewrite]")).toHaveCount(0);
   const remote = ws.git(`${repo}-origin.git`, "rev-parse", "refs/heads/develop").trim();
   const [, , below] = ws.git(repo, "log", "--format=%s", "-3").trim().split("\n");
 
@@ -270,7 +276,12 @@ test("revenir-en-arriere CA-16 : un Hard reset sous des commits poussés propose
   ).toBeVisible();
   await dialog(page).getByRole("button", { name: "Hard reset" }).click();
 
-  await expect(forceButton(page)).toBeVisible();
+  await expect(forceButton(page)).toHaveAttribute("aria-disabled", "false");
+  await expect(forceButton(page)).toHaveText("Push");
+  await forceButton(page).click();
+  await expect(
+    dialog(page).getByRole("heading", { name: "Force push develop to origin?" }),
+  ).toBeVisible();
   expect(ws.git(`${repo}-origin.git`, "rev-parse", "refs/heads/develop").trim()).toBe(remote);
 });
 

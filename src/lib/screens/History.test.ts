@@ -901,13 +901,9 @@ describe("History", () => {
     expect(onpush).not.toHaveBeenCalled();
   });
 
-  it("synchroniser CA-15: the push message and the busy state reach PushButton, never Force push", () => {
-    render(
-      History,
-      props({ pushNotice: "origin has commits you do not have locally.", pushing: true }),
-    );
-    expect(screen.getByText("origin has commits you do not have locally.")).toBeVisible();
-    expect(screen.getByRole("button", { name: /Pushing/ })).toHaveAttribute("aria-busy", "true");
+  it("synchroniser CA-19: the busy state reaches PushButton, which keeps its label and never says Force push", () => {
+    render(History, props({ pushing: true }));
+    expect(screen.getByRole("button", { name: "Push" })).toHaveAttribute("aria-busy", "true");
     expect(screen.queryByText(/force push/i)).toBeNull();
   });
 

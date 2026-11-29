@@ -98,11 +98,9 @@
     oneditprofiles,
     syncAction = "fetchAll",
     syncing = false,
-    syncNotice = null,
     onsync,
     onsyncaction,
     pushing = false,
-    pushNotice = null,
     onpush,
     pushCheck = null,
     fixingCommits = false,
@@ -185,12 +183,8 @@
     pushCheck?: PushCheckView | null;
     /** Un push lancé par `PushButton` est en cours. */
     pushing?: boolean;
-    /** Message d'une ligne du dernier push refusé ou échoué (près de `PushButton`), ou `null`. */
-    pushNotice?: string | null;
     /** Clic sur `PushButton` : pousse la branche courante (ou la publie sur `origin`). */
     onpush?: () => void;
-    /** Message d'une ligne du dernier Pull refusé ou échoué (près de `SyncButton`), ou `null`. */
-    syncNotice?: string | null;
     /** Action par défaut de `SyncButton`, commune à tous les dépôts. */
     syncAction?: SyncAction;
     /** Un Fetch All ou un Pull lancé par `SyncButton` est en cours. */
@@ -870,7 +864,6 @@
           action={syncAction}
           busy={syncing}
           published={current?.upstream != null}
-          notice={syncNotice}
           {operationBlocked}
           onrun={() => onsync?.()}
           onchoose={onsyncaction}
@@ -880,7 +873,6 @@
           published={current === undefined || current.upstream != null}
           busy={pushing}
           {operationBlocked}
-          notice={pushNotice}
           {blocked}
           noProfile={!repository.profile}
           check={pushCheck}

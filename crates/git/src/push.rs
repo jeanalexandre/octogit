@@ -35,8 +35,12 @@ impl fmt::Display for PushError {
             PushError::NoBranch => write!(f, "No branch to push."),
             PushError::NoOrigin => write!(f, "No origin remote."),
             PushError::UnknownRemote(remote) => write!(f, "Unknown remote {remote}."),
-            PushError::Rejected { remote, .. } => {
-                write!(f, "{remote} has commits you do not have locally.")
+            PushError::Rejected { remote, output } => {
+                write!(
+                    f,
+                    "{remote} has commits you do not have locally.\n{}",
+                    output.trim()
+                )
             }
             PushError::Spawn(message) => write!(f, "cannot run git: {message}"),
             PushError::Failed { output } => write!(f, "git push failed: {}", output.trim()),
@@ -291,16 +295,20 @@ mod tests {
 
         let error = push(&fx.repo(), TIMEOUT).unwrap_err();
 
-        match &error {
+        let raw = match &error {
             PushError::Rejected { remote, output } => {
                 assert_eq!(remote, "origin");
                 assert!(output.contains("rejected"), "{output}");
+                output.clone()
             }
             other => panic!("expected Rejected, got {other:?}"),
-        }
+        };
         assert_eq!(
             error.to_string(),
-            "origin has commits you do not have locally."
+            format!(
+                "origin has commits you do not have locally.\n{}",
+                raw.trim()
+            )
         );
         assert_eq!(fx.remote_head("develop"), remote_before);
         assert_eq!(state, fx.local_state());

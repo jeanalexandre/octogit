@@ -54,22 +54,27 @@ for (const size of [
     const before = ws.fakeSshLog().length;
 
     await sync(page).getByRole("button", { name: "Fetch", exact: true }).click();
-    await expect(sync(page).getByRole("button", { name: "Fetching…" })).toBeVisible();
+    // L'indicateur d'attente remplace l'icône du seul bouton qui travaille ; le libellé reste « Fetch ».
+    const fetchButton = sync(page).getByRole("button", { name: "Fetch", exact: true });
+    await expect(fetchButton).toHaveAttribute("aria-busy", "true");
+    await expect(fetchButton).toHaveAttribute("aria-disabled", "true");
+    await expect(fetchButton.locator(".lucide-loader-circle")).toHaveCount(1);
     await expect.poll(() => ws.fakeSshLog().length).toBe(before + 1);
     // Le second bouton ne lance rien et n'affiche pas l'état en cours du premier.
-    await pushButton(page).click();
+    await pushButton(page).click({ force: true });
     await expect(pushButton(page)).toHaveText("Push");
-    await expect(pushButton(page)).not.toHaveText(/Pushing/);
+    await expect(pushButton(page)).toHaveAttribute("aria-busy", "false");
+    await expect(pushButton(page).locator(".lucide-loader-circle")).toHaveCount(0);
     expect(pushes()).toBe(0);
     expect(ws.fakeSshLog().length).toBe(before + 1);
 
-    await expect(sync(page).getByRole("button", { name: "Fetch", exact: true })).toBeVisible({
-      timeout: 10_000,
-    });
+    await expect(fetchButton).toHaveAttribute("aria-busy", "false", { timeout: 10_000 });
     // Rien n'est resté en attente : seul le clic fait après la fin du Fetch All lance un push.
     await pushButton(page).click();
-    await expect(pushButton(page)).toHaveText(/Pushing…/);
-    await expect(pushButton(page)).not.toHaveText(/Pushing/, { timeout: 15_000 });
+    await expect(pushButton(page)).toHaveAttribute("aria-busy", "true");
+    await expect(pushButton(page)).toHaveText("Push");
+    await expect(pushButton(page).locator(".lucide-loader-circle")).toHaveCount(1);
+    await expect(pushButton(page)).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
     expect(pushes()).toBe(1);
   });
 }

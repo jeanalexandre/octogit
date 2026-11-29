@@ -837,7 +837,9 @@ test("choisir-l-apparence CA-13 (report S-48) : en sombre avec Halo, le focus cl
     await expect
       .poll(() => page.evaluate(() => document.documentElement.dataset.halo))
       .toBe(halo ? "on" : "off");
-    const forceButton = page.getByRole("button", { name: "Force push", exact: true });
+    const forceButton = page
+      .locator("[data-rewrite]")
+      .getByRole("button", { name: "Push", exact: true });
     await expect(forceButton).toBeVisible();
     await focusByKeyboard(page, forceButton);
     await page.keyboard.press("Enter");
@@ -1290,7 +1292,7 @@ test("gerer-les-branches CA-24 : ForcePushDialog s'ouvre à Entrée sur Force pu
   ws.attachWork(repo, FIXTURE_IDENTITY);
   ws.rememberRecent([repo]);
   await page.goto(ws.urlWithFetchInterval(3_600_000));
-  const force = page.getByRole("button", { name: "Force push", exact: true });
+  const force = page.locator("[data-rewrite]").getByRole("button", { name: "Push", exact: true });
   await expect(force).toBeVisible();
   const originHead = () => ws.git(`${repo}-origin.git`, "rev-parse", "refs/heads/develop");
   const remote = originHead();

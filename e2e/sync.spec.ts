@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { Workspace } from "./helpers";
+import { toasts, Workspace } from "./helpers";
 
 let ws: Workspace;
 test.beforeEach(() => {
@@ -57,10 +57,31 @@ for (const size of sizes) {
     await expect(labelOf(page, "upstream/fresh-up")).toHaveCount(1);
     await expect(labelOf(page, "origin/spike/gix")).toHaveCount(0);
     await expect(page.getByRole("status")).toHaveText(/^fetched just now$/);
+    await expect(toasts(page)).toHaveCount(1);
+    await expect(toasts(page).first()).toContainText("Fetched all remotes.");
     expect(ws.localHeads(repo)).toBe(heads);
     expect(ws.gitConfigBytes(repo).equals(config)).toBe(true);
   });
 }
+
+test("synchroniser CA-29 : le Toast simple de Fetch All porte un bouton de fermeture et disparaît seul entre 8 et 12 s", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const repo = ws.repo("refs");
+  ws.rememberRecent([repo]);
+  await page.goto(ws.urlWithFetchInterval(3_600_000));
+  await expect(page.getByRole("status")).toHaveText(/^fetched just now$/);
+  await sync(page).getByRole("button", { name: "Fetch", exact: true }).click();
+  await expect(toasts(page)).toHaveCount(1);
+  await expect(
+    toasts(page).first().getByRole("button", { name: "Close notification" }),
+  ).toBeVisible();
+  await page.clock.fastForward(7_000);
+  await expect(toasts(page)).toHaveCount(1);
+  await page.clock.fastForward(5_000);
+  await expect(toasts(page)).toHaveCount(0);
+});
 
 test("synchroniser CA-3 : FetchStatus repart de zéro après un Fetch All", async ({ page }) => {
   await page.clock.install();

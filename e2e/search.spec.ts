@@ -35,6 +35,22 @@ test("explorer-l-historique CA-17 : Cmd+F donne le focus à SearchBox", async ({
   await expect(box(page)).toBeFocused();
 });
 
+test("explorer-l-historique CA-17 : SearchBox est à droite de la ligne 2, après les boutons d'action, avec une loupe devant son champ de 170 px", async ({
+  page,
+}) => {
+  await openSearch(page);
+  const field = await box(page).boundingBox();
+  const actions = await page.getByRole("group", { name: "Actions" }).boundingBox();
+  const loupe = await page.locator('[role="search"] svg').first().boundingBox();
+  expect(field!.width).toBeCloseTo(170, 0);
+  expect(field!.x).toBeGreaterThan(actions!.x + actions!.width);
+  expect(Math.abs(field!.y + field!.height / 2 - (actions!.y + actions!.height / 2))).toBeLessThan(
+    actions!.height / 2,
+  );
+  expect(loupe!.x).toBeLessThan(field!.x + field!.width / 2);
+  expect(loupe!.x).toBeGreaterThanOrEqual(field!.x);
+});
+
 test("explorer-l-historique CA-18 : résumé, casse ignorée, surlignage et compteur « 1 / n »", async ({
   page,
 }) => {

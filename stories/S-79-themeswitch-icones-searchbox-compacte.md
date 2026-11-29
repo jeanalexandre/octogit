@@ -24,6 +24,11 @@ Remplacer les trois segments texte de `ThemeSwitch` par trois icônes seules (so
 ### Fiche (2026-11-28)
 1. `SearchBox` : compteur, flèches et « Show matches only » à 170 px : 1b, contrôles toujours affichés à côté d'un champ réduit à 170 px (la boîte entière dépasse donc 170 px ; décision de l'humain, contre la lecture littérale de CA-17)
 
+### Après la revue 1
+1. Mineur 1 (infobulle de `ThemeSwitch` recouvre de 2 px le haut de `SearchBox`) : traiter (d'office), passage 2.
+2. Mineur 2 (cibles de 24×24 px, `ux.md` sans minimum) : pris en compte (pour information) ; le reviewer n'attend rien.
+3. Pas d'e2e d'absence de `ThemeSwitch` hors `History`, `button-icons.spec.ts` et `keyboard.spec.ts` non modifiés : pris en compte (pour information).
+
 ## Outillage
 - Tests ciblés : Vitest `pnpm test:js <fichier> [-t <nom>]` ; Playwright `pnpm e2e <fichier> [-g <nom>]` (lit `.env.local`) ; Rust `pnpm test:rs -p <crate> [<filtre>]` (inutile ici, aucun code Rust)
 - Environnement local : `pnpm dev:web` (interface sur `http://localhost:1420`, ou `OCTOGIT_PORT` de `.env.local`)
@@ -71,7 +76,11 @@ Remplacer les trois segments texte de `ThemeSwitch` par trois icônes seules (so
 - [ ] Verdict du reviewer : **validé**
 
 ## Journal
-- Référence : `<commit>`
+- Référence : `6ea7155`
 
 | # | Agent | Résultat | Verdict |
 |---|---|---|---|
+| 1 | dev | terminé ; vérifications vertes (tests, lint, build, e2e ciblé 133/133) | — |
+| 1 | reviewer | revue 1 : 2 mineurs, 2 pour information | validé |
+| 2 | dev | terminé ; mineur 1 traité (`top` de l'infobulle) ; vérifications vertes | — |
+| 2 | reviewer | revue 2 : aucun problème | validé |

@@ -3,21 +3,55 @@ import { describe, expect, it, vi } from "vitest";
 import ThemeSwitch from "./ThemeSwitch.svelte";
 
 describe("ThemeSwitch", () => {
-  it("choisir-l-apparence CA-1: renders Dark, Light and System and marks the active theme", () => {
-    render(ThemeSwitch, { theme: "light", onchange: vi.fn() });
+  it("choisir-l-apparence CA-1: renders three icon-only radios Light, Dark, System followed by the arrow, and marks the active theme", () => {
+    render(ThemeSwitch, { theme: "dark", onchange: vi.fn() });
     const buttons = screen.getAllByRole("radio");
-    expect(buttons.map((b) => b.textContent?.trim())).toEqual(["Dark", "Light", "System"]);
+    expect(buttons.map((b) => b.getAttribute("aria-label"))).toEqual(["Light", "Dark", "System"]);
+    expect(buttons.map((b) => b.textContent?.trim())).toEqual(["", "", ""]);
+    for (const b of buttons) expect(b.querySelector("svg")).not.toBeNull();
     expect(buttons.map((b) => b.getAttribute("aria-checked"))).toEqual(["false", "true", "false"]);
+    expect(buttons.map((b) => b.classList.contains("on"))).toEqual([false, true, false]);
     expect(screen.getByRole("radiogroup", { name: "Theme" })).toBeVisible();
+    const arrow = screen.getByRole("button", { name: "Appearance" });
+    expect(
+      buttons[2].compareDocumentPosition(arrow) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
-  it("choisir-l-apparence CA-2: a click on a theme reports it", async () => {
+  it("choisir-l-apparence CA-2: a click on each icon reports light, dark or system", async () => {
     const onchange = vi.fn();
     render(ThemeSwitch, { theme: "system", onchange });
     await fireEvent.click(screen.getByRole("radio", { name: "Dark" }));
-    expect(onchange).toHaveBeenCalledWith("dark");
+    expect(onchange).toHaveBeenLastCalledWith("dark");
     await fireEvent.click(screen.getByRole("radio", { name: "Light" }));
     expect(onchange).toHaveBeenLastCalledWith("light");
+    await fireEvent.click(screen.getByRole("radio", { name: "System" }));
+    expect(onchange).toHaveBeenLastCalledWith("system");
+  });
+
+  it("choisir-l-apparence CA-19: hovering or focusing an icon shows a tooltip with the theme name, no visible text beside it", async () => {
+    render(ThemeSwitch, { theme: "dark" });
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    for (const name of ["Light", "Dark", "System"]) {
+      const radio = screen.getByRole("radio", { name });
+      await fireEvent.mouseEnter(radio.parentElement!);
+      expect(screen.getByRole("tooltip")).toHaveTextContent(name);
+      await fireEvent.mouseLeave(radio.parentElement!);
+      expect(screen.queryByRole("tooltip")).toBeNull();
+      await fireEvent.focus(radio);
+      expect(screen.getByRole("tooltip")).toHaveTextContent(name);
+      await fireEvent.blur(radio);
+      expect(screen.queryByRole("tooltip")).toBeNull();
+    }
+  });
+
+  it("choisir-l-apparence CA-20: the icons have a 1.8 px stroke and no fill", () => {
+    render(ThemeSwitch, { theme: "dark" });
+    for (const radio of screen.getAllByRole("radio")) {
+      const svg = radio.querySelector("svg")!;
+      expect(svg.getAttribute("stroke-width")).toBe("1.8");
+      expect(svg.getAttribute("fill")).toBe("none");
+    }
   });
 
   it("choisir-l-apparence CA-4: the arrow opens a menu with Theme, Palette and the Halo box", async () => {

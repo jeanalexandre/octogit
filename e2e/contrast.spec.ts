@@ -21,12 +21,13 @@ for (const palette of ["neon", "kraken"] as const)
 
 const name = (a: Appearance) => `${a.palette} ${a.theme}, Halo ${a.halo ? "on" : "off"}`;
 
-type Measure = "text" | "border" | "stroke" | "focus-ring";
+type Measure = "text" | "border" | "stroke" | "focus-ring" | "fill";
 
 /**
  * Contraste WCAG d'une couleur réelle de l'élément sur le fond adjacent réel (calque par calque, jusqu'à la racine) :
  * `text` = couleur du texte sur son propre fond ; `border` = couleur de bordure sur le fond du parent ;
- * `stroke` = trait SVG sur le fond du parent ; `focus-ring` = contour de focus sur le fond du parent.
+ * `stroke` = trait SVG sur le fond du parent ; `focus-ring` = contour de focus sur le fond du parent ;
+ * `fill` = fond plein de l'élément sur le fond de la barre d'outils (0 si l'élément n'a pas de fond).
  */
 async function contrast(locator: Locator, measure: Measure): Promise<number> {
   return locator.evaluate((el, kind) => {
@@ -79,6 +80,12 @@ async function contrast(locator: Locator, measure: Measure): Promise<number> {
     if (kind === "text") {
       const back = backdrop(el);
       return ratio(opaque(style.color, back), back);
+    }
+    if (kind === "fill") {
+      const bar = el.closest(".toolbar")!;
+      if (rgba(style.backgroundColor)[3] === 0) return 0;
+      const barBack = backdrop(bar);
+      return ratio(opaque(style.backgroundColor, barBack), barBack);
     }
     const back = backdrop(el.parentElement);
     if (kind === "border") return ratio(opaque(style.borderTopColor, back), back);
@@ -300,6 +307,33 @@ async function expectIconsContrast(scope: Locator, min: number) {
 }
 
 for (const appearance of APPEARANCES) {
+  test(`choisir-l-apparence CA-21 : les trois icônes de ThemeSwitch (active sur fond plein comprise) et la loupe de SearchBox en ${name(appearance)} tiennent 3:1 sur leur fond`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1500, height: 900 });
+    await openHistory(page, appearance);
+    const group = page.getByRole("radiogroup", { name: "Theme" });
+    const active = group.getByRole("radio", { checked: true });
+    await expect(active).toHaveCount(1);
+    expect(await contrast(active, "fill"), "fond plein de l'icône active").toBeGreaterThanOrEqual(
+      AA_GRAPHIC,
+    );
+    for (const label of ["Light", "Dark", "System"]) {
+      const radio = group.getByRole("radio", { name: label });
+      expect(
+        await radio.evaluate((el) => getComputedStyle(el.querySelector("svg")!).stroke),
+        `trait de ${label}`,
+      ).not.toBe("none");
+      // Le trait est mesuré sur le fond réel du bouton (le fond plein pour l'actif, le segment sinon).
+      expect(
+        await contrast(radio.locator("svg"), "stroke"),
+        `icône ${label}`,
+      ).toBeGreaterThanOrEqual(AA_GRAPHIC);
+    }
+    const loupe = page.locator('[role="search"] svg').first();
+    expect(await contrast(loupe, "stroke"), "loupe").toBeGreaterThanOrEqual(AA_GRAPHIC);
+  });
+
   test(`choisir-l-apparence CA-21 : les cinq carrés actifs de la Toolbar en ${name(appearance)}, libellé de 10 px à 4,5:1 et icône de 24 px à 3:1 sur le fond du bouton`, async ({
     page,
   }) => {

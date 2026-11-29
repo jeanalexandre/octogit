@@ -90,6 +90,30 @@ for (const size of sizes) {
   });
 }
 
+test("choisir-l-apparence CA-1, CA-19 : ThemeSwitch affiche trois icônes sans libellé (Light, Dark, System), le nom en infobulle au survol et au focus clavier", async ({
+  page,
+}) => {
+  ws.rememberRecent([ws.repo("simple")]);
+  await page.goto(ws.url);
+  await expect(page.getByRole("heading", { name: "my-repo" })).toBeVisible();
+  const radios = themeSwitch(page).getByRole("radio");
+  await expect(radios).toHaveCount(3);
+  await expect(radios).toHaveText(["", "", ""]);
+  const names = ["Light", "Dark", "System"] as const;
+  for (const [i, label] of names.entries()) {
+    const radio = radios.nth(i);
+    await expect(radio).toHaveAccessibleName(label);
+    await radio.hover();
+    await expect(page.getByRole("tooltip")).toHaveText(label);
+    await page.mouse.move(0, 0);
+    await expect(page.getByRole("tooltip")).toHaveCount(0);
+    await radio.focus();
+    await expect(page.getByRole("tooltip")).toHaveText(label);
+    await radio.blur();
+    await expect(page.getByRole("tooltip")).toHaveCount(0);
+  }
+});
+
 test("choisir-l-apparence CA-3 : avec System, l'interface suit l'apparence de macOS sans geste", async ({
   page,
 }) => {

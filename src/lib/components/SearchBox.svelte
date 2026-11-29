@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Search from "@lucide/svelte/icons/search";
+
   let {
     value = "",
     total = null,
@@ -40,6 +42,7 @@
 
 <div class="search" role="search">
   <div class="field">
+    <span class="magnifier" aria-hidden="true"><Search size={16} strokeWidth={1.8} /></span>
     <input
       bind:this={field}
       type="search"
@@ -103,8 +106,8 @@
 
   input[type="search"] {
     box-sizing: border-box;
-    width: 220px;
-    padding: 4px 36px 4px 8px;
+    width: 170px;
+    padding: 4px 36px 4px 28px;
     border: 1px solid var(--border-strong);
     border-radius: 4px;
     background: var(--surface);
@@ -120,6 +123,14 @@
   button:focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: 1px;
+  }
+
+  .magnifier {
+    position: absolute;
+    left: 8px;
+    display: inline-flex;
+    color: var(--ink);
+    pointer-events: none;
   }
 
   kbd {

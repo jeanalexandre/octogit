@@ -13,6 +13,24 @@ describe("SearchBox", () => {
     expect(field()).toHaveFocus();
   });
 
+  it("explorer-l-historique CA-17: a magnifier icon (decorative, 1.8 px stroke) comes before the field", () => {
+    render(SearchBox, { value: "", total: null, position: 0 });
+    const icon = document.querySelector(".search svg")!;
+    expect(icon).not.toBeNull();
+    expect(icon.getAttribute("aria-hidden")).toBe("true");
+    expect(icon.getAttribute("stroke-width")).toBe("1.8");
+    expect(icon.getAttribute("fill")).toBe("none");
+    expect(icon.compareDocumentPosition(field()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("explorer-l-historique CA-17 (À confirmer 1): counter, arrows and « Show matches only » stay shown beside the field even when empty", () => {
+    render(SearchBox, { value: "", total: null, position: 0 });
+    expect(count()).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Previous match" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Next match" })).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Show matches only" })).toBeInTheDocument();
+  });
+
   it("empty state: placeholder naming the searched fields, no counter, no result message", () => {
     render(SearchBox, { value: "", total: null, position: 0 });
     expect(field()).toHaveAttribute("placeholder", "Message, author, SHA");

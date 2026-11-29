@@ -1,9 +1,13 @@
 <script lang="ts">
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
+  import Monitor from "@lucide/svelte/icons/monitor";
+  import Moon from "@lucide/svelte/icons/moon";
+  import Sun from "@lucide/svelte/icons/sun";
   import type { Palette, Theme } from "../bindings";
 
   /**
-   * Choix du thème de l'interface en un clic : trois segments exclusifs, le thème actif en `brand`. La flèche
+   * Choix du thème de l'interface en un clic : trois icônes seules (soleil, lune, écran) exclusives, le thème actif
+   * en `brand`, son nom en infobulle au survol et au focus. La flèche
    * ouvre le menu d'apparence : Theme, Palette (Neon, Kraken) et la case Halo (thème sombre seulement).
    */
   let {
@@ -33,6 +37,18 @@
     { theme: "light", label: "Light" },
     { theme: "system", label: "System" },
   ];
+
+  /** Les trois icônes seules, dans l'ordre Light, Dark, System (le menu garde Dark, Light, System). */
+  const icons: { theme: Theme; label: string; icon: typeof Sun }[] = [
+    { theme: "light", label: "Light", icon: Sun },
+    { theme: "dark", label: "Dark", icon: Moon },
+    { theme: "system", label: "System", icon: Monitor },
+  ];
+
+  const uid = $props.id();
+  let hovered: Theme | null = $state(null);
+  let focused: Theme | null = $state(null);
+  const tipFor = $derived(hovered ?? focused);
 
   const palettes: { palette: Palette; label: string }[] = [
     { palette: "neon", label: "Neon" },
@@ -78,16 +94,31 @@
 <span class="wrap" bind:this={root}>
   <span class="split">
     <span class="switch" role="radiogroup" aria-label="Theme">
-      {#each themes as entry (entry.theme)}
-        <button
-          type="button"
-          role="radio"
-          aria-checked={entry.theme === theme}
-          class:on={entry.theme === theme}
-          onclick={() => onchange?.(entry.theme)}
+      {#each icons as entry (entry.theme)}
+        <span
+          class="tip-wrap"
+          role="presentation"
+          onmouseenter={() => (hovered = entry.theme)}
+          onmouseleave={() => (hovered = null)}
         >
-          {entry.label}
-        </button>
+          <button
+            type="button"
+            role="radio"
+            class="choice"
+            aria-label={entry.label}
+            aria-checked={entry.theme === theme}
+            aria-describedby={tipFor === entry.theme ? `theme-tip-${uid}` : undefined}
+            class:on={entry.theme === theme}
+            onfocus={() => (focused = entry.theme)}
+            onblur={() => (focused = null)}
+            onclick={() => onchange?.(entry.theme)}
+          >
+            <entry.icon size={16} strokeWidth={1.8} aria-hidden="true" />
+          </button>
+          {#if tipFor === entry.theme}
+            <span role="tooltip" class="tooltip" id="theme-tip-{uid}">{entry.label}</span>
+          {/if}
+        </span>
       {/each}
     </span>
     <button
@@ -178,10 +209,36 @@
     white-space: nowrap;
   }
 
+  .tip-wrap {
+    position: relative;
+    display: inline-flex;
+  }
+
+  .choice {
+    justify-content: center;
+    padding: 4px;
+  }
+
   button.on {
     background: var(--brand);
     color: var(--on-brand);
     box-shadow: var(--halo-brand);
+  }
+
+  .tooltip {
+    position: absolute;
+    top: calc(100% + 2px);
+    left: 50%;
+    z-index: 30;
+    transform: translateX(-50%);
+    padding: 3px 8px;
+    border: 1px solid var(--border-strong);
+    border-radius: 4px;
+    background: var(--surface-raised);
+    color: var(--ink);
+    font-size: 12px;
+    white-space: nowrap;
+    pointer-events: none;
   }
 
   button:focus-visible {

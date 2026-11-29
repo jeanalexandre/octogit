@@ -63,7 +63,13 @@ for (const size of sizes) {
     await expect(amendButton(page, sha)).toBeEnabled();
     await summary(page).fill("");
     await expect(amendButton(page, sha)).toBeDisabled();
-    await expect(detail(page).getByText("Summary required")).toBeVisible();
+    await expect(detail(page).getByText("Summary required")).toHaveCount(0);
+    await amendButton(page, sha).hover();
+    await expect(page.getByRole("tooltip")).toHaveText("Summary required");
+    await page.mouse.move(0, 0);
+    await amendButton(page, sha).focus();
+    await expect(page.getByRole("tooltip")).toHaveText("Summary required");
+    await amendButton(page, sha).blur();
     await summary(page).fill("Fix parser bug");
     await description(page).fill("");
     await expect(amendButton(page, sha)).toBeDisabled();

@@ -7,7 +7,7 @@
   /**
    * Stash (message optionnel, fichiers non suivis compris) et Pop (le stash sélectionné, sinon le dernier).
    * Stash ouvre un champ de message : Entrée stashe, Échap ou Cancel referme sans rien faire. Le parent
-   * fait les actions ; un refus de Git est rendu par un rejet, montré ici en une ligne.
+   * fait les actions ; un refus de Git est rendu par un rejet, que le parent montre en `Toast` d'erreur (rien ici).
    */
   let {
     stashReason = null,
@@ -34,7 +34,6 @@
   let naming = $state(false);
   let message = $state("");
   let busy = $state(false);
-  let failure: string | null = $state(null);
   let input: HTMLInputElement | undefined = $state();
   let group: HTMLElement | undefined = $state();
 
@@ -47,14 +46,8 @@
   /** Pop actif : l'infobulle dit quel stash il prend. */
   const popHint = $derived(popName ? `Pop ${popName}` : "Pop the last stash");
 
-  /** Une ligne : la sortie brute de Git n'est pas affichée ici. */
-  function oneLine(e: unknown, fallback: string) {
-    return (typeof e === "string" ? e : fallback).split("\n")[0];
-  }
-
   function open() {
     if (stashOff) return;
-    failure = null;
     naming = true;
   }
 
@@ -67,13 +60,12 @@
   async function stash() {
     if (busy || operationBlocked) return;
     busy = true;
-    failure = null;
     try {
       await onstash(message.trim() === "" ? null : message.trim());
       naming = false;
       message = "";
-    } catch (e) {
-      failure = oneLine(e, "The stash failed.");
+    } catch {
+      // Le refus est un `Toast` d'erreur émis par le parent ; le champ reste ouvert pour un autre essai.
     } finally {
       busy = false;
     }
@@ -82,11 +74,10 @@
   async function pop() {
     if (popOff) return;
     busy = true;
-    failure = null;
     try {
       await onpop(popName);
-    } catch (e) {
-      failure = oneLine(e, "The pop failed.");
+    } catch {
+      // Le refus est un `Toast` d'erreur émis par le parent.
     } finally {
       busy = false;
     }
@@ -121,7 +112,7 @@
   <ActionSquare label="Pop" inactive={popOff} reason={popOff ? popTip : popHint} onclick={pop}>
     {#snippet icon()}<ArchiveRestore size={24} strokeWidth={1.8} />{/snippet}
   </ActionSquare>
-  {#if naming || failure}
+  {#if naming}
     <span class="pane">
       {#if naming}
         <input
@@ -138,9 +129,6 @@
         <button type="button" disabled={busy} onclick={close}>
           <X size={16} strokeWidth={1.8} aria-hidden="true" />Cancel
         </button>
-      {/if}
-      {#if failure}
-        <span class="failure" role="alert">{failure}</span>
       {/if}
     </span>
   {/if}
@@ -207,12 +195,5 @@
     color: var(--ink);
     font: inherit;
     font-size: 12px;
-  }
-
-  .failure {
-    flex-basis: 100%;
-    color: var(--danger);
-    font-size: 12px;
-    overflow-wrap: anywhere;
   }
 </style>

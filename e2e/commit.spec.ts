@@ -1,6 +1,8 @@
 import { execFileSync } from "node:child_process";
+import { unlinkSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { Workspace } from "./helpers";
+import { toasts, Workspace } from "./helpers";
 
 let ws: Workspace;
 test.beforeEach(() => {
@@ -142,19 +144,71 @@ test("preparer-un-commit CA-16 : Amend remplace le dernier commit (nouveau SHA, 
   expect(git(repo, "show", "HEAD:keep.txt")).toBe("one\ntwo\n");
 });
 
-test("preparer-un-commit CA-22 : « Summary required » puis « No staged changes », Commit désactivé, rien n'est indexé", async ({
+test("preparer-un-commit CA-22 : « Summary required » puis « No staged changes » en infobulle de Commit atténué, sans ligne de message, rien n'est indexé", async ({
   page,
 }) => {
   const repo = await open(page);
   await expect(commitButton(page)).toBeDisabled();
-  await expect(panel(page).getByText("Summary required")).toBeVisible();
+  await expect(commitButton(page)).toHaveAttribute("aria-disabled", "true");
+  await expect(panel(page).getByText("Summary required")).toHaveCount(0);
+  await expect(page.getByRole("tooltip")).toHaveCount(0);
+  await commitButton(page).hover();
+  await expect(page.getByRole("tooltip")).toHaveText("Summary required");
+  await page.mouse.move(0, 0);
+  await expect(page.getByRole("tooltip")).toHaveCount(0);
+  // Au focus clavier : Tab depuis la description, Amend, puis Commit.
+  await commitButton(page).focus();
+  await expect(page.getByRole("tooltip")).toHaveText("Summary required");
+  await commitButton(page).blur();
 
   await panel(page).getByRole("button", { name: "Unstage all" }).click();
   await expect(panel(page).getByRole("heading", { name: "Staged · 0" })).toBeVisible();
   await summary(page).fill("feat: nothing staged");
   await expect(commitButton(page)).toBeDisabled();
-  await expect(panel(page).getByText("No staged changes")).toBeVisible();
+  await expect(panel(page).getByText("No staged changes")).toHaveCount(0);
+  await commitButton(page).hover();
+  await expect(page.getByRole("tooltip")).toHaveText("No staged changes");
   expect(ws.stagedFiles(repo)).toEqual([]);
+});
+
+test("preparer-un-commit CA-33 : un commit refusé par un hook est un Toast d'erreur avec Details, encore là 12 s après, le message saisi reste ; un commit réussi n'émet aucun Toast", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const repo = ws.repo("wip", "Dev/work/app");
+  ws.clearLocalIdentity(repo);
+  ws.rememberProfiles([{ name: "Work", rules: [{ kind: "path", pattern: `${ws.root}/Dev/**` }] }]);
+  ws.rememberLastRepository(repo);
+  const hook = join(repo, ".git", "hooks", "pre-commit");
+  writeFileSync(
+    hook,
+    "#!/bin/sh\necho 'hook says no' >&2\necho 'raw second line of the hook' >&2\nexit 1\n",
+    { mode: 0o755 },
+  );
+  await page.goto(ws.url);
+  await expect(panel(page).getByRole("heading", { name: "Staged · 1" })).toBeVisible();
+
+  await summary(page).fill("feat: refused");
+  await description(page).fill("kept body");
+  await commitButton(page).click();
+
+  const toast = toasts(page);
+  await expect(toast).toHaveCount(1);
+  await expect(panel(page).getByRole("alert")).toHaveCount(0);
+  await toast.getByRole("button", { name: "Details" }).click();
+  await expect(toast.locator("pre")).toContainText("raw second line of the hook");
+  await page.clock.fastForward(12_000);
+  await expect(toasts(page)).toHaveCount(1);
+  await toast.getByRole("button", { name: "Close notification" }).click();
+  await expect(toasts(page)).toHaveCount(0);
+  await expect(summary(page)).toHaveValue("feat: refused");
+  await expect(description(page)).toHaveValue("kept body");
+  expect(git(repo, "log", "-1", "--format=%s").trim()).toBe("Add keep");
+
+  unlinkSync(hook);
+  await commitButton(page).click();
+  await expect(commitRow(page, "feat: refused")).toBeVisible();
+  await expect(toasts(page)).toHaveCount(0);
 });
 
 test("preparer-un-commit CA-23 : Amend remplit les champs du dernier message, décocher rend le brouillon à l'identique", async ({

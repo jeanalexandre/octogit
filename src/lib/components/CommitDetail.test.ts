@@ -378,7 +378,7 @@ describe("CommitDetail amend of the last commit message", () => {
     expect((screen.getByLabelText("Description") as HTMLTextAreaElement).value).toBe(
       "Split the parser in two modules.",
     );
-    expect(amendButton()).toBeDisabled();
+    expect(amendButton()).toHaveAttribute("aria-disabled", "true");
     expect(screen.queryByRole("button", { name: /^Commit/ })).toBeNull();
   });
 
@@ -386,18 +386,52 @@ describe("CommitDetail amend of the last commit message", () => {
     form();
     const summary = screen.getByLabelText("Summary");
     await fireEvent.input(summary, { target: { value: "Rework the files" } });
-    expect(amendButton()).toBeEnabled();
+    expect(amendButton()).toHaveAttribute("aria-disabled", "false");
     await fireEvent.input(summary, { target: { value: "Rework files" } });
-    expect(amendButton()).toBeDisabled();
+    expect(amendButton()).toHaveAttribute("aria-disabled", "true");
     await fireEvent.input(screen.getByLabelText("Description"), { target: { value: "More." } });
-    expect(amendButton()).toBeEnabled();
+    expect(amendButton()).toHaveAttribute("aria-disabled", "false");
   });
 
-  it("preparer-un-commit CA-27: an empty Summary disables Amend and shows Summary required", async () => {
-    form();
+  it("preparer-un-commit CA-27: an empty Summary disables Amend with the tooltip Summary required and no line", async () => {
+    const onamend = vi.fn(async () => {});
+    form({ onamend });
     await fireEvent.input(screen.getByLabelText("Summary"), { target: { value: "  " } });
-    expect(amendButton()).toBeDisabled();
-    expect(screen.getByText("Summary required")).toBeTruthy();
+    expect(amendButton()).toHaveAttribute("aria-disabled", "true");
+    expect(amendButton()).not.toBeDisabled();
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    expect(screen.queryByText("Summary required")).toBeNull();
+    await fireEvent.focus(amendButton());
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Summary required");
+    expect(amendButton()).toHaveAccessibleDescription("Summary required");
+    await fireEvent.blur(amendButton());
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    await fireEvent.mouseEnter(amendButton().parentElement as HTMLElement);
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Summary required");
+    expect(document.querySelector(".reason")).toBeNull();
+    await fireEvent.click(amendButton());
+    expect(onamend).not.toHaveBeenCalled();
+  });
+
+  it("preparer-un-commit CA-27: an unchanged message disables Amend without any tooltip", async () => {
+    form();
+    expect(amendButton()).toHaveAttribute("aria-disabled", "true");
+    await fireEvent.focus(amendButton());
+    expect(screen.queryByRole("tooltip")).toBeNull();
+  });
+
+  it("preparer-un-commit CA-33: a refused amend shows no line and keeps the typed message", async () => {
+    const onamend = vi.fn(async () => {
+      throw "hook failed\nraw";
+    });
+    form({ onamend });
+    await fireEvent.input(screen.getByLabelText("Summary"), { target: { value: "Reworded" } });
+    await fireEvent.click(amendButton());
+    expect(onamend).toHaveBeenCalledTimes(1);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByText(/hook failed/)).toBeNull();
+    expect((screen.getByLabelText("Summary") as HTMLInputElement).value).toBe("Reworded");
   });
 
   it("preparer-un-commit CA-27: without the editable variant there is no field and no Amend button", () => {
@@ -444,7 +478,7 @@ describe("CommitDetail amend of the last commit message", () => {
     });
     const summary = screen.getByLabelText("Summary");
     await fireEvent.input(summary, { target: { value: "Reworded" } });
-    expect(amendButton()).toBeDisabled();
+    expect(amendButton()).toHaveAttribute("aria-disabled", "true");
     await fireEvent.keyDown(summary, { key: "Enter", metaKey: true });
     expect(onamend).not.toHaveBeenCalled();
     expect(screen.getByText("Identity does not match profile Work.")).toBeTruthy();
@@ -457,7 +491,7 @@ describe("CommitDetail amend of the last commit message", () => {
   it("preparer-un-commit CA-29: without profile Amend is disabled with No profile and no fix link", async () => {
     form({ noProfile: true });
     await fireEvent.input(screen.getByLabelText("Summary"), { target: { value: "Reworded" } });
-    expect(amendButton()).toBeDisabled();
+    expect(amendButton()).toHaveAttribute("aria-disabled", "true");
     expect(screen.getByText("No profile")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Fix repository identity" })).toBeNull();
   });

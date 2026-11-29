@@ -325,7 +325,10 @@ for (const size of sizes) {
     await expect(
       changes.getByRole("button", { name: /^Commit to feature\/profiles/ }),
     ).toBeDisabled();
-    await expect(changes.getByText("Merge in progress")).toBeVisible();
+    // La raison se lit en infobulle, jamais en ligne de message.
+    await expect(changes.getByText("Merge in progress")).toHaveCount(0);
+    await changes.getByRole("button", { name: /^Commit to feature\/profiles/ }).hover();
+    await expect(page.getByRole("tooltip")).toHaveText("Merge in progress");
     await expect(changes.getByRole("checkbox", { name: "Amend last commit" })).toBeDisabled();
     await changes.getByRole("textbox", { name: "Summary" }).fill("feat: during merge");
     await changes.getByRole("textbox", { name: "Summary" }).press("Meta+Enter");

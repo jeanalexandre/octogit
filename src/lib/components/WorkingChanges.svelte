@@ -6,6 +6,7 @@
   import { isMenuKey, menuEventAt } from "../menuKey";
   import type { FileChangeView, MismatchView, WorkingTreeView } from "../bindings";
   import FileStatusIcon from "./FileStatusIcon.svelte";
+  import ReasonTip from "./ReasonTip.svelte";
 
   let {
     tree,
@@ -138,8 +139,8 @@
       amend = false;
       draft = null;
       amendToken++;
-    } catch (e) {
-      failure = (typeof e === "string" ? e : "The commit failed.").split("\n")[0];
+    } catch {
+      // Le refus est un `Toast` d'erreur émis par le parent ; les champs gardent le message saisi.
     } finally {
       busy = false;
     }
@@ -197,16 +198,27 @@
         </button>
       </div>
     {/if}
-    <button type="button" class="commit" disabled={reason !== null || busy} onclick={commit}>
-      <GitCommitHorizontal size={16} strokeWidth={1.8} aria-hidden="true" />
-      {branch ? `Commit to ${branch}` : "Commit"}
-      <kbd aria-hidden="true">⌘↵</kbd>
-    </button>
+    <ReasonTip {reason}>
+      {#snippet children(tip)}
+        <button
+          type="button"
+          class="commit"
+          aria-disabled={reason !== null || busy}
+          {...tip}
+          onclick={commit}
+        >
+          <GitCommitHorizontal size={16} strokeWidth={1.8} aria-hidden="true" />
+          {branch ? `Commit to ${branch}` : "Commit"}
+          <kbd aria-hidden="true">⌘↵</kbd>
+        </button>
+      {/snippet}
+    </ReasonTip>
     {#if !blocked}
       {#if identity}
         <p class="identity">✓ Identity matches profile {identity.profile} · {identity.email}</p>
       {/if}
-      {#if reason}
+      <!-- « Summary required », « No staged changes » et « Merge in progress » : infobulle seule, sans ligne. -->
+      {#if reason === "No profile"}
         <p class="reason">{reason}</p>
       {/if}
     {/if}
@@ -402,7 +414,8 @@
   }
 
   .commit {
-    justify-content: center;
+    box-sizing: border-box;
+    width: 100%;
     padding: 6px 10px;
     border-color: var(--brand);
     background: var(--brand);
@@ -411,19 +424,20 @@
     font-weight: 600;
   }
 
-  .commit:not(:disabled) {
+  .commit:not([aria-disabled="true"]) {
     box-shadow: var(--halo-brand);
   }
 
   /* Au focus clavier, la lueur de focus s'ajoute à celle du bouton au lieu de la remplacer. */
-  .commit:not(:disabled):focus-visible {
+  .commit:not([aria-disabled="true"]):focus-visible {
     box-shadow: var(--halo-brand), var(--halo-focus);
   }
 
-  .commit:disabled {
+  .commit[aria-disabled="true"] {
     border-color: var(--border);
     background: transparent;
     color: var(--muted);
+    cursor: default;
   }
 
   kbd {

@@ -33,6 +33,29 @@ const description = () =>
   screen.getByRole("textbox", { name: "Description" }) as HTMLTextAreaElement;
 const commitButton = () => screen.getByRole("button", { name: "Commit to feature/profiles" });
 
+/** Désactivé mais focalisable : `aria-disabled`, jamais `disabled`, la raison est une infobulle. */
+function expectInactive(button: HTMLElement) {
+  expect(button).toHaveAttribute("aria-disabled", "true");
+  expect(button).not.toBeDisabled();
+}
+const expectActive = (button: HTMLElement) =>
+  expect(button).toHaveAttribute("aria-disabled", "false");
+
+/** La raison se lit en infobulle au focus clavier puis au survol, jamais comme ligne de texte. */
+async function expectTooltip(button: HTMLElement, reason: string) {
+  expect(screen.queryByRole("tooltip")).toBeNull();
+  expect(document.querySelector(".reason")).toBeNull();
+  await fireEvent.focus(button);
+  expect(screen.getByRole("tooltip")).toHaveTextContent(reason);
+  expect(button).toHaveAccessibleDescription(reason);
+  await fireEvent.blur(button);
+  expect(screen.queryByRole("tooltip")).toBeNull();
+  await fireEvent.mouseEnter(button.parentElement as HTMLElement);
+  expect(screen.getByRole("tooltip")).toHaveTextContent(reason);
+  await fireEvent.mouseLeave(button.parentElement as HTMLElement);
+  expect(screen.queryByRole("tooltip")).toBeNull();
+}
+
 const rows = (list: HTMLElement) =>
   within(list)
     .getAllByRole("listitem")
@@ -44,8 +67,9 @@ describe("WorkingChanges during a merge", () => {
     render(WorkingChanges, p);
     await fireEvent.input(summary(), { target: { value: "feat: during merge" } });
 
-    expect(commitButton()).toBeDisabled();
-    expect(screen.getByText("Merge in progress")).toBeVisible();
+    expectInactive(commitButton());
+    await expectTooltip(commitButton(), "Merge in progress");
+    expect(screen.queryByText("Merge in progress")).toBeNull();
     expect(screen.getByRole("checkbox", { name: "Amend last commit" })).toBeDisabled();
     await fireEvent.keyDown(summary(), { key: "Enter", metaKey: true });
     await fireEvent.click(commitButton());
@@ -56,7 +80,7 @@ describe("WorkingChanges during a merge", () => {
     render(WorkingChanges, props());
     await fireEvent.input(summary(), { target: { value: "feat: normal" } });
     expect(screen.queryByText("Merge in progress")).toBeNull();
-    expect(commitButton()).toBeEnabled();
+    expectActive(commitButton());
   });
 });
 
@@ -191,7 +215,7 @@ describe("WorkingChanges", () => {
   it("preparer-un-commit CA-11: a clean tree says Working tree clean., with Commit disabled and no Stash here", () => {
     render(WorkingChanges, props({ tree: clean }));
     expect(screen.getByText("Working tree clean.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Commit to feature/profiles" })).toBeDisabled();
+    expectInactive(screen.getByRole("button", { name: "Commit to feature/profiles" }));
     expect(screen.queryByRole("button", { name: "Stash" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Stage all" })).toBeNull();
     expect(screen.queryByText(/Unstaged/)).toBeNull();
@@ -204,7 +228,7 @@ describe("WorkingChanges", () => {
 
   it("preparer-un-commit CA-11: without a current branch, Commit is still shown disabled", () => {
     render(WorkingChanges, props({ tree: clean, branch: null }));
-    expect(screen.getByRole("button", { name: "Commit" })).toBeDisabled();
+    expectInactive(screen.getByRole("button", { name: "Commit" }));
   });
 
   it("preparer-un-commit CA-12: Commit sends the summary and the description, then empties both fields", async () => {
@@ -212,14 +236,14 @@ describe("WorkingChanges", () => {
     render(WorkingChanges, p);
     await fireEvent.input(summary(), { target: { value: "feat: add badge" } });
     await fireEvent.input(description(), { target: { value: "Shows the profile." } });
-    expect(commitButton()).toBeEnabled();
+    expectActive(commitButton());
     await fireEvent.click(commitButton());
     expect(p.oncommit).toHaveBeenCalledWith("feat: add badge", "Shows the profile.", false);
     await waitFor(() => expect(summary().value).toBe(""));
     expect(description().value).toBe("");
   });
 
-  it("preparer-un-commit CA-12: a refused commit keeps the fields and shows the reason", async () => {
+  it("preparer-un-commit CA-33: a refused commit keeps the fields and shows no line in the panel (the Toast is emitted by the parent)", async () => {
     const p = props({
       oncommit: vi.fn(async () => {
         throw "hook failed\nraw output";
@@ -227,9 +251,15 @@ describe("WorkingChanges", () => {
     });
     render(WorkingChanges, p);
     await fireEvent.input(summary(), { target: { value: "feat: x" } });
+    await fireEvent.input(description(), { target: { value: "body kept" } });
     await fireEvent.click(commitButton());
-    expect(await screen.findByRole("alert")).toHaveTextContent("hook failed");
+    await waitFor(() => expect(p.oncommit).toHaveBeenCalledTimes(1));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expectActive(commitButton());
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByText(/hook failed/)).toBeNull();
     expect(summary().value).toBe("feat: x");
+    expect(description().value).toBe("body kept");
   });
 
   it("preparer-un-commit CA-13: Cmd+Enter in the summary or in the description commits like the button", async () => {
@@ -276,20 +306,25 @@ describe("WorkingChanges", () => {
   it("preparer-un-commit CA-22: staged files and an empty summary disable Commit with « Summary required », nothing is staged", async () => {
     const p = props();
     render(WorkingChanges, p);
-    expect(commitButton()).toBeDisabled();
-    expect(screen.getByText("Summary required")).toBeInTheDocument();
+    expectInactive(commitButton());
+    await expectTooltip(commitButton(), "Summary required");
+    expect(screen.queryByText("Summary required")).toBeNull();
+    await fireEvent.click(commitButton());
+    await fireEvent.keyDown(summary(), { key: "Enter", metaKey: true });
+    expect(p.oncommit).not.toHaveBeenCalled();
     expect(p.onstageall).not.toHaveBeenCalled();
     await fireEvent.input(summary(), { target: { value: "   " } });
-    expect(commitButton()).toBeDisabled();
-    expect(screen.getByText("Summary required")).toBeInTheDocument();
+    expectInactive(commitButton());
+    await expectTooltip(commitButton(), "Summary required");
   });
 
   it("preparer-un-commit CA-22: a summary and no staged file disable Commit with « No staged changes », nothing is staged", async () => {
     const p = props({ tree: { unstaged: tree.unstaged, staged: [] } });
     render(WorkingChanges, p);
     await fireEvent.input(summary(), { target: { value: "feat: x" } });
-    expect(commitButton()).toBeDisabled();
-    expect(screen.getByText("No staged changes")).toBeInTheDocument();
+    expectInactive(commitButton());
+    await expectTooltip(commitButton(), "No staged changes");
+    expect(screen.queryByText("No staged changes")).toBeNull();
     expect(screen.queryByText("Summary required")).toBeNull();
     await fireEvent.keyDown(summary(), { key: "Enter", metaKey: true });
     expect(p.oncommit).not.toHaveBeenCalled();
@@ -396,7 +431,7 @@ describe("WorkingChanges", () => {
     const p = props({ blocked: blocked(), onfix: vi.fn(async () => {}) });
     render(WorkingChanges, p);
     await fireEvent.input(summary(), { target: { value: "feat: blocked" } });
-    expect(commitButton()).toBeDisabled();
+    expectInactive(commitButton());
     await fireEvent.keyDown(summary(), { key: "Enter", metaKey: true });
     await fireEvent.click(screen.getByRole("checkbox", { name: "Amend last commit" }));
     await waitFor(() => expect(summary().value).toBe("Add keep"));
@@ -419,14 +454,14 @@ describe("WorkingChanges", () => {
     );
     await fireEvent.click(screen.getByRole("button", { name: "Fix repository identity" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("No key.");
-    expect(commitButton()).toBeDisabled();
+    expectInactive(commitButton());
   });
 
   it("proteger-l-identite CA-13: without profile Commit is disabled with the readable reason « No profile », ⌘↵ and Amend create nothing", async () => {
     const p = props({ noProfile: true, identity: null });
     render(WorkingChanges, p);
     await fireEvent.input(summary(), { target: { value: "feat: no profile" } });
-    expect(commitButton()).toBeDisabled();
+    expectInactive(commitButton());
     expect(screen.getByText("No profile")).toBeVisible();
     await fireEvent.keyDown(summary(), { key: "Enter", metaKey: true });
     await fireEvent.click(screen.getByRole("checkbox", { name: "Amend last commit" }));

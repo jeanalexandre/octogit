@@ -266,7 +266,10 @@ describe("History", () => {
       props({ repository: { ...repository, commits: [], refs: [] }, workingTree: clean }),
     );
     expect(screen.getByText("Working tree clean.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /^Commit/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /^Commit/ })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
   });
 
   it("preparer-un-commit CA-17: Stash is enabled with changes and asks for the stash with the typed message", async () => {
@@ -1537,7 +1540,10 @@ describe("History", () => {
       render(History, props({ workingTree: clean, loadDetail, onamendmessage: vi.fn() }));
       expect(await screen.findByLabelText("Summary")).toHaveValue("Merge feature/profiles");
       expect(screen.getByLabelText("Description")).toHaveValue("Body.");
-      expect(screen.getByRole("button", { name: "Amend aaaaaaa" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Amend aaaaaaa" })).toHaveAttribute(
+        "aria-disabled",
+        "true",
+      );
       await fireEvent.click(screen.getByRole("button", { name: /Main work/ }));
       await screen.findByRole("heading", { name: "Main work" });
       expect(summaryField()).toBeNull();
@@ -1570,7 +1576,10 @@ describe("History", () => {
       await view.rerender({ workingTree: { unstaged: [extra], staged: [] } });
       expect(wipRow()).toHaveTextContent("1 changed file");
       expect(summaryField()).toHaveValue("Typed");
-      expect(screen.getByRole("button", { name: "Amend aaaaaaa" })).toBeEnabled();
+      expect(screen.getByRole("button", { name: "Amend aaaaaaa" })).toHaveAttribute(
+        "aria-disabled",
+        "false",
+      );
       await fireEvent.click(screen.getByRole("button", { name: /Main work/ }));
       await screen.findByRole("heading", { name: "Main work" });
       expect(summaryField()).toBeNull();
@@ -1604,7 +1613,10 @@ describe("History", () => {
       });
       await fireEvent.click(screen.getByRole("button", { name: "Amend aaaaaaa" }));
       expect(onamendmessage).toHaveBeenCalledWith("Reworded", "Body.");
-      expect(await screen.findByRole("button", { name: "Amend ddddddd" })).toBeDisabled();
+      expect(await screen.findByRole("button", { name: "Amend ddddddd" })).toHaveAttribute(
+        "aria-disabled",
+        "true",
+      );
       expect(summaryField()).toHaveValue("Reworded");
       expect(screen.getByLabelText("Description")).toHaveValue("New body.");
     });

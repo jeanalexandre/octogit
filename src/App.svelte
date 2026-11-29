@@ -394,7 +394,6 @@
     file: string;
     untracked: boolean;
     busy: boolean;
-    error: string | null;
   } | null = $state(null);
 
   /** Menu d'un fichier non indexé ou non suivi de `WorkingChanges` : « Discard changes ». */
@@ -414,13 +413,14 @@
   async function discardFile() {
     const asked = discardDialog;
     if (asked === null || asked.busy) return;
-    discardDialog = { ...asked, busy: true, error: null };
+    discardDialog = { ...asked, busy: true };
     const result = await commands.discardFile(asked.path, asked.file);
+    // Succès ou refus, le dialogue se ferme ; un refus de Git est un `Toast` d'erreur.
+    discardDialog = null;
     if (result.status === "ok") {
       if (openPath === asked.path) workingTree = result.data;
-      discardDialog = null;
     } else {
-      discardDialog = { ...asked, busy: false, error: result.error.split("\n")[0] };
+      emitGitError(result.error);
     }
   }
   /** Dernier fetch automatique réussi du dépôt ouvert (secondes depuis l'epoch). */
@@ -531,7 +531,24 @@
     const path = openPath;
     if (path === null) return;
     const result = await commands.commit(path, summary, description, amend);
-    applyCommitted(path, result);
+    applyRefusable(path, result, "The commit failed.");
+  }
+
+  /**
+   * `applyCommitted`, avec le refus de Git en `Toast` d'erreur (une ligne, « Details » : sa sortie brute). Le rejet
+   * continue, pour que les champs gardent le message saisi ; un succès n'émet rien.
+   */
+  function applyRefusable(
+    path: string,
+    result: Awaited<ReturnType<typeof commands.commit>>,
+    fallback: string,
+  ) {
+    try {
+      applyCommitted(path, result);
+    } catch (e) {
+      emitGitError(typeof e === "string" ? e : fallback);
+      throw e;
+    }
   }
 
   /** Amend du seul message du dernier commit (`CommitDetail`) : même remplacement, index et arbre inchangés. */
@@ -539,7 +556,7 @@
     const path = openPath;
     if (path === null) return;
     const result = await commands.amendMessage(path, summary, description);
-    applyCommitted(path, result);
+    applyRefusable(path, result, "The amend failed.");
   }
 
   function applyCommitted(path: string, result: Awaited<ReturnType<typeof commands.commit>>) {
@@ -1307,7 +1324,6 @@
     name: string;
     summary: string;
     busy: boolean;
-    error: string | null;
   } | null = $state(null);
 
   /**
@@ -1329,8 +1345,25 @@
     }
   }
 
+  /**
+   * `runStash` d'un geste de stash (Stash, Pop, Apply, Drop) : un refus, y compris « Operation in progress. », est un
+   * `Toast` d'erreur (une ligne, « Details » si Git a produit une sortie), puis le rejet continue pour l'appelant.
+   * Un succès n'émet rien.
+   */
+  async function runStashGesture(
+    run: (path: string) => ReturnType<typeof commands.stashChanges>,
+    fallback: string,
+  ) {
+    try {
+      await runStash(run);
+    } catch (e) {
+      emitGitError(typeof e === "string" ? e : fallback);
+      throw e;
+    }
+  }
+
   const stashStart = (message: string | null) =>
-    runStash((path) => commands.stashChanges(path, message));
+    runStashGesture((path) => commands.stashChanges(path, message), "The stash failed.");
   /**
    * Pop (`name` : `stash@{n}`, sinon le dernier) ou Apply. Un conflit n'est pas un refus : le stash reste et
    * `ConflictResolver` s'ouvre avec Abort et Done.
@@ -1340,30 +1373,29 @@
     if (path === null) return;
     const stash = name ?? "stash@{0}";
     let conflicted = false;
-    await runStash(async (p) => {
-      const result = await (kind === "pop"
-        ? commands.popStash(p, name)
-        : commands.applyStash(p, stash));
-      conflicted =
-        result.status === "ok" && result.data.tree.unstaged.some((f) => f.status === "conflicted");
-      return result;
-    });
+    await runStashGesture(
+      async (p) => {
+        const result = await (kind === "pop"
+          ? commands.popStash(p, name)
+          : commands.applyStash(p, stash));
+        conflicted =
+          result.status === "ok" &&
+          result.data.tree.unstaged.some((f) => f.status === "conflicted");
+        return result;
+      },
+      kind === "pop" ? "The pop failed." : "The apply failed.",
+    );
     if (conflicted) startStashConflict(path, stash, kind);
   }
 
   const popStash = (name: string | null) => restoreStash("pop", name);
 
-  /** Apply ou Pop du clic droit : un refus s'affiche en une ligne près de l'en-tête, comme un checkout refusé. */
+  /** Apply ou Pop du clic droit : un refus est déjà un `Toast` d'erreur (`runStashGesture`), rien d'autre à montrer. */
   async function stashFromMenu(act: () => Promise<void>) {
-    const path = openPath;
     try {
       await act();
-    } catch (e) {
-      if (path !== null)
-        checkoutNotice = {
-          path,
-          text: (typeof e === "string" ? e : "The stash action failed.").split("\n")[0],
-        };
+    } catch {
+      // Refus déjà émis en `Toast`.
     }
   }
 
@@ -1478,23 +1510,19 @@
       (r) => r.kind === "stash" && r.name === name,
     )?.target;
     const summary = screen.repository.commits.find((c) => c.id === target)?.summary ?? "";
-    dropDialog = { path: screen.repository.path, name, summary, busy: false, error: null };
+    dropDialog = { path: screen.repository.path, name, summary, busy: false };
   }
 
   async function dropStash() {
     const asked = dropDialog;
     if (asked === null || asked.busy || asked.path !== openPath) return;
-    dropDialog = { ...asked, busy: true, error: null };
+    dropDialog = { ...asked, busy: true };
     try {
-      await runStash((path) => commands.dropStash(path, asked.name));
-      dropDialog = null;
-    } catch (e) {
-      dropDialog = {
-        ...asked,
-        busy: false,
-        error: (typeof e === "string" ? e : "The drop failed.").split("\n")[0],
-      };
+      await runStashGesture((path) => commands.dropStash(path, asked.name), "The drop failed.");
+    } catch {
+      // Refus : le `Toast` d'erreur est déjà émis, le dialogue se ferme comme après un succès.
     }
+    dropDialog = null;
   }
 
   /**
@@ -2619,7 +2647,6 @@
     file={discardDialog.file}
     untracked={discardDialog.untracked}
     busy={discardDialog.busy}
-    error={discardDialog.error}
     ondiscard={discardFile}
     oncancel={() => (discardDialog = null)}
   />
@@ -2643,7 +2670,6 @@
     stash={dropDialog.name}
     summary={dropDialog.summary}
     busy={dropDialog.busy}
-    error={dropDialog.error}
     ondrop={dropStash}
     oncancel={() => (dropDialog = null)}
   />
@@ -2699,8 +2725,7 @@
     ontagdeleteconfirm={confirmDeleteTag}
     ontagdeletecancel={() => (tagDeleteConfirm = null)}
     ondiscard={(file, untracked) => {
-      if (openPath !== null)
-        discardDialog = { path: openPath, file, untracked, busy: false, error: null };
+      if (openPath !== null) discardDialog = { path: openPath, file, untracked, busy: false };
     }}
     onclose={() => (refMenu = null)}
     onreset={() => resolveCheckout("reset")}

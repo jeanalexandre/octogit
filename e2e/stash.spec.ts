@@ -1,8 +1,8 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { Workspace } from "./helpers";
+import { toasts, Workspace } from "./helpers";
 
 let ws: Workspace;
 test.beforeEach(() => {
@@ -115,6 +115,50 @@ test("preparer-un-commit CA-18 : Pop du stash sélectionné, puis du dernier ; s
   expect(stashCount(repo)).toBe(0);
   expect(existsSync(join(repo, "second.txt"))).toBe(true);
   await expect(popButton(page)).toBeDisabled();
+  // Stash et Pop réussis : aucun Toast, le résultat se lit dans le graphe et BranchSidebar.
+  await expect(toasts(page)).toHaveCount(0);
+});
+
+test("preparer-un-commit CA-33 : un Stash refusé par Git est un Toast d'erreur avec Details, encore là 12 s après, sans ligne d'erreur ; le champ reste ouvert", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const repo = await openWip(page);
+  const lock = join(repo, ".git", "index.lock");
+  writeFileSync(lock, "");
+  await stashButton(page).click();
+  await message(page).press("Enter");
+
+  const toast = toasts(page);
+  await expect(toast).toHaveCount(1);
+  await expect(header(page).getByRole("alert")).toHaveCount(0);
+  await toast.getByRole("button", { name: "Details" }).click();
+  await expect(toast.locator("pre")).toContainText(/index/);
+  await page.clock.fastForward(12_000);
+  await expect(toasts(page)).toHaveCount(1);
+  await expect(message(page)).toBeVisible();
+  await toast.getByRole("button", { name: "Close notification" }).click();
+  await expect(toasts(page)).toHaveCount(0);
+  unlinkSync(lock);
+  expect(stashCount(repo)).toBe(0);
+});
+
+test("preparer-un-commit CA-33 : un Pop refusé par Git est un Toast d'erreur avec Details, le stash reste", async ({
+  page,
+}) => {
+  const repo = ws.repo("refs");
+  writeFileSync(join(repo, "file.txt"), "local edit that blocks the pop\n");
+  ws.rememberLastRepository(repo);
+  await page.goto(ws.url);
+  await expect(stashRow(page, "stash@{0}")).toBeVisible();
+  await popButton(page).click();
+
+  const toast = toasts(page);
+  await expect(toast).toHaveCount(1);
+  await toast.getByRole("button", { name: "Details" }).click();
+  await expect(toast.locator("pre")).toContainText("file.txt");
+  expect(stashCount(repo)).toBe(1);
+  await expect(stashRow(page, "stash@{0}")).toBeVisible();
 });
 
 /** Dépôt `refs` : un stash « try notify debounce » (stash@{0}), arbre propre. */

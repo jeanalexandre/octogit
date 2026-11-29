@@ -11,7 +11,6 @@
     file,
     untracked,
     busy = false,
-    error = null,
     ondiscard,
     oncancel,
   }: {
@@ -21,8 +20,6 @@
     untracked: boolean;
     /** L'abandon est en cours : le bouton n'est pas relançable. */
     busy?: boolean;
-    /** Message d'une ligne d'un échec (le dialogue reste ouvert). */
-    error?: string | null;
     ondiscard: () => void;
     /** Cancel ou Échap : ferme sans rien changer. */
     oncancel: () => void;
@@ -74,9 +71,6 @@
       <p>The unstaged changes of {file} will be lost.</p>
     {/if}
     <p class="muted">This cannot be undone.</p>
-    {#if error}
-      <p class="error" role="alert">{error}</p>
-    {/if}
     <div class="choices">
       <button type="button" use:focusOnMount onclick={oncancel}>
         <X size={16} strokeWidth={1.8} aria-hidden="true" />Cancel
@@ -129,10 +123,6 @@
 
   .muted {
     color: var(--muted);
-  }
-
-  .error {
-    color: var(--danger);
   }
 
   .choices {

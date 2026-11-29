@@ -10,7 +10,6 @@
     stash,
     summary = "",
     busy = false,
-    error = null,
     ondrop,
     oncancel,
   }: {
@@ -20,8 +19,6 @@
     summary?: string;
     /** Le Drop est en cours : le bouton n'est pas relançable. */
     busy?: boolean;
-    /** Message d'une ligne d'un échec (le dialogue reste ouvert). */
-    error?: string | null;
     ondrop: () => void;
     /** Cancel ou Échap : ferme sans rien changer. */
     oncancel: () => void;
@@ -70,9 +67,6 @@
       <p class="summary">{summary}</p>
     {/if}
     <p class="muted">The stash leaves the list and its changes are lost. This cannot be undone.</p>
-    {#if error}
-      <p class="error" role="alert">{error}</p>
-    {/if}
     <div class="choices">
       <button type="button" use:focusOnMount onclick={oncancel}>
         <X size={16} strokeWidth={1.8} aria-hidden="true" />Cancel
@@ -130,10 +124,6 @@
 
   .muted {
     color: var(--muted);
-  }
-
-  .error {
-    color: var(--danger);
   }
 
   .choices {

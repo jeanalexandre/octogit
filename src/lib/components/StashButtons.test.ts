@@ -130,7 +130,7 @@ describe("StashButtons", () => {
     expect(p.onstash).not.toHaveBeenCalled();
   });
 
-  it("preparer-un-commit CA-17: a refusal of Git is shown in one line, and the field stays for another try", async () => {
+  it("preparer-un-commit CA-33: a refused Stash shows no line here (the Toast comes from the parent), and the field stays for another try", async () => {
     const p = props({
       onstash: vi.fn(async () => {
         throw "You do not have the initial commit yet\nmore";
@@ -139,24 +139,26 @@ describe("StashButtons", () => {
     render(StashButtons, p);
     await fireEvent.click(stash());
     await fireEvent.keyDown(message(), { key: "Enter" });
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "You do not have the initial commit yet",
-    );
-    expect(screen.getByRole("alert")).not.toHaveTextContent("more");
+    await waitFor(() => expect(p.onstash).toHaveBeenCalledTimes(1));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByText(/initial commit/)).toBeNull();
     expect(message()).toBeInTheDocument();
   });
 
-  it("preparer-un-commit CA-18: a refusal of Pop is shown in one line", async () => {
-    render(
-      StashButtons,
-      props({
-        onpop: vi.fn(async () => {
-          throw "error: Your local changes would be overwritten";
-        }),
+  it("preparer-un-commit CA-33: a refused Pop shows no line here", async () => {
+    const p = props({
+      onpop: vi.fn(async () => {
+        throw "error: Your local changes would be overwritten";
       }),
-    );
+    });
+    render(StashButtons, p);
     await fireEvent.click(pop());
-    expect(await screen.findByRole("alert")).toHaveTextContent("Your local changes");
+    await waitFor(() => expect(p.onpop).toHaveBeenCalledTimes(1));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByText(/Your local changes/)).toBeNull();
+    expect(pop()).toHaveAttribute("aria-disabled", "false");
   });
 
   it("preparer-un-commit CA-17: both buttons are busy while a Stash runs", async () => {

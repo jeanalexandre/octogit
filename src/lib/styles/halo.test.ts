@@ -69,7 +69,7 @@ describe("Halo on graph elements (explorer-l-historique CA-41)", () => {
 
   it("action buttons with their own glow keep the focus glow (brand + focus)", () => {
     expect(read("src/lib/components/WorkingChanges.svelte")).toMatch(
-      /\.commit:not\(:disabled\):focus-visible\s*\{[^}]*var\(--halo-brand\), var\(--halo-focus\)/,
+      /\.commit:not\(\[aria-disabled="true"\]\):focus-visible\s*\{[^}]*var\(--halo-brand\), var\(--halo-focus\)/,
     );
     expect(read("src/lib/screens/Welcome.svelte")).toMatch(
       /\.open-folder:focus-visible\s*\{[^}]*var\(--halo-brand\), var\(--halo-focus\)/,

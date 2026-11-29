@@ -73,8 +73,13 @@ Les raisons « Summary required », « No staged changes » et « Merge in progr
 - [ ] Verdict du reviewer : **validé**
 
 ## Journal
-- Référence : `<commit>`   <!-- Noté par /story avant le premier passage. En parallèle, sans objet : l'agent calcule git merge-base dans le worktree. -->
+- Référence : `39f13f0`   <!-- Noté par /story avant le premier passage. En parallèle, sans objet : l'agent calcule git merge-base dans le worktree. -->
 
 <!-- Rempli par l'agent story-runner : une ligne par passage dev ou reviewer. -->
 | # | Agent | Résultat | Verdict |
 |---|---|---|---|
+| 1 | dev | terminé : 22 fichiers, tests, lint, build et e2e verts ; nouveau `ReasonTip.svelte`, `runStashGesture` | — |
+| 1 | reviewer | `stories/S-82-revue-1.md` : aucun problème | validé |
+
+### Décisions de l'humain › Après la revue 1
+- Point « pour information » (captures Neon / Kraken en clair non vues) : pris en compte (pour information).

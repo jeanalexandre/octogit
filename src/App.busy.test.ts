@@ -528,3 +528,138 @@ describe("App, SyncButton et PushButton occupés", () => {
     await waitFor(() => expect(commandMock.fns.fetchAllRepository).toHaveBeenCalledTimes(1));
   });
 });
+
+describe("App, préparer un commit : refus et erreurs en Toast d'erreur", () => {
+  const dirty = {
+    unstaged: [{ path: "a.txt", status: "modified" }],
+    staged: [{ path: "b.txt", status: "modified" }],
+  };
+  const stashed = {
+    ...repository,
+    refs: [
+      ...repository.refs,
+      {
+        name: "stash@{0}",
+        kind: "stash",
+        target: "a".repeat(40),
+        current: false,
+        upstream: null,
+        ahead: 0,
+        behind: 0,
+      },
+    ],
+  };
+  const refused = { status: "error", error: "Git said no.\nhint: raw output of Git" };
+
+  function expectErrorToast() {
+    expect(toastState.items).toHaveLength(1);
+    expect(toastState.items[0]).toMatchObject({
+      variant: "error",
+      text: "Git said no.",
+      details: "hint: raw output of Git",
+    });
+    expect(screen.queryByRole("alert")).toBeNull();
+  }
+
+  async function typeSummary(text: string) {
+    await fireEvent.input(await screen.findByRole("textbox", { name: "Summary" }), {
+      target: { value: text },
+    });
+  }
+
+  beforeEach(() => {
+    commandMock.defaults.getWorkingTree = { status: "ok", data: dirty };
+  });
+
+  it("preparer-un-commit CA-33 : un commit refusé émet un Toast d'erreur avec « Details » et garde le message saisi ; un succès n'émet rien", async () => {
+    commandMock.defaults.commit = refused;
+    render(App);
+    await typeSummary("feat: x");
+    await fireEvent.click(screen.getByRole("button", { name: "Commit to develop" }));
+    await waitFor(() => expect(toastState.items).toHaveLength(1));
+    expectErrorToast();
+    expect((screen.getByRole("textbox", { name: "Summary" }) as HTMLInputElement).value).toBe(
+      "feat: x",
+    );
+
+    resetToasts();
+    commandMock.defaults.commit = {
+      status: "ok",
+      data: { tree: { unstaged: [], staged: [] }, repository },
+    };
+    await fireEvent.click(screen.getByRole("button", { name: "Commit to develop" }));
+    await waitFor(() => expect(commandMock.fns.commit).toHaveBeenCalledTimes(2));
+    // L'arbre devenu propre, la sélection quitte la ligne WIP : le résultat se lit dans le graphe.
+    await waitFor(() => expect(screen.queryByRole("textbox", { name: "Summary" })).toBeNull());
+    expect(toastState.items).toHaveLength(0);
+  });
+
+  it("preparer-un-commit CA-33 : un Stash refusé émet un Toast d'erreur, le champ reste ouvert ; un Stash réussi n'émet rien", async () => {
+    commandMock.defaults.stashChanges = refused;
+    render(App);
+    const stashButton = await screen.findByRole("button", { name: "Stash" });
+    await waitFor(() => expect(stashButton).toHaveAttribute("aria-disabled", "false"));
+    await fireEvent.click(stashButton);
+    const field = await screen.findByRole("textbox", { name: "Stash message" });
+    await fireEvent.keyDown(field, { key: "Enter" });
+    await waitFor(() => expect(toastState.items).toHaveLength(1));
+    expectErrorToast();
+    expect(screen.getByRole("textbox", { name: "Stash message" })).toBeInTheDocument();
+
+    // Le rejet a rendu la main au champ : Stash n'est plus occupé.
+    await waitFor(() => expect(stashButton).toHaveAttribute("aria-disabled", "false"));
+    resetToasts();
+    commandMock.defaults.stashChanges = {
+      status: "ok",
+      data: { tree: { unstaged: [], staged: [] }, repository },
+    };
+    await fireEvent.keyDown(screen.getByRole("textbox", { name: "Stash message" }), {
+      key: "Enter",
+    });
+    await waitFor(() => expect(commandMock.fns.stashChanges).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(screen.queryByRole("textbox", { name: "Stash message" })).toBeNull(),
+    );
+    expect(toastState.items).toHaveLength(0);
+  });
+
+  it("preparer-un-commit CA-33 : un Pop refusé émet un Toast d'erreur", async () => {
+    commandMock.defaults.getLaunchState = { screen: "history", repository: stashed };
+    commandMock.defaults.popStash = refused;
+    render(App);
+    await fireEvent.click(await screen.findByRole("button", { name: "Pop" }));
+    await waitFor(() => expect(toastState.items).toHaveLength(1));
+    expectErrorToast();
+  });
+
+  it("preparer-un-commit CA-33 : un Apply et un Drop refusés émettent un Toast d'erreur, le dialogue du Drop se ferme", async () => {
+    commandMock.defaults.getLaunchState = { screen: "history", repository: stashed };
+    commandMock.defaults.applyStash = refused;
+    commandMock.defaults.dropStash = refused;
+    render(App);
+    const item = await screen.findByText("stash@{0}");
+    await fireEvent.contextMenu(item);
+    await fireEvent.click(await screen.findByRole("menuitem", { name: "Apply" }));
+    await waitFor(() => expect(toastState.items).toHaveLength(1));
+    expectErrorToast();
+
+    resetToasts();
+    await fireEvent.contextMenu(screen.getByText("stash@{0}"));
+    await fireEvent.click(await screen.findByRole("menuitem", { name: "Drop" }));
+    await fireEvent.click(await screen.findByRole("button", { name: /^Drop/ }));
+    await waitFor(() => expect(toastState.items).toHaveLength(1));
+    expectErrorToast();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("preparer-un-commit CA-33 : un Discard changes refusé ferme le dialogue et émet un Toast d'erreur", async () => {
+    commandMock.defaults.discardFile = refused;
+    render(App);
+    await fireEvent.contextMenu(await screen.findByRole("button", { name: /a\.txt/ }));
+    await fireEvent.click(await screen.findByRole("menuitem", { name: "Discard changes" }));
+    await fireEvent.click(await screen.findByRole("button", { name: "Discard" }));
+    await waitFor(() => expect(toastState.items).toHaveLength(1));
+    expectErrorToast();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+});

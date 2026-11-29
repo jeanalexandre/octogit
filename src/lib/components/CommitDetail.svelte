@@ -7,6 +7,7 @@
   import Wrench from "@lucide/svelte/icons/wrench";
   import type { CommitDetailView, MismatchView, RefView } from "../bindings";
   import FileStatusIcon from "./FileStatusIcon.svelte";
+  import ReasonTip from "./ReasonTip.svelte";
   import { formatAbsolute, formatRelative } from "../relativeTime";
 
   let {
@@ -174,8 +175,8 @@
     failure = null;
     try {
       await onamend(summary, description);
-    } catch (e) {
-      failure = (typeof e === "string" ? e : "The amend failed.").split("\n")[0];
+    } catch {
+      // Le refus est un `Toast` d'erreur émis par le parent ; les champs gardent le message saisi.
     } finally {
       busy = false;
     }
@@ -293,11 +294,15 @@
           oninput={(e) => (editedDescription = e.currentTarget.value)}
           onkeydown={keydown}></textarea>
       </label>
-      <button type="button" class="amend" {disabled} onclick={amend}>
-        <Pencil size={16} strokeWidth={1.8} aria-hidden="true" />
-        Amend {detail.id.slice(0, 7)}
-        <kbd aria-hidden="true">⌘↵</kbd>
-      </button>
+      <ReasonTip {reason}>
+        {#snippet children(tip)}
+          <button type="button" class="amend" aria-disabled={disabled} {...tip} onclick={amend}>
+            <Pencil size={16} strokeWidth={1.8} aria-hidden="true" />
+            Amend {detail.id.slice(0, 7)}
+            <kbd aria-hidden="true">⌘↵</kbd>
+          </button>
+        {/snippet}
+      </ReasonTip>
       {#if blocked}
         <div class="blocked">
           <p><strong>{reason}</strong></p>
@@ -309,7 +314,8 @@
         {#if identity}
           <p class="identity">✓ Identity matches profile {identity.profile} · {identity.email}</p>
         {/if}
-        {#if reason}<p class="reason">{reason}</p>{/if}
+        <!-- « Summary required » : infobulle seule, sans ligne ; « No profile » garde sa ligne (S-90). -->
+        {#if reason === "No profile"}<p class="reason">{reason}</p>{/if}
       {/if}
       {#if failure}<p class="failure" role="alert">{failure}</p>{/if}
     </div>
@@ -533,6 +539,8 @@
   }
 
   .amend {
+    box-sizing: border-box;
+    width: 100%;
     padding: 6px 10px;
     border: 1px solid var(--brand);
     border-radius: 5px;
@@ -544,7 +552,7 @@
     cursor: pointer;
   }
 
-  .amend:disabled {
+  .amend[aria-disabled="true"] {
     border-color: var(--border);
     background: transparent;
     color: var(--muted);

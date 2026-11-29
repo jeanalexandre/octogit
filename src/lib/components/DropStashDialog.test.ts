@@ -32,11 +32,11 @@ describe("DropStashDialog", () => {
     expect(p.ondrop).toHaveBeenCalledTimes(1);
   });
 
-  it("preparer-un-commit CA-20: a busy dialog cannot drop twice, and a failure stays in the dialog", async () => {
-    const p = props({ busy: true, error: "No stash found." });
+  it("preparer-un-commit CA-20: a busy dialog cannot drop twice", async () => {
+    const p = props({ busy: true });
     render(DropStashDialog, p);
     await fireEvent.click(screen.getByRole("button", { name: /Dropping/ }));
     expect(p.ondrop).not.toHaveBeenCalled();
-    expect(screen.getByRole("alert")).toHaveTextContent("No stash found.");
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });

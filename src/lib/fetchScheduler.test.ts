@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { FETCH_INTERVAL_MS, runFetchNow, scheduleFetch } from "./fetchScheduler";
+import {
+  createFetchFailureGate,
+  FETCH_INTERVAL_MS,
+  runFetchNow,
+  scheduleFetch,
+} from "./fetchScheduler";
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
@@ -133,6 +138,56 @@ describe("scheduleFetch", () => {
     const next = vi.fn(async () => {});
     await runFetchNow("/o", next);
     expect(next).toHaveBeenCalledTimes(1);
+  });
+
+  it("explorer-l-historique CA-47: three minutes of failures give one Toast, a success re-arms it, a success gives none", async () => {
+    const toasts: string[] = [];
+    const gate = createFetchFailureGate();
+    let ok = false;
+    const run = vi.fn(async () => {
+      if (ok) {
+        gate.succeeded();
+        return;
+      }
+      if (gate.failed()) toasts.push("error");
+    });
+    const stop = scheduleFetch({ path: "/p", run, intervalMs: 60_000 });
+    await vi.advanceTimersByTimeAsync(3 * 60_000);
+    expect(run).toHaveBeenCalledTimes(4);
+    expect(toasts).toEqual(["error"]);
+
+    ok = true;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(toasts).toEqual(["error"]);
+
+    ok = false;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(toasts).toEqual(["error", "error"]);
+    stop();
+  });
+
+  it("explorer-l-historique CA-47: a manual success or another repository re-arms the gate", () => {
+    const gate = createFetchFailureGate();
+    expect(gate.failed()).toBe(true);
+    expect(gate.failed()).toBe(false);
+    gate.succeeded();
+    expect(gate.failed()).toBe(true);
+    gate.reset();
+    expect(gate.failed()).toBe(true);
+  });
+
+  it("explorer-l-historique CA-46: the schedule keeps running after failures and the first success is seen within one interval", async () => {
+    let online = false;
+    const outcomes: boolean[] = [];
+    const run = vi.fn(async () => {
+      outcomes.push(online);
+    });
+    const stop = scheduleFetch({ path: "/q", run, intervalMs: 60_000 });
+    await vi.advanceTimersByTimeAsync(2 * 60_000);
+    online = true;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(outcomes).toEqual([false, false, false, true]);
+    stop();
   });
 
   it("explorer-l-historique CA-4: stopping (switching repository) ends the old schedule", async () => {

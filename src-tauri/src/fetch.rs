@@ -8,9 +8,10 @@ use crate::launch::{repository_view, RepositoryView};
 
 /// Lance un fetch (avec prune, sans toucher aux branches locales) puis relit le dépôt.
 /// Rend `None` si les refs sont les mêmes qu'avant (cas courant : rien à redessiner, rien à relire),
-/// sinon le dépôt relu. L'erreur est le message d'une ligne ; la sortie brute de Git reste dans le crate `git`.
+/// sinon le dépôt relu. L'erreur est le message d'une ligne et la sortie brute de Git (`octogit_git::failure_text`,
+/// « Details » du `Toast`).
 pub fn fetch_repository(path: &Path) -> Result<Option<RepositoryView>, FetchFailureView> {
-    run_and_reread(path, octogit_git::fetch, false)
+    run_and_reread(path, octogit_git::fetch)
 }
 
 /// Échec d'un fetch : le réseau coupé (`FetchStatus` « offline ») se distingue des autres échecs, qui gardent leur
@@ -43,7 +44,7 @@ impl From<String> for FetchFailureView {
 /// d'une ligne et sa sortie brute (`octogit_git::failure_text`, « Details » ; S-53).
 pub fn fetch_all_repository(path: &Path) -> Result<Option<RepositoryView>, FetchFailureView> {
     crate::working_tree::ensure_no_operation(path)?;
-    run_and_reread(path, octogit_git::fetch_all, true)
+    run_and_reread(path, octogit_git::fetch_all)
 }
 
 /// Issue d'un Pull : le dépôt relu, et `conflict` vrai si le Pull (rebase) s'est arrêté sur un conflit (le rebase
@@ -616,17 +617,15 @@ pub fn fix_commit_identity(
 fn run_and_reread(
     path: &Path,
     fetch: fn(&Path, std::time::Duration) -> Result<String, octogit_git::FetchError>,
-    detailed: bool,
 ) -> Result<Option<RepositoryView>, FetchFailureView> {
     let before = octogit_git::read_refs(path).ok();
     fetch(path, octogit_git::FETCH_TIMEOUT).map_err(|e| {
         let offline = e.is_offline();
         let message = match e {
             octogit_git::FetchError::TimedOut { .. } => "Fetch timed out.".to_string(),
-            octogit_git::FetchError::Failed { output } if detailed => {
+            octogit_git::FetchError::Failed { output } => {
                 octogit_git::failure_text("Fetch failed.", &output)
             }
-            octogit_git::FetchError::Failed { .. } => "Fetch failed.".to_string(),
             octogit_git::FetchError::Spawn(_) => "Git could not run.".to_string(),
         };
         if offline {

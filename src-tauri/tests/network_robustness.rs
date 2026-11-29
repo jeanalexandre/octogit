@@ -154,7 +154,7 @@ fn explorer_l_historique_ca_5_a_refused_key_is_a_failure_not_offline() {
     let result = fetch_repository(&repo);
 
     assert!(
-        matches!(result, Err(FetchFailureView::Failed { .. })),
+        matches!(&result, Err(FetchFailureView::Failed { message }) if message.starts_with("Fetch failed: ") && message.contains("Permission denied (publickey).")),
         "{result:?}"
     );
 }

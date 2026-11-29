@@ -78,6 +78,7 @@ function pending(name: string) {
 
 beforeEach(() => {
   resetToasts();
+  Object.assign(window, { __octogitFetchIntervalMs: undefined });
   vi.stubGlobal("matchMedia", () => ({
     matches: true,
     addEventListener: () => undefined,
@@ -85,6 +86,8 @@ beforeEach(() => {
   }));
   for (const key of Object.keys(commandMock.fns)) delete commandMock.fns[key];
   for (const key of Object.keys(commandMock.defaults)) delete commandMock.defaults[key];
+  // La lecture du détail du commit sélectionné reste en attente : ces tests ne portent pas sur elle.
+  commandMock.fns.getCommitDetail = vi.fn(() => new Promise(() => undefined));
   Object.assign(commandMock.defaults, {
     getTheme: "dark",
     getPalette: "neon",
@@ -165,7 +168,7 @@ describe("App, état « offline » de FetchStatus", () => {
     render(App);
     await screen.findByRole("button", { name: "Fetch" });
     await fireEvent.click(fetchAll());
-    await screen.findByText(/offline — retrying every minute/);
+    await waitFor(() => expect(screen.getByRole("status").textContent?.trim()).toBe("offline"));
 
     commandMock.defaults.fetchAllRepository = {
       status: "error",
@@ -174,7 +177,160 @@ describe("App, état « offline » de FetchStatus", () => {
     delete commandMock.fns.fetchAllRepository;
     await waitFor(() => expect(fetchAll()).toHaveAttribute("aria-busy", "false"));
     await fireEvent.click(fetchAll());
-    await waitFor(() => expect(screen.queryByText(/offline — retrying/)).toBeNull());
+    await waitFor(() => expect(screen.queryByText("offline")).toBeNull());
+  });
+});
+
+describe("App, fetch automatique en échec", () => {
+  it("explorer-l-historique CA-5 : réseau coupé, « offline » seul et un Toast d'erreur avec « Details »", async () => {
+    commandMock.defaults.fetchRepository = {
+      status: "error",
+      error: {
+        kind: "offline",
+        message:
+          "Fetch failed: Could not resolve hostname.\nssh: Could not resolve hostname github.com",
+      },
+    };
+    render(App);
+    await waitFor(() => expect(screen.getByRole("status").textContent?.trim()).toBe("offline"));
+    expect(toastState.items).toHaveLength(1);
+    expect(toastState.items[0]).toMatchObject({
+      variant: "error",
+      text: "Fetch failed: Could not resolve hostname.",
+      details: "ssh: Could not resolve hostname github.com",
+    });
+  });
+
+  it("explorer-l-historique CA-43 : un échec qui n'est pas le réseau garde FetchStatus et émet « Fetch failed: Permission denied (publickey). »", async () => {
+    commandMock.defaults.fetchRepository = {
+      status: "error",
+      error: {
+        kind: "failed",
+        message:
+          "Fetch failed: Permission denied (publickey).\nfatal: Could not read from remote repository.",
+      },
+    };
+    render(App);
+    await waitFor(() => expect(toastState.items).toHaveLength(1));
+    expect(toastState.items[0].text).toBe("Fetch failed: Permission denied (publickey).");
+    expect(toastState.items[0].details).toBe("fatal: Could not read from remote repository.");
+    expect(screen.queryByText("offline")).toBeNull();
+  });
+
+  const errorToasts = () => toastState.items.filter((t) => t.variant === "error");
+  /** Fetch automatique à 20 ms ; `mode` pilote la réponse de `fetchRepository` ; `afterMore` attend ses appels. */
+  function autoFetch(initial: "fail" | "ok", kind: "failed" | "offline" = "failed") {
+    const state = { mode: initial };
+    Object.assign(window, { __octogitFetchIntervalMs: 20 });
+    commandMock.fns.fetchRepository = vi.fn(async () =>
+      state.mode === "fail"
+        ? { status: "error", error: { kind, message: "Fetch failed: boom." } }
+        : { status: "ok", data: null },
+    );
+    const calls = () => commandMock.fns.fetchRepository.mock.calls.length;
+    /** Attend `count` appels de plus, donc au moins `count - 1` fetchs terminés. */
+    const afterMore = async (count: number) => {
+      const target = calls() + count;
+      await waitFor(() => expect(calls()).toBeGreaterThanOrEqual(target));
+    };
+    return { state, afterMore };
+  }
+
+  it("explorer-l-historique CA-47 : deux échecs automatiques de suite donnent un seul Toast", async () => {
+    const auto = autoFetch("fail");
+    render(App);
+    await waitFor(() => expect(errorToasts()).toHaveLength(1));
+    await auto.afterMore(3);
+    expect(errorToasts()).toHaveLength(1);
+    // emit fusionne les Toasts identiques (count += 1) : seule la garde garde count à 1.
+    expect(toastState.items[0].count).toBe(1);
+  });
+
+  it("explorer-l-historique CA-47 : fermé, aucun autre Toast tant qu'aucun fetch n'a réussi, « offline » reste ; après un fetch automatique réussi, l'échec suivant en émet un", async () => {
+    const auto = autoFetch("fail", "offline");
+    render(App);
+    await waitFor(() => expect(errorToasts()).toHaveLength(1));
+    await fireEvent.click(screen.getByRole("button", { name: "Close notification" }));
+    await waitFor(() => expect(errorToasts()).toHaveLength(0));
+    await auto.afterMore(3);
+    expect(errorToasts()).toHaveLength(0);
+    expect(screen.getByRole("status").textContent?.trim()).toBe("offline");
+
+    auto.state.mode = "ok";
+    await auto.afterMore(3);
+    expect(toastState.items).toHaveLength(0);
+    auto.state.mode = "fail";
+    await waitFor(() => expect(errorToasts()).toHaveLength(1));
+  });
+
+  it("explorer-l-historique CA-47 : après un Fetch All réussi, l'échec automatique suivant émet de nouveau un Toast", async () => {
+    autoFetch("fail");
+    render(App);
+    await waitFor(() => expect(errorToasts()).toHaveLength(1));
+    await fireEvent.click(screen.getByRole("button", { name: "Close notification" }));
+    await waitFor(() => expect(errorToasts()).toHaveLength(0));
+
+    await fireEvent.click(fetchAll());
+    await waitFor(() => expect(fetchAll()).toHaveAttribute("aria-busy", "false"));
+    await waitFor(() => expect(errorToasts()).toHaveLength(1));
+  });
+
+  it("explorer-l-historique CA-47 : un fetch automatique réussi n'émet aucun Toast", async () => {
+    render(App);
+    await screen.findByRole("button", { name: "Fetch" });
+    await waitFor(() => expect(commandMock.fns.fetchRepository).toHaveBeenCalled());
+    expect(toastState.items).toHaveLength(0);
+  });
+});
+
+describe("App, lecture du dépôt en échec", () => {
+  it("explorer-l-historique CA-44 : la relecture des refs en échec garde le graphe et émet un Toast d'erreur", async () => {
+    commandMock.defaults.openRepository = {
+      status: "error",
+      error: { kind: "repositoryNotFound", path: "/work/my-repo" },
+    };
+    render(App);
+    await screen.findByRole("button", { name: "Fetch" });
+    window.dispatchEvent(new Event("focus"));
+    await waitFor(() => expect(toastState.items).toHaveLength(1));
+    expect(toastState.items[0]).toMatchObject({
+      variant: "error",
+      text: "Repository not found: /work/my-repo",
+    });
+    expect(screen.getByRole("button", { name: "Switch branch: develop" })).toBeInTheDocument();
+  });
+});
+
+describe("App, diff d'un commit en échec", () => {
+  it("explorer-l-historique CA-44, CA-45 : commitFileDiff en échec émet un Toast avec « Details », garde le graphe et n'affiche aucune ligne d'erreur", async () => {
+    commandMock.fns.getCommitDetail = vi.fn(async () => ({
+      status: "ok",
+      data: {
+        id: "a".repeat(40),
+        message: "Work\n",
+        author: "Alice Martin",
+        email: "alice@example.com",
+        timestamp: 1705310400,
+        signed: false,
+        parents: [],
+        files: [{ path: "main.txt", status: "added" }],
+      },
+    }));
+    commandMock.defaults.commitFileDiff = {
+      status: "error",
+      error: "Could not read this diff.\nfatal: bad object",
+    };
+    render(App);
+    await fireEvent.click(await screen.findByRole("button", { name: /main\.txt/ }));
+    await waitFor(() => expect(commandMock.fns.commitFileDiff).toHaveBeenCalled());
+    await waitFor(() => expect(toastState.items).toHaveLength(1));
+    expect(toastState.items[0]).toMatchObject({
+      variant: "error",
+      text: "Could not read this diff.",
+      details: "fatal: bad object",
+    });
+    expect(screen.getByRole("button", { name: "Switch branch: develop" })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });
 

@@ -30,7 +30,9 @@
   import PushButton from "../components/PushButton.svelte";
   import RepoPicker from "../components/RepoPicker.svelte";
   import SearchBox from "../components/SearchBox.svelte";
+  import { splitGitError } from "../gitError";
   import { searchResults, shaTarget, stepPosition } from "../search";
+  import { emit } from "../toasts.svelte";
   import StashButtons from "../components/StashButtons.svelte";
   import SyncButton from "../components/SyncButton.svelte";
   import ThemeSwitch from "../components/ThemeSwitch.svelte";
@@ -297,7 +299,6 @@
   let detail: CommitDetailView | null = $state(null);
   /** Dernier commit dont le `CommitDetail` porte le formulaire d'Amend (arbre propre à la sélection), sinon `null`. */
   let amendable: string | null = $state(null);
-  let detailError: string | null = $state(null);
 
   /** Vrai de l'ouverture d'un dépôt jusqu'à la première lecture de l'arbre : la sélection initiale en dépend. */
   let initialPending = true;
@@ -324,7 +325,6 @@
     selected = null;
     amendable = null;
     detail = null;
-    detailError = null;
   }
 
   const changedFiles = $derived(
@@ -361,17 +361,23 @@
   async function select(id: string) {
     // Un choix fait avant la lecture de l'arbre n'est pas écrasé par la sélection initiale.
     initialPending = false;
+    const before = { wipSelected, selected, amendable, detail };
     wipSelected = false;
     selected = id;
     // Décidée ici, pas recalculée ensuite : la ligne WIP qui apparaît pendant la saisie ne retire pas le formulaire.
     amendable = changedFiles === 0 && id === current?.target ? id : null;
     detail = null;
-    detailError = null;
     try {
       const loaded = await loadDetail(id);
       if (selected === id) detail = loaded;
     } catch (e) {
-      if (selected === id) detailError = typeof e === "string" ? e : "Could not read this commit.";
+      if (selected !== id) return;
+      // Lecture en échec : `Toast` d'erreur, la sélection et le détail d'avant restent affichés.
+      ({ wipSelected, selected, amendable, detail } = before);
+      const { message, details } = splitGitError(
+        typeof e === "string" ? e : "Could not read this commit.",
+      );
+      emit({ variant: "error", text: message, details });
     }
   }
 
@@ -1021,8 +1027,6 @@
           />
         {/key}
       </aside>
-    {:else if detailError}
-      <aside class="panel"><p class="error" role="alert">{detailError}</p></aside>
     {:else if selected !== null}
       <!-- Détail en cours de lecture : le panneau garde sa place, la zone du graphe ne s'élargit pas puis ne rétrécit pas. -->
       <aside class="panel" aria-busy="true"></aside>

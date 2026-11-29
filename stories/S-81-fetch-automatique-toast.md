@@ -23,6 +23,19 @@ Le fetch automatique en échec et la lecture du dépôt en échec s'annoncent pa
 ## Décisions de l'humain
 ### Fiche (2026-11-28)
 1. `FetchStatus` après un échec de fetch automatique qui n'est pas une coupure réseau (CA-43) : 1a, `FetchStatus` garde « fetched n min ago », seul le `Toast` signale l'échec ; « offline » réservé à la coupure réseau
+### Passage 1
+1. CA-5 et CA-43, raison et « Details » du fetch automatique : a, passage à `detailed = true` dans `fetch_repository` (`src-tauri/src/fetch.rs`) autorisé, tests Rust qui attendent « Fetch failed. » mis à jour ; `src-tauri/src/fetch.rs` et ses tests s'ajoutent au périmètre de la fiche (ni signature, ni événement, ni `bindings.ts`)
+2. CA-44, `OpenError` (`notARepository`, `repositoryNotFound`) sans sortie brute : a, écart accepté, message d'une ligne sans « Details » pour ces deux cas
+
+### Après la revue 1
+1. Mineur README.md:23 (puces collées) : traiter (d'office)
+2. Mineur test `createFetchFailureGate` isolé : couvert par le bloquant 1, rien de plus (d'office)
+3. Test CA-47 qui vide `toastState.items` à la main : pris en compte (pour information) ; `dev` peut passer par le bouton de fermeture si simple
+### Après la revue 2
+1. Mineur README.md:101 (puce `FetchStatus` trop longue) : traiter, scinder en puces (d'office)
+2. Captures d'interface non prises (pont Rust et fixtures requis) : pris en compte (pour information) ; rendu vérifié par code et e2e seulement
+### Après la revue 3
+1. Captures d'interface jamais prises : pris en compte (pour information)
 
 ## Outillage
 - Tests ciblés : Vitest `pnpm test:js <fichier> [-t <nom>]` ; Playwright `pnpm e2e <fichier> [-g <nom>]` (lit `.env.local`) ; Rust `pnpm test:rs -p <crate> [<filtre>]` (inutile ici, aucun code Rust)
@@ -76,3 +89,10 @@ Le fetch automatique en échec et la lecture du dépôt en échec s'annoncent pa
 <!-- Rempli par l'agent story-runner : une ligne par passage dev ou reviewer. -->
 | # | Agent | Résultat | Verdict |
 |---|---|---|---|
+| 1 | dev | bloqué : `src-tauri/src/fetch.rs:13` appelle `run_and_reread(path, octogit_git::fetch, false)`, l'erreur du fetch automatique devient « Fetch failed. » sans raison ni sortie brute ; CA-5 et CA-43 exigent la raison et « Details ». Passer `detailed` à `true` est un changement Rust hors fiche (texte d'erreur de `fetch_repository`, tests Rust à ajuster). Code et tests de la story déjà écrits (9 fichiers), docs non mises à jour, 3 e2e `offline.spec.ts` et 3 e2e `git-errors.spec.ts` (171, 195, 223) en suspens. Écarts : `OpenError` sans sortie brute donc Toast sans « Details » pour `refreshRepository` ; `loadFileDiff` en échec ferme la vue ; `App.busy.test.ts` fixe `getCommitDetail` en attente. | — |
+| 1 | dev (reprise) | terminé : 13 fichiers, `fetch.rs` rend « Fetch failed: <raison> » + sortie brute, README à jour, e2e offline (5) et git-errors adaptés, qualité verte | — |
+| 3 | dev | terminé : assertion `count` (rouge constaté « expected 4 be 1 »), README scindé, lint vert | — |
+| 3 | reviewer | aucun problème, mutation rouge confirmée | validé (`stories/S-81-revue-3.md`) |
+| 2 | dev | terminé : tests `App` du réarmement (automatique, Fetch All), diff en échec, README ; preuves par mutation ; qualité verte (Rust instable connu, vert isolé) | — |
+| 2 | reviewer | 1 bloquant (test « un seul Toast » sans rouge : `count` à vérifier), 1 mineur README | à corriger (`stories/S-81-revue-2.md`) |
+| 1 | reviewer | 2 bloquants (pas de test `App` du réarmement CA-47 ; diff en échec CA-44 non testé), 2 mineurs | à corriger (`stories/S-81-revue-1.md`) |

@@ -22,6 +22,15 @@ const menuItem = (page: Page, name: string) => page.getByRole("menuitem", { name
 const details = (page: Page) => page.getByRole("button", { name: "Details", exact: true });
 const banner = (page: Page) => page.getByRole("region", { name: "Operation in progress" });
 
+/** Le fetch automatique d'ouverture échoue aussi avec un faux `ssh` qui refuse : son Toast (S-81) se ferme avant le geste testé. */
+const closeAutoFetchToast = async (page: Page) => {
+  const toast = toasts(page);
+  await expect(toast).toHaveCount(1);
+  await expect(toast).toContainText("Fetch failed:");
+  await toast.getByRole("button", { name: "Close notification" }).click();
+  await expect(toast).toHaveCount(0);
+};
+
 /** Branches, HEAD et arbre de travail : ce qu'un refus ne doit pas changer. */
 const state = (repo: string) =>
   [
@@ -176,6 +185,7 @@ test("synchroniser CA-20 : un Fetch All refusé (clé refusée) affiche la raiso
   ws.rememberLastRepository(repo);
   await page.goto(ws.urlWith({ fake_ssh_mode: "denied", fetch_interval_ms: "3600000" }));
   await expect(sidebar(page).locator("h2", { hasText: "Local" })).toBeVisible();
+  await closeAutoFetchToast(page);
   const before = state(repo);
 
   await page
@@ -202,6 +212,7 @@ test("synchroniser CA-20, CA-29 : un Pull refusé (clé refusée) est un Toast d
   ws.rememberLastRepository(repo);
   await page.goto(ws.urlWith({ fake_ssh_mode: "denied", fetch_interval_ms: "3600000" }));
   await expect(sidebar(page).locator("h2", { hasText: "Local" })).toBeVisible();
+  await closeAutoFetchToast(page);
   const before = state(repo);
 
   await page
@@ -229,6 +240,7 @@ test("synchroniser CA-20 : un Push refusé (clé refusée) est un Toast d'erreur
   ws.rememberLastRepository(repo);
   await page.goto(ws.urlWith({ fake_ssh_mode: "denied", fetch_interval_ms: "3600000" }));
   await expect(sidebar(page).locator("h2", { hasText: "Local" })).toBeVisible();
+  await closeAutoFetchToast(page);
   const before = state(repo);
 
   await page.getByRole("button", { name: "Push", exact: true }).click();

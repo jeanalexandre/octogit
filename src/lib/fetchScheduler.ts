@@ -26,6 +26,32 @@ export async function runFetchNow(path: string, run: () => Promise<void>): Promi
 }
 
 /**
+ * Garde du `Toast` d'erreur du fetch automatique (CA-47) : un seul tant qu'aucun fetch n'a réussi, même fermé.
+ * `failed()` dit s'il faut émettre ; `succeeded()` (fetch automatique ou Fetch All réussi) ou `reset()` (autre dépôt)
+ * réarme l'émission.
+ */
+export function createFetchFailureGate(): {
+  failed: () => boolean;
+  succeeded: () => void;
+  reset: () => void;
+} {
+  let announced = false;
+  return {
+    failed() {
+      if (announced) return false;
+      announced = true;
+      return true;
+    },
+    succeeded() {
+      announced = false;
+    },
+    reset() {
+      announced = false;
+    },
+  };
+}
+
+/**
  * Planifie le fetch automatique de `path` : un tout de suite, puis un par `intervalMs`.
  * Le fetch d'ouverture attend la fin d'un fetch encore en cours du même dépôt ; les fetches périodiques,
  * eux, sont sautés tant que le précédent n'est pas fini. L'échec de `run` ne coupe pas la planification.
@@ -51,8 +77,8 @@ export function scheduleFetch({
       try {
         await run();
       } catch {
-        // Échec : l'affichage garde le dernier fetch réussi ; « offline » est posé par `run` (réseau coupé, S-55) et
-        // la planification continue, donc le fetch suivant réessaie. L'état « erreur » : S-53.
+        // Échec : l'affichage garde le dernier fetch réussi ; « offline » et le `Toast` d'erreur sont posés par `run`
+        // (S-55, S-81) et la planification continue, donc le fetch suivant réessaie et le premier succès lève « offline ».
       }
     })();
     inFlight.set(path, current);

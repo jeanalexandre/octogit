@@ -31,7 +31,7 @@
   } from "./lib/bindings";
   import { applyWindowTheme, effectiveTheme, systemIsDark, watchSystem } from "./lib/theme";
   import type { BranchInput, BranchNameVerdict, TagNameVerdict } from "./lib/branchInput";
-  import { runFetchNow, scheduleFetch } from "./lib/fetchScheduler";
+  import { createFetchFailureGate, runFetchNow, scheduleFetch } from "./lib/fetchScheduler";
   import { sshApi } from "./lib/sshKeys";
   import { splitGitError } from "./lib/gitError";
   import { emit } from "./lib/toasts.svelte";
@@ -363,6 +363,11 @@
         ? await commands.commitFileDiff(screen.repository.path, diff.commit, file)
         : await commands.workingFileDiff(screen.repository.path, file, diff.mode === "staged");
     if (result.status === "ok") return result.data;
+    if (diff.mode === "commit") {
+      // Lecture du diff d'un commit en échec : `Toast` d'erreur, la vue se ferme et le graphe reste tel quel.
+      emitGitError(result.error);
+      diff = null;
+    }
     throw result.error;
   }
 
@@ -426,6 +431,8 @@
    * est gardé, aucune branche locale ni l'arbre de travail ne change.
    */
   let fetchOffline = $state(false);
+  /** Un seul `Toast` d'erreur de fetch automatique tant qu'aucun fetch n'a réussi (fermé ou non). */
+  const fetchFailureGate = createFetchFailureGate();
   /** Incrémenté à chaque ouverture explicite : rouvrir le dépôt déjà ouvert relance son fetch d'ouverture. */
   let openCount = $state(0);
   const openPath = $derived.by(() => {
@@ -440,6 +447,7 @@
     if (path === null) return;
     lastFetched = null;
     fetchOffline = false;
+    fetchFailureGate.reset();
     pushRemotes = null;
     return scheduleFetch({
       path,
@@ -448,12 +456,14 @@
         const result = await commands.fetchRepository(path);
         if (screen?.screen !== "history" || screen.repository.path !== path) return;
         if (result.status !== "ok") {
-          // Réseau coupé : « offline », le dernier âge est gardé ; un autre échec (le réseau répond) revient
-          // à l'affichage normal avec le dernier âge gardé.
+          // Réseau coupé : « offline » seul, le dernier âge est gardé ; un autre échec (le réseau répond) garde
+          // l'affichage normal. Dans les deux cas un seul `Toast` d'erreur tant qu'aucun fetch n'a réussi.
           fetchOffline = result.error.kind === "offline";
+          if (fetchFailureGate.failed()) emitGitError(result.error.message);
           return;
         }
         fetchOffline = false;
+        fetchFailureGate.succeeded();
         // `null` : les refs n'ont pas changé (cas courant), le graphe n'est pas redessiné.
         // Le fetch ne rattache rien : le profil reste celui de l'ouverture.
         if (result.data !== null)
@@ -608,7 +618,17 @@
    */
   async function refreshRepository(path: string) {
     const result = await commands.openRepository(path);
-    if (result.status !== "ok" || openPath !== path || screen?.screen !== "history") return;
+    if (result.status !== "ok") {
+      // Lecture en échec : le graphe de la dernière lecture réussie reste affiché, un `Toast` d'erreur l'annonce.
+      if (openPath === path)
+        emitGitError(
+          result.error.kind === "notARepository"
+            ? `${result.error.name} is not a Git repository.`
+            : `Repository not found: ${result.error.path}`,
+        );
+      return;
+    }
+    if (openPath !== path || screen?.screen !== "history") return;
     const current = screen.repository;
     if (
       JSON.stringify([result.data.refs, result.data.commits]) ===
@@ -1132,6 +1152,7 @@
         emit({ variant: "simple", text: "Fetched all remotes." });
         if (screen?.screen !== "history" || screen.repository.path !== path) return;
         fetchOffline = false;
+        fetchFailureGate.succeeded();
         if (result.data !== null)
           screen = {
             screen: "history",

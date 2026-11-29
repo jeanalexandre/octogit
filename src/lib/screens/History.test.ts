@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/svelte";
 import { describe, expect, it, vi } from "vitest";
 import History from "./History.svelte";
+import { resetToasts, toastState } from "../toasts.svelte";
 import type {
   CommitDetailView,
   RecentView,
@@ -385,6 +386,30 @@ describe("History", () => {
     expect(loadDetail).toHaveBeenCalledWith("a".repeat(40));
     expect(await screen.findByRole("region", { name: "Commit detail" })).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Working changes" })).toBeNull();
+  });
+
+  it("explorer-l-historique CA-44: a failing commit read keeps the previous selection and detail, emits an error Toast with Details and shows no line in the panel", async () => {
+    resetToasts();
+    const loadDetail = vi.fn(async (id: string) => {
+      if (id === "a".repeat(40)) return detail({ id });
+      throw "Could not read this commit.\nfatal: bad object";
+    });
+    render(History, props({ workingTree: clean, loadDetail }));
+    await screen.findByRole("region", { name: "Commit detail" });
+    await fireEvent.click(screen.getByRole("button", { name: /Main work/ }));
+    await vi.waitFor(() => expect(toastState.items).toHaveLength(1));
+    expect(toastState.items[0]).toMatchObject({
+      variant: "error",
+      text: "Could not read this commit.",
+      details: "fatal: bad object",
+    });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("button", { name: /Merge feature\/profiles/ })).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
+    expect(screen.getByRole("region", { name: "Commit detail" })).toBeInTheDocument();
+    resetToasts();
   });
 
   it("explorer-l-historique CA-31: a commit chosen before the tree is read stays selected when the clean tree arrives", async () => {

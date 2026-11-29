@@ -35,6 +35,11 @@ Refaire la `Toolbar` de `History` en deux lignes : ligne 1 (`RepoPicker`, branch
 1. Parties de CA-19, CA-20 et CA-21 qui visent `ThemeSwitch` (trois icônes) et la loupe de `SearchBox` : 1a, S-79 les livre ; S-78 déplace `ThemeSwitch` et `SearchBox` tels quels
 2. Messages de résultat et état « en cours » avant S-80 : 2a, messages gardés dans une ligne sous la `Toolbar`, libellé du carré gardé avec une icône en rotation ; S-80 les remplace par les `Toast`
 3. Chemin du dépôt (`.path`) de l'en-tête : 3a, retiré, pour suivre `ux.md`
+### Passage 1
+1. `pnpm e2e` complet non relancé en entier après les correctifs de `dev` (dernier run complet : 663 passés, 13 échecs corrigés, fichiers relancés un par un verts) : a, relances ciblées de `dev` acceptées ; le reviewer relance les e2e des parcours touchés (fichiers cités dans la fiche)
+### Après la revue 1
+1. Mineur : Pop sans indice « Pop stash@{n} » en infobulle : traiter (d'office), passage 2
+2. Pour information : `wait-e2e.mjs` hors dépôt à supprimer ; `RefContextMenu` dépasse de la fenêtre à 1280×720 (préexistant, hors story) : pris en compte (pour information)
 
 ## Outillage
 - Tests ciblés : Vitest `pnpm test:js <fichier> [-t <nom>]` ; Playwright `pnpm e2e <fichier> [-g <nom>]` (lit `.env.local`) ; Rust `pnpm test:rs -p <crate> [<filtre>]` (inutile ici, aucun code Rust)
@@ -101,3 +106,7 @@ Refaire la `Toolbar` de `History` en deux lignes : ligne 1 (`RepoPicker`, branch
 
 | # | Agent | Résultat | Verdict |
 |---|---|---|---|
+| 1 | dev | bloqué : tests JS, lint, build verts ; `pnpm e2e` complet non repassé après les derniers correctifs (663 passés, 13 échecs corrigés, relances ciblées vertes). Question à l'humain : nouveau passage complet (17 min) ou relances ciblées. Écarts à noter : `stashReason` / `popReason` reformulés (spec CA-34), `ActionSquare.svelte` ajouté, `e2e/reset.spec.ts` adapté (menu contextuel de `RefContextMenu` non borné à la fenêtre à 1280x720, hors périmètre), SearchBox 475 px élargit la ligne 2 (S-79). Fichier jetable hors dépôt `/Users/jaja/Dev/Perso/octogit-wt/wait-e2e.mjs` à supprimer | |
+| 1 | reviewer | validé avec 1 mineur (indice de Pop perdu) ; 196 tests JS et 174 e2e ciblés verts, captures conformes | validé (`stories/S-78-revue-1.md`) |
+| 2 | dev | terminé : indice de Pop en infobulle ; JS 912/912, lint, build, e2e stash+toolbar verts ; test Rust instable connu vert en isolation et en `pnpm test:rs -p octogit-git` (relancé par le runner) ; `wait-e2e.mjs` supprimé | |
+| 2 | reviewer | mineur levé, aucun problème | validé (`stories/S-78-revue-2.md`) |

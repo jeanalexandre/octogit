@@ -4,25 +4,33 @@ import type { PushCommitView_Serialize } from "../bindings";
 import PushButton from "./PushButton.svelte";
 
 describe("PushButton", () => {
-  it("synchroniser CA-11: shows Push 2 for a branch 2 ahead of its upstream, and a click runs the push", async () => {
+  it("synchroniser CA-11: shows Push, without counter, for a branch 2 ahead of its upstream, and a click runs the push", async () => {
     const onrun = vi.fn();
     render(PushButton, { ahead: 2, published: true, onrun });
-    const button = screen.getByRole("button", { name: "Push 2" });
+    const button = screen.getByRole("button", { name: "Push" });
+    expect(button.textContent).not.toMatch(/\d/);
     expect(button).toHaveAttribute("aria-disabled", "false");
     await fireEvent.click(button);
     expect(onrun).toHaveBeenCalledTimes(1);
   });
 
-  it("synchroniser CA-12: with nothing ahead, the button is disabled, has no counter and states why in text", async () => {
+  it("synchroniser CA-12: with nothing ahead, the button is disabled, has no counter and states why in a tooltip on hover and focus", async () => {
     const onrun = vi.fn();
     render(PushButton, { ahead: 0, published: true, onrun });
     const button = screen.getByRole("button", { name: /^Push/ });
     expect(button).toHaveAttribute("aria-disabled", "true");
     expect(button.textContent?.trim()).toBe("Push");
     expect(button.textContent).not.toMatch(/\d/);
-    // La raison est un texte lisible, pas seulement une infobulle.
-    expect(screen.getByText("Nothing to push.")).toBeVisible();
+    // Aucune ligne de message ; la raison est une infobulle au survol et au focus.
+    expect(screen.queryByText("Nothing to push.")).toBeNull();
+    await fireEvent.focus(button);
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Nothing to push.");
     expect(button).toHaveAccessibleDescription("Nothing to push.");
+    await fireEvent.blur(button);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    await fireEvent.mouseEnter(button.parentElement as HTMLElement);
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Nothing to push.");
+    expect(button.querySelector("svg")).toHaveAttribute("width", "24");
     await fireEvent.click(button);
     expect(onrun).not.toHaveBeenCalled();
   });
@@ -104,7 +112,8 @@ describe("PushButton", () => {
     expect(button).toHaveAttribute("aria-disabled", "true");
     expect(button.textContent?.trim()).toBe("Push");
     expect(button.textContent).not.toMatch(/\d/);
-    expect(screen.getByText("Identity does not match profile Work.")).toBeVisible();
+    await fireEvent.focus(button);
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Identity does not match profile Work.");
     expect(button).toHaveAccessibleDescription("Identity does not match profile Work.");
     expect(screen.queryByText(/force push/i)).toBeNull();
     await fireEvent.click(button);
@@ -116,7 +125,8 @@ describe("PushButton", () => {
     render(PushButton, { ahead: 0, published: false, noProfile: true, onrun });
     const button = screen.getByRole("button", { name: /^Push/ });
     expect(button).toHaveAttribute("aria-disabled", "true");
-    expect(screen.getByText("No profile.")).toBeVisible();
+    await fireEvent.focus(button);
+    expect(screen.getByRole("tooltip")).toHaveTextContent("No profile.");
     expect(button).toHaveAccessibleDescription("No profile.");
     expect(screen.queryByText(/force push/i)).toBeNull();
     await fireEvent.click(button);
@@ -134,9 +144,10 @@ describe("PushButton", () => {
   it("proteger-l-identite CA-20: a faulty author blocks « Push 2 » with the reason and the list ✕ author / ✓", async () => {
     const onrun = vi.fn();
     render(PushButton, { ahead: 2, published: true, check: authorCheck, onrun });
-    const button = screen.getByRole("button", { name: "Push 2" });
+    const button = screen.getByRole("button", { name: "Push" });
     expect(button).toHaveAttribute("aria-disabled", "true");
     expect(screen.getByText(authorCheck.reason)).toBeVisible();
+    await fireEvent.focus(button);
     expect(button).toHaveAccessibleDescription(authorCheck.reason);
     const items = screen.getAllByRole("listitem");
     expect(items).toHaveLength(2);
@@ -166,7 +177,7 @@ describe("PushButton", () => {
       },
       onrun: vi.fn(),
     });
-    expect(screen.getByRole("button", { name: "Push 2" })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("button", { name: "Push" })).toHaveAttribute("aria-disabled", "true");
     expect(screen.getByText(reason)).toBeVisible();
     expect(screen.getAllByRole("listitem")[0]).toHaveTextContent("✕ committer");
   });
@@ -182,14 +193,14 @@ describe("PushButton", () => {
       },
       onrun,
     });
-    const button = screen.getByRole("button", { name: "Push 2" });
+    const button = screen.getByRole("button", { name: "Push" });
     expect(button).toHaveAttribute("aria-disabled", "false");
     expect(screen.queryByRole("listitem")).toBeNull();
     await fireEvent.click(button);
     expect(onrun).toHaveBeenCalledTimes(1);
   });
 
-  it("proteger-l-identite CA-20: the identity mismatch of the repository keeps priority over the faulty commits", () => {
+  it("proteger-l-identite CA-20: the identity mismatch of the repository keeps priority over the faulty commits", async () => {
     render(PushButton, {
       ahead: 2,
       published: true,
@@ -197,7 +208,8 @@ describe("PushButton", () => {
       check: authorCheck,
       onrun: vi.fn(),
     });
-    expect(screen.getByText("Identity does not match profile Work.")).toBeVisible();
+    await fireEvent.focus(screen.getByRole("button", { name: "Push" }));
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Identity does not match profile Work.");
     expect(screen.queryByText(authorCheck.reason)).toBeNull();
   });
 
@@ -261,7 +273,7 @@ describe("PushButton", () => {
     ).toBeTruthy();
     expect(screen.getAllByRole("listitem")).toHaveLength(2);
     expect(screen.getByText(authorCheck.reason)).toBeVisible();
-    expect(screen.getByRole("button", { name: "Push 2" })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("button", { name: "Push" })).toHaveAttribute("aria-disabled", "true");
     expect(screen.getByRole("button", { name: "Fix commit identity" })).toHaveAttribute(
       "aria-disabled",
       "false",
@@ -277,7 +289,7 @@ describe("PushButton", () => {
       onrun,
       onfix: vi.fn(),
     });
-    const push = screen.getByRole("button", { name: "Push 2" });
+    const push = screen.getByRole("button", { name: "Push" });
     expect(push).toHaveAttribute("aria-disabled", "false");
     expect(screen.queryByRole("button", { name: /Fix commit identity/ })).toBeNull();
     await fireEvent.click(push);
@@ -299,7 +311,7 @@ describe("PushButton", () => {
 
   it("synchroniser CA-16: without rewrite the button stays « Push n »", () => {
     render(PushButton, { ahead: 2, published: true, rewrite: false, onrun: vi.fn() });
-    expect(screen.getByRole("button", { name: "Push 2" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Push" })).toBeVisible();
     expect(screen.queryByText(/force push/i)).toBeNull();
   });
 

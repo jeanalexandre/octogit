@@ -42,7 +42,10 @@ for (const size of sizes) {
     const heads = ws.localHeads(repo);
     const status = ws.git(repo, "status", "--porcelain=v2");
 
-    const button = page.getByRole("button", { name: "Push 2" });
+    // Sans compteur : l'avance est en ligne 1 (« ↑2 ↓0 »), le bouton dit seulement « Push ».
+    await expect(tracking(page)).toHaveText(/↑2\s*↓0/);
+    const button = page.getByRole("button", { name: "Push", exact: true });
+    await expect(button).toHaveText("Push");
     await expect(button).toHaveAttribute("aria-disabled", "false");
     await button.click();
 
@@ -57,7 +60,16 @@ for (const size of sizes) {
     const idle = pushButton(page);
     await expect(idle).toHaveText("Push");
     await expect(idle).toHaveAttribute("aria-disabled", "true");
-    await expect(page.getByText("Nothing to push.")).toBeVisible();
+    // Aucune ligne de message : la raison est une infobulle, au survol et au focus clavier.
+    await page.mouse.move(0, 0);
+    await idle.blur();
+    await expect(page.getByText("Nothing to push.")).toHaveCount(0);
+    await idle.hover();
+    await expect(page.getByRole("tooltip")).toHaveText("Nothing to push.");
+    await page.mouse.move(0, 0);
+    await expect(page.getByRole("tooltip")).toHaveCount(0);
+    await idle.focus();
+    await expect(page.getByRole("tooltip")).toHaveText("Nothing to push.");
     await expect(idle).toHaveAccessibleDescription("Nothing to push.");
   });
 }
@@ -71,7 +83,8 @@ test("synchroniser CA-12 : une branche publiée sans commit en avance a un bouto
   await expect(tracking(page).getByLabel("0 commits ahead")).toBeVisible();
   await expect(pushButton(page)).toHaveText("Push");
   await expect(pushButton(page)).toHaveAttribute("aria-disabled", "true");
-  await expect(page.getByText("Nothing to push.")).toBeVisible();
+  await pushButton(page).focus();
+  await expect(page.getByRole("tooltip")).toHaveText("Nothing to push.");
 });
 
 for (const size of sizes) {
@@ -117,7 +130,7 @@ test("synchroniser CA-15 : la distante a reçu des commits d'un autre clone, le 
   const heads = ws.localHeads(repo);
   const status = ws.git(repo, "status", "--porcelain=v2");
 
-  await page.getByRole("button", { name: "Push 2" }).click();
+  await pushButton(page).click();
 
   await expect(page.getByRole("alert")).toHaveText("origin has commits you do not have locally.");
   await expect(page.getByText(/force push/i)).toHaveCount(0);
@@ -128,10 +141,7 @@ test("synchroniser CA-15 : la distante a reçu des commits d'un autre clone, le 
   await expect(tracking(page).getByLabel("2 commits ahead")).toBeVisible();
   await expect(tracking(page).getByLabel("3 commits behind")).toBeVisible();
   // Le bouton se relance de nouveau (le refus ne le bloque pas).
-  await expect(page.getByRole("button", { name: "Push 2" })).toHaveAttribute(
-    "aria-disabled",
-    "false",
-  );
+  await expect(pushButton(page)).toHaveAttribute("aria-disabled", "false");
 });
 
 test("synchroniser CA-14 (décision S-20) : sans remote origin, le push d'une branche « Not published » est refusé par « No origin remote. »", async ({

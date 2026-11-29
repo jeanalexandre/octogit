@@ -3,14 +3,29 @@ import { describe, expect, it, vi } from "vitest";
 import SyncButton from "./SyncButton.svelte";
 
 describe("SyncButton", () => {
-  it("synchroniser CA-1: shows the label of the default action with an arrow, and a click runs it", async () => {
+  it("synchroniser CA-1: shows the label Fetch with a chevron, a click outside the chevron runs the default, the chevron runs nothing", async () => {
     const onrun = vi.fn();
     render(SyncButton, { action: "fetchAll", onrun });
-    const main = screen.getByRole("button", { name: /Fetch All/ });
-    expect(main).toHaveTextContent("Fetch All");
-    expect(screen.getByRole("button", { name: "Choose the default action" })).toBeVisible();
+    const main = screen.getByRole("button", { name: "Fetch" });
+    expect(main).toHaveTextContent("Fetch");
+    expect(main).not.toHaveTextContent("Fetch All");
+    const chevron = screen.getByRole("button", { name: "Choose the default action" });
+    expect(chevron).toBeVisible();
+    // Cible à part : le chevron n'est pas dans le bouton, il ne lance rien.
+    expect(main.contains(chevron)).toBe(false);
+    await fireEvent.click(chevron);
+    expect(onrun).not.toHaveBeenCalled();
     await fireEvent.click(main);
     expect(onrun).toHaveBeenCalledTimes(1);
+  });
+
+  it("synchroniser CA-26: the main button is a square with its label above a 24 px icon", () => {
+    render(SyncButton, { action: "fetchAll", onrun: vi.fn() });
+    const main = screen.getByRole("button", { name: "Fetch" });
+    expect(main.querySelector(".label")).toHaveTextContent("Fetch");
+    const icon = main.querySelector("svg");
+    expect(icon).toHaveAttribute("width", "24");
+    expect(icon).toHaveAttribute("stroke-width", "1.8");
   });
 
   it("synchroniser CA-2: the arrow opens a menu with the three actions, the default one checked", async () => {
@@ -39,12 +54,15 @@ describe("SyncButton", () => {
     expect(screen.queryByRole("menu")).toBeNull();
   });
 
-  it("synchroniser CA-2: the label follows the default action", () => {
+  it("synchroniser CA-2: the label is Pull for either Pull, Fetch for Fetch All", () => {
     const { unmount } = render(SyncButton, { action: "pullFfOnly", onrun: vi.fn() });
-    expect(screen.getByRole("button", { name: /Pull \(fast-forward only\)/ })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Pull" })).toBeVisible();
     unmount();
-    render(SyncButton, { action: "pullRebase", onrun: vi.fn() });
-    expect(screen.getByRole("button", { name: /Pull \(rebase\)/ })).toBeVisible();
+    const second = render(SyncButton, { action: "pullRebase", onrun: vi.fn() });
+    expect(screen.getByRole("button", { name: "Pull" })).toBeVisible();
+    second.unmount();
+    render(SyncButton, { action: "fetchAll", onrun: vi.fn() });
+    expect(screen.getByRole("button", { name: "Fetch" })).toBeVisible();
   });
 
   it("synchroniser CA-2: Escape and a click elsewhere close the menu", async () => {
@@ -72,7 +90,7 @@ describe("SyncButton", () => {
   it("synchroniser CA-4: a click runs a Pull default on a published branch", async () => {
     const onrun = vi.fn();
     render(SyncButton, { action: "pullFfOnly", onrun });
-    const main = screen.getByRole("button", { name: /Pull \(fast-forward only\)/ });
+    const main = screen.getByRole("button", { name: "Pull" });
     expect(main).toHaveAttribute("aria-disabled", "false");
     await fireEvent.click(main);
     expect(onrun).toHaveBeenCalledTimes(1);
@@ -120,18 +138,22 @@ describe("SyncButton", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  for (const [action, label] of [
-    ["pullFfOnly", /Pull \(fast-forward only\)/],
-    ["pullRebase", /Pull \(rebase\)/],
-  ] as const) {
-    it(`synchroniser CA-10: ${action} on an unpublished branch is disabled with its reason`, async () => {
+  for (const action of ["pullFfOnly", "pullRebase"] as const) {
+    it(`synchroniser CA-10: ${action} on an unpublished branch is disabled with its reason in a tooltip`, async () => {
       const onrun = vi.fn();
       render(SyncButton, { action, published: false, onrun });
-      const main = screen.getByRole("button", { name: label });
+      const main = screen.getByRole("button", { name: "Pull" });
       expect(main).toHaveAttribute("aria-disabled", "true");
-      expect(main).toHaveAttribute("title", "Branch not published.");
+      expect(main).not.toHaveAttribute("title");
+      expect(screen.queryByRole("tooltip")).toBeNull();
+      await fireEvent.focus(main);
+      expect(screen.getByRole("tooltip")).toHaveTextContent("Branch not published.");
       // Raison lisible au lecteur d'écran, pas seulement en infobulle.
       expect(main).toHaveAccessibleDescription("Branch not published.");
+      await fireEvent.blur(main);
+      expect(screen.queryByRole("tooltip")).toBeNull();
+      await fireEvent.mouseEnter(main.parentElement as HTMLElement);
+      expect(screen.getByRole("tooltip")).toHaveTextContent("Branch not published.");
       await fireEvent.click(main);
       expect(onrun).not.toHaveBeenCalled();
     });
@@ -141,9 +163,10 @@ describe("SyncButton", () => {
     const onrun = vi.fn();
     const onchoose = vi.fn();
     render(SyncButton, { action: "fetchAll", published: false, onrun, onchoose });
-    const main = screen.getByRole("button", { name: /Fetch All/ });
+    const main = screen.getByRole("button", { name: "Fetch" });
     expect(main).toHaveAttribute("aria-disabled", "false");
-    expect(main).not.toHaveAttribute("title");
+    await fireEvent.focus(main);
+    expect(screen.queryByRole("tooltip")).toBeNull();
     await fireEvent.click(main);
     expect(onrun).toHaveBeenCalledTimes(1);
     await fireEvent.click(screen.getByRole("button", { name: "Choose the default action" }));

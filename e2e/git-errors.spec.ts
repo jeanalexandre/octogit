@@ -180,7 +180,7 @@ test("synchroniser CA-20 : un Fetch All refusé (clé refusée) affiche la raiso
 
   await page
     .getByRole("group", { name: "Synchronize" })
-    .getByRole("button", { name: "Fetch All" })
+    .getByRole("button", { name: "Fetch", exact: true })
     .click();
 
   // Le résultat de Fetch All est un `Toast` (S-77), plus un message près du bouton.
@@ -225,7 +225,7 @@ test("resoudre-les-conflits CA-12 : un Continue refusé par Git montre Continue 
   await banner(page).getByRole("button", { name: "Back to graph" }).click();
   const fetchAll = page
     .getByRole("group", { name: "Synchronize" })
-    .getByRole("button", { name: "Fetch All" });
+    .getByRole("button", { name: "Fetch", exact: true });
   await expect(fetchAll).toBeVisible();
   expect(await isOnTop(fetchAll)).toBe(true);
   expect(await isOnTop(page.getByRole("button", { name: /^Switch branch/ }))).toBe(true);

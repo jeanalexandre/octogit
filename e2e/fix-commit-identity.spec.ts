@@ -49,7 +49,7 @@ for (const size of sizes) {
 
     await open(page);
 
-    await expect(pushButton(page)).toHaveText("Push 3");
+    await expect(pushButton(page)).toHaveText("Push");
     await expect(pushButton(page)).toHaveAttribute("aria-disabled", "true");
     const items = commitList(page).getByRole("listitem");
     await expect(items.nth(0)).toContainText("✕ committer");
@@ -63,7 +63,7 @@ for (const size of sizes) {
     await expect(commitList(page)).toHaveCount(0);
     await expect(fixButton(page)).toHaveCount(0);
     await expect(page.locator("[data-node] [data-fault]")).toHaveCount(0);
-    await expect(pushButton(page)).toHaveText("Push 3");
+    await expect(pushButton(page)).toHaveText("Push");
     await expect(pushButton(page)).toHaveAttribute("aria-disabled", "false");
     await expect(page.getByText(/force push/i)).toHaveCount(0);
     // git log : Work comme committer partout ; auteur Work seulement là où c'était Perso ; collègue gardé.

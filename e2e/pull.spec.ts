@@ -37,13 +37,11 @@ for (const size of sizes) {
     ws.rememberRecent([repo]);
     ws.rememberSyncAction("pull_ff_only");
     await page.goto(ws.urlWithFetchInterval(3_600_000));
-    await expect(
-      sync(page).getByRole("button", { name: "Pull (fast-forward only)" }),
-    ).toBeVisible();
+    await expect(sync(page).getByRole("button", { name: "Pull", exact: true })).toBeVisible();
     await expect(tracking(page).getByLabel("0 commits ahead")).toBeVisible();
     await expect(tracking(page).getByLabel("3 commits behind")).toBeVisible();
 
-    await sync(page).getByRole("button", { name: "Pull (fast-forward only)" }).click();
+    await sync(page).getByRole("button", { name: "Pull", exact: true }).click();
 
     await expect(tracking(page).getByLabel("3 commits behind")).toHaveCount(0);
     await expect(tracking(page).getByLabel("0 commits ahead")).toBeVisible();
@@ -65,7 +63,7 @@ test("synchroniser CA-5 : Pull (fast-forward only) refuse la divergence, rien ne
   const heads = ws.localHeads(repo);
   const status = ws.git(repo, "status", "--porcelain=v2");
 
-  await sync(page).getByRole("button", { name: "Pull (fast-forward only)" }).click();
+  await sync(page).getByRole("button", { name: "Pull", exact: true }).click();
 
   await expect(page.getByRole("alert")).toHaveText("Branch has diverged: 2 local, 3 on origin.");
   await expect(tracking(page).getByLabel("2 commits ahead")).toBeVisible();
@@ -85,7 +83,7 @@ test("synchroniser CA-6, CA-7 : Pull (rebase) rejoue les 2 commits locaux au-des
   await expect(tracking(page).getByLabel("3 commits behind")).toBeVisible();
   const upstream = ws.git(repo, "rev-parse", "origin/develop");
 
-  await sync(page).getByRole("button", { name: "Pull (rebase)" }).click();
+  await sync(page).getByRole("button", { name: "Pull", exact: true }).click();
 
   await expect(tracking(page).getByLabel("0 commits behind")).toBeVisible();
   await expect(tracking(page).getByLabel("2 commits ahead")).toBeVisible();
@@ -108,7 +106,7 @@ test("synchroniser CA-8 : un Pull (rebase) en conflit reste en rebase en cours, 
   const heads = ws.localHeads(repo);
   const merges = ws.git(repo, "rev-list", "--all", "--min-parents=2");
 
-  await sync(page).getByRole("button", { name: "Pull (rebase)" }).click();
+  await sync(page).getByRole("button", { name: "Pull", exact: true }).click();
 
   await expect(page.getByRole("region", { name: "Resolve conflicts" })).toBeVisible();
   await expect(page.getByRole("alert")).toHaveCount(0);
@@ -136,9 +134,12 @@ test("synchroniser CA-10 : sur une branche « Not published », les Pull sont d�
   const fetchAlls = countBridge(page, "fetch_all_repository");
   await page.goto(ws.urlWithFetchInterval(3_600_000));
 
-  const main = sync(page).getByRole("button", { name: "Pull (fast-forward only)" });
+  const main = sync(page).getByRole("button", { name: "Pull", exact: true });
   await expect(main).toHaveAttribute("aria-disabled", "true");
-  await expect(main).toHaveAttribute("title", "Branch not published.");
+  await expect(main).not.toHaveAttribute("title");
+  await main.hover();
+  await expect(page.getByRole("tooltip")).toHaveText("Branch not published.");
+  await main.focus();
   await expect(main).toHaveAccessibleDescription("Branch not published.");
   // `aria-disabled` : Playwright attend un bouton actif ; le clic est forcé pour prouver qu'il ne lance rien.
   await main.click({ force: true });
@@ -147,14 +148,15 @@ test("synchroniser CA-10 : sur une branche « Not published », les Pull sont d�
   // Les entrées Pull se cochent encore ; Pull (rebase) est désactivé de la même façon.
   await arrow(page).click();
   await page.getByRole("menuitemradio", { name: /Pull \(rebase\)/ }).click();
-  const rebase = sync(page).getByRole("button", { name: "Pull (rebase)" });
+  const rebase = sync(page).getByRole("button", { name: "Pull", exact: true });
   await expect(rebase).toHaveAttribute("aria-disabled", "true");
-  await expect(rebase).toHaveAttribute("title", "Branch not published.");
+  await rebase.focus();
+  await expect(page.getByRole("tooltip")).toHaveText("Branch not published.");
 
   // Fetch All reste actif.
   await arrow(page).click();
   await page.getByRole("menuitemradio", { name: /Fetch All/ }).click();
-  const fetchAll = sync(page).getByRole("button", { name: "Fetch All" });
+  const fetchAll = sync(page).getByRole("button", { name: "Fetch", exact: true });
   await expect(fetchAll).toHaveAttribute("aria-disabled", "false");
   // Aucun Fetch All avant le clic (le fetch d'ouverture est une autre commande) : le clic en lance un.
   expect(fetchAlls()).toBe(0);

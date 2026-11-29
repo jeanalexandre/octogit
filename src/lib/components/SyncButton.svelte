@@ -5,11 +5,12 @@
   import RefreshCw from "@lucide/svelte/icons/refresh-cw";
   import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
   import type { SyncAction } from "../bindings";
+  import ActionSquare from "./ActionSquare.svelte";
   import ErrorDetails from "./ErrorDetails.svelte";
 
   /**
-   * Bouton à deux zones : le libellé de l'action par défaut (un clic la lance) et la flèche, qui ouvre le menu
-   * du choix de l'action par défaut (sans rien lancer).
+   * Carré de 56 px de la `Toolbar` : le libellé de l'action par défaut (« Fetch » ou « Pull », un clic la lance) et,
+   * dans son coin bas droit, un chevron à part qui ouvre le menu du choix de l'action par défaut (sans rien lancer).
    */
   let {
     action,
@@ -46,17 +47,14 @@
   let root: HTMLElement | undefined = $state();
   let arrow: HTMLButtonElement | undefined = $state();
 
-  const label = $derived(entries.find((e) => e.action === action)?.label ?? "Fetch All");
   const isPull = $derived(action !== "fetchAll");
+  /** Fetch All : « Fetch » ; l'un ou l'autre Pull : « Pull », sans les distinguer. */
+  const label = $derived(busy ? (isPull ? "Pulling…" : "Fetching…") : isPull ? "Pull" : "Fetch");
   /** Un Pull sur une branche non publiée : seule l'exécution est grisée, avec sa raison (Fetch All reste actif). */
   const unavailable = $derived(operationBlocked || (isPull && !published));
   /** « Operation in progress. » passe avant « Branch not published. ». */
   const reason = $derived(operationBlocked ? "Operation in progress." : "Branch not published.");
   const inactive = $derived(busy || unavailable);
-
-  function run() {
-    if (!inactive) onrun();
-  }
 
   function choose(next: SyncAction) {
     open = false;
@@ -91,53 +89,43 @@
   }}
 />
 
-<span class="wrap" bind:this={root}>
-  <!-- Avant le bouton : le menu reste aligné sous la flèche, à droite. -->
+<span class="wrap" bind:this={root} role="group" aria-label="Synchronize">
+  <ActionSquare
+    {label}
+    {inactive}
+    {busy}
+    reason={unavailable && !busy ? reason : null}
+    onclick={onrun}
+  >
+    {#snippet icon()}
+      {#if action === "fetchAll"}
+        <RefreshCw size={24} strokeWidth={1.8} />
+      {:else if action === "pullFfOnly"}
+        <ArrowDownToLine size={24} strokeWidth={1.8} />
+      {:else}
+        <GitPullRequestArrow size={24} strokeWidth={1.8} />
+      {/if}
+    {/snippet}
+    {#snippet badge()}
+      <button
+        type="button"
+        class="arrow"
+        bind:this={arrow}
+        aria-label="Choose the default action"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onclick={() => (open = !open)}
+      >
+        <ChevronDown size={14} strokeWidth={1.8} aria-hidden="true" />
+      </button>
+    {/snippet}
+  </ActionSquare>
+
   {#if notice}
     <span class="notice" role="alert">
       <TriangleAlert size={16} strokeWidth={1.8} aria-hidden="true" />
       <ErrorDetails text={notice} floating />
     </span>
-  {/if}
-  <span class="split" role="group" aria-label="Synchronize">
-    <button
-      type="button"
-      class="main"
-      aria-disabled={inactive}
-      aria-busy={busy}
-      title={unavailable && !busy ? reason : undefined}
-      aria-describedby={unavailable && !busy ? "sync-reason" : undefined}
-      onclick={run}
-    >
-      {#if busy}
-        <span class="spin" aria-hidden="true"><RefreshCw size={16} strokeWidth={1.8} /></span>
-        {isPull ? "Pulling…" : "Fetching…"}
-      {:else}
-        {#if action === "fetchAll"}
-          <RefreshCw size={16} strokeWidth={1.8} aria-hidden="true" />
-        {:else if action === "pullFfOnly"}
-          <ArrowDownToLine size={16} strokeWidth={1.8} aria-hidden="true" />
-        {:else}
-          <GitPullRequestArrow size={16} strokeWidth={1.8} aria-hidden="true" />
-        {/if}
-        {label}
-      {/if}
-    </button>
-    <button
-      type="button"
-      class="arrow"
-      bind:this={arrow}
-      aria-label="Choose the default action"
-      aria-haspopup="menu"
-      aria-expanded={open}
-      onclick={() => (open = !open)}
-    >
-      <ChevronDown size={16} strokeWidth={1.8} aria-hidden="true" />
-    </button>
-  </span>
-
-  {#if unavailable && !busy}
-    <span id="sync-reason" class="sr-only">{reason}</span>
   {/if}
 
   {#if open}
@@ -163,10 +151,41 @@
     position: relative;
     display: inline-flex;
     align-items: center;
-    gap: 8px;
   }
 
+  /* Chevron : cible à part, dans le coin bas droit du carré. */
+  .arrow {
+    position: absolute;
+    right: 2px;
+    bottom: 2px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 16px;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+  }
+
+  .arrow:hover {
+    background: var(--selection);
+  }
+
+  .arrow:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
+  }
+
+  /* Message du dernier refus (avant S-80) : une ligne sous le carré, à l'écart du groupe centré. */
   .notice {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    z-index: 20;
     display: inline-flex;
     align-items: center;
     gap: 4px;
@@ -175,78 +194,11 @@
     white-space: nowrap;
   }
 
-  .sr-only {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-
-  .split {
-    display: inline-flex;
-    border: 1px solid var(--border-strong);
-    border-radius: 7px;
-    background: var(--surface-raised);
-    font-size: 13px;
-  }
-
-  button {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    padding: 4px 10px;
-    border: 0;
-    background: transparent;
-    color: var(--ink);
-    font: inherit;
-    cursor: pointer;
-    white-space: nowrap;
-  }
-
-  button:focus-visible {
-    outline: 2px solid var(--focus);
-    outline-offset: 1px;
-  }
-
-  .main {
-    border-radius: 6px 0 0 6px;
-  }
-
-  .main[aria-disabled="true"] {
-    color: var(--muted);
-    cursor: default;
-  }
-
-  .arrow {
-    padding: 4px 6px;
-    border-left: 1px solid var(--border-strong);
-    border-radius: 0 6px 6px 0;
-  }
-
-  .spin {
-    display: inline-flex;
-    animation: spin 1s linear infinite;
-  }
-
-  @keyframes spin {
-    to {
-      transform: rotate(360deg);
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .spin {
-      animation: none;
-    }
-  }
-
   .menu {
     position: absolute;
-    z-index: 10;
+    z-index: 25;
     top: calc(100% + 4px);
-    right: 0;
+    left: 0;
     min-width: 240px;
     padding: 4px 0;
     background: var(--surface-raised);
@@ -256,9 +208,20 @@
   }
 
   .menu button {
+    display: block;
     width: 100%;
     padding: 6px 12px;
+    border: 0;
+    background: transparent;
+    color: var(--ink);
+    font: inherit;
     text-align: left;
+    cursor: pointer;
+  }
+
+  .menu button:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
   }
 
   .menu button:hover {
@@ -273,6 +236,7 @@
   }
 
   .check {
+    display: inline-block;
     width: 1em;
   }
 </style>

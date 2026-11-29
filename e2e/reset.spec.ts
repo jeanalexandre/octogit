@@ -233,7 +233,8 @@ for (const size of sizes) {
     await page.goto(ws.urlWithFetchInterval(3_600_000));
     await expect(tracking(page).getByLabel("3 commits behind")).toBeVisible();
 
-    await section(page, 1).getByRole("button", { name: "develop" }).click({ button: "right" });
+    // L'étiquette `origin/develop` du graphe, plus haute que sa ligne de BranchSidebar : le menu tient dans 1 280 × 720.
+    await page.locator("[data-ref][title='origin/develop']").first().click({ button: "right" });
     await page.getByRole("menuitem", { name: /^Reset develop to here/ }).click();
     await chooseHard(page);
     await expect(

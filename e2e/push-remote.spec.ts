@@ -53,7 +53,8 @@ for (const size of sizes) {
     expect(ws.git(backup, "rev-parse", "refs/heads/local-only")).toBe(head);
     expect(ws.git(repo, "config", "branch.local-only.remote")).toBe("backup");
     expect(ws.git(repo, "config", "branch.local-only.merge")).toBe("refs/heads/local-only");
-    await expect(page.getByRole("group", { name: "Ahead and behind" })).toContainText("local-only");
+    await expect(page.getByRole("group", { name: "Ahead and behind" })).toHaveText(/^↑0\s*↓0$/);
+    await expect(page.getByRole("button", { name: "Switch branch: local-only" })).toBeVisible();
     await expect(page.getByRole("alert")).toHaveCount(0);
   });
 }

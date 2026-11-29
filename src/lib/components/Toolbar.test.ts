@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/svelte";
+import { createRawSnippet } from "svelte";
 import { describe, expect, it, vi } from "vitest";
 import type { RefView } from "../bindings";
 import Toolbar from "./Toolbar.svelte";
@@ -120,9 +121,59 @@ describe("Toolbar branch selector", () => {
     expect(screen.queryByRole("listbox")).toBeNull();
   });
 
-  it("gerer-les-branches CA-8: Branch is unavailable without a current branch", () => {
-    render(Toolbar, { refs: refs.filter((r) => !r.current), onselect: vi.fn(), onbranch: vi.fn() });
-    expect(screen.getByRole("button", { name: "Branch" })).toBeDisabled();
+  it("gerer-les-branches CA-8: Branch is unavailable without a current branch", async () => {
+    const onbranch = vi.fn();
+    render(Toolbar, { refs: refs.filter((r) => !r.current), onselect: vi.fn(), onbranch });
+    const branch = screen.getByRole("button", { name: "Branch" });
+    expect(branch).toHaveAttribute("aria-disabled", "true");
+    await fireEvent.click(branch);
+    expect(onbranch).not.toHaveBeenCalled();
+  });
+
+  it("choisir-l-apparence CA-24: Branch is a square button with its label above a 24 px icon, in row 2", () => {
+    render(Toolbar, { refs, onselect: vi.fn(), onbranch: vi.fn() });
+    const branch = screen.getByRole("button", { name: "Branch" });
+    expect(branch).toHaveAttribute("data-branch-button");
+    expect(branch.querySelector(".label")).toHaveTextContent("Branch");
+    expect(branch.querySelector("svg")).toHaveAttribute("width", "24");
+    expect(branch.querySelector("svg")).toHaveAttribute("stroke-width", "1.8");
+    // Ligne 1 : le sélecteur ; ligne 2 : les boutons d'action.
+    const row1 = screen.getByRole("button", { name: /Switch branch/ }).closest(".row1");
+    const row2 = branch.closest(".row2");
+    expect(row1).not.toBeNull();
+    expect(row2).not.toBeNull();
+    expect(row1).not.toBe(row2);
+    expect(row1?.contains(branch)).toBe(false);
+  });
+
+  it("choisir-l-apparence CA-24 / preparer-un-commit CA-32: row 2 orders the slots Fetch, Push, Branch, Stash, Pop", () => {
+    render(Toolbar, {
+      refs,
+      onselect: vi.fn(),
+      before: createRawSnippet(() => ({
+        render: () => "<span data-testid='before'>Fetch Push</span>",
+      })),
+      after: createRawSnippet(() => ({
+        render: () => "<span data-testid='after'>Stash Pop</span>",
+      })),
+    });
+    const before = screen.getByTestId("before");
+    const branch = screen.getByRole("button", { name: "Branch" });
+    const after = screen.getByTestId("after");
+    expect(before.compareDocumentPosition(branch) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(branch.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("preparer-un-commit CA-34 / choisir-l-apparence CA-24: an operation in progress disables Branch and the selector with « Operation in progress. »", async () => {
+    const onbranch = vi.fn();
+    render(Toolbar, { refs, onselect: vi.fn(), onbranch, operationBlocked: true });
+    const branch = screen.getByRole("button", { name: "Branch" });
+    expect(branch).toHaveAttribute("aria-disabled", "true");
+    expect(branch).not.toHaveAttribute("title");
+    await fireEvent.focus(branch);
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Operation in progress.");
+    await fireEvent.click(branch);
+    expect(onbranch).not.toHaveBeenCalled();
   });
 
   it("gerer-les-branches CA-2: a click outside closes the list", async () => {

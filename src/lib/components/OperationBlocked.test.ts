@@ -27,9 +27,10 @@ describe("Toolbar pendant une opération", () => {
     const trigger = screen.getByRole("button", { name: /Switch branch/ });
     const branch = screen.getByRole("button", { name: "Branch" });
     expect(trigger).toBeDisabled();
-    expect(branch).toBeDisabled();
+    expect(branch).toHaveAttribute("aria-disabled", "true");
     expect(trigger).toHaveAttribute("title", REASON);
-    expect(branch).toHaveAttribute("title", REASON);
+    await fireEvent.focus(branch);
+    expect(screen.getByRole("tooltip")).toHaveTextContent(REASON);
     await fireEvent.click(trigger);
     await fireEvent.click(branch);
     expect(screen.queryByRole("listbox")).toBeNull();
@@ -51,7 +52,10 @@ describe("Toolbar pendant une opération", () => {
     const onselect = vi.fn();
     const onbranch = vi.fn();
     render(Toolbar, { refs, onselect, onbranch });
-    expect(screen.getByRole("button", { name: "Branch" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Branch" })).toHaveAttribute(
+      "aria-disabled",
+      "false",
+    );
     await fireEvent.click(screen.getByRole("button", { name: "Branch" }));
     expect(onbranch).toHaveBeenCalledTimes(1);
     await fireEvent.click(screen.getByRole("button", { name: /Switch branch/ }));
@@ -67,10 +71,13 @@ describe("StashButtons pendant une opération", () => {
     render(StashButtons, { onstash, onpop, operationBlocked: true });
     const stash = screen.getByRole("button", { name: "Stash" });
     const pop = screen.getByRole("button", { name: "Pop" });
-    expect(stash).toBeDisabled();
-    expect(pop).toBeDisabled();
-    expect(stash).toHaveAttribute("title", REASON);
-    expect(pop).toHaveAttribute("title", REASON);
+    expect(stash).toHaveAttribute("aria-disabled", "true");
+    expect(pop).toHaveAttribute("aria-disabled", "true");
+    await fireEvent.focus(stash);
+    expect(screen.getByRole("tooltip")).toHaveTextContent(REASON);
+    await fireEvent.blur(stash);
+    await fireEvent.focus(pop);
+    expect(screen.getByRole("tooltip")).toHaveTextContent(REASON);
     await fireEvent.click(stash);
     await fireEvent.click(pop);
     expect(onstash).not.toHaveBeenCalled();
@@ -102,7 +109,8 @@ describe("SyncButton pendant une opération", () => {
       const { unmount } = render(SyncButton, { action, onrun, operationBlocked: true });
       const main = screen.getAllByRole("button")[0];
       expect(main).toHaveAttribute("aria-disabled", "true");
-      expect(main).toHaveAttribute("title", REASON);
+      await fireEvent.focus(main);
+      expect(screen.getByRole("tooltip")).toHaveTextContent(REASON);
       expect(main).toHaveAccessibleDescription(REASON);
       await fireEvent.click(main);
       expect(onrun).not.toHaveBeenCalled();
@@ -113,7 +121,7 @@ describe("SyncButton pendant une opération", () => {
   it("synchroniser CA-21: without an operation Fetch All runs", async () => {
     const onrun = vi.fn();
     render(SyncButton, { action: "fetchAll", onrun });
-    await fireEvent.click(screen.getByRole("button", { name: /Fetch All/ }));
+    await fireEvent.click(screen.getByRole("button", { name: "Fetch" }));
     expect(onrun).toHaveBeenCalledTimes(1);
   });
 });
@@ -124,6 +132,7 @@ describe("PushButton pendant une opération", () => {
     render(PushButton, { ahead: 2, published: true, onrun, operationBlocked: true });
     const button = screen.getByRole("button", { name: /^Push/ });
     expect(button).toHaveAttribute("aria-disabled", "true");
+    await fireEvent.focus(button);
     expect(button).toHaveAccessibleDescription(REASON);
     await fireEvent.click(button);
     expect(onrun).not.toHaveBeenCalled();
@@ -145,7 +154,7 @@ describe("PushButton pendant une opération", () => {
     expect(onforce).not.toHaveBeenCalled();
   });
 
-  it("synchroniser CA-21: the operation reason comes before the identity reason", () => {
+  it("synchroniser CA-21: the operation reason comes before the identity reason", async () => {
     render(PushButton, {
       ahead: 2,
       published: true,
@@ -153,14 +162,15 @@ describe("PushButton pendant une opération", () => {
       noProfile: true,
       operationBlocked: true,
     });
-    expect(screen.getByText(REASON)).toBeVisible();
+    await fireEvent.focus(screen.getByRole("button", { name: "Push" }));
+    expect(screen.getByRole("tooltip")).toHaveTextContent(REASON);
     expect(screen.queryByText("No profile.")).toBeNull();
   });
 
   it("synchroniser CA-21: without an operation Push runs", async () => {
     const onrun = vi.fn();
     render(PushButton, { ahead: 2, published: true, onrun });
-    await fireEvent.click(screen.getByRole("button", { name: "Push 2" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Push" }));
     expect(onrun).toHaveBeenCalledTimes(1);
   });
 });

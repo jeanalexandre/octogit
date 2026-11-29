@@ -5,15 +5,16 @@
   import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
   import X from "@lucide/svelte/icons/x";
   import type { MismatchView, PushCheckView } from "../bindings";
+  import ActionSquare from "./ActionSquare.svelte";
   import ErrorDetails from "./ErrorDetails.svelte";
 
   /**
-   * Push de la branche courante : « Push n » quand elle est en avance de n, désactivé avec sa raison sans commit
-   * en avance, actif sans compteur pour une branche « Not published » (un clic la publie sur `origin` ; sans
-   * `origin`, le refus « No origin remote. » du crate `git` s'affiche en message ; sans `origin` mais avec un autre
-   * remote, le clic ouvre la liste des remotes, `remotes`, S-55). Bloqué, sans compteur, par un
-   * écart d'identité ou « No profile » (le garde Rust refuse aussi, voir `ensure_conform`) ; bloqué, avec son
-   * compteur, par un commit à pousser fautif : raison et liste des commits (le garde Rust refuse aussi, voir
+   * Push de la branche courante, carré de 56 px de la `Toolbar`, sans compteur (l'avance est en ligne 1) : désactivé
+   * sans commit en avance, sa raison (« Nothing to push. », identité…) en infobulle ; actif pour une branche
+   * « Not published » (un clic la publie sur `origin` ; sans `origin`, le refus « No origin remote. » du crate `git`
+   * s'affiche en message ; sans `origin` mais avec un autre remote, le clic ouvre la liste des remotes, `remotes`,
+   * S-55). Bloqué par un écart d'identité ou « No profile » (le garde Rust refuse aussi, voir `ensure_conform`) ou
+   * par un commit à pousser fautif : raison et liste des commits (le garde Rust refuse aussi, voir
    * `ensure_pushable`). « Force push » (dialogue, `--force-with-lease`) seulement après une réécriture locale de
    * commits déjà poussés (S-24) ; un distant avancé sans réécriture reste un refus, jamais un force.
    */
@@ -60,7 +61,7 @@
     blocked?: Pick<MismatchView, "profileName" | "rows"> | null;
     /** Le dépôt n'a pas de profil rattaché : bouton bloqué avec la raison « No profile. ». */
     noProfile?: boolean;
-    /** Commits de la branche courante absents de sa branche suivie. */
+    /** Commits de la branche courante absents de sa branche suivie (affichés en ligne 1, plus sur le bouton). */
     ahead: number;
     /** La branche courante suit une branche distante ; sinon « Not published ». */
     published: boolean;
@@ -94,6 +95,7 @@
    */
   const force = $derived(rewrite && !blocked && !noProfile && !faulty && !operationBlocked);
   const inactive = $derived(busy || fixing || (!force && reason !== null));
+  const label = $derived(busy ? "Pushing…" : force ? "Force push" : "Push");
 
   function run() {
     if (inactive) return;
@@ -130,43 +132,28 @@
   }}
 />
 
-<span
-  class="wrap"
-  class:stacked={faulty && !busy}
-  data-push-checked={check !== null ? "" : undefined}
->
+<span class="wrap" data-push-checked={check !== null ? "" : undefined}>
   {#snippet noticeLine(below: boolean)}
     <span class="notice" class:below role="alert">
       <TriangleAlert size={16} strokeWidth={1.8} aria-hidden="true" />
       <ErrorDetails text={notice ?? ""} floating={!below} />
     </span>
   {/snippet}
+  <ActionSquare
+    {label}
+    {inactive}
+    {busy}
+    reason={reason && !busy && !force ? reason : null}
+    data-force={force ? "" : undefined}
+    onclick={run}
+  >
+    {#snippet icon()}
+      <ArrowUpFromLine size={24} strokeWidth={1.8} />
+    {/snippet}
+  </ActionSquare>
   {#if notice && !(faulty && !busy)}
     {@render noticeLine(false)}
   {/if}
-  {#if reason && !busy && !force}
-    <span id="push-reason" class="reason">{reason}</span>
-  {/if}
-  <button
-    type="button"
-    class:force
-    data-force={force ? "" : undefined}
-    aria-disabled={inactive}
-    aria-busy={busy}
-    aria-describedby={reason && !busy && !force ? "push-reason" : undefined}
-    onclick={run}
-  >
-    {#if busy}
-      <span class="spin" aria-hidden="true"><RefreshCw size={16} strokeWidth={1.8} /></span>
-      Pushing…
-    {:else if force}
-      <ArrowUpFromLine size={16} strokeWidth={1.8} aria-hidden="true" />
-      Force push
-    {:else}
-      <ArrowUpFromLine size={16} strokeWidth={1.8} aria-hidden="true" />
-      {published && ahead > 0 && !blocked && !noProfile ? `Push ${ahead}` : "Push"}
-    {/if}
-  </button>
   {#if remotes && !busy}
     <div
       class="remotes"
@@ -190,62 +177,96 @@
     </div>
   {/if}
   {#if faulty && check && !busy}
-    <ul class="commits" data-push-commits aria-label="Commits to push">
-      {#each check.commits as commit (commit.id)}
-        <li>
-          <code>{commit.shortId}</code>
-          <span class="summary">{commit.summary}</span>
-          <span class="mark" class:fault={commit.fault !== null}
-            >{commit.fault ? marks[commit.fault] : "✓"}</span
-          >
-        </li>
-      {/each}
-    </ul>
-    <button type="button" class="primary" aria-disabled={fixing} aria-busy={fixing} onclick={fix}>
-      {#if fixing}
-        <span class="spin" aria-hidden="true"><RefreshCw size={16} strokeWidth={1.8} /></span>
-        Fixing…
-      {:else}
-        <GitCommitHorizontal size={16} strokeWidth={1.8} aria-hidden="true" />
-        Fix commit identity
+    <div class="faulty">
+      <p id="push-reason" class="reason">{reason}</p>
+      <ul class="commits" data-push-commits aria-label="Commits to push">
+        {#each check.commits as commit (commit.id)}
+          <li>
+            <code>{commit.shortId}</code>
+            <span class="summary">{commit.summary}</span>
+            <span class="mark" class:fault={commit.fault !== null}
+              >{commit.fault ? marks[commit.fault] : "✓"}</span
+            >
+          </li>
+        {/each}
+      </ul>
+      <button type="button" class="primary" aria-disabled={fixing} aria-busy={fixing} onclick={fix}>
+        {#if fixing}
+          <span class="spin" aria-hidden="true"><RefreshCw size={16} strokeWidth={1.8} /></span>
+          Fixing…
+        {:else}
+          <GitCommitHorizontal size={16} strokeWidth={1.8} aria-hidden="true" />
+          Fix commit identity
+        {/if}
+      </button>
+      {#if notice}
+        {@render noticeLine(true)}
       {/if}
-    </button>
-    {#if notice}
-      {@render noticeLine(true)}
-    {/if}
+    </div>
   {/if}
 </span>
 
 <style>
+  /*
+   * La largeur du groupe est celle du carré : la liste des commits fautifs, plus large, déborde de part et d'autre,
+   * sous les carrés, et reste dans le flux (elle repousse le graphe sans le recouvrir).
+   */
   .wrap {
     position: relative;
     display: inline-flex;
+    flex-direction: column;
     align-items: center;
-    gap: 8px;
+    width: 56px;
     font-size: 13px;
   }
 
-  /*
-   * Avec la liste, le groupe se dissout dans la ligne d'en-tête de l'écran (qui passe à la ligne) : la liste
-   * occupe sa propre ligne dans le flux, sous les boutons, sans recouvrir le panneau de droite ni le graphe.
-   */
-  .wrap.stacked {
-    display: contents;
+  /* Message du dernier refus (avant S-80) : une ligne sous le carré, à l'écart du groupe centré. */
+  .notice {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    z-index: 20;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--warning);
+    white-space: nowrap;
   }
 
-  .commits {
-    flex: 0 0 100%;
+  /* Sous « Fix commit identity » : dans le panneau, sur sa propre ligne. */
+  .notice.below {
+    position: static;
+    white-space: normal;
+  }
+
+  /* Commits fautifs : un panneau sous le carré, avec la raison, la liste et « Fix commit identity ». */
+  .faulty {
+    flex: none;
+    margin-top: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
     box-sizing: border-box;
-    min-width: 280px;
-    max-height: 240px;
-    margin: 0;
+    width: 360px;
     padding: 8px;
-    overflow-y: auto;
-    list-style: none;
     border: 1px solid var(--border-strong);
     border-radius: 7px;
     background: var(--surface-raised);
     color: var(--ink);
+  }
+
+  .reason {
+    margin: 0;
+    color: var(--muted);
+  }
+
+  .commits {
+    box-sizing: border-box;
+    max-height: 240px;
+    margin: 0;
+    padding: 0;
+    overflow-y: auto;
+    list-style: none;
   }
 
   .commits li {
@@ -262,6 +283,7 @@
 
   .summary {
     flex: 1;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -277,33 +299,14 @@
     font-weight: 600;
   }
 
-  .notice {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    color: var(--warning);
-    white-space: nowrap;
-  }
-
-  /* Sous « Fix commit identity » : sa propre ligne, sous le bouton (maquette). */
-  .notice.below {
-    flex: 0 0 100%;
-    white-space: normal;
-  }
-
-  .reason {
-    max-width: 44ch;
-    color: var(--muted);
-  }
-
   button {
     display: inline-flex;
     align-items: center;
     gap: 8px;
     padding: 4px 10px;
     border: 1px solid var(--border-strong);
-    border-radius: 7px;
-    background: var(--surface-raised);
+    border-radius: 6px;
+    background: transparent;
     color: var(--ink);
     font: inherit;
     cursor: pointer;
@@ -312,21 +315,17 @@
 
   button:focus-visible {
     outline: 2px solid var(--focus);
-    outline-offset: 1px;
+    outline-offset: 2px;
   }
 
   button[aria-disabled="true"] {
+    border-color: var(--border);
     color: var(--muted);
     cursor: default;
   }
 
-  /* Réécriture : bordure pointillée de 2 px (pas la couleur seule). */
-  button.force {
-    padding: 3px 9px;
-    border: 2px dashed var(--warning);
-  }
-
   button.primary {
+    align-self: flex-start;
     border-color: var(--brand);
     background: var(--brand);
     color: var(--on-brand);
@@ -341,16 +340,16 @@
 
   .remotes {
     position: absolute;
-    z-index: 10;
     top: calc(100% + 4px);
-    right: 0;
+    left: 0;
+    z-index: 25;
     display: flex;
     flex-direction: column;
     min-width: 240px;
     padding: 4px 0;
-    background: var(--surface-raised);
     border: 1px solid var(--border-strong);
     border-radius: 7px;
+    background: var(--surface-raised);
   }
 
   .remotes button {

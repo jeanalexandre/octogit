@@ -40,7 +40,7 @@ for (const size of sizes) {
     await page.goto(ws.urlWithFetchInterval(3_600_000));
     await expect(page.getByRole("status")).toHaveText(/^fetched just now$/);
     // Premier lancement : Fetch All est l'action par défaut, suivie d'une flèche.
-    await expect(sync(page).getByRole("button", { name: "Fetch All" })).toBeVisible();
+    await expect(sync(page).getByRole("button", { name: "Fetch", exact: true })).toBeVisible();
     await expect(arrow(page)).toBeVisible();
 
     await expect(labelOf(page, "origin/spike/gix")).toHaveCount(1);
@@ -51,7 +51,7 @@ for (const size of sizes) {
     const heads = ws.localHeads(repo);
     const config = ws.gitConfigBytes(repo);
 
-    await sync(page).getByRole("button", { name: "Fetch All" }).click();
+    await sync(page).getByRole("button", { name: "Fetch", exact: true }).click();
 
     await expect(labelOf(page, "origin/fresh")).toHaveCount(1);
     await expect(labelOf(page, "upstream/fresh-up")).toHaveCount(1);
@@ -70,7 +70,7 @@ test("synchroniser CA-3 : FetchStatus repart de zéro après un Fetch All", asyn
   await expect(page.getByRole("status")).toHaveText(/^fetched just now$/);
   await page.clock.fastForward(60_000);
   await expect(page.getByRole("status")).toHaveText(/^fetched 1 min ago$/);
-  await sync(page).getByRole("button", { name: "Fetch All" }).click();
+  await sync(page).getByRole("button", { name: "Fetch", exact: true }).click();
   await expect(page.getByRole("status")).toHaveText(/^fetched just now$/);
 });
 
@@ -90,13 +90,13 @@ test("synchroniser CA-2 : choisir Pull (rebase) change le libellé sans lancer d
   await expect(entries.nth(0)).toHaveAttribute("aria-checked", "true");
   await entries.nth(2).click();
 
-  await expect(sync(page).getByRole("button", { name: "Pull (rebase)" })).toBeVisible();
+  await expect(sync(page).getByRole("button", { name: "Pull", exact: true })).toBeVisible();
   await expect.poll(() => ws.storedPreferences().sync_action).toBe("pull_rebase");
   expect(fetchAllCalls()).toBe(0);
 
   // Fermeture puis réouverture d'Octogit : le choix est relu depuis `preferences.json`.
   await page.goto(ws.urlWithFetchInterval(3_600_000));
-  await expect(sync(page).getByRole("button", { name: "Pull (rebase)" })).toBeVisible();
+  await expect(sync(page).getByRole("button", { name: "Pull", exact: true })).toBeVisible();
   await arrow(page).click();
   await expect(page.getByRole("menuitemradio").nth(2)).toHaveAttribute("aria-checked", "true");
   await page.keyboard.press("Escape");
@@ -108,6 +108,6 @@ test("synchroniser CA-2 : choisir Pull (rebase) change le libellé sans lancer d
   await expect(page.getByRole("heading", { name: "second-repo", includeHidden: true })).toHaveCount(
     1,
   );
-  await expect(sync(page).getByRole("button", { name: "Pull (rebase)" })).toBeVisible();
+  await expect(sync(page).getByRole("button", { name: "Pull", exact: true })).toBeVisible();
   expect(fetchAllCalls()).toBe(0);
 });

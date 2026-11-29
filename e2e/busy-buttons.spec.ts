@@ -50,20 +50,20 @@ for (const size of [
     );
     // Le fetch d'ouverture (lui aussi retardé) est terminé.
     await expect(page.getByRole("status")).toHaveText(/^fetched /, { timeout: 15_000 });
-    await expect(page.getByRole("button", { name: "Push 2" })).toBeVisible();
+    await expect(pushButton(page)).toBeVisible();
     const before = ws.fakeSshLog().length;
 
-    await sync(page).getByRole("button", { name: "Fetch All" }).click();
+    await sync(page).getByRole("button", { name: "Fetch", exact: true }).click();
     await expect(sync(page).getByRole("button", { name: "Fetching…" })).toBeVisible();
     await expect.poll(() => ws.fakeSshLog().length).toBe(before + 1);
     // Le second bouton ne lance rien et n'affiche pas l'état en cours du premier.
     await pushButton(page).click();
-    await expect(pushButton(page)).toHaveText("Push 2");
+    await expect(pushButton(page)).toHaveText("Push");
     await expect(pushButton(page)).not.toHaveText(/Pushing/);
     expect(pushes()).toBe(0);
     expect(ws.fakeSshLog().length).toBe(before + 1);
 
-    await expect(sync(page).getByRole("button", { name: "Fetch All" })).toBeVisible({
+    await expect(sync(page).getByRole("button", { name: "Fetch", exact: true })).toBeVisible({
       timeout: 10_000,
     });
     // Rien n'est resté en attente : seul le clic fait après la fin du Fetch All lance un push.

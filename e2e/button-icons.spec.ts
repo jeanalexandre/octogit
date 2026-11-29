@@ -49,7 +49,7 @@ async function expectIcon(button: Locator) {
 /** Couleur calculée du trait de l'icône et du texte du bouton. */
 const colorsOf = (button: Locator) =>
   button.first().evaluate((el) => ({
-    icon: getComputedStyle(el.querySelector(":scope > svg")!).stroke,
+    icon: getComputedStyle(el.querySelector("svg")!).stroke,
     text: getComputedStyle(el).color,
   }));
 
@@ -70,9 +70,28 @@ for (const size of sizes) {
     await page.goto(ws.url);
     await expect(wip(page)).toBeVisible();
 
-    for (const name of ["Branch", "Fetch All", "Stash", "Pop"])
-      await expectIcon(toolbarButton(page, name));
-    await expectIcon(toolbarButton(page, /^Push/));
+    // Les cinq boutons d'action carrés de la `Toolbar` sont exemptés : libellé de 10 px au-dessus d'une icône de 24 px.
+    for (const name of ["Fetch", "Push", "Branch", "Stash", "Pop"]) {
+      const square = toolbarButton(page, name);
+      await expect(square.locator(":scope > svg")).toHaveCount(0);
+      const found = await square.evaluate((el) => {
+        const svg = el.querySelector("svg")!;
+        return {
+          width: svg.getBoundingClientRect().width,
+          stroke: svg.getAttribute("stroke-width"),
+          fill: svg.getAttribute("fill"),
+          below:
+            (el.querySelector(".label") as HTMLElement).getBoundingClientRect().bottom <=
+            svg.getBoundingClientRect().top,
+        };
+      });
+      expect(found, `carré ${name}`).toEqual({
+        width: 24,
+        stroke: "1.8",
+        fill: "none",
+        below: true,
+      });
+    }
 
     await expectIcon(panel(page).getByRole("button", { name: "Stage all" }));
     await expectIcon(panel(page).getByRole("button", { name: "Unstage all" }));
@@ -210,7 +229,7 @@ test("choisir-l-apparence CA-16 : les icônes des boutons prennent la couleur du
   await expect(wip(page)).toBeVisible();
 
   const buttons = () => [
-    toolbarButton(page, "Fetch All"),
+    toolbarButton(page, "Fetch"),
     toolbarButton(page, "Branch"),
     panel(page).getByRole("button", { name: /^Commit/ }),
   ];

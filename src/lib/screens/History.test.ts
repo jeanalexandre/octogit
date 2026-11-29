@@ -134,13 +134,10 @@ describe("History pendant une opération", () => {
     const oncheckout = vi.fn();
     render(History, props({ onrefdblclick, oncheckout, operationBlocked: true }));
     expect(screen.getByRole("button", { name: /Switch branch/ })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Branch" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Stash" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Pop" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: /Fetch All/ })).toHaveAttribute(
-      "aria-disabled",
-      "true",
-    );
+    expect(screen.getByRole("button", { name: "Branch" })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("button", { name: "Stash" })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("button", { name: "Pop" })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("button", { name: "Fetch" })).toHaveAttribute("aria-disabled", "true");
     expect(screen.getByRole("button", { name: /^Push/ })).toHaveAttribute("aria-disabled", "true");
     const row = screen.getAllByRole("listitem")[0];
     await fireEvent.mouseEnter(row.querySelector("[data-labels]") as HTMLElement);
@@ -164,7 +161,10 @@ describe("History pendant une opération", () => {
   it("resoudre-les-conflits CA-16: without an operation the header gestures are enabled", () => {
     render(History, props());
     expect(screen.getByRole("button", { name: /Switch branch/ })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "Branch" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Branch" })).toHaveAttribute(
+      "aria-disabled",
+      "false",
+    );
   });
 });
 
@@ -258,7 +258,7 @@ describe("History", () => {
     expect(screen.queryByText("Working tree clean.")).toBeNull();
     expect(
       within(screen.getByRole("banner")).getByRole("button", { name: "Stash" }),
-    ).toBeDisabled();
+    ).toHaveAttribute("aria-disabled", "true");
     unmount();
     render(
       History,
@@ -272,7 +272,7 @@ describe("History", () => {
     const onstash = vi.fn(async () => {});
     render(History, props({ workingTree, onstash }));
     const header = within(screen.getByRole("banner"));
-    expect(header.getByRole("button", { name: "Stash" })).toBeEnabled();
+    expect(header.getByRole("button", { name: "Stash" })).toHaveAttribute("aria-disabled", "false");
     await fireEvent.click(header.getByRole("button", { name: "Stash" }));
     await fireEvent.input(header.getByRole("textbox", { name: "Stash message" }), {
       target: { value: "park it" },
@@ -301,7 +301,10 @@ describe("History", () => {
   it("preparer-un-commit CA-18: Pop is disabled when the repository has no stash", () => {
     const noStash = { ...repository, refs: refs.filter((r) => r.kind !== "stash") };
     render(History, props({ repository: noStash, workingTree }));
-    expect(within(screen.getByRole("banner")).getByRole("button", { name: "Pop" })).toBeDisabled();
+    expect(within(screen.getByRole("banner")).getByRole("button", { name: "Pop" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
   });
 
   it("preparer-un-commit CA-21: files in conflict after a Pop bring WorkingChanges back, even from another commit", async () => {
@@ -777,13 +780,33 @@ describe("History", () => {
     expect(labels.some((l) => l.textContent?.includes("ancient"))).toBe(false);
   });
 
-  it("explorer-l-historique CA-10: the ahead and behind numbers of the current branch are in the page", () => {
-    render(History, props());
+  it("explorer-l-historique CA-10: row 1 of the Toolbar shows « ↑2 ↓3 » without hover, between FetchStatus and ProfileBadge, then ThemeSwitch, and Push has no number", () => {
+    render(
+      History,
+      props({
+        repository: { ...repository, profile: attached },
+        lastFetched: Math.floor(Date.now() / 1000) - 120,
+      }),
+    );
     const group = screen.getByRole("group", { name: "Ahead and behind" });
-    expect(group).toHaveTextContent("2");
-    expect(group).toHaveTextContent("3");
+    expect(group).toHaveTextContent(/^↑2\s*↓3$/);
     expect(within(group).getByLabelText("2 commits ahead")).toBeInTheDocument();
     expect(within(group).getByLabelText("3 commits behind")).toBeInTheDocument();
+    const row1 = document.querySelector(".row1") as HTMLElement;
+    expect(row1.contains(group)).toBe(true);
+    const fetched = row1.querySelector(".fetch-status") as HTMLElement;
+    const badge = screen.getByRole("button", { name: "Work" });
+    const theme = screen.getByRole("radiogroup", { name: "Theme" });
+    const follows = (a: Node, b: Node) =>
+      Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(fetched).not.toBeNull();
+    expect(follows(fetched, group)).toBe(true);
+    expect(follows(group, badge)).toBe(true);
+    expect(follows(badge, theme)).toBe(true);
+    // Ligne 2 : aucun de ces nombres sur Push.
+    const row2 = document.querySelector(".row2") as HTMLElement;
+    expect(row2.contains(group)).toBe(false);
+    expect(screen.getByRole("button", { name: "Push" }).textContent).not.toMatch(/\d/);
   });
 
   it("explorer-l-historique CA-10: a current branch without tracking shows no counters", () => {
@@ -823,7 +846,7 @@ describe("History", () => {
     const group = screen.getByRole("group", { name: "Ahead and behind" });
     expect(within(group).getByLabelText("2 commits ahead")).toBeVisible();
     expect(within(group).getByLabelText("3 commits behind")).toBeVisible();
-    await fireEvent.click(screen.getByRole("button", { name: "Push 2" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Push" }));
     expect(onpush).toHaveBeenCalledTimes(1);
   });
 
@@ -848,6 +871,7 @@ describe("History", () => {
     render(History, props({ repository: { ...repository, profile: null }, onpush }));
     const push = screen.getByRole("button", { name: "Push" });
     expect(push).toHaveAttribute("aria-disabled", "true");
+    await fireEvent.focus(push);
     expect(push).toHaveAccessibleDescription("No profile.");
     await fireEvent.click(push);
     expect(onpush).not.toHaveBeenCalled();
@@ -871,6 +895,7 @@ describe("History", () => {
     );
     const push = screen.getByRole("button", { name: "Push" });
     expect(push).toHaveAttribute("aria-disabled", "true");
+    await fireEvent.focus(push);
     expect(push).toHaveAccessibleDescription("Identity does not match profile Work.");
     await fireEvent.click(push);
     expect(onpush).not.toHaveBeenCalled();
@@ -926,13 +951,14 @@ describe("History", () => {
     const marks = (container: HTMLElement) =>
       [...container.querySelectorAll("[data-fault]")].map((n) => n.getAttribute("data-fault"));
 
-    it("proteger-l-identite CA-20: a faulty commit to push blocks PushButton « Push 2 » with the reason and the list", () => {
+    it("proteger-l-identite CA-20: a faulty commit to push blocks PushButton « Push » with the reason and the list", async () => {
       render(
         History,
         props({ repository: { ...ahead2, profile: attached }, pushCheck, blocked: null }),
       );
-      const button = screen.getByRole("button", { name: "Push 2" });
+      const button = screen.getByRole("button", { name: "Push" });
       expect(button).toHaveAttribute("aria-disabled", "true");
+      await fireEvent.focus(button);
       expect(button).toHaveAccessibleDescription(reason);
       const list = screen.getByRole("list", { name: "Commits to push" });
       expect(list).toHaveTextContent("✕ author");
@@ -988,7 +1014,7 @@ describe("History", () => {
         props({ repository: { ...ahead2, profile: attached }, pushCheck: clean }),
       );
       expect(marks(container)).toEqual([]);
-      expect(screen.getByRole("button", { name: "Push 2" })).toHaveAttribute(
+      expect(screen.getByRole("button", { name: "Push" })).toHaveAttribute(
         "aria-disabled",
         "false",
       );

@@ -17,11 +17,51 @@ const pop = () => screen.getByRole("button", { name: "Pop" });
 const message = () => screen.getByRole("textbox", { name: "Stash message" });
 
 describe("StashButtons", () => {
-  it("preparer-un-commit CA-18: Pop is disabled when there is no stash, and says why", () => {
-    render(StashButtons, props({ popReason: "No stash" }));
-    expect(pop()).toBeDisabled();
-    expect(pop()).toHaveAttribute("title", "No stash");
-    expect(stash()).toBeEnabled();
+  /** Désactivé, focalisable, sans `title` : la raison est une infobulle au survol et au focus clavier. */
+  async function expectReason(button: HTMLElement, reason: string) {
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    expect(button).not.toBeDisabled();
+    expect(button).not.toHaveAttribute("title");
+    expect(button.textContent).not.toContain(reason);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    await fireEvent.focus(button);
+    expect(screen.getByRole("tooltip")).toHaveTextContent(reason);
+    expect(button).toHaveAccessibleDescription(reason);
+    await fireEvent.blur(button);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    await fireEvent.mouseEnter(button.parentElement as HTMLElement);
+    expect(screen.getByRole("tooltip")).toHaveTextContent(reason);
+    await fireEvent.mouseLeave(button.parentElement as HTMLElement);
+  }
+
+  it("preparer-un-commit CA-34: Stash and Pop are square buttons with their label above a 24 px icon", () => {
+    render(StashButtons, props());
+    for (const button of [stash(), pop()]) {
+      expect(button.querySelector(".label")).toBeVisible();
+      expect(button.querySelector("svg")).toHaveAttribute("width", "24");
+      expect(button.querySelector("svg")).toHaveAttribute("stroke-width", "1.8");
+    }
+  });
+
+  it("preparer-un-commit CA-34: Pop without any stash says « No stash to pop. » in a tooltip and runs nothing", async () => {
+    const p = props({ popReason: "No stash to pop." });
+    render(StashButtons, p);
+    await expectReason(pop(), "No stash to pop.");
+    await fireEvent.click(pop());
+    expect(p.onpop).not.toHaveBeenCalled();
+    expect(stash()).toHaveAttribute("aria-disabled", "false");
+  });
+
+  it("preparer-un-commit CA-34: an operation in progress disables Stash and Pop with « Operation in progress. », no click runs anything", async () => {
+    const p = props({ operationBlocked: true });
+    render(StashButtons, p);
+    await expectReason(stash(), "Operation in progress.");
+    await expectReason(pop(), "Operation in progress.");
+    await fireEvent.click(stash());
+    await fireEvent.click(pop());
+    expect(p.onstash).not.toHaveBeenCalled();
+    expect(p.onpop).not.toHaveBeenCalled();
+    expect(screen.queryByRole("textbox", { name: "Stash message" })).toBeNull();
   });
 
   it("preparer-un-commit CA-18: Pop asks for the stash it is told to take, or the last one without a name", async () => {
@@ -34,14 +74,25 @@ describe("StashButtons", () => {
     expect(p.onpop).toHaveBeenLastCalledWith(null);
   });
 
-  it("preparer-un-commit CA-11: Stash is disabled on a clean tree and without any commit, with the reason", () => {
-    for (const reason of ["Working tree clean", "No commit yet"]) {
-      const { unmount } = render(StashButtons, props({ stashReason: reason }));
-      expect(stash()).toBeDisabled();
-      expect(stash()).toHaveAttribute("title", reason);
-      expect(pop()).toBeEnabled();
-      unmount();
-    }
+  it("preparer-un-commit CA-18: an active Pop tells in a tooltip which stash it takes", async () => {
+    const { rerender } = render(StashButtons, props({ popName: "stash@{2}" }));
+    await fireEvent.focus(pop());
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Pop stash@{2}");
+    await fireEvent.blur(pop());
+    await rerender({ popName: null });
+    await fireEvent.mouseEnter(pop().parentElement as HTMLElement);
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Pop the last stash");
+    expect(pop()).toHaveAttribute("aria-disabled", "false");
+  });
+
+  it("preparer-un-commit CA-34: Stash on a clean tree says « Nothing to stash. » in a tooltip and opens nothing", async () => {
+    const p = props({ stashReason: "Nothing to stash." });
+    render(StashButtons, p);
+    await expectReason(stash(), "Nothing to stash.");
+    await fireEvent.click(stash());
+    expect(screen.queryByRole("textbox", { name: "Stash message" })).toBeNull();
+    expect(p.onstash).not.toHaveBeenCalled();
+    expect(pop()).toHaveAttribute("aria-disabled", "false");
   });
 
   it("preparer-un-commit CA-17: Stash opens an optional message field; Enter stashes with the message, trimmed", async () => {
@@ -114,9 +165,9 @@ describe("StashButtons", () => {
     render(StashButtons, p);
     await fireEvent.click(stash());
     await fireEvent.keyDown(message(), { key: "Enter" });
-    expect(stash()).toBeDisabled();
-    expect(pop()).toBeDisabled();
+    expect(stash()).toHaveAttribute("aria-disabled", "true");
+    expect(pop()).toHaveAttribute("aria-disabled", "true");
     finish();
-    await waitFor(() => expect(pop()).toBeEnabled());
+    await waitFor(() => expect(pop()).toHaveAttribute("aria-disabled", "false"));
   });
 });

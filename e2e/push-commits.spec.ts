@@ -43,9 +43,11 @@ for (const size of sizes) {
 
     await open(page);
 
-    await expect(pushButton(page)).toHaveText("Push 2");
+    await expect(pushButton(page)).toHaveText("Push");
     await expect(pushButton(page)).toHaveAttribute("aria-disabled", "true");
     await expect(page.getByText(reason, { exact: true })).toBeVisible();
+    await pushButton(page).focus();
+    await expect(page.getByRole("tooltip")).toHaveText(reason);
     await expect(pushButton(page)).toHaveAccessibleDescription(reason);
     const items = commitList(page).getByRole("listitem");
     await expect(items).toHaveCount(2);
@@ -83,7 +85,7 @@ test("proteger-l-identite CA-20 : un committer fautif bloque Push avec son nom e
 
   await open(page);
 
-  await expect(pushButton(page)).toHaveText("Push 2");
+  await expect(pushButton(page)).toHaveText("Push");
   await expect(pushButton(page)).toHaveAttribute("aria-disabled", "true");
   await expect(
     page.getByText(
@@ -107,7 +109,7 @@ test("proteger-l-identite CA-20 : un auteur collègue au committer conforme ne b
 
   // Le classement est lu : « disponible » n'est pas l'état d'avant sa lecture.
   await expect(page.locator("[data-push-checked]")).toHaveCount(1);
-  await expect(pushButton(page)).toHaveText("Push 1");
+  await expect(pushButton(page)).toHaveText("Push");
   await expect(pushButton(page)).toHaveAttribute("aria-disabled", "false");
   await expect(commitList(page)).toHaveCount(0);
   await expect(page.locator("[data-fault]")).toHaveCount(0);
@@ -152,8 +154,8 @@ test("proteger-l-identite CA-26 : un commit fait au terminal avec une autre adre
   const repo = prepare();
   await open(page);
   await expect(pushButton(page)).toHaveAttribute("aria-disabled", "true");
-  await expect(page.getByText("Nothing to push.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Push 1" })).toHaveCount(0);
+  await pushButton(page).focus();
+  await expect(page.getByRole("tooltip")).toHaveText("Nothing to push.");
   const remote = originDevelop(repo);
 
   // Au terminal : le dépôt est conforme (Octogit y a écrit Work), le commit vient d'une autre adresse.
@@ -169,14 +171,11 @@ test("proteger-l-identite CA-26 : un commit fait au terminal avec une autre adre
   );
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
 
-  await expect(pushButton(page)).toHaveText("Push 1");
+  await expect(pushButton(page)).toHaveText("Push");
   await expect(pushButton(page)).toHaveAttribute("aria-disabled", "true");
-  await expect(
-    page.getByText(
-      "1 of 1 commits committed as Jag Work <jag@perso.fr>. Profile Work expects Jag Work <jag@work.fr>.",
-      { exact: true },
-    ),
-  ).toBeVisible();
+  await expect(page.locator("#push-reason")).toHaveText(
+    "1 of 1 commits committed as Jag Work <jag@perso.fr>. Profile Work expects Jag Work <jag@work.fr>.",
+  );
   await expect(page.locator("[data-node] [data-fault=committer]")).toHaveCount(1);
   await pushButton(page).click({ force: true });
   expect(originDevelop(repo)).toBe(remote);

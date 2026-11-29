@@ -76,13 +76,11 @@ for (const size of sizes) {
     ws.rememberRecent([repo]);
     ws.rememberSyncAction("pull_ff_only");
     await page.goto(ws.urlWithFetchInterval(3_600_000));
-    await expect(
-      sync(page).getByRole("button", { name: "Pull (fast-forward only)" }),
-    ).toBeVisible();
+    await expect(sync(page).getByRole("button", { name: "Pull", exact: true })).toBeVisible();
     makeDirty(repo, false);
     const before = state(repo);
 
-    await sync(page).getByRole("button", { name: "Pull (fast-forward only)" }).click();
+    await sync(page).getByRole("button", { name: "Pull", exact: true }).click();
 
     await expect(page.getByRole("alert")).toHaveText(
       "Commit or stash your changes before pulling.",

@@ -2,18 +2,36 @@
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import GitBranch from "@lucide/svelte/icons/git-branch";
   import GitBranchPlus from "@lucide/svelte/icons/git-branch-plus";
+  import type { Snippet } from "svelte";
   import type { RefView } from "../bindings";
+  import ActionSquare from "./ActionSquare.svelte";
 
   /**
-   * Actions globales du dépôt : pour l'instant le sélecteur de branche (liste filtrable des branches locales et
-   * des `origin/…`, choix = checkout). Les autres boutons de l'en-tête de `History` ne sont pas déplacés ici.
+   * `Toolbar` en deux lignes. Ligne 1 : `repo` (sélecteur de dépôt), le sélecteur de branche (liste filtrable des
+   * branches locales et des `origin/…`, choix = checkout), puis à droite `status`. Ligne 2 : les cinq carrés
+   * d'action centrés, `before` (Fetch / Pull, Push), Branch, `after` (Stash, Pop), et `search` à droite.
    */
   let {
     refs,
     onselect,
     onbranch,
     operationBlocked = false,
+    repo,
+    status,
+    before,
+    after,
+    search,
   }: {
+    /** Ligne 1, avant le sélecteur de branche. */
+    repo?: Snippet;
+    /** Ligne 1, à droite : fraîcheur du fetch, avance / retard, profil, thème. */
+    status?: Snippet;
+    /** Ligne 2, avant Branch : Fetch / Pull, Push. */
+    before?: Snippet;
+    /** Ligne 2, après Branch : Stash, Pop. */
+    after?: Snippet;
+    /** Ligne 2, à droite des carrés. */
+    search?: Snippet;
     /** Un merge, un rebase, un cherry-pick ou un revert est en cours : sélecteur (checkout) et Branch désactivés. */
     operationBlocked?: boolean;
     refs: RefView[];
@@ -92,85 +110,141 @@
 
 <svelte:window {onpointerdown} />
 
-<div class="toolbar" bind:this={host}>
-  <button
-    type="button"
-    class="trigger"
-    bind:this={trigger}
-    disabled={operationBlocked}
-    title={operationBlocked ? "Operation in progress." : undefined}
-    aria-haspopup="listbox"
-    aria-expanded={open}
-    aria-label="Switch branch: {current ?? 'no branch'}"
-    onclick={() => (open ? close(false) : show())}
-  >
-    <GitBranch size={16} strokeWidth={1.8} aria-hidden="true" />
-    <span class="current">{current ?? "No branch"}</span>
-    <ChevronDown size={16} strokeWidth={1.8} aria-hidden="true" />
-  </button>
-  <button
-    type="button"
-    class="trigger branch"
-    data-branch-button
-    disabled={current === null || operationBlocked}
-    title={operationBlocked ? "Operation in progress." : undefined}
-    onclick={() => {
-      close(false);
-      if (!operationBlocked) onbranch?.();
-    }}
-  >
-    <GitBranchPlus size={16} strokeWidth={1.8} aria-hidden="true" />
-    <span>Branch</span>
-  </button>
-  {#if open}
-    <div class="popover">
-      <input
-        type="text"
-        role="combobox"
-        aria-label="Filter branches"
-        aria-expanded="true"
-        aria-controls="branch-options"
-        aria-activedescendant={matches[active] === undefined
-          ? undefined
-          : `branch-option-${active}`}
-        autocomplete="off"
-        spellcheck="false"
-        placeholder="Filter branches"
-        use:focusOnMount
-        value={filter}
-        oninput={(event) => {
-          filter = event.currentTarget.value;
-          active = 0;
+<div class="toolbar">
+  <div class="row1">
+    {@render repo?.()}
+    <div class="branches" bind:this={host}>
+      <button
+        type="button"
+        class="trigger"
+        bind:this={trigger}
+        disabled={operationBlocked}
+        title={operationBlocked ? "Operation in progress." : undefined}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-label="Switch branch: {current ?? 'no branch'}"
+        onclick={() => {
+          if (operationBlocked) return;
+          if (open) close(false);
+          else show();
         }}
-        {onkeydown}
-      />
-      <div class="options" id="branch-options" role="listbox" aria-label="Branches">
-        {#each matches as name, i (name)}
-          <button
-            type="button"
-            role="option"
-            id="branch-option-{i}"
-            class="option"
-            class:active={i === active}
-            aria-selected={i === active}
-            tabindex="-1"
-            onclick={() => choose(name)}>{name}</button
-          >
-        {:else}
-          <p class="empty">No matching branch</p>
-        {/each}
-      </div>
+      >
+        <GitBranch size={16} strokeWidth={1.8} aria-hidden="true" />
+        <span class="current">{current ?? "No branch"}</span>
+        <ChevronDown size={16} strokeWidth={1.8} aria-hidden="true" />
+      </button>
+      {#if open}
+        <div class="popover">
+          <input
+            type="text"
+            role="combobox"
+            aria-label="Filter branches"
+            aria-expanded="true"
+            aria-controls="branch-options"
+            aria-activedescendant={matches[active] === undefined
+              ? undefined
+              : `branch-option-${active}`}
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="Filter branches"
+            use:focusOnMount
+            value={filter}
+            oninput={(event) => {
+              filter = event.currentTarget.value;
+              active = 0;
+            }}
+            {onkeydown}
+          />
+          <div class="options" id="branch-options" role="listbox" aria-label="Branches">
+            {#each matches as name, i (name)}
+              <button
+                type="button"
+                role="option"
+                id="branch-option-{i}"
+                class="option"
+                class:active={i === active}
+                aria-selected={i === active}
+                tabindex="-1"
+                onclick={() => choose(name)}>{name}</button
+              >
+            {:else}
+              <p class="empty">No matching branch</p>
+            {/each}
+          </div>
+        </div>
+      {/if}
     </div>
-  {/if}
+    <div class="status">{@render status?.()}</div>
+  </div>
+  <div class="row2">
+    <div class="actions" role="group" aria-label="Actions">
+      {@render before?.()}
+      <ActionSquare
+        label="Branch"
+        data-branch-button
+        inactive={current === null || operationBlocked}
+        reason={operationBlocked ? "Operation in progress." : null}
+        onclick={() => {
+          close(false);
+          if (!operationBlocked) onbranch?.();
+        }}
+      >
+        {#snippet icon()}<GitBranchPlus size={24} strokeWidth={1.8} />{/snippet}
+      </ActionSquare>
+      {@render after?.()}
+    </div>
+    <div class="search">{@render search?.()}</div>
+  </div>
 </div>
 
 <style>
   .toolbar {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  /* Ligne 1 : dépôt, branche, puis à droite fraîcheur du fetch, avance / retard, profil, thème. */
+  .row1 {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  .status {
+    display: flex;
+    align-items: center;
+    flex: none;
+    gap: 16px;
+    margin-left: auto;
+  }
+
+  /* Ligne 2 : cinq carrés centrés, la recherche à droite. */
+  .row2 {
+    display: grid;
+    /* Colonnes latérales égales (`1fr` : au moins la largeur de la recherche), donc le groupe reste centré. */
+    grid-template-columns: 1fr auto 1fr;
+    align-items: start;
+  }
+
+  .actions {
+    grid-column: 2;
+    display: flex;
+    gap: 6px;
+  }
+
+  .search {
+    grid-column: 3;
+    justify-self: end;
+    margin-left: 8px;
+    align-self: center;
+  }
+
+  .branches {
     position: relative;
     display: inline-flex;
     flex: none;
-    gap: 8px;
-    align-items: center;
   }
 
   .trigger:disabled {

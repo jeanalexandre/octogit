@@ -13,7 +13,9 @@ const sizes = [
 ];
 
 const fetchAll = (page: Page) =>
-  page.getByRole("group", { name: "Synchronize" }).getByRole("button", { name: "Fetch All" });
+  page
+    .getByRole("group", { name: "Synchronize" })
+    .getByRole("button", { name: "Fetch", exact: true });
 const toasts = (page: Page) =>
   page.getByRole("list", { name: "Notifications" }).getByRole("listitem");
 const closeButton = (page: Page) => page.getByRole("button", { name: "Close notification" });

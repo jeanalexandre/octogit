@@ -25,7 +25,7 @@ const switcher = (page: Page) => page.getByRole("button", { name: /Switch branch
 const branchButton = (page: Page) => page.getByRole("button", { name: "Branch", exact: true });
 const stashButton = (page: Page) => page.getByRole("button", { name: "Stash", exact: true });
 const popButton = (page: Page) => page.getByRole("button", { name: "Pop", exact: true });
-const syncButton = (page: Page) => page.getByRole("button", { name: /Fetch All/ });
+const syncButton = (page: Page) => page.getByRole("button", { name: "Fetch", exact: true });
 const pushButton = (page: Page) => page.getByRole("button", { name: /^Push/ });
 const item = (page: Page, name: RegExp) => page.getByRole("menuitem", { name });
 /** Retour dans la fenêtre d'Octogit après un geste du terminal. */
@@ -48,9 +48,11 @@ async function expectHeaderBlocked(page: Page) {
   await expect(switcher(page)).toBeDisabled();
   await expect(branchButton(page)).toBeDisabled();
   await expect(stashButton(page)).toBeDisabled();
-  await expect(stashButton(page)).toHaveAttribute("title", REASON);
+  await stashButton(page).focus();
+  await expect(page.getByRole("tooltip")).toHaveText(REASON);
   await expect(popButton(page)).toBeDisabled();
-  await expect(popButton(page)).toHaveAttribute("title", REASON);
+  await popButton(page).focus();
+  await expect(page.getByRole("tooltip")).toHaveText(REASON);
   await expect(syncButton(page)).toHaveAttribute("aria-disabled", "true");
   await expect(pushButton(page)).toHaveAttribute("aria-disabled", "true");
 }
@@ -59,8 +61,10 @@ async function expectHeaderBlocked(page: Page) {
 async function expectHeaderActive(page: Page) {
   await expect(switcher(page)).toBeEnabled();
   await expect(branchButton(page)).toBeEnabled();
-  await expect(stashButton(page)).not.toHaveAttribute("title", REASON);
-  await expect(popButton(page)).not.toHaveAttribute("title", REASON);
+  await stashButton(page).focus();
+  await expect(page.getByRole("tooltip")).not.toHaveText(REASON);
+  await popButton(page).focus();
+  await expect(page.getByRole("tooltip")).not.toHaveText(REASON);
   await expect(syncButton(page)).toHaveAttribute("aria-disabled", "false");
 }
 

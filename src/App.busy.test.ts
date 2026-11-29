@@ -102,7 +102,7 @@ beforeEach(() => {
   });
 });
 
-const fetchAll = () => screen.getByRole("button", { name: /Fetch All|Fetching/ });
+const fetchAll = () => screen.getByRole("button", { name: /^(Fetch|Fetching…)$/ });
 const push = () => screen.getByRole("button", { name: /^(Push|Pushing)/ });
 
 describe("App, liste des remotes de PushButton", () => {
@@ -159,7 +159,7 @@ describe("App, état « offline » de FetchStatus", () => {
       error: { kind: "offline", message: "Could not resolve host." },
     };
     render(App);
-    await screen.findByRole("button", { name: "Fetch All" });
+    await screen.findByRole("button", { name: "Fetch" });
     await fireEvent.click(fetchAll());
     await screen.findByText(/offline — retrying every minute/);
 
@@ -168,7 +168,7 @@ describe("App, état « offline » de FetchStatus", () => {
       error: { kind: "failed", message: "Permission denied (publickey)." },
     };
     delete commandMock.fns.fetchAllRepository;
-    await fireEvent.click(await screen.findByRole("button", { name: "Fetch All" }));
+    await fireEvent.click(await screen.findByRole("button", { name: "Fetch" }));
     await waitFor(() => expect(screen.queryByText(/offline — retrying/)).toBeNull());
   });
 });
@@ -177,7 +177,7 @@ describe("App, SyncButton et PushButton occupés", () => {
   it("synchroniser CA-19 : pendant un Fetch All, un clic sur Push ne lance rien, et Push n'affiche pas l'état en cours", async () => {
     const slow = pending("fetchAllRepository");
     render(App);
-    await screen.findByRole("button", { name: "Push 2" });
+    await screen.findByRole("button", { name: "Push" });
 
     await fireEvent.click(fetchAll());
     await waitFor(() => expect(fetchAll()).toHaveTextContent("Fetching…"));
@@ -185,11 +185,11 @@ describe("App, SyncButton et PushButton occupés", () => {
 
     expect(commandMock.fns.pushRepository).toBeUndefined();
     expect(commandMock.fns.listPushRemotes).toBeUndefined();
-    expect(push()).toHaveTextContent("Push 2");
+    expect(push()).toHaveTextContent(/^Push$/);
     expect(push()).not.toHaveTextContent("Pushing");
 
     slow.release({ status: "ok", data: null });
-    await waitFor(() => expect(fetchAll()).toHaveTextContent("Fetch All"));
+    await waitFor(() => expect(fetchAll()).toHaveTextContent(/^Fetch$/));
     await fireEvent.click(push());
     await waitFor(() => expect(commandMock.fns.pushRepository).toHaveBeenCalledTimes(1));
   });
@@ -198,11 +198,9 @@ describe("App, SyncButton et PushButton occupés", () => {
     commandMock.defaults.getSyncAction = "pullFfOnly";
     const slow = pending("pullRepository");
     render(App);
-    await screen.findByRole("button", { name: "Push 2" });
+    await screen.findByRole("button", { name: "Push" });
 
-    await fireEvent.click(
-      screen.getByRole("button", { name: /Pull \(fast-forward only\)|Pulling/ }),
-    );
+    await fireEvent.click(screen.getByRole("button", { name: /^(Pull|Pulling…)$/ }));
     await screen.findByText("Pulling…");
     await fireEvent.click(push());
 
@@ -216,14 +214,14 @@ describe("App, SyncButton et PushButton occupés", () => {
   it("synchroniser CA-19 : pendant un Push, un clic sur Fetch All ou sur le Pull ne lance rien, et SyncButton n'affiche pas l'état en cours", async () => {
     const slow = pending("pushRepository");
     render(App);
-    await screen.findByRole("button", { name: "Push 2" });
+    await screen.findByRole("button", { name: "Push" });
 
     await fireEvent.click(push());
     await waitFor(() => expect(push()).toHaveTextContent("Pushing…"));
     await fireEvent.click(fetchAll());
 
     expect(commandMock.fns.fetchAllRepository).toBeUndefined();
-    expect(fetchAll()).toHaveTextContent("Fetch All");
+    expect(fetchAll()).toHaveTextContent(/^Fetch$/);
     expect(fetchAll()).not.toHaveTextContent("Fetching");
 
     slow.release({ status: "ok", data: repository });

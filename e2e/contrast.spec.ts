@@ -1,4 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { focusRingProblem, FIXTURE_IDENTITY, Workspace } from "./helpers";
 
 let ws: Workspace;
@@ -295,4 +297,34 @@ async function expectIconsContrast(scope: Locator, min: number) {
     const title = await icon.locator("xpath=..").getAttribute("title");
     expect(await contrast(icon, "stroke"), `icône ${title}`).toBeGreaterThanOrEqual(AA_GRAPHIC);
   }
+}
+
+for (const appearance of APPEARANCES) {
+  test(`choisir-l-apparence CA-21 : les cinq carrés actifs de la Toolbar en ${name(appearance)}, libellé de 10 px à 4,5:1 et icône de 24 px à 3:1 sur le fond du bouton`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1500, height: 900 });
+    // Les cinq carrés actifs : commits à pousser, un stash, puis un arbre sale.
+    const repo = ws.pushRepo("ahead");
+    ws.attachWork(repo, FIXTURE_IDENTITY);
+    writeFileSync(join(repo, "parked.txt"), "parked\n");
+    ws.git(repo, "stash", "push", "-u", "-m", "parked");
+    writeFileSync(join(repo, "dirty.txt"), "dirty\n");
+    ws.rememberAppearance(appearance);
+    ws.rememberRecent([repo]);
+    await page.goto(ws.urlWithFetchInterval(3_600_000));
+    const actions = page.getByRole("group", { name: "Actions" });
+    for (const label of ["Fetch", "Push", "Branch", "Stash", "Pop"]) {
+      const button = actions.getByRole("button", { name: label, exact: true });
+      await expect(button).toHaveAttribute("aria-disabled", "false");
+      expect(
+        await contrast(button.locator(".label"), "text"),
+        `libellé de ${label}`,
+      ).toBeGreaterThanOrEqual(AA_TEXT);
+      expect(
+        await contrast(button.locator("svg"), "stroke"),
+        `icône de ${label}`,
+      ).toBeGreaterThanOrEqual(AA_GRAPHIC);
+    }
+  });
 }

@@ -15,7 +15,7 @@ const section = (page: Page, index: number) => sidebar(page).locator(".items").n
 const dialog = (page: Page) => page.getByRole("dialog");
 const ahead = (page: Page) => page.getByRole("group", { name: "Ahead and behind" });
 /** Nom de la branche courante dans l'en-tête, suivie ou non. */
-const headerBranch = (page: Page) => page.locator("header .sync .branch");
+const headerBranch = (page: Page) => page.getByRole("button", { name: /^Switch branch: / });
 
 async function open(page: Page, repo: string) {
   ws.rememberLastRepository(repo);
@@ -183,7 +183,7 @@ for (const gesture of ["double-clic", "sélecteur", "clic droit"] as const) {
     expect(ws.git(repo, "rev-parse", "--abbrev-ref", "spike/gix@{upstream}")).toBe(
       "origin/spike/gix",
     );
-    await expect(ahead(page)).toContainText("spike/gix");
+    await expect(headerBranch(page)).toHaveText("spike/gix");
     await expect(ahead(page).getByLabel("0 commits ahead")).toBeVisible();
     await expect(ahead(page).getByLabel("0 commits behind")).toBeVisible();
     expectSafe(repo, before);

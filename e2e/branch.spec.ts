@@ -132,7 +132,7 @@ test("gerer-les-branches CA-8 : Branch ouvre la saisie à la place de la RefLabe
   expect(() => ws.git(repo, "rev-parse", "--abbrev-ref", "feature/graph@{upstream}")).toThrow();
   expect(ws.git(repo, "status", "--porcelain")).toBe(status);
   await expect(page.locator("header .sync")).toContainText("Not published");
-  await expect(page.locator("header .sync .branch")).toHaveText("feature/graph");
+  await expect(page.getByRole("button", { name: "Switch branch: feature/graph" })).toBeVisible();
   await expect(field(page)).toHaveCount(0);
   expectSafe(repo, before);
 });

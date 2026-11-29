@@ -790,10 +790,10 @@
     repository.commits.length === 0
       ? "No commit yet"
       : (changedFiles ?? 0) === 0
-        ? "Working tree clean"
+        ? "Nothing to stash."
         : null,
   );
-  const popReason = $derived(stashTargets.size === 0 ? "No stash" : null);
+  const popReason = $derived(stashTargets.size === 0 ? "No stash to pop." : null);
 
   // Des fichiers en conflit apparaissent (Pop ou Apply) : `WorkingChanges` les montre, quelle que soit la sélection.
   let lastConflicts = 0;
@@ -818,109 +818,107 @@
 <main class="history">
   <header>
     <h1 class="visually-hidden">{repository.name}</h1>
-    <RepoPicker
-      {recent}
-      current={repository.path}
-      currentProfile={repository.profile ?? null}
-      {profiles}
-      {onopen}
-      {onchoose}
-      {onclone}
-      {onswitchprofile}
-      {operationBlocked}
-    />
     <Toolbar
       refs={repository.refs}
       onselect={(name) => oncheckout?.(name)}
       onbranch={() => current && startBranch(current.target, "toolbar")}
       {operationBlocked}
-    />
-    <span class="path">{repository.path}</span>
-    <div class="end">
-      <StashButtons
-        {stashReason}
-        {popReason}
-        popName={selectedStash?.name ?? null}
-        {operationBlocked}
-        onstash={async (message) => onstash?.(message)}
-        onpop={async (name) => onpopstash?.(name)}
-      />
-      <ProfileBadge
-        profile={repository.profile ?? null}
-        {profiles}
-        manual={manualProfile}
-        onchoose={onchooseprofile}
-        onreset={onresetprofile}
-        onedit={oneditprofiles}
-        onfix={async () => onfixidentity?.()}
-      />
-      <FetchStatus {lastFetched} offline={fetchOffline} />
-      <SyncButton
-        action={syncAction}
-        busy={syncing}
-        published={current?.upstream != null}
-        notice={syncNotice}
-        {operationBlocked}
-        onrun={() => onsync?.()}
-        onchoose={onsyncaction}
-      />
-      <PushButton
-        ahead={current?.ahead ?? 0}
-        published={current === undefined || current.upstream != null}
-        busy={pushing}
-        {operationBlocked}
-        notice={pushNotice}
-        {blocked}
-        noProfile={!repository.profile}
-        check={pushCheck}
-        fixing={fixingCommits}
-        {rewrite}
-        onforce={() => onforcepush?.()}
-        onrun={() => onpush?.()}
-        remotes={pushRemotes}
-        onchooseremote={(remote) => onpushremote?.(remote)}
-        oncancelremote={() => oncancelpushremote?.()}
-        onfix={() => onfixcommits?.()}
-      />
-      {#if tracking}
-        <span class="sync" role="group" aria-label="Ahead and behind">
-          <span class="branch">{tracking.name}</span>
-          <span aria-label="{tracking.ahead} commits ahead">{tracking.ahead}↑</span>
-          <span aria-label="{tracking.behind} commits behind">{tracking.behind}↓</span>
-        </span>
-      {:else if current}
-        <span class="sync">
-          <span class="branch">{current.name}</span>
-          <span>Not published</span>
-        </span>
-      {/if}
-    </div>
-  </header>
-
-  <!-- Seconde ligne de l'en-tête : la première est pleine à 1 280 px, la recherche ne doit pas lui prendre de place. -->
-  <div class="searchbar">
-    <SearchBox
-      bind:this={searchBox}
-      value={query}
-      total={settled.query === "" || settled.query !== query.trim() ? null : results.length}
-      position={results.length === 0 ? 0 : active + 1}
-      {matchesOnly}
-      oninput={typeSearch}
-      onnext={() => stepSearch(1)}
-      onprevious={() => stepSearch(-1)}
-      onmatchesonly={(checked) => (matchesOnly = checked)}
-    />
-    <span class="appearance"
-      ><ThemeSwitch
-        {theme}
-        {palette}
-        {halo}
-        onchange={onthemechange}
-        {onpalettechange}
-        {onhalochange}
-      /></span
     >
-  </div>
+      {#snippet repo()}
+        <RepoPicker
+          {recent}
+          current={repository.path}
+          currentProfile={repository.profile ?? null}
+          {profiles}
+          {onopen}
+          {onchoose}
+          {onclone}
+          {onswitchprofile}
+          {operationBlocked}
+        />
+      {/snippet}
+      {#snippet status()}
+        <FetchStatus {lastFetched} offline={fetchOffline} />
+        {#if tracking}
+          <span class="sync" role="group" aria-label="Ahead and behind">
+            <span aria-label="{tracking.ahead} commits ahead">↑{tracking.ahead}</span>
+            <span aria-label="{tracking.behind} commits behind">↓{tracking.behind}</span>
+          </span>
+        {:else if current}
+          <span class="sync">Not published</span>
+        {/if}
+        <ProfileBadge
+          profile={repository.profile ?? null}
+          {profiles}
+          manual={manualProfile}
+          onchoose={onchooseprofile}
+          onreset={onresetprofile}
+          onedit={oneditprofiles}
+          onfix={async () => onfixidentity?.()}
+        />
+        <ThemeSwitch
+          {theme}
+          {palette}
+          {halo}
+          onchange={onthemechange}
+          {onpalettechange}
+          {onhalochange}
+        />
+      {/snippet}
+      {#snippet before()}
+        <SyncButton
+          action={syncAction}
+          busy={syncing}
+          published={current?.upstream != null}
+          notice={syncNotice}
+          {operationBlocked}
+          onrun={() => onsync?.()}
+          onchoose={onsyncaction}
+        />
+        <PushButton
+          ahead={current?.ahead ?? 0}
+          published={current === undefined || current.upstream != null}
+          busy={pushing}
+          {operationBlocked}
+          notice={pushNotice}
+          {blocked}
+          noProfile={!repository.profile}
+          check={pushCheck}
+          fixing={fixingCommits}
+          {rewrite}
+          onforce={() => onforcepush?.()}
+          onrun={() => onpush?.()}
+          remotes={pushRemotes}
+          onchooseremote={(remote) => onpushremote?.(remote)}
+          oncancelremote={() => oncancelpushremote?.()}
+          onfix={() => onfixcommits?.()}
+        />
+      {/snippet}
+      {#snippet after()}
+        <StashButtons
+          {stashReason}
+          {popReason}
+          popName={selectedStash?.name ?? null}
+          {operationBlocked}
+          onstash={async (message) => onstash?.(message)}
+          onpop={async (name) => onpopstash?.(name)}
+        />
+      {/snippet}
+      {#snippet search()}
+        <SearchBox
+          bind:this={searchBox}
+          value={query}
+          total={settled.query === "" || settled.query !== query.trim() ? null : results.length}
+          position={results.length === 0 ? 0 : active + 1}
+          {matchesOnly}
+          oninput={typeSearch}
+          onnext={() => stepSearch(1)}
+          onprevious={() => stepSearch(-1)}
+          onmatchesonly={(checked) => (matchesOnly = checked)}
+        />
+      {/snippet}
+    </Toolbar>
+  </header>
 
   {#if error}
     <p class="error" role="alert">{error}</p>
@@ -1050,25 +1048,9 @@
   }
 
   header {
-    display: flex;
-    align-items: baseline;
-    gap: 12px;
     padding: 12px 16px;
     background: var(--surface-raised);
     border-bottom: 1px solid var(--border);
-  }
-
-  .searchbar {
-    display: flex;
-    align-items: center;
-    padding: 6px 16px;
-    background: var(--surface-raised);
-    border-bottom: 1px solid var(--border);
-  }
-
-  .appearance {
-    margin-left: auto;
-    padding-left: 16px;
   }
 
   .visually-hidden {
@@ -1097,49 +1079,13 @@
     color: var(--ink);
   }
 
-  .path {
-    /* Le chemin cède la place aux boutons : coupé par « … » plutôt que de faire passer l'en-tête à la ligne. */
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    color: var(--muted);
-    font-family: ui-monospace, "SF Mono", monospace;
-    font-size: 12px;
-  }
-
-  .end {
-    display: flex;
-    align-items: baseline;
-    flex: none;
-    gap: 16px;
-    margin-left: auto;
-  }
-
-  header:has(:global([data-push-commits])) {
-    flex-wrap: wrap;
-    row-gap: 8px;
-  }
-
-  /* Avec la liste des commits à pousser, le groupe se dissout dans l'en-tête qui passe à la ligne. */
-  .end:has(:global([data-push-commits])) {
-    display: contents;
-  }
-
-  .end:has(:global([data-push-commits])) > :first-child {
-    margin-left: auto;
-  }
-
+  /* Avance / retard (« ↑2 ↓3 ») ou « Not published », en ligne 1 de la `Toolbar`. */
   .sync {
     display: inline-flex;
     gap: 8px;
     font-size: 13px;
     font-weight: 600;
-  }
-
-  .sync .branch {
-    color: var(--muted);
-    font-weight: 400;
+    white-space: nowrap;
   }
 
   .body {

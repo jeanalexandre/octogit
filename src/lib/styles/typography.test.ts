@@ -19,12 +19,10 @@ it("CommitNode: initials are at least 12px, in a 24px circle, filled with white 
   expect(node).not.toContain("on-brand");
 });
 
-it("History: commit summary 14px, repository path in SF Mono 12px", () => {
+it("History: commit summary 14px, no repository path in the header (S-78, decision 3a)", () => {
   const svelte = read("src/lib/screens/History.svelte");
   const summary =
     read("src/lib/components/CommitGraph.svelte").match(/\.summary\s*{[^}]*}/)?.[0] ?? "";
   expect(summary).toMatch(/font-size:\s*14px/);
-  const path = svelte.match(/\.path\s*{[^}]*}/)?.[0] ?? "";
-  expect(path).toMatch(/font-family:[^;]*SF Mono/);
-  expect(path).toMatch(/font-size:\s*12px/);
+  expect(svelte).not.toMatch(/class="path"/);
 });

@@ -173,9 +173,14 @@ test("explorer-l-historique CA-10 : l'avance 2 et le retard 3 sont lisibles sans
   await openRefs(page);
   const counters = page.getByRole("group", { name: "Ahead and behind" });
   await expect(counters).toBeVisible();
-  await expect(counters.getByLabel("2 commits ahead")).toHaveText("2↑");
-  await expect(counters.getByLabel("3 commits behind")).toHaveText("3↓");
-  await expect(counters).toContainText("develop");
+  await expect(counters.getByLabel("2 commits ahead")).toHaveText("↑2");
+  await expect(counters.getByLabel("3 commits behind")).toHaveText("↓3");
+  await expect(counters).toHaveText(/^↑2\s*↓3$/);
+  // Ligne 1 de la `Toolbar`, jamais sur le bouton Push.
+  await expect(
+    page.locator(".row1").getByRole("group", { name: "Ahead and behind" }),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Push", exact: true })).toHaveText("Push");
 });
 
 test("explorer-l-historique CA-24 : un clic sur un commit ouvre CommitDetail avec ses informations et ses fichiers", async ({

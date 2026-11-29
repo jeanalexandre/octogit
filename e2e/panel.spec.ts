@@ -171,7 +171,8 @@ for (const size of sizes) {
     await icon(page, "origin").click();
     await expect(pane(page, "origin")).toBeVisible();
     expect(await graphGeometry(page)).toEqual(before);
-    await page.locator("header .path").click();
+    // Un clic hors du volet, dans un espace libre de la ligne 2 de la `Toolbar`.
+    await page.locator("header .row2").click({ position: { x: 20, y: 20 } });
     await expect(pane(page, "origin")).toHaveCount(0);
     expect(await graphGeometry(page)).toEqual(before);
   });

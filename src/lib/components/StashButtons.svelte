@@ -2,6 +2,7 @@
   import Archive from "@lucide/svelte/icons/archive";
   import ArchiveRestore from "@lucide/svelte/icons/archive-restore";
   import X from "@lucide/svelte/icons/x";
+  import ActionSquare from "./ActionSquare.svelte";
 
   /**
    * Stash (message optionnel, fichiers non suivis compris) et Pop (le stash sélectionné, sinon le dernier).
@@ -35,11 +36,16 @@
   let busy = $state(false);
   let failure: string | null = $state(null);
   let input: HTMLInputElement | undefined = $state();
-  let stashButton: HTMLButtonElement | undefined = $state();
+  let group: HTMLElement | undefined = $state();
 
   const OPERATION_REASON = "Operation in progress.";
   const stashOff = $derived(busy || operationBlocked || stashReason !== null);
   const popOff = $derived(busy || operationBlocked || popReason !== null);
+  /** Raison de l'infobulle : l'opération en cours passe avant la raison propre au bouton. */
+  const stashTip = $derived(operationBlocked ? OPERATION_REASON : stashReason);
+  const popTip = $derived(operationBlocked ? OPERATION_REASON : popReason);
+  /** Pop actif : l'infobulle dit quel stash il prend. */
+  const popHint = $derived(popName ? `Pop ${popName}` : "Pop the last stash");
 
   /** Une ligne : la sortie brute de Git n'est pas affichée ici. */
   function oneLine(e: unknown, fallback: string) {
@@ -55,7 +61,7 @@
   function close() {
     naming = false;
     message = "";
-    stashButton?.focus();
+    group?.querySelector<HTMLElement>("button")?.focus();
   }
 
   async function stash() {
@@ -102,27 +108,19 @@
   });
 </script>
 
-<span class="stash" role="group" aria-label="Stash">
-  <button
-    type="button"
-    bind:this={stashButton}
-    disabled={stashOff}
-    title={operationBlocked ? OPERATION_REASON : (stashReason ?? undefined)}
+<span class="stash" role="group" aria-label="Stash" bind:this={group}>
+  <ActionSquare
+    label="Stash"
+    inactive={stashOff}
+    reason={stashOff ? stashTip : null}
     aria-expanded={naming}
     onclick={open}
   >
-    <Archive size={16} strokeWidth={1.8} aria-hidden="true" />Stash
-  </button>
-  <button
-    type="button"
-    disabled={popOff}
-    title={operationBlocked
-      ? OPERATION_REASON
-      : (popReason ?? (popName ? `Pop ${popName}` : "Pop the last stash"))}
-    onclick={pop}
-  >
-    <ArchiveRestore size={16} strokeWidth={1.8} aria-hidden="true" />Pop
-  </button>
+    {#snippet icon()}<Archive size={24} strokeWidth={1.8} />{/snippet}
+  </ActionSquare>
+  <ActionSquare label="Pop" inactive={popOff} reason={popOff ? popTip : popHint} onclick={pop}>
+    {#snippet icon()}<ArchiveRestore size={24} strokeWidth={1.8} />{/snippet}
+  </ActionSquare>
   {#if naming || failure}
     <span class="pane">
       {#if naming}
@@ -152,8 +150,8 @@
   .stash {
     position: relative;
     display: inline-flex;
-    align-items: baseline;
-    gap: 8px;
+    align-items: center;
+    gap: 6px;
   }
 
   button {

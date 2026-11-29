@@ -61,6 +61,8 @@ for (const size of sizes) {
     await expect(badge(page)).toContainText("identity mismatch");
     await expect(pushButton(page)).toHaveAttribute("aria-disabled", "true");
     await expect(pushButton(page)).toHaveText("Push");
+    await pushButton(page).focus();
+    await expect(page.getByRole("tooltip")).toHaveText("Identity does not match profile Work.");
     await expect(pushButton(page)).toHaveAccessibleDescription(
       "Identity does not match profile Work.",
     );
@@ -100,11 +102,11 @@ test("proteger-l-identite CA-19 : après « Fix repository identity », Push est
 
   await panel(page).getByRole("button", { name: "Fix repository identity" }).click();
 
-  await expect(page.getByRole("button", { name: "Push 2" })).toHaveAttribute(
+  await expect(page.getByRole("button", { name: "Push", exact: true })).toHaveAttribute(
     "aria-disabled",
     "false",
   );
-  await page.getByRole("button", { name: "Push 2" }).click();
+  await page.getByRole("button", { name: "Push", exact: true }).click();
   await expect(
     page.getByRole("group", { name: "Ahead and behind" }).getByLabel("0 commits ahead"),
   ).toBeVisible();
@@ -127,6 +129,8 @@ for (const size of sizes) {
 
     await expect(badge(page)).toContainText("No profile");
     await expect(pushButton(page)).toHaveAttribute("aria-disabled", "true");
+    await pushButton(page).focus();
+    await expect(page.getByRole("tooltip")).toHaveText("No profile.");
     await expect(pushButton(page)).toHaveAccessibleDescription("No profile.");
     await expect(page.getByText(/force push/i)).toHaveCount(0);
     await summary(page).fill("feat: no profile");

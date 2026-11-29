@@ -77,7 +77,7 @@ test("synchroniser CA-15, CA-16 : un distant avanc√© par un autre clone, sans r√
   ws.rememberRecent([repo]);
   await page.goto(ws.urlWithFetchInterval(3_600_000));
   await expect(tracking(page).getByLabel("3 commits behind")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Push 2" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Push", exact: true })).toBeVisible();
   await expect(page.getByText(/force push/i)).toHaveCount(0);
 });
 

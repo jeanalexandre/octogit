@@ -134,7 +134,7 @@ test("synchroniser CA-24 : un push de branche ne pousse pas le tag, Push tag par
   ws.git(repo, "tag", "-a", "v2.0.1", "-m", "Annotated", "HEAD");
   await open(page, repo);
 
-  await page.getByRole("button", { name: "Push 2" }).click();
+  await page.getByRole("button", { name: "Push", exact: true }).click();
   await expect(
     page.getByRole("group", { name: "Ahead and behind" }).getByLabel("0 commits ahead"),
   ).toBeVisible();

@@ -59,7 +59,9 @@ describe("InteractiveRebase identité", () => {
     for (const reason of ["Identity does not match profile Work.", "No profile."]) {
       const { props, unmount } = open({ identityReason: reason });
       const start = screen.getByRole("button", { name: "Start rebase" });
-      expect(start).toBeDisabled();
+      expect(start).toHaveAttribute("aria-disabled", "true");
+      start.focus();
+      expect(await screen.findByRole("tooltip")).toHaveTextContent(reason);
       expect(start).toHaveAccessibleDescription(reason);
       await fireEvent.click(start);
       expect(props.onstart).not.toHaveBeenCalled();
@@ -256,37 +258,63 @@ describe("InteractiveRebase", () => {
   const startButton = () =>
     screen.getByRole("button", { name: /Start rebase/ }) as HTMLButtonElement;
 
-  it("nettoyer-une-branche CA-7: Start rebase is disabled with its reason when a squash is the first line, and active again once fixed", async () => {
-    open();
-    expect(startButton().disabled).toBe(false);
+  const off = () => startButton().getAttribute("aria-disabled") === "true";
+  const footerText = () => document.querySelector("footer")?.textContent ?? "";
+
+  it("nettoyer-une-branche CA-7: Start rebase is dimmed with its reason as a tooltip when a squash is the first line, and active again once fixed", async () => {
+    const { props } = open();
+    expect(off()).toBe(false);
     await press("Profile model", "s");
-    expect(startButton().disabled).toBe(true);
-    const reason = screen.getByText("The first commit cannot be squash or fixup.");
-    expect(startButton().getAttribute("aria-describedby")).toBe(reason.id);
-    await press("Profile model", "f");
-    expect(startButton().disabled).toBe(true);
-    await press("Profile model", "p");
+    expect(off()).toBe(true);
     expect(startButton().disabled).toBe(false);
-    expect(screen.queryByText("The first commit cannot be squash or fixup.")).toBeNull();
+    expect(footerText()).not.toContain("squash or fixup");
+    await fireEvent.mouseEnter(startButton().parentElement!);
+    expect(screen.getByRole("tooltip")).toHaveTextContent(
+      "A squash or fixup cannot be the first line.",
+    );
+    await fireEvent.mouseLeave(startButton().parentElement!);
+    startButton().focus();
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      "A squash or fixup cannot be the first line.",
+    );
+    expect(startButton()).toHaveAccessibleDescription(
+      "A squash or fixup cannot be the first line.",
+    );
+    await fireEvent.click(startButton());
+    expect(props.onstart).not.toHaveBeenCalled();
+    await press("Profile model", "f");
+    expect(off()).toBe(true);
+    await press("Profile model", "p");
+    startButton().focus();
+    expect(off()).toBe(false);
+    expect(screen.queryByRole("tooltip")).toBeNull();
   });
 
-  it("nettoyer-une-branche CA-7: an empty reword message or an empty combined message disables Start rebase with a reason", async () => {
-    open();
+  it("nettoyer-une-branche CA-7: an empty reword or squash message dims Start rebase with « A message is empty. » as a tooltip", async () => {
+    const { props } = open();
     await press("wip ssh", "r");
     const field = within(rowOf("wip ssh")).getByRole("textbox", { name: "New message" });
     await fireEvent.input(field, { target: { value: "   " } });
-    expect(startButton().disabled).toBe(true);
-    expect(screen.getByText("A new message is empty.")).toBeTruthy();
+    expect(off()).toBe(true);
+    startButton().focus();
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("A message is empty.");
+    expect(screen.getAllByText("A message is empty.")).toHaveLength(1);
+    await fireEvent.click(startButton());
+    expect(props.onstart).not.toHaveBeenCalled();
     await fireEvent.input(field, { target: { value: "wip ssh 2" } });
-    expect(startButton().disabled).toBe(false);
+    expect(off()).toBe(false);
+    expect(screen.queryByRole("tooltip")).toBeNull();
 
     await press("fix typo", "s");
     const combined = screen.getByRole("textbox", { name: "Combined message" });
     await fireEvent.input(combined, { target: { value: "" } });
-    expect(startButton().disabled).toBe(true);
-    expect(screen.getByText("The combined message is empty.")).toBeTruthy();
+    expect(off()).toBe(true);
+    startButton().focus();
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("A message is empty.");
+    await fireEvent.click(startButton());
+    expect(props.onstart).not.toHaveBeenCalled();
     await fireEvent.input(combined, { target: { value: "One" } });
-    expect(startButton().disabled).toBe(false);
+    expect(off()).toBe(false);
   });
 
   it("nettoyer-une-branche CA-9: the alert gives the exact count, the remote and the branch, and is absent without pushed commits", () => {
@@ -350,16 +378,25 @@ describe("InteractiveRebase", () => {
     expect(screen.queryByText(/already pushed/)).toBeNull();
   });
 
-  it("nettoyer-une-branche CA-12: a refusal of Git shows its first line, nothing is finished and Start rebase is usable again", async () => {
-    const onstart = vi.fn(async () => {
-      throw "error: cannot rebase: You have unstaged changes.\nmore";
-    });
+  it("nettoyer-une-branche CA-17: a refused rebase leaves no line in the screen (the Toast is the parent's), nothing is finished and Start rebase is usable again", async () => {
+    const onstart = vi.fn(async (): Promise<RebaseEnd> => ({ refused: true }));
     open({ onstart });
     await fireEvent.click(startButton());
-    expect(
-      await screen.findByText("error: cannot rebase: You have unstaged changes."),
-    ).toBeTruthy();
+    expect(onstart).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(screen.queryByText("Rebase in progress…")).toBeNull());
+    expect(document.querySelector("footer [role='alert'], footer .failure")).toBeNull();
     expect(screen.queryByText(/Rebase complete/)).toBeNull();
     expect(startButton().disabled).toBe(false);
+    expect(off()).toBe(false);
+    await fireEvent.click(startButton());
+    expect(onstart).toHaveBeenCalledTimes(2);
+  });
+
+  it("nettoyer-une-branche CA-18: a finished rebase keeps its line « ✓ Rebase complete » in the footer (a status, not a Toast)", async () => {
+    open();
+    await fireEvent.click(startButton());
+    const line = await screen.findByText(/✓ Rebase complete · 5 → 5 commits\./);
+    expect(line.closest("footer")).not.toBeNull();
+    expect(line).toHaveAttribute("role", "status");
   });
 });

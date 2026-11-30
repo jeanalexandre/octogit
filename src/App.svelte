@@ -1606,10 +1606,10 @@
       const { path, plan } = menuPlan;
       // Une plage avec un merge est refusée au choix, `InteractiveRebase` ne s'ouvre pas (le cœur refuse aussi).
       if (plan.merge) {
-        checkoutNotice = {
-          path,
+        emit({
+          variant: "error",
           text: `Range contains a merge commit (${plan.merge}). Choose a later starting commit.`,
-        };
+        });
         return;
       }
       rebase = { path, plan, pushed: null };
@@ -1655,9 +1655,23 @@
       }
       await syncOperation(path);
       // « m » de « n → m commits » : relu de la branche réécrite, pas de l'aperçu.
-      const length = await commands.readRangeLength(path, plan.base);
-      if (length.status !== "ok") throw length.error;
-      return { conflict: false, produced: length.data };
+      // Le rebase a eu lieu : une longueur illisible n'est pas un refus, l'écran repasse sur le nombre composé.
+      const planned = entries.filter(
+        (e) => e.action !== "drop" && e.action !== "squash" && e.action !== "fixup",
+      ).length;
+      let produced = planned;
+      try {
+        const length = await commands.readRangeLength(path, plan.base);
+        if (length.status === "ok") produced = length.data;
+      } catch {
+        // Sans lecture, le nombre composé reste.
+      }
+      return { conflict: false, produced };
+    } catch (e) {
+      // Refus d'Octogit (modifications non commitées) ou de Git : un `Toast`, rien dans l'écran, aucun `Toast` de succès.
+      clearInterval(poll);
+      emitGitError(typeof e === "string" ? e : "The rebase failed.");
+      return { refused: true };
     } finally {
       clearInterval(poll);
       operationBusy = false;

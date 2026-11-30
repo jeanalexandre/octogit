@@ -154,6 +154,53 @@ test("gerer-les-branches CA-22 : un Rename refusé par Git est un Toast d'une li
   expect(state(repo)).toBe(before);
 });
 
+test("nettoyer-une-branche CA-17 : un rebase interactif refusé par Git avant sa première étape est un Toast d'une ligne avec Details, aucune ligne dans l'écran, rien n'a changé", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const repo = ws.repo("rebase-interactive");
+  ws.attachWork(repo, FIXTURE_IDENTITY);
+  // Un hook pre-rebase qui refuse : Git s'arrête avant la première étape (sa sortie brute porte deux lignes).
+  writeFileSync(
+    join(repo, ".git", "hooks", "pre-rebase"),
+    "#!/bin/sh\necho 'pre-rebase: refused by the test hook' >&2\nexit 1\n",
+    { mode: 0o755 },
+  );
+  ws.rememberLastRepository(repo);
+  await page.goto(ws.url);
+  await expect(graphRow(page, "Add profile list")).toBeVisible();
+  const before = state(repo);
+  const log = ws.git(repo, "log", "--all", "--format=%H %s");
+
+  await graphRow(page, "Add profile model").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Interactive rebase from here" }).click();
+  await page.getByRole("button", { name: "Start rebase" }).click();
+
+  const alert = toasts(page);
+  await expect(alert).toHaveCount(1);
+  await expect(alert.locator(".message")).toContainText("pre-rebase: refused by the test hook");
+  await expect(alert.locator(".message")).not.toContainText("The pre-rebase hook refused");
+  await expect(alert.locator("pre")).toHaveCount(0);
+  await details(page).click();
+  await expect(alert.locator("pre")).toContainText("The pre-rebase hook refused to rebase.");
+  await page.clock.fastForward(12_000);
+  await expect(toasts(page)).toHaveCount(1);
+  // Aucune ligne de message dans l'écran, qui reste ouvert, Start rebase utilisable.
+  const rebase = page.getByRole("region", { name: "Interactive rebase" });
+  await expect(rebase).toBeVisible();
+  await expect(rebase.getByRole("alert")).toHaveCount(0);
+  await expect(rebase.getByText("pre-rebase: refused by the test hook")).toHaveCount(0);
+  await expect(rebase.getByText(/Rebase complete/)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Start rebase" })).not.toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
+  expect(state(repo)).toBe(before);
+  expect(ws.git(repo, "log", "--all", "--format=%H %s")).toBe(log);
+  expect(existsSync(join(repo, ".git", "rebase-merge"))).toBe(false);
+  expect(existsSync(join(repo, ".git", "rebase-apply"))).toBe(false);
+});
+
 test("gerer-les-branches CA-22 : un « Delete local » refusé par Git est un Toast d'une ligne avec Details, rien n'a changé", async ({
   page,
 }) => {

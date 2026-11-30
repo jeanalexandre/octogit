@@ -133,13 +133,13 @@ export function setCombined(state: RebaseState, group: RebaseGroup, text: string
 export function startBlocker(state: RebaseState): string | null {
   const firstKept = state.lines.find((l) => l.action !== "drop");
   if (firstKept !== undefined && joins(firstKept.action)) {
-    return "The first commit cannot be squash or fixup.";
+    return "A squash or fixup cannot be the first line.";
   }
   for (const group of groupsOf(state)) {
     if (hasSquash(group)) {
-      if (trimmed(combinedMessage(state, group)) === "") return "The combined message is empty.";
+      if (trimmed(combinedMessage(state, group)) === "") return "A message is empty.";
     } else if (group.head.action === "reword" && trimmed(group.head.newMessage) === "") {
-      return "A new message is empty.";
+      return "A message is empty.";
     }
   }
   return null;
@@ -152,8 +152,12 @@ export type TodoEntry = {
   message: string | null;
 };
 
-/** Fin de Start rebase : un conflit (le rebase reste en cours), ou le nombre de commits produits, relu de la branche. */
-export type RebaseEnd = { conflict: true } | { conflict: false; produced: number };
+/**
+ * Fin de Start rebase : un conflit (le rebase reste en cours), le nombre de commits produits, relu de la branche, ou
+ * un refus (déjà signalé en `Toast` par le parent : l'écran n'affiche rien et Start rebase reste utilisable).
+ */
+export type RebaseEnd =
+  { conflict: true } | { conflict: false; produced: number } | { refused: true };
 
 /** La composition, dans l'ordre de la liste, telle que Git la reçoit ; les messages sont ceux de l'aperçu « After ». */
 export function todoEntries(state: RebaseState): TodoEntry[] {

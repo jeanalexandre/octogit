@@ -71,8 +71,24 @@ describe("RefContextMenu Interactive rebase disabled", () => {
       const p = props(overrides);
       render(RefContextMenu, p);
       expect(entry()).toHaveAttribute("aria-disabled", "true");
-      if (reason === null) expect(entry().querySelector(".reason")).toBeNull();
-      else expect(entry()).toHaveTextContent(reason);
+      expect(entry().querySelector(".reason")).toBeNull();
+      expect(entry()).toHaveTextContent(/^Interactive rebase from here$/);
+      expect(screen.queryByRole("tooltip")).toBeNull();
+      if (reason === null) {
+        await fireEvent.mouseEnter(entry().parentElement!);
+        entry().focus();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(screen.queryByRole("tooltip")).toBeNull();
+      } else {
+        // Survol : l'infobulle, puis départ du survol ; focus clavier : elle revient.
+        await fireEvent.mouseEnter(entry().parentElement!);
+        expect(screen.getByRole("tooltip")).toHaveTextContent(reason);
+        await fireEvent.mouseLeave(entry().parentElement!);
+        expect(screen.queryByRole("tooltip")).toBeNull();
+        entry().focus();
+        expect(await screen.findByRole("tooltip")).toHaveTextContent(reason);
+        expect(entry()).toHaveAccessibleDescription(reason);
+      }
       await fireEvent.click(entry());
       entry().focus();
       await fireEvent.keyDown(entry(), { key: "Enter" });
@@ -82,16 +98,20 @@ describe("RefContextMenu Interactive rebase disabled", () => {
     });
   }
 
-  it("nettoyer-une-branche CA-2: without a current branch the reason wins over the root commit, an operation in progress hides the reason", () => {
+  it("nettoyer-une-branche CA-2: without a current branch the reason wins over the root commit, an operation in progress hides the reason", async () => {
     const { unmount } = render(
       RefContextMenu,
       props({ currentBranch: null, rootCommit: true, onCurrentBranch: false }),
     );
-    expect(entry()).toHaveTextContent("No current branch.");
+    entry().focus();
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("No current branch.");
     unmount();
     render(RefContextMenu, props({ operationBlocked: true, rootCommit: true }));
     expect(entry()).toHaveAttribute("aria-disabled", "true");
     expect(entry().querySelector(".reason")).toBeNull();
+    entry().focus();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(screen.queryByRole("tooltip")).toBeNull();
   });
 
   it("nettoyer-une-branche CA-3: a commit of the current branch whose range holds a merge stays enabled (the refusal comes at the choice)", async () => {

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { FIXTURE_IDENTITY, Workspace } from "./helpers";
+import { FIXTURE_IDENTITY, toasts, Workspace } from "./helpers";
 
 let ws: Workspace;
 test.beforeEach(() => {
@@ -209,23 +209,41 @@ for (const size of sizes) {
     await openRebase(page);
     const start = page.getByRole("button", { name: /Start rebase/ });
     await expect(start).toBeVisible();
-    await expect(start).toBeEnabled();
+    await expect(start).not.toHaveAttribute("aria-disabled", "true");
+    const footer = page.getByRole("region", { name: "Interactive rebase" }).locator("footer");
     await pick(page, "Add profile model").click();
     await page.keyboard.press("s");
-    await expect(start).toBeDisabled();
-    await expect(page.getByText("The first commit cannot be squash or fixup.")).toBeVisible();
+    await expect(start).toHaveAttribute("aria-disabled", "true");
+    // Aucun texte de raison dans le pied ; l'infobulle au survol et au focus clavier.
+    await expect(footer.locator(".reason")).toHaveCount(0);
+    await start.hover();
+    await expect(page.getByRole("tooltip")).toHaveText(
+      "A squash or fixup cannot be the first line.",
+    );
+    await page.mouse.move(0, 0);
+    await expect(page.getByRole("tooltip")).toHaveCount(0);
+    await start.focus();
+    await expect(page.getByRole("tooltip")).toHaveText(
+      "A squash or fixup cannot be the first line.",
+    );
+    await start.click({ force: true });
+    await expect(page.getByText("Rebase in progress…")).toHaveCount(0);
+    await pick(page, "Add profile model").click();
     await page.keyboard.press("f");
-    await expect(start).toBeDisabled();
+    await expect(start).toHaveAttribute("aria-disabled", "true");
     await page.keyboard.press("p");
-    await expect(start).toBeEnabled();
-    await expect(page.getByText("The first commit cannot be squash or fixup.")).toHaveCount(0);
+    await expect(start).not.toHaveAttribute("aria-disabled", "true");
+    await start.hover();
+    await expect(page.getByRole("tooltip")).toHaveCount(0);
+    await page.mouse.move(0, 0);
     await pick(page, "wip ssh").click();
     await page.keyboard.press("r");
     await row(page, "wip ssh").getByRole("textbox", { name: "New message" }).fill("");
-    await expect(start).toBeDisabled();
-    await expect(page.getByText("A new message is empty.")).toBeVisible();
+    await expect(start).toHaveAttribute("aria-disabled", "true");
+    await start.focus();
+    await expect(page.getByRole("tooltip")).toHaveText("A message is empty.");
     await row(page, "wip ssh").getByRole("textbox", { name: "New message" }).fill("wip ssh 2");
-    await expect(start).toBeEnabled();
+    await expect(start).not.toHaveAttribute("aria-disabled", "true");
     const box = await start.boundingBox();
     expect(box!.x + box!.width).toBeLessThanOrEqual(size.width);
     expect(box!.y + box!.height).toBeLessThanOrEqual(size.height);
@@ -268,6 +286,8 @@ for (const size of sizes) {
 
     await page.getByRole("button", { name: /Start rebase/ }).click();
     await expect(page.getByText(/✓ Rebase complete · 6 → 3 commits\./)).toBeVisible();
+    // CA-18 : la ligne est dans l'écran, aucun `Toast`.
+    await expect(toasts(page)).toHaveCount(0);
     // Aucun éditeur ni fichier todo : rien n'est resté ouvert.
     expect(existsSync(join(repo, ".git", "rebase-merge"))).toBe(false);
     expect(existsSync(join(repo, ".git", "octogit-rebase-todo"))).toBe(false);
@@ -343,6 +363,7 @@ for (const size of sizes) {
     await expect(page.getByRole("region", { name: "Resolve conflicts" })).toBeVisible();
     await expect(banner).toContainText("Rebase in progress");
     await expect(banner).toContainText("2 / 8");
+    await expect(toasts(page)).toHaveCount(0);
     expect(existsSync(join(repo, ".git", "rebase-merge"))).toBe(true);
     // Décision 1 : à l'arrêt sur conflit, Abort est actif.
     const abort = banner.getByRole("button", { name: "Abort rebase" });

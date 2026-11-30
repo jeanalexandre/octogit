@@ -135,27 +135,27 @@ describe("rebasePlan", () => {
     expect(startBlocker(openState(commits))).toBeNull();
     for (const action of ["squash", "fixup"] as const) {
       let state = setAction(openState(commits), id(1), action);
-      expect(startBlocker(state)).toBe("The first commit cannot be squash or fixup.");
+      expect(startBlocker(state)).toBe("A squash or fixup cannot be the first line.");
       state = setAction(state, id(1), "pick");
       expect(startBlocker(state)).toBeNull();
     }
     // Un drop devant ne change rien : la première ligne gardée est encore un squash.
     let state = setAction(setAction(openState(commits), id(1), "drop"), id(2), "squash");
-    expect(startBlocker(state)).toBe("The first commit cannot be squash or fixup.");
+    expect(startBlocker(state)).toBe("A squash or fixup cannot be the first line.");
     state = swapLines(setAction(openState(commits), id(2), "squash"), id(2), -1);
-    expect(startBlocker(state)).toBe("The first commit cannot be squash or fixup.");
+    expect(startBlocker(state)).toBe("A squash or fixup cannot be the first line.");
   });
 
   it("nettoyer-une-branche CA-7: an empty reword message or an empty combined message gives a reason", () => {
     let state = setAction(openState(commits), id(2), "reword");
     state = setNewMessage(state, id(2), "  \n");
-    expect(startBlocker(state)).toBe("A new message is empty.");
+    expect(startBlocker(state)).toBe("A message is empty.");
     expect(startBlocker(setNewMessage(state, id(2), "wip ssh 2"))).toBeNull();
 
     let squashed = setAction(openState(commits), id(2), "squash");
     const group = groupsOf(squashed)[0];
     squashed = setCombined(squashed, group, "");
-    expect(startBlocker(squashed)).toBe("The combined message is empty.");
+    expect(startBlocker(squashed)).toBe("A message is empty.");
     expect(startBlocker(setCombined(squashed, group, "One"))).toBeNull();
   });
 

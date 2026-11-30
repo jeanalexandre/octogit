@@ -9,6 +9,11 @@
 - Jobs servis : J-7
 - Revue renforcée : non
 
+## Worktree
+- Chemin : `/Users/jaja/Dev/Perso/octogit-wt/S-86` ; branche `story/S-86` ; base `main` (d663171)
+- Environnement local : `.env.local` du worktree, créneau 1 : `OCTOGIT_PORT=1421`, `OCTOGIT_DATA_DIR=/Users/jaja/Dev/Perso/octogit-wt/S-86/.dev-data/slot-1`
+- Commandes : `pnpm --dir <chemin> <script>`, `git -C <chemin> …`, sans préfixe ni `cd`
+
 ## Objectif
 Montrer en infobulle (survol et focus clavier, contrôle atténué, sans texte ajouté) les raisons de « Interactive rebase from here » et de Start rebase désactivés, et faire émettre en `Toast` le refus d'une plage avec merge, le refus des modifications non commitées et les erreurs de Git du lancement, sans `Toast` de succès et en gardant la ligne « ✓ Rebase complete · n → m commits. » de l'écran.
 
@@ -73,7 +78,17 @@ Montrer en infobulle (survol et focus clavier, contrôle atténué, sans texte a
 - [ ] Verdict du reviewer : **validé**
 
 ## Journal
-- Référence : `<commit>`
+- Référence : `d66317172fc71529bcebfb81b43f4a2ffb79b142`
 
 | # | Agent | Résultat | Verdict |
 |---|---|---|---|
+| 1 | dev | terminé : 14 fichiers ; tests, lint, build, e2e liés verts ; écarts : raison d'identité de l'entrée gardée dans `span.reason` (règle S-91), `RebaseEnd` variante `refused`, CA-17 e2e par hook `pre-rebase` | - |
+| 1 | reviewer | `stories/S-86-revue-1.md` : 1 mineur (échec de `read_range_length` après rebase réussi) | validé |
+| 2 | dev | terminé : `App.svelte`, nouveau `src/App.rebase.test.ts` ; longueur illisible après rebase réussi : écran « terminé » sans Toast ; tests, lint, build, e2e liés verts | - |
+| 2 | reviewer | `stories/S-86-revue-2.md` : mineur 1 levé, aucun problème | validé |
+| fin | run de fin | `pnpm e2e` complet (710 tests) vert ; audit des dépendances non lancé (aucun fichier de verrouillage changé) | - |
+
+## Décisions de l'humain
+### Après la revue 1
+- Mineur 1 (échec de `read_range_length` après rebase réussi pris pour un refus) : traiter (d'office), passage 2.
+- Points « pour information » (pas de captures ; CA-17 par hook `pre-rebase`) : pris en compte (pour information).

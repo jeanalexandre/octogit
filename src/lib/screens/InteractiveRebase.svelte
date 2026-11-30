@@ -5,6 +5,7 @@
   import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
   import X from "@lucide/svelte/icons/x";
   import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
+  import ReasonTip from "../components/ReasonTip.svelte";
   import RebaseTodoList from "../components/RebaseTodoList.svelte";
   import {
     openState,
@@ -54,7 +55,6 @@
   let selected: string | null = $state(first());
   let root: HTMLElement | undefined = $state();
   let running = $state(false);
-  let failure: string | null = $state(null);
   /** Fin sans conflit : n commits d'origine, m commits produits relus de la branche réécrite. */
   let done: { before: number; after: number } | null = $state(null);
 
@@ -65,12 +65,12 @@
   async function start() {
     if (running || blocker !== null || done !== null) return;
     running = true;
-    failure = null;
     try {
       const result = await onstart(todoEntries(plan));
-      if (!result.conflict) done = { before: commits.length, after: result.produced };
-    } catch (e) {
-      failure = (typeof e === "string" ? e : "The rebase failed.").split("\n")[0];
+      if ("refused" in result || result.conflict) return;
+      done = { before: commits.length, after: result.produced };
+    } catch {
+      // Le parent a déjà dit l'erreur en `Toast` ; la garde « Operation in progress. » n'en a pas.
     } finally {
       running = false;
     }
@@ -159,10 +159,6 @@
     {:else}
       {#if running}
         <span class="reason" role="status">Rebase in progress…</span>
-      {:else if failure !== null}
-        <span class="failure" role="alert">{failure}</span>
-      {:else if blocker !== null}
-        <span id="start-rebase-reason" class="reason">{blocker}</span>
       {/if}
       <button type="button" class="control" disabled={running} onclick={reset}>
         <RotateCcw size={16} strokeWidth={1.8} aria-hidden="true" />Reset
@@ -170,15 +166,22 @@
       <button type="button" class="control" disabled={running} onclick={onback}>
         <X size={16} strokeWidth={1.8} aria-hidden="true" />Cancel
       </button>
-      <button
-        type="button"
-        class="control primary"
-        disabled={running || blocker !== null}
-        aria-describedby={blocker !== null ? "start-rebase-reason" : undefined}
-        onclick={start}
-      >
-        <Play size={16} strokeWidth={1.8} aria-hidden="true" />Start rebase
-      </button>
+      <!-- aria-disabled et non disabled : le focus clavier reste sur le bouton, qui dit sa raison en infobulle. -->
+      <ReasonTip reason={running ? null : blocker}>
+        {#snippet children(tip)}
+          <button
+            type="button"
+            class="control primary"
+            class:off={blocker !== null}
+            disabled={running}
+            aria-disabled={blocker !== null ? "true" : undefined}
+            {...tip}
+            onclick={start}
+          >
+            <Play size={16} strokeWidth={1.8} aria-hidden="true" />Start rebase
+          </button>
+        {/snippet}
+      </ReasonTip>
     {/if}
   </footer>
 </section>
@@ -235,7 +238,6 @@
   }
 
   .alert,
-  .failure,
   .done {
     display: inline-flex;
     align-items: center;
@@ -249,11 +251,6 @@
     border: 1px solid var(--warning);
     border-radius: 7px;
     color: var(--ink);
-  }
-
-  .failure {
-    margin: 0;
-    color: var(--danger);
   }
 
   .done {
@@ -292,9 +289,17 @@
     font-weight: 600;
   }
 
-  .control:disabled {
+  .control:disabled,
+  .control.off {
     color: var(--muted);
     cursor: default;
+  }
+
+  .control.primary.off:not(:disabled) {
+    border-color: var(--border-strong);
+    background: transparent;
+    color: var(--muted);
+    font-weight: 400;
   }
 
   .control:focus-visible {

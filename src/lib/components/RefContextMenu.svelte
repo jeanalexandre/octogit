@@ -400,6 +400,14 @@
   );
   /** HEAD détachée : le sous-menu Reset reste affiché, désactivé avec « No current branch. », et ne s'ouvre jamais. */
   const resetOff = $derived(currentBranch === null);
+  /**
+   * Les raisons de S-86 (« No current branch. », « Root commit cannot be rebased. ») sont une infobulle ; la raison
+   * d'identité reste écrite dans l'entrée jusqu'à S-91.
+   */
+  const REBASE_LABEL = "Interactive rebase from here";
+  const rebaseTip = $derived(
+    rebaseReason === NO_BRANCH_REASON || rebaseReason === ROOT_REASON ? rebaseReason : null,
+  );
   /** Un commit a « Interactive rebase from here », après Reset ; désactivée quand la plage ne se lit pas (`rebaseReason`). */
   const hasInteractiveRebase = $derived(
     menu !== null && menu.kind === "commit" && oninteractiverebase !== undefined,
@@ -598,18 +606,27 @@
       {/if}
     {/if}
     {#if hasInteractiveRebase}
-      <button
-        type="button"
-        role="menuitem"
-        class="entry with-icon"
-        class:disabled={rebaseReason !== undefined}
-        aria-disabled={rebaseReason !== undefined ? "true" : undefined}
-        onclick={runInteractiveRebase}
-      >
-        <ListOrdered size={16} strokeWidth={1.8} aria-hidden="true" />Interactive rebase from here{#if rebaseReason}<span
-            class="reason">{rebaseReason}</span
-          >{/if}
-      </button>
+      <ReasonTip reason={rebaseTip}>
+        {#snippet children(tipAttributes)}
+          <button
+            type="button"
+            role="menuitem"
+            class="entry with-icon"
+            class:disabled={rebaseReason !== undefined}
+            aria-disabled={rebaseReason !== undefined ? "true" : undefined}
+            {...tipAttributes}
+            onclick={runInteractiveRebase}
+          >
+            <ListOrdered
+              size={16}
+              strokeWidth={1.8}
+              aria-hidden="true"
+            />{REBASE_LABEL}{#if rebaseReason && rebaseTip === null}<span class="reason"
+                >{rebaseReason}</span
+              >{/if}
+          </button>
+        {/snippet}
+      </ReasonTip>
     {/if}
     {#if menu.kind === "commit" && oncreatetag !== undefined}
       <button type="button" role="menuitem" class="entry" onclick={runCreateTag}>Create tag</button>

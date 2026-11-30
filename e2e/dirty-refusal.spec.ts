@@ -154,6 +154,7 @@ for (const gesture of [
 test("nettoyer-une-branche CA-11 : Start rebase refusé avec une modification, le message le dit et rien ne change", async ({
   page,
 }) => {
+  await page.clock.install();
   const repo = ws.repo("rebase-interactive");
   ws.attachWork(repo, FIXTURE_IDENTITY);
   ws.rememberLastRepository(repo);
@@ -167,7 +168,20 @@ test("nettoyer-une-branche CA-11 : Start rebase refusé avec une modification, l
   await page.getByRole("menuitem", { name: "Interactive rebase from here" }).click();
   await page.getByRole("button", { name: "Start rebase" }).click();
 
-  await expect(page.getByText("Commit or stash your changes before rebasing.")).toBeVisible();
+  await expect(toasts(page)).toHaveCount(1);
+  await expect(toasts(page).first()).toContainText("Commit or stash your changes before rebasing.");
+  await expect(toasts(page).first().getByRole("button", { name: "Details" })).toHaveCount(0);
+  // Aucune ligne dans l'écran : ni message ni alerte dans le pied, l'écran reste ouvert et Start rebase utilisable.
+  const rebase = page.getByRole("region", { name: "Interactive rebase" });
+  await expect(rebase).toBeVisible();
+  await expect(rebase.getByRole("alert")).toHaveCount(0);
+  await expect(rebase.getByText("Commit or stash your changes before rebasing.")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Start rebase" })).not.toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
+  await page.clock.fastForward(12_000);
+  await expect(toasts(page)).toHaveCount(1);
   expect(state(repo)).toEqual(before);
   expect(ws.git(repo, "log", "--all", "--format=%H %s")).toBe(log);
 });

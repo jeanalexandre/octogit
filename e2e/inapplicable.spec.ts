@@ -53,9 +53,15 @@ for (const size of sizes) {
     // Commit racine.
     await graphRow(page, "Initial commit").click({ button: "right" });
     await expect(entry).toHaveAttribute("aria-disabled", "true");
-    await expect(entry).toContainText("Root commit cannot be rebased.");
-    await entry.click({ force: true });
+    await expect(entry).toHaveText("Interactive rebase from here");
+    await expect(entry.locator(".reason")).toHaveCount(0);
+    await entry.hover();
+    await expect(page.getByRole("tooltip")).toHaveText("Root commit cannot be rebased.");
+    await page.mouse.move(0, 0);
+    await expect(page.getByRole("tooltip")).toHaveCount(0);
     await entry.focus();
+    await expect(page.getByRole("tooltip")).toHaveText("Root commit cannot be rebased.");
+    await entry.click({ force: true });
     await page.keyboard.press("Enter");
     await expect(rebase).toHaveCount(0);
     await page.keyboard.press("Escape");
@@ -64,6 +70,9 @@ for (const size of sizes) {
     await graphRow(page, "Add shared notes").click({ button: "right" });
     await expect(entry).toHaveAttribute("aria-disabled", "true");
     await expect(entry.locator(".reason")).toHaveCount(0);
+    await entry.hover();
+    await entry.focus();
+    await expect(page.getByRole("tooltip")).toHaveCount(0);
     await entry.click({ force: true });
     await expect(rebase).toHaveCount(0);
     await page.keyboard.press("Escape");
@@ -82,9 +91,11 @@ for (const size of sizes) {
     for (const summary of ["After merge one", "Before merge one"]) {
       await graphRow(page, summary).click({ button: "right" });
       await expect(entry).toHaveAttribute("aria-disabled", "true");
-      await expect(entry).toContainText(NO_BRANCH);
-      await entry.click({ force: true });
+      await expect(entry).toHaveText("Interactive rebase from here");
+      await entry.hover();
+      await expect(page.getByRole("tooltip")).toHaveText(NO_BRANCH);
       await entry.focus();
+      await entry.click({ force: true });
       await page.keyboard.press("Enter");
       await expect(rebase).toHaveCount(0);
       await page.keyboard.press("Escape");
@@ -96,6 +107,7 @@ for (const size of sizes) {
   test(`nettoyer-une-branche CA-3 : une plage avec un merge est refusée au choix, avec le SHA du merge, rien ne change (${size.width}x${size.height})`, async ({
     page,
   }) => {
+    await page.clock.install();
     await page.setViewportSize(size);
     const repo = await openRepo(page);
     const before = state(repo);
@@ -104,9 +116,14 @@ for (const size of sizes) {
     await graphRow(page, "Before merge one").click({ button: "right" });
     await menuItem(page, /^Interactive rebase from here/).click();
 
-    await expect(page.getByRole("alert")).toHaveText(
+    await expect(toasts(page)).toHaveCount(1);
+    await expect(toasts(page).first()).toContainText(
       `Range contains a merge commit (${merge}). Choose a later starting commit.`,
     );
+    await expect(toasts(page).first().getByRole("button", { name: "Details" })).toHaveCount(0);
+    await expect(page.locator("main.history p.error")).toHaveCount(0);
+    await page.clock.fastForward(12_000);
+    await expect(toasts(page)).toHaveCount(1);
     await expect(page.getByRole("region", { name: "Interactive rebase" })).toHaveCount(0);
     expect(state(repo)).toEqual(before);
     expect(ws.git(repo, "status")).not.toMatch(/rebase/i);

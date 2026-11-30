@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { FIXTURE_IDENTITY, Workspace } from "./helpers";
 
 let ws: Workspace;
@@ -48,9 +48,20 @@ async function expectHeaderBlocked(page: Page) {
   await expect(switcher(page)).toBeDisabled();
   await expect(branchButton(page)).toBeDisabled();
   await expect(stashButton(page)).toBeDisabled();
+  await expect(popButton(page)).toBeDisabled();
+  // Au survol : une infobulle, aucune ligne de message dans les boutons, un clic ne lance rien.
+  const tipOf = (button: Locator) => button.locator("xpath=..").getByRole("tooltip");
+  await stashButton(page).hover();
+  await expect(tipOf(stashButton(page))).toHaveText(REASON);
+  await popButton(page).hover();
+  await expect(tipOf(popButton(page))).toHaveText(REASON);
+  await expect(stashButton(page)).not.toContainText(REASON);
+  await expect(popButton(page)).not.toContainText(REASON);
+  await stashButton(page).click({ force: true });
+  await expect(page.getByRole("textbox", { name: "Stash message" })).toHaveCount(0);
+  await page.mouse.move(0, 0);
   await stashButton(page).focus();
   await expect(page.getByRole("tooltip")).toHaveText(REASON);
-  await expect(popButton(page)).toBeDisabled();
   await popButton(page).focus();
   await expect(page.getByRole("tooltip")).toHaveText(REASON);
   await expect(syncButton(page)).toHaveAttribute("aria-disabled", "true");

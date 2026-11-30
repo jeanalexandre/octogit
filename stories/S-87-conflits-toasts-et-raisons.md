@@ -9,6 +9,11 @@
 - Jobs servis : J-9
 - Revue renforcée : non
 
+## Worktree
+- Chemin : `/Users/jaja/Dev/Perso/octogit-wt/S-87` ; branche `story/S-87` ; base `main` (633b6fe)
+- Environnement local : `.env.local` du worktree, créneau 1 : `OCTOGIT_PORT=1421`, `OCTOGIT_DATA_DIR=/Users/jaja/Dev/Perso/octogit-wt/S-87/.dev-data/slot-1`
+- Commandes : `pnpm --dir <chemin> <script>`, `git -C <chemin> …`, sans préfixe ni `cd`
+
 ## Objectif
 Continue et Done (`ConflictResolver`, `OperationBanner`) restent affichés, atténués, avec l'infobulle « n files still conflicted. » ; Commit, Amend, Stash et Pop pendant une opération prennent la forme commune (atténué, raison en infobulle, aucune ligne) ; les refus et erreurs de Continue, Abort, Done, Mark as resolved, Keep ours, Keep theirs et Delete s'affichent en `Toast` d'erreur avec « Details », sans aucun `Toast` de succès.
 
@@ -81,9 +86,24 @@ Continue et Done (`ConflictResolver`, `OperationBanner`) restent affichés, att�
 - [ ] Documentation listée ci-dessus à jour
 - [ ] Verdict du reviewer : **validé**
 
+## Décisions de l'humain
+### Après la revue 1
+- Mineur 2 (Amend `disabled` pendant un merge sans commit amendable) : traiter (d'office), passage 2.
+- Mineur 3 (Toast de Continue en une seule chaîne, `emit` n'a qu'un champ `text`) : conservé tel quel (d'office), le reviewer le prévoit si `Toast` ne sépare pas les phrases.
+- Point pour information (captures non prises) : pris en compte (pour information).
+
+### Après la revue 2
+- Mineur 1 (Amend focalisable sans infobulle sans merge ni commit amendable) : pris en compte (pour information), rien à faire, conséquence du mineur 2 de la revue 1.
+- Point pour information (captures non prises) : pris en compte (pour information).
+
 ## Journal
 - Référence : `<commit>`   <!-- Noté par /story avant le premier passage. En parallèle, sans objet : l'agent calcule git merge-base dans le worktree. -->
 
 <!-- Rempli par l'agent story-runner : une ligne par passage dev ou reviewer. -->
 | # | Agent | Résultat | Verdict |
 |---|---|---|---|
+| 1 | dev | terminé ; vérifications vertes ; pas de test des Toast d'Abort et Done en échec | — |
+| 1 | reviewer | CA-22 partiel : Abort, Done, Delete en échec sans test ; mineurs Amend `disabled`, Toast Continue en une chaîne | à corriger |
+| 2 | dev | terminé ; tests Abort, Done, Delete, e2e Mark as resolved ; Amend `aria-disabled` seul ; vérifications vertes | — |
+| 2 | reviewer | tous les critères couverts ; un mineur sans action | validé |
+| fin | run de fin | `pnpm e2e` complet vert (exit 0) ; audit des dépendances non lancé (aucun fichier de verrouillage modifié) | — |

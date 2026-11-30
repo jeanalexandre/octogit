@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const repository = {
@@ -526,6 +526,73 @@ describe("App, SyncButton et PushButton occupés", () => {
     await waitFor(() => expect(spinner(push())).toBeNull());
     await fireEvent.click(fetchAll());
     await waitFor(() => expect(commandMock.fns.fetchAllRepository).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe("App, Abort et Done en échec : Toast d'erreur, bandeau gardé", () => {
+  const side = { name: "x", sha: "abc1234", summary: "s" };
+  const emptyList = { status: "ok", data: { files: [], ours: side, theirs: side } };
+  const refused = { status: "error", error: "Git said no.\nhint: raw output of Git" };
+  const stashed = {
+    ...repository,
+    refs: [
+      ...repository.refs,
+      {
+        name: "stash@{0}",
+        kind: "stash",
+        target: "a".repeat(40),
+        current: false,
+        upstream: null,
+        ahead: 0,
+        behind: 0,
+      },
+    ],
+  };
+
+  function expectRawErrorToast() {
+    expect(toastState.items).toHaveLength(1);
+    expect(toastState.items[0]).toMatchObject({
+      variant: "error",
+      text: "Git said no.",
+      details: "hint: raw output of Git",
+    });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("region", { name: "Operation in progress" })).toBeInTheDocument();
+  }
+
+  it("resoudre-les-conflits CA-22 : Abort en échec émet un Toast d'erreur avec « Details », sans alerte, bandeau gardé", async () => {
+    commandMock.defaults.readOperation = {
+      status: "ok",
+      data: { kind: "merge", receiving: "develop", other: "feature", step: null },
+    };
+    commandMock.defaults.listConflicts = emptyList;
+    commandMock.defaults.abortOperation = refused;
+    render(App);
+    await fireEvent.click(await screen.findByRole("button", { name: /^Abort/ }));
+    await waitFor(() => expect(toastState.items).toHaveLength(1));
+    expectRawErrorToast();
+  });
+
+  it("resoudre-les-conflits CA-22 : Done en échec émet un Toast d'erreur avec « Details », sans alerte, bandeau gardé", async () => {
+    commandMock.defaults.getLaunchState = { screen: "history", repository: stashed };
+    commandMock.defaults.getWorkingTree = { status: "ok", data: { unstaged: [], staged: [] } };
+    commandMock.defaults.popStash = {
+      status: "ok",
+      data: {
+        tree: { unstaged: [{ path: "a.txt", status: "conflicted" }], staged: [] },
+        repository: stashed,
+      },
+    };
+    commandMock.defaults.listStashConflicts = emptyList;
+    commandMock.defaults.finishStashConflict = refused;
+    render(App);
+    await fireEvent.click(await screen.findByRole("button", { name: "Pop" }));
+    const bar = await screen.findByRole("region", { name: "Operation in progress" });
+    const done = within(bar).getByRole("button", { name: "Done" });
+    await waitFor(() => expect(done).toHaveAttribute("aria-disabled", "false"));
+    await fireEvent.click(done);
+    await waitFor(() => expect(toastState.items).toHaveLength(1));
+    expectRawErrorToast();
   });
 });
 

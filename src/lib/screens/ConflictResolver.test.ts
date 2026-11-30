@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import ConflictResolver from "./ConflictResolver.svelte";
+import { resetToasts, toastState } from "../toasts.svelte";
 import type { ConflictListView, ConflictContentView } from "../bindings";
 
 const ours = { name: "feature/profiles", sha: "a3f9c21" };
@@ -243,15 +244,32 @@ describe("resoudre-les-conflits CA-20 : un fichier non fusionnable", () => {
 });
 
 describe("resoudre-les-conflits CA-17 : Done", () => {
-  it("is disabled while a file is in Conflicted, enabled after, and calls ondone", async () => {
+  it("is inactive while a file is in Conflicted: tooltip with the count, no text added, no click passes", async () => {
     const ondone = vi.fn();
-    open(list(["a.txt"], [], []), [], undefined, { ondone });
-    const done = () => screen.getByRole("button", { name: "Done" }) as HTMLButtonElement;
+    open(list(["a.txt", "b.txt"], [], []), [], undefined, { ondone });
+    const done = () => screen.getByRole("button", { name: "Done" });
 
-    await screen.findByText("Conflicted · 1");
-    expect(done().disabled).toBe(true);
+    await screen.findByText("Conflicted · 2");
+    expect(done()).toHaveAttribute("aria-disabled", "true");
+    expect(done()).not.toBeDisabled();
+    expect(done().textContent?.trim()).toBe("Done");
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    await fireEvent.focus(done());
+    expect(screen.getByRole("tooltip")).toHaveTextContent("2 files still conflicted.");
+    expect(done()).toHaveAccessibleDescription("2 files still conflicted.");
+    await fireEvent.blur(done());
+    await fireEvent.mouseEnter(done().parentElement as HTMLElement);
+    expect(screen.getByRole("tooltip")).toHaveTextContent("2 files still conflicted.");
+    await fireEvent.mouseLeave(done().parentElement as HTMLElement);
     await fireEvent.click(done());
     expect(ondone).not.toHaveBeenCalled();
+  });
+
+  it("uses the singular for one file", async () => {
+    open(list(["a.txt"], [], []), [], undefined, { ondone: vi.fn() });
+    await screen.findByText("Conflicted · 1");
+    await fireEvent.focus(screen.getByRole("button", { name: "Done" }));
+    expect(screen.getByRole("tooltip")).toHaveTextContent("1 file still conflicted.");
   });
 
   it("is enabled once nothing is in Conflicted", async () => {
@@ -259,8 +277,10 @@ describe("resoudre-les-conflits CA-17 : Done", () => {
     open(list([], ["a.txt"], []), [], undefined, { ondone });
 
     await screen.findByText("Resolved · 1");
-    const done = screen.getByRole("button", { name: "Done" }) as HTMLButtonElement;
-    expect(done.disabled).toBe(false);
+    const done = screen.getByRole("button", { name: "Done" });
+    expect(done).toHaveAttribute("aria-disabled", "false");
+    await fireEvent.focus(done);
+    expect(screen.queryByRole("tooltip")).toBeNull();
     await fireEvent.click(done);
     expect(ondone).toHaveBeenCalledTimes(1);
   });
@@ -270,6 +290,73 @@ describe("resoudre-les-conflits CA-17 : Done", () => {
 
     await screen.findByText("Conflicted · 1");
     expect(screen.queryByRole("button", { name: "Done" })).toBeNull();
+  });
+});
+
+describe("resoudre-les-conflits CA-22 : échecs en Toast", () => {
+  const raw = "error: could not write 'a.txt'\nhint: disk full";
+
+  beforeEach(resetToasts);
+
+  it("Mark as resolved failing emits an error Toast with Details, no line in the screen, file stays in Conflicted", async () => {
+    const { resolve } = open(list(["a.txt", "b.txt"], [], []));
+    resolve.mockRejectedValueOnce(raw);
+    await screen.findByRole("textbox", { name: "Result" });
+    await fireEvent.click(screen.getByRole("button", { name: "Take all ours" }));
+
+    await fireEvent.click(screen.getByRole("button", { name: "Mark as resolved" }));
+
+    await waitFor(() => expect(toastState.items).toHaveLength(1));
+    expect(toastState.items[0]).toMatchObject({
+      variant: "error",
+      text: "error: could not write 'a.txt'",
+      details: "hint: disk full",
+    });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByText("Conflicted · 2")).toBeTruthy();
+    expect(screen.getByRole("textbox", { name: "Result" })).toHaveValue("a.txt ours\n");
+  });
+
+  it("Keep theirs failing emits an error Toast, the file stays in Conflicted", async () => {
+    const keep = vi.fn(async () => {
+      throw raw;
+    });
+    open(list(["bin.dat"], [], [], ["bin.dat"]), ["bin.dat"], undefined, { keep });
+
+    await fireEvent.click(await screen.findByRole("button", { name: "Keep theirs" }));
+
+    await waitFor(() => expect(toastState.items).toHaveLength(1));
+    expect(toastState.items[0]).toMatchObject({ variant: "error", details: "hint: disk full" });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByText("Conflicted · 1")).toBeTruthy();
+  });
+
+  it("Delete failing emits an error Toast with Details, the file stays in Conflicted", async () => {
+    const keep = vi.fn(async () => {
+      throw raw;
+    });
+    open(list(["gone.txt"], [], [], ["gone.txt"]), ["gone.txt"], undefined, { keep });
+
+    await fireEvent.click(await screen.findByRole("button", { name: "Delete" }));
+
+    await waitFor(() => expect(toastState.items).toHaveLength(1));
+    expect(keep).toHaveBeenCalledWith("gone.txt", "delete", ["gone.txt"]);
+    expect(toastState.items[0]).toMatchObject({
+      variant: "error",
+      text: "error: could not write 'a.txt'",
+      details: "hint: disk full",
+    });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByText("Conflicted · 1")).toBeTruthy();
+  });
+
+  it("a success emits no Toast", async () => {
+    open(list(["a.txt"], [], []), [], list([], ["a.txt"], []));
+    await screen.findByRole("textbox", { name: "Result" });
+    await fireEvent.click(screen.getByRole("button", { name: "Take all ours" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Mark as resolved" }));
+    await screen.findByText("Resolved · 1");
+    expect(toastState.items).toHaveLength(0);
   });
 });
 

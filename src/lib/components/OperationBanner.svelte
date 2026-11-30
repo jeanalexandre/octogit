@@ -12,6 +12,7 @@
   import Check from "@lucide/svelte/icons/check";
   import type { OperationStepView } from "../bindings";
   import { isStashOperation, OPERATION_NAME, type OperationKind } from "../operation";
+  import ReasonTip from "./ReasonTip.svelte";
 
   let {
     kind = "merge",
@@ -21,8 +22,6 @@
     left = null,
     reason = null,
     busy = false,
-    error = null,
-    output = null,
     height = $bindable(0),
     onresolve,
     onback,
@@ -43,11 +42,7 @@
     reason?: string | null;
     /** Continue ou Abort est en cours. */
     busy?: boolean;
-    /** Refus de Git ou échec d'un geste (première ligne). */
-    error?: string | null;
-    /** Sortie brute de Git d'un Continue refusé : `error` est alors « Continue failed. », le bandeau l'affiche en trois éléments. */
-    output?: string | null;
-    /** Hauteur de l'ensemble bandeau + bloc d'échec : le parent en retire autant de celle des écrans (`--banner-h`). */
+    /** Hauteur du bandeau : le parent en retire autant de celle des écrans (`--banner-h`). */
     height?: number;
     /** Absent dans `ConflictResolver`. */
     onresolve?: () => void;
@@ -57,7 +52,7 @@
     onabort: () => void;
   } = $props();
 
-  /** Garde `height` à la hauteur de l'ensemble (le bloc d'échec la change) ; sans `ResizeObserver` (tests), une lecture. */
+  /** Garde `height` à la hauteur du bandeau ; sans `ResizeObserver` (tests), une lecture. */
   function measure(element: HTMLElement) {
     height = element.clientHeight;
     if (typeof ResizeObserver === "undefined") return;
@@ -67,6 +62,10 @@
   }
 
   const ready = $derived(left === 0 && reason === null && !busy);
+  /** Raison en infobulle du bouton Continue ou Done : des fichiers restent dans Conflicted. */
+  const conflictTip = $derived(
+    left !== null && left > 0 ? `${left} ${left === 1 ? "file" : "files"} still conflicted.` : null,
+  );
   /** Aucun clic ne lance Continue tant qu'il est désactivé. */
   function continueNow() {
     if (ready) oncontinue();
@@ -94,9 +93,6 @@
     {#if reason !== null}
       <span class="reason">{reason}</span>
     {/if}
-    {#if error !== null && output === null}
-      <span class="error" role="alert">{error.split("\n")[0]}</span>
-    {/if}
     <span class="grow"></span>
     {#if onback}
       <button type="button" onclick={onback}>
@@ -112,27 +108,22 @@
     <button type="button" disabled={busy} onclick={onabort}>
       <X size={16} strokeWidth={1.8} aria-hidden="true" />Abort {name}
     </button>
-    <button type="button" class="primary" disabled={!ready} onclick={continueNow}>
-      {#if stash}
-        <Check size={16} strokeWidth={1.8} aria-hidden="true" />Done
-      {:else}
-        <Play size={16} strokeWidth={1.8} aria-hidden="true" />Continue {name}
-      {/if}
-    </button>
+    <ReasonTip reason={conflictTip} placement="below">
+      {#snippet children(tip)}
+        <button type="button" class="primary" aria-disabled={!ready} {...tip} onclick={continueNow}>
+          {#if stash}
+            <Check size={16} strokeWidth={1.8} aria-hidden="true" />Done
+          {:else}
+            <Play size={16} strokeWidth={1.8} aria-hidden="true" />Continue {name}
+          {/if}
+        </button>
+      {/snippet}
+    </ReasonTip>
   </div>
-  {#if error !== null && output !== null}
-    <!-- Continue refusé par Git (S-53) : la ligne, la sortie brute montrée d'emblée, puis l'état du dépôt. -->
-    <div class="failure" role="alert">
-      <p class="error">{error.split("\n")[0]}</p>
-      <pre class="output">{output}</pre>
-      <p class="muted">Repository left as is. Resolve, then Continue again.</p>
-    </div>
-  {/if}
 </div>
 
 <style>
-  /* Fixé en haut, au-dessus des écrans et de leurs calques, sous les dialogues. Le bloc d'échec est dans son flux :
-     il agrandit l'ensemble, dont la hauteur repousse les écrans (`--banner-h`) au lieu de les recouvrir. */
+  /* Fixé en haut, au-dessus des écrans et de leurs calques, sous les dialogues. */
   .top {
     position: fixed;
     top: 0;
@@ -167,51 +158,8 @@
     text-overflow: ellipsis;
   }
 
-  .error {
-    color: var(--danger);
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
   .grow {
     flex: 1;
-  }
-
-  /* Sous le bandeau : trois éléments (message, sortie brute, état du dépôt). */
-  .failure {
-    box-sizing: border-box;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    max-height: 40vh;
-    padding: 8px 12px;
-    overflow: auto;
-    border-bottom: 1px solid var(--border-strong);
-    background: var(--surface-raised);
-    color: var(--ink);
-    font-size: 12px;
-  }
-
-  .failure p {
-    margin: 0;
-  }
-
-  .failure .muted {
-    color: var(--muted);
-  }
-
-  .output {
-    margin: 0;
-    padding: 8px;
-    max-height: 200px;
-    overflow: auto;
-    border: 1px solid var(--border-strong);
-    border-radius: 7px;
-    background: var(--surface);
-    font-family: ui-monospace, "SF Mono", monospace;
-    font-size: 12px;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
   }
 
   button {
@@ -238,14 +186,15 @@
     font-family: ui-monospace, "SF Mono", monospace;
   }
 
-  button.primary:not(:disabled) {
+  button.primary:not([aria-disabled="true"]) {
     border-color: var(--brand);
     background: var(--brand);
     color: var(--on-brand);
     font-weight: 600;
   }
 
-  button:disabled {
+  button:disabled,
+  button[aria-disabled="true"] {
     color: var(--muted);
     cursor: default;
   }

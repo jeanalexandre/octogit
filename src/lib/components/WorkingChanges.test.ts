@@ -70,10 +70,23 @@ describe("WorkingChanges during a merge", () => {
     expectInactive(commitButton());
     await expectTooltip(commitButton(), "Merge in progress");
     expect(screen.queryByText("Merge in progress")).toBeNull();
-    expect(screen.getByRole("checkbox", { name: "Amend last commit" })).toBeDisabled();
+    const amendBox = screen.getByRole("checkbox", { name: "Amend last commit" });
+    expect(amendBox).toHaveAttribute("aria-disabled", "true");
+    expect(amendBox).not.toBeDisabled();
+    await expectTooltip(amendBox, "Merge in progress");
+    await fireEvent.click(amendBox);
+    expect(amendBox).not.toBeChecked();
     await fireEvent.keyDown(summary(), { key: "Enter", metaKey: true });
     await fireEvent.click(commitButton());
     expect(p.oncommit).not.toHaveBeenCalled();
+  });
+
+  it("resoudre-les-conflits CA-21: Amend keeps keyboard focus and its tooltip during a merge with no commit to amend", async () => {
+    render(WorkingChanges, props({ merging: true, canAmend: false }));
+    const amendBox = screen.getByRole("checkbox", { name: "Amend last commit" });
+    expect(amendBox).not.toBeDisabled();
+    expect(amendBox).toHaveAttribute("aria-disabled", "true");
+    await expectTooltip(amendBox, "Merge in progress");
   });
 
   it("resoudre-les-conflits CA-21: without a merge Commit is not blocked by this reason", async () => {
@@ -357,9 +370,12 @@ describe("WorkingChanges", () => {
     expect(screen.getByRole("checkbox", { name: "Amend last commit" })).not.toBeChecked();
   });
 
-  it("preparer-un-commit CA-16: Amend is disabled without a commit to amend", () => {
+  it("preparer-un-commit CA-16: Amend is inactive without a commit to amend", async () => {
     render(WorkingChanges, props({ canAmend: false }));
-    expect(screen.getByRole("checkbox", { name: "Amend last commit" })).toBeDisabled();
+    const box = screen.getByRole("checkbox", { name: "Amend last commit" });
+    expect(box).toHaveAttribute("aria-disabled", "true");
+    await fireEvent.click(box);
+    expect(box).not.toBeChecked();
   });
 
   const row = (setting: string, profile: string, local: string | null, differs: boolean) => ({

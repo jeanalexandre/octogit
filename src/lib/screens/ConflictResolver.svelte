@@ -3,6 +3,9 @@
   import Check from "@lucide/svelte/icons/check";
   import ExternalLink from "@lucide/svelte/icons/external-link";
   import ConflictPane from "../components/ConflictPane.svelte";
+  import ReasonTip from "../components/ReasonTip.svelte";
+  import { splitGitError } from "../gitError";
+  import { emit } from "../toasts.svelte";
   import FileStatusIcon, { type FileStatus } from "../components/FileStatusIcon.svelte";
   import type {
     ConflictContentView,
@@ -103,6 +106,12 @@
 
   /** Done : la liste est lue et plus aucun fichier n'est dans Conflicted. Aucun clic ne passe tant qu'il est désactivé. */
   const doneReady = $derived(list !== null && conflicted.length === 0 && !busy);
+  /** Infobulle de Done tant que des fichiers restent dans Conflicted (aussi sur un dépôt non conforme). */
+  const doneTip = $derived(
+    list !== null && conflicted.length > 0
+      ? `${conflicted.length} ${conflicted.length === 1 ? "file" : "files"} still conflicted.`
+      : null,
+  );
   function doneNow() {
     if (doneReady) ondone?.();
   }
@@ -113,7 +122,6 @@
     const file = selected;
     const before = conflicted.map((f) => f.path);
     busy = true;
-    error = null;
     try {
       const next = await run(file);
       list = next;
@@ -122,7 +130,9 @@
       const after = before.slice(before.indexOf(file) + 1).find((p) => left.includes(p));
       await select(after ?? left[0] ?? null);
     } catch (e) {
-      error = typeof e === "string" ? e : failure;
+      // Refus ou échec de Git : `Toast` d'erreur, le fichier reste dans Conflicted et Result garde son contenu.
+      const { message, details } = splitGitError(typeof e === "string" ? e : failure);
+      emit({ variant: "error", text: message, details });
     } finally {
       busy = false;
     }
@@ -202,9 +212,19 @@
         </button>
       {/if}
       {#if ondone}
-        <button type="button" class="control primary" disabled={!doneReady} onclick={doneNow}>
-          <Check size={16} strokeWidth={1.8} aria-hidden="true" />Done
-        </button>
+        <ReasonTip reason={doneTip} placement="below">
+          {#snippet children(tip)}
+            <button
+              type="button"
+              class="control primary"
+              aria-disabled={!doneReady}
+              {...tip}
+              onclick={doneNow}
+            >
+              <Check size={16} strokeWidth={1.8} aria-hidden="true" />Done
+            </button>
+          {/snippet}
+        </ReasonTip>
       {/if}
     </div>
   </header>
@@ -311,14 +331,15 @@
     cursor: pointer;
   }
 
-  .control.primary:not(:disabled) {
+  .control.primary:not([aria-disabled="true"]) {
     border-color: var(--brand);
     background: var(--brand);
     color: var(--on-brand);
     font-weight: 600;
   }
 
-  .control:disabled {
+  .control:disabled,
+  .control[aria-disabled="true"] {
     color: var(--muted);
     cursor: default;
   }

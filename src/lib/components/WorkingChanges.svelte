@@ -177,13 +177,21 @@
       <span>Description</span>
       <textarea rows="4" bind:value={description} onkeydown={keydown}></textarea>
     </label>
-    <label class="check">
-      <input
-        type="checkbox"
-        bind:checked={amend}
-        disabled={!canAmend || merging}
-        onchange={toggleAmend}
-      />
+    <label class="check" class:off={merging || !canAmend}>
+      <ReasonTip reason={merging ? "Merge in progress" : null}>
+        {#snippet children(tip)}
+          <input
+            type="checkbox"
+            bind:checked={amend}
+            aria-disabled={merging || !canAmend}
+            {...tip}
+            onclick={(event) => {
+              if (merging || !canAmend) event.preventDefault();
+            }}
+            onchange={toggleAmend}
+          />
+        {/snippet}
+      </ReasonTip>
       Amend last commit
     </label>
     {#if blocked}
@@ -379,6 +387,16 @@
     align-items: center;
     gap: 6px;
     font-size: 12px;
+  }
+
+  /* Amend pendant un merge : atténué, la raison est en infobulle. */
+  .check.off {
+    color: var(--muted);
+  }
+
+  .check.off input {
+    opacity: 0.5;
+    cursor: default;
   }
 
   .identity {

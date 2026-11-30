@@ -424,9 +424,42 @@ test("synchroniser CA-20 : un Push refusé (clé refusée) est un Toast d'erreur
   expect(state(repo)).toBe(before);
 });
 
-test("resoudre-les-conflits CA-12 : un Continue refusé par Git montre Continue failed., la sortie brute et l'état du dépôt, l'opération reste en cours", async ({
+test("resoudre-les-conflits CA-22 : un Mark as resolved refusé par Git est un Toast d'erreur, encore là 12 s après, fermé par son bouton ; le fichier reste dans Conflicted, sans alerte", async ({
   page,
 }) => {
+  await page.clock.install();
+  const repo = ws.repo("conflict-merge");
+  ws.attachWork(repo, FIXTURE_IDENTITY);
+  ws.rememberRecent([repo]);
+  await page.goto(ws.urlWithFetchInterval(3_600_000));
+  await expect(graphRow(page, "Develop settings")).toBeVisible();
+  await section(page, 0).getByRole("button", { name: "develop" }).click({ button: "right" });
+  await menuItem(page, "Merge develop into feature/profiles").click();
+  const resolver = page.getByRole("region", { name: "Resolve conflicts" });
+  await expect(resolver).toBeVisible();
+  await resolver.getByRole("button", { name: "Take all theirs", exact: true }).click();
+  const lock = join(repo, ".git", "index.lock");
+  writeFileSync(lock, "");
+
+  await resolver.getByRole("button", { name: "Mark as resolved", exact: true }).click();
+
+  const failure = toasts(page);
+  await expect(failure).toHaveCount(1);
+  await expect(failure).toContainText("cannot stage notes.txt");
+  await expect(resolver.getByRole("alert")).toHaveCount(0);
+  await expect(banner(page).getByRole("alert")).toHaveCount(0);
+  await expect(resolver.getByText("Conflicted · 2")).toBeVisible();
+  await page.clock.fastForward(12_000);
+  await expect(failure).toHaveCount(1);
+  unlinkSync(lock);
+  await failure.getByRole("button", { name: "Close notification" }).click();
+  await expect(failure).toHaveCount(0);
+});
+
+test("resoudre-les-conflits CA-12, CA-23 : un Continue refusé par Git est un Toast d'erreur avec Details, encore là 12 s après, fermé par son bouton ; le bandeau reste, sans ligne ni autre Toast", async ({
+  page,
+}) => {
+  await page.clock.install();
   const repo = ws.repo("conflict-merge");
   ws.attachWork(repo, FIXTURE_IDENTITY);
   ws.rememberRecent([repo]);
@@ -441,18 +474,25 @@ test("resoudre-les-conflits CA-12 : un Continue refusé par Git montre Continue 
     await resolver.getByRole("button", { name: "Mark as resolved", exact: true }).click();
     await expect(resolver.getByText(`Resolved · ${count}`)).toBeVisible();
   }
+  // Aucun Toast tant que Git n'a rien refusé : les gestes réussis et l'arrêt sur conflit n'en émettent pas.
+  await expect(toasts(page)).toHaveCount(0);
   const lock = join(repo, ".git", "index.lock");
   writeFileSync(lock, "");
   const mergeHead = ws.git(repo, "rev-parse", "MERGE_HEAD");
 
   await banner(page).getByRole("button", { name: "Continue merge", exact: true }).click();
 
-  const failure = page.getByRole("alert").filter({ hasText: "Continue failed." });
-  await expect(failure).toContainText("index.lock");
+  const failure = toasts(page);
+  await expect(failure).toHaveCount(1);
+  await expect(failure).toContainText("Continue failed.");
   await expect(failure).toContainText("Repository left as is. Resolve, then Continue again.");
-  await expect(failure.getByRole("button", { name: "Details" })).toHaveCount(0);
+  await failure.getByRole("button", { name: "Details" }).click();
+  await expect(failure.locator("pre")).toContainText("index.lock");
   await expect(banner(page)).toBeVisible();
-  // Le bloc est dans le flux : il repousse l'interface sans rien recouvrir.
+  await expect(banner(page).getByRole("alert")).toHaveCount(0);
+  await expect(resolver.getByRole("alert")).toHaveCount(0);
+  await page.clock.fastForward(12_000);
+  await expect(failure).toHaveCount(1);
   expect(await isOnTop(resolver.getByText("Resolved · 2"))).toBe(true);
   await banner(page).getByRole("button", { name: "Back to graph" }).click();
   const fetchAll = page
@@ -465,4 +505,6 @@ test("resoudre-les-conflits CA-12 : un Continue refusé par Git montre Continue 
   expect(ws.git(repo, "rev-parse", "MERGE_HEAD")).toBe(mergeHead);
   expect(existsSync(join(repo, ".git", "MERGE_HEAD"))).toBe(true);
   expect(ws.git(repo, "rev-list", "--merges", "--count", "HEAD")).toBe("0");
+  await failure.getByRole("button", { name: "Close notification" }).click();
+  await expect(failure).toHaveCount(0);
 });

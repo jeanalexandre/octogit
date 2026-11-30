@@ -177,12 +177,20 @@ for (const size of sizes) {
     );
     await expect(bannerButton(page, "Resolve")).toHaveCount(0);
     await expect(bannerButton(page, "Continue merge")).toBeDisabled();
+    await expect(bannerButton(page, "Continue merge")).toHaveText("Continue merge");
+    await bannerButton(page, "Continue merge").hover();
+    await expect(page.getByRole("tooltip")).toHaveText("2 files still conflicted.");
+    await bannerButton(page, "Continue merge").focus();
+    await expect(page.getByRole("tooltip")).toHaveText("2 files still conflicted.");
     await expect(bannerButton(page, "Abort merge")).toBeEnabled();
     await button(page, "Take all theirs").click();
     await button(page, "Mark as resolved").click();
     await expect(resolver(page).getByText("Resolved · 1")).toBeVisible();
     await expect(banner(page)).toContainText("1 file left");
     await expect(bannerButton(page, "Continue merge")).toBeDisabled();
+    await bannerButton(page, "Continue merge").hover();
+    await expect(page.getByRole("tooltip")).toHaveText("1 file still conflicted.");
+    expect(await page.locator(".toast, [data-toast-id]").count()).toBe(0);
 
     await page.keyboard.press("Escape");
 
@@ -330,6 +338,10 @@ for (const size of sizes) {
     await changes.getByRole("button", { name: /^Commit to feature\/profiles/ }).hover();
     await expect(page.getByRole("tooltip")).toHaveText("Merge in progress");
     await expect(changes.getByRole("checkbox", { name: "Amend last commit" })).toBeDisabled();
+    await changes.getByRole("checkbox", { name: "Amend last commit" }).hover();
+    await expect(page.getByRole("tooltip")).toHaveText("Merge in progress");
+    await changes.getByRole("checkbox", { name: "Amend last commit" }).click({ force: true });
+    await expect(changes.getByRole("checkbox", { name: "Amend last commit" })).not.toBeChecked();
     await changes.getByRole("textbox", { name: "Summary" }).fill("feat: during merge");
     await changes.getByRole("textbox", { name: "Summary" }).press("Meta+Enter");
 
@@ -752,6 +764,11 @@ for (const size of sizes) {
     await expect(bannerButton(page, "Abort pop")).toBeEnabled();
     await expect(bannerButton(page, "Done")).toBeDisabled();
     await expect(button(page, "Done")).toBeDisabled();
+    await expect(button(page, "Done")).toHaveText("Done");
+    await button(page, "Done").hover();
+    await expect(page.getByRole("tooltip")).toHaveText("4 files still conflicted.");
+    await bannerButton(page, "Done").hover();
+    await expect(page.getByRole("tooltip")).toHaveText("4 files still conflicted.");
     await expect(banner(page).getByRole("button", { name: /Continue/ })).toHaveCount(0);
     expect(stashList(repo)).toContain("park the wip");
 

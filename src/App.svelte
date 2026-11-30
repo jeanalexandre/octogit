@@ -117,9 +117,7 @@
   let operationBusy = $state(false);
   /** Start rebase en cours d'exécution, sans conflit : le bandeau n'a pas de Resolve. */
   let rebaseRunning = $state(false);
-  /** `output` : sortie brute de Git d'un Continue refusé (trois éléments dans le bandeau) ; sinon une ligne. */
-  let operationError: { message: string; output: string | null } | null = $state(null);
-  /** Hauteur mesurée de `OperationBanner` (bandeau + bloc d'échec d'un Continue refusé). */
+  /** Hauteur mesurée de `OperationBanner`. */
   let bannerHeight = $state(0);
 
   function reportList(list: ConflictListView, seen: string[]) {
@@ -162,7 +160,6 @@
     const op = operation;
     if (op === null || operationBusy || op.path !== openPath) return;
     operationBusy = true;
-    operationError = null;
     try {
       const result = await run(op.path);
       applyCommitted(op.path, result);
@@ -176,12 +173,16 @@
     } catch (e) {
       abortAsk = false;
       const text = typeof e === "string" ? e : failure;
-      const { details } = splitGitError(text);
-      // Seul Continue montre la sortie brute de Git ; Done et Abort gardent la première ligne.
-      operationError =
-        failure === "Continue failed." && details !== ""
-          ? { message: failure, output: details }
-          : { message: text.split("\n")[0], output: null };
+      const { message, details } = splitGitError(text);
+      // Refus ou échec : `Toast` d'erreur, l'opération reste en cours. Continue ajoute l'état du dépôt.
+      emit({
+        variant: "error",
+        text:
+          failure === "Continue failed."
+            ? "Continue failed. Repository left as is. Resolve, then Continue again."
+            : message,
+        details,
+      });
     } finally {
       operationBusy = false;
     }
@@ -236,7 +237,6 @@
       left: null,
       resolved: 0,
     };
-    operationError = null;
     resolverOpen = true;
   }
 
@@ -275,7 +275,6 @@
         operation = null;
         resolverOpen = false;
         abortAsk = false;
-        operationError = null;
       }
       return;
     }
@@ -308,7 +307,6 @@
       resolved: 0,
     };
     operation = next;
-    operationError = null;
     if (resolverWanted) resolverOpen = true;
     else void loadCounts(next);
     resolverWanted = false;
@@ -2392,8 +2390,6 @@
     left={operation.left}
     reason={isStashOperation(operation.kind) ? null : continueReason}
     busy={operationBusy}
-    error={operationError?.message ?? null}
-    output={operationError?.output ?? null}
     bind:height={bannerHeight}
     onresolve={(resolverShown && diff === null) || rebaseRunning ? undefined : resolveAgain}
     onback={resolverShown && diff === null ? backToGraph : undefined}

@@ -21,31 +21,25 @@ function open(props: Record<string, unknown> = {}) {
 
 const continueButton = () => screen.getByRole("button", { name: "Continue merge" });
 
-describe("OperationBanner : Continue refusé par Git", () => {
-  it("resoudre-les-conflits CA-12: three elements in order, the raw output shown directly", () => {
-    const raw =
-      "error: Committing is not possible because you have unmerged files.\nhint: Fix them up in the work tree.";
-    open({ error: "Continue failed.", output: raw });
+/** Désactivé mais focalisable : `aria-disabled`, jamais `disabled`. */
+function expectInactive(button: HTMLElement) {
+  expect(button).toHaveAttribute("aria-disabled", "true");
+  expect(button).not.toBeDisabled();
+}
 
-    const alert = screen.getByRole("alert");
-    const text = alert.textContent ?? "";
-    expect(text.indexOf("Continue failed.")).toBeGreaterThanOrEqual(0);
-    expect(text.indexOf(raw)).toBeGreaterThan(text.indexOf("Continue failed."));
-    expect(text.indexOf("Repository left as is. Resolve, then Continue again.")).toBeGreaterThan(
-      text.indexOf(raw),
-    );
-    expect(screen.queryByRole("button", { name: "Details" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Continue merge" })).toBeTruthy();
-  });
-
-  it("resoudre-les-conflits CA-12: a failure of Done or Abort keeps its single line", () => {
-    open({ error: "Abort failed.\nfatal: something", left: 0 });
-
-    expect(screen.getByRole("alert")).toHaveTextContent("Abort failed.");
-    expect(screen.queryByText(/something/)).toBeNull();
-    expect(screen.queryByText(/Repository left as is/)).toBeNull();
-  });
-});
+/** La raison se lit en infobulle au focus clavier puis au survol, jamais comme ligne de texte. */
+async function expectTooltip(button: HTMLElement, reason: string) {
+  expect(screen.queryByRole("tooltip")).toBeNull();
+  await fireEvent.focus(button);
+  expect(screen.getByRole("tooltip")).toHaveTextContent(reason);
+  expect(button).toHaveAccessibleDescription(reason);
+  await fireEvent.blur(button);
+  expect(screen.queryByRole("tooltip")).toBeNull();
+  await fireEvent.mouseEnter(button.parentElement as HTMLElement);
+  expect(screen.getByRole("tooltip")).toHaveTextContent(reason);
+  await fireEvent.mouseLeave(button.parentElement as HTMLElement);
+  expect(screen.queryByRole("tooltip")).toBeNull();
+}
 
 describe("OperationBanner : conflit de Pop ou d'Apply", () => {
   it("resoudre-les-conflits CA-17: a Pop names the stash and has Abort and Done, not Continue", () => {
@@ -59,11 +53,27 @@ describe("OperationBanner : conflit de Pop ou d'Apply", () => {
 
   it("resoudre-les-conflits CA-17: Done is disabled until no file is left in conflict", async () => {
     const { oncontinue } = open({ kind: "apply", other: "stash@{1}", receiving: "main", left: 1 });
-    const done = screen.getByRole("button", { name: "Done" }) as HTMLButtonElement;
-    expect(done.disabled).toBe(true);
+    const done = screen.getByRole("button", { name: "Done" });
+    expectInactive(done);
+    await expectTooltip(done, "1 file still conflicted.");
     await fireEvent.click(done);
     expect(oncontinue).not.toHaveBeenCalled();
     expect(screen.getByText(/^Apply in progress/)).toBeTruthy();
+  });
+
+  it("resoudre-les-conflits CA-17: Done keeps its conflict tooltip with an identity reason, no click passes", async () => {
+    const { oncontinue } = open({
+      kind: "pop",
+      other: "stash@{0}",
+      receiving: "main",
+      left: 2,
+      reason: "No profile",
+    });
+    const done = screen.getByRole("button", { name: "Done" });
+    expectInactive(done);
+    await expectTooltip(done, "2 files still conflicted.");
+    await fireEvent.click(done);
+    expect(oncontinue).not.toHaveBeenCalled();
   });
 
   it("resoudre-les-conflits CA-17: Done calls the parent once everything is resolved", async () => {
@@ -148,17 +158,26 @@ describe("OperationBanner", () => {
     expect(screen.getByText("Merge in progress · develop into feature/profiles")).toBeTruthy();
   });
 
-  it("resoudre-les-conflits CA-7: Continue is disabled with a file left and active without", () => {
+  it("resoudre-les-conflits CA-7: Continue is inactive with 1 then 2 files left, tooltip with the count, no text added, no click passes", async () => {
     const { oncontinue } = open({ left: 1 });
-    expect((continueButton() as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(continueButton());
+    expectInactive(continueButton());
+    expect(continueButton().textContent?.trim()).toBe("Continue merge");
+    await expectTooltip(continueButton(), "1 file still conflicted.");
+    await fireEvent.click(continueButton());
     expect(oncontinue).not.toHaveBeenCalled();
+  });
+
+  it("resoudre-les-conflits CA-7: the tooltip uses the plural", async () => {
+    open({ left: 2 });
+    await expectTooltip(continueButton(), "2 files still conflicted.");
   });
 
   it("resoudre-les-conflits CA-7: Continue is active when nothing is left and starts Continue", async () => {
     const { oncontinue } = open({ left: 0 });
     expect(screen.getByText(/0 files left/)).toBeTruthy();
-    expect((continueButton() as HTMLButtonElement).disabled).toBe(false);
+    expect(continueButton()).toHaveAttribute("aria-disabled", "false");
+    await fireEvent.focus(continueButton());
+    expect(screen.queryByRole("tooltip")).toBeNull();
 
     await fireEvent.click(continueButton());
 
@@ -195,7 +214,7 @@ describe("OperationBanner", () => {
     });
 
     expect(screen.getByText("Identity does not match profile Work.")).toBeTruthy();
-    expect((continueButton() as HTMLButtonElement).disabled).toBe(true);
+    expectInactive(continueButton());
     await fireEvent.click(continueButton());
     expect(oncontinue).not.toHaveBeenCalled();
     const abort = screen.getByRole("button", { name: "Abort merge" }) as HTMLButtonElement;
@@ -216,7 +235,7 @@ describe("OperationBanner", () => {
     expect(screen.getByText(/^Rebase in progress · .* · 2 \/ 5/)).toBeTruthy();
     const proceed = screen.getByRole("button", { name: "Continue rebase" }) as HTMLButtonElement;
     const abort = screen.getByRole("button", { name: "Abort rebase" }) as HTMLButtonElement;
-    expect(proceed.disabled).toBe(true);
+    expectInactive(proceed);
     expect(abort.disabled).toBe(true);
     await fireEvent.click(proceed);
     expect(oncontinue).not.toHaveBeenCalled();
@@ -247,11 +266,6 @@ describe("OperationBanner", () => {
   it("resoudre-les-conflits CA-13: No profile is a reason too", () => {
     open({ left: 0, reason: "No profile" });
     expect(screen.getByText("No profile")).toBeTruthy();
-    expect((continueButton() as HTMLButtonElement).disabled).toBe(true);
-  });
-
-  it("resoudre-les-conflits CA-12: a refusal shows the first line only, as an alert", () => {
-    open({ left: 0, error: "Committing is not possible.\nmore" });
-    expect(screen.getByRole("alert").textContent).toBe("Committing is not possible.");
+    expectInactive(continueButton());
   });
 });

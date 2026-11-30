@@ -922,7 +922,7 @@
     <p class="error" role="alert">{error}</p>
   {/if}
   {#if checkoutNotice}
-    <p class={checkoutNotice === "Already up to date." ? "notice" : "error"} role="alert">
+    <p class="error" role="alert">
       <ErrorDetails text={checkoutNotice} />
     </p>
   {/if}
@@ -1063,16 +1063,6 @@
     border: 1px solid var(--danger);
     border-radius: 6px;
     color: var(--danger);
-  }
-
-  /* Rien à faire (« Already up to date. ») : message neutre, pas un refus. */
-  .notice {
-    margin: 8px 16px 0;
-    padding: 8px 12px;
-    border: 1px solid var(--border-strong);
-    border-radius: 6px;
-    background: var(--surface-raised);
-    color: var(--ink);
   }
 
   /* Avance / retard (« ↑2 ↓3 ») ou « Not published », en ligne 1 de la `Toolbar`. */

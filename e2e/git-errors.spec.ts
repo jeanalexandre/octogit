@@ -175,6 +175,7 @@ test("gerer-les-branches CA-22 : un « Delete local » refusé par Git est un To
 test("integrer-une-branche CA-15 : un merge refusé pour un fichier non suivi affiche une ligne et Details, aucune opération ne reste en cours", async ({
   page,
 }) => {
+  await page.clock.install();
   const repo = await openForcePush(page, true);
   writeFileSync(join(repo, "extra1.txt"), "mine\n");
   const before = state(repo);
@@ -182,14 +183,41 @@ test("integrer-une-branche CA-15 : un merge refusé pour un fichier non suivi af
   await section(page, 0).getByRole("button", { name: "profiles" }).click({ button: "right" });
   await menuItem(page, "Merge feature/profiles into develop").click();
 
+  await expect(toasts(page)).toHaveCount(1);
   await expect(details(page)).toBeVisible();
-  await expect(page.getByRole("alert").filter({ has: details(page) })).toContainText(
-    "Merge failed: ",
-  );
+  await expect(toasts(page).first().locator(".message")).toContainText("Merge failed: ");
+  await expect(page.locator("main.history p.error")).toHaveCount(0);
   await details(page).click();
   await expect(page.locator("pre").filter({ hasText: "extra1.txt" })).toBeVisible();
+  await page.clock.fastForward(12_000);
+  await expect(toasts(page)).toHaveCount(1);
   await expect(banner(page)).toHaveCount(0);
   expect(existsSync(join(repo, ".git", "MERGE_HEAD"))).toBe(false);
+  expect(state(repo)).toBe(before);
+});
+
+test("integrer-une-branche CA-15 : un rebase refusé pour un fichier non suivi affiche une ligne et Details, aucune opération ne reste en cours", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const repo = await openForcePush(page, true);
+  writeFileSync(join(repo, "extra1.txt"), "mine\n");
+  const before = state(repo);
+
+  await section(page, 0).getByRole("button", { name: "profiles" }).click({ button: "right" });
+  await menuItem(page, "Rebase develop onto feature/profiles").click();
+
+  await expect(toasts(page)).toHaveCount(1);
+  await expect(details(page)).toBeVisible();
+  await expect(toasts(page).first().locator(".message")).toContainText("Rebase failed: ");
+  await expect(page.locator("main.history p.error")).toHaveCount(0);
+  await details(page).click();
+  await expect(page.locator("pre").filter({ hasText: "extra1.txt" })).toBeVisible();
+  await page.clock.fastForward(12_000);
+  await expect(toasts(page)).toHaveCount(1);
+  await expect(banner(page)).toHaveCount(0);
+  expect(existsSync(join(repo, ".git", "rebase-merge"))).toBe(false);
+  expect(existsSync(join(repo, ".git", "rebase-apply"))).toBe(false);
   expect(state(repo)).toBe(before);
 });
 

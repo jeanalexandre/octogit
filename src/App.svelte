@@ -1251,8 +1251,8 @@
   /**
    * Merge (`source` dans `receiving`, toujours avec un commit de merge) ou rebase (`receiving` sur `source`), sans
    * dialogue, la branche qui reçoit étant déjà la courante. Même garde que le stash ; le dépôt et l'arbre relus
-   * remplacent l'affichage, sans changer d'écran ; un refus (« Already up to date. », identité) s'affiche en une
-   * ligne près de l'en-tête.
+   * remplacent l'affichage, sans changer d'écran ; aucun `Toast` de succès. « Already up to date. » est un `Toast`
+   * simple ; un refus ou une erreur de Git est un `Toast` d'erreur (« Details » pour la sortie brute).
    */
   async function integrate(kind: "merge" | "rebase", source: string, receivingName: string) {
     const path = openPath;
@@ -1270,10 +1270,9 @@
       // Merge ou rebase arrêté sur un conflit : il reste en cours, `ConflictResolver` s'ouvre par-dessus `History`.
       if (stopped) await syncOperation(path, true);
     } catch (e) {
-      checkoutNotice = {
-        path,
-        text: typeof e === "string" ? e : "The action failed.",
-      };
+      const text = typeof e === "string" ? e : "The action failed.";
+      if (text === "Already up to date.") emit({ variant: "simple", text });
+      else emitGitError(text);
     }
   }
 

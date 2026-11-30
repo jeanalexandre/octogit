@@ -94,14 +94,10 @@ for (const size of sizes) {
       /^Delete local/,
     ]) {
       await expect(item(page, name)).toHaveAttribute("aria-disabled", "true");
-      if (/Merge|Rebase/.test(name.source)) {
-        await expect(item(page, name)).toContainText(REASON);
-      } else {
-        // Checkout, Rename, Delete local : raison en infobulle, aucun texte ajouté dans l'entrée.
-        await expect(item(page, name)).not.toContainText(REASON);
-        await item(page, name).focus();
-        await expect(page.getByRole("tooltip")).toHaveText(REASON);
-      }
+      // Raison en infobulle, aucun texte ajouté dans l'entrée.
+      await expect(item(page, name)).not.toContainText(REASON);
+      await item(page, name).focus();
+      await expect(page.getByRole("tooltip")).toHaveText(REASON);
     }
     // Clic et Entrée sur une entrée désactivée : rien ne change.
     await pressDisabled(page, /^Checkout/);
@@ -191,6 +187,15 @@ test("gerer-les-branches CA-20 : un merge lancé au terminal désactive les gest
   await expect(item(page, /^Checkout/)).not.toContainText(REASON);
   await item(page, /^Checkout/).focus();
   await expect(page.getByRole("tooltip")).toHaveText(REASON);
+  for (const name of [
+    /^Merge develop into feature\/profiles/,
+    /^Rebase feature\/profiles onto develop/,
+  ]) {
+    await expect(item(page, name)).toHaveAttribute("aria-disabled", "true");
+    await expect(item(page, name)).not.toContainText(REASON);
+    await item(page, name).focus();
+    await expect(page.getByRole("tooltip")).toHaveText(REASON);
+  }
   await page.keyboard.press("Escape");
 
   ws.terminal(repo, "merge", "--abort");

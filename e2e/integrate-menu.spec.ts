@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { FIXTURE_IDENTITY, Workspace } from "./helpers";
+import { FIXTURE_IDENTITY, toasts, Workspace } from "./helpers";
 
 let ws: Workspace;
 test.beforeEach(() => {
@@ -158,7 +158,10 @@ for (const size of sizes) {
     // Déjà courante : aucun checkout, la branche reste courante ; le rebase est « Already up to date. ».
     await section(page, 0).getByRole("button", { name: "develop" }).click({ button: "right" });
     await page.getByRole("menuitem", { name: rebase }).click();
-    await expect(page.getByText("Already up to date.")).toBeVisible();
+    await expect(toasts(page)).toHaveCount(1);
+    await expect(toasts(page).first()).toContainText("Already up to date.");
+    await expect(toasts(page).first().getByRole("button", { name: "Details" })).toHaveCount(0);
+    await expect(page.locator("main.history p.error")).toHaveCount(0);
     expect(current(repo)).toBe("feature/profiles");
     expect(() => ws.git(repo, "symbolic-ref", "-q", "HEAD")).not.toThrow();
     expect(ws.git(repo, "rev-list", "--all", "--count")).toBe(merged);

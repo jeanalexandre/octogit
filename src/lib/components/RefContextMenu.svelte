@@ -201,10 +201,12 @@
   type Entry = { id: string; label: string; run: () => void; disabled?: string; tip?: string };
 
   const OPERATION_REASON = "Operation in progress.";
-  /** Merge et rebase : « Operation in progress. » d'abord, sinon la raison d'identité. */
-  const shownReason = $derived(
-    operationBlocked ? OPERATION_REASON : (identityBlocked ?? undefined),
-  );
+  /**
+   * Merge et rebase : « Operation in progress. » d'abord, en infobulle (`tip`, S-84) ; sinon la raison d'identité,
+   * écrite dans l'entrée (`disabled`).
+   */
+  const shownReason = $derived(operationBlocked ? undefined : (identityBlocked ?? undefined));
+  const integrateTip = $derived(operationBlocked ? OPERATION_REASON : undefined);
   const NO_BRANCH_REASON = "No current branch.";
   const MERGE_REASON = "Merge commits cannot be cherry-picked or reverted.";
   const ROOT_REASON = "Root commit cannot be rebased.";
@@ -260,6 +262,7 @@
                 id: "rebase",
                 label: `Rebase ${into} onto ${menu.name}`,
                 run: () => onrebase?.(commit, into),
+                tip: integrateTip,
                 disabled: shownReason,
               },
             ]
@@ -316,12 +319,14 @@
               id: "merge",
               label: `Merge ${name} into ${into}`,
               run: () => onmerge?.(name, into),
+              tip: integrateTip,
               disabled: shownReason,
             },
             {
               id: "rebase",
               label: `Rebase ${into} onto ${name}`,
               run: () => onrebase?.(name, into),
+              tip: integrateTip,
               disabled: shownReason,
             },
           ]

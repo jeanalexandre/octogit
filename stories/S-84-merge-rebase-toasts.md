@@ -9,6 +9,11 @@
 - Jobs servis : J-6
 - Revue renforcée : non
 
+## Worktree
+- Chemin : `/Users/jaja/Dev/Perso/octogit-wt/S-84` ; branche `story/S-84` ; base `main` (c7e927d)
+- Environnement local : `.env.local` du worktree, créneau 1 : `OCTOGIT_PORT=1421`, `OCTOGIT_DATA_DIR=/Users/jaja/Dev/Perso/octogit-wt/S-84/.dev-data/slot-1`
+- Commandes : `pnpm --dir <chemin> <script>`, `git -C <chemin> …`, sans préfixe ni `cd`
+
 ## Objectif
 Faire émettre au merge et au rebase (menu `RefContextMenu`) un `Toast` simple pour « Already up to date. », un `Toast` d'erreur pour le refus de modifications non commitées (sans « Details ») et pour les erreurs de Git (avec « Details »), aucun `Toast` de succès, et montrer « Operation in progress. » en infobulle sur les entrées Merge et Rebase atténuées.
 
@@ -74,3 +79,5 @@ Faire émettre au merge et au rebase (menu `RefContextMenu`) un `Toast` simple p
 
 | # | Agent | Résultat | Verdict |
 |---|---|---|---|
+| 1 | dev | terminé : merge et rebase en `Toast` (Already up to date. simple, refus et erreurs Git en erreur), infobulle « Operation in progress. », README ; tests, lint, build verts ; e2e 58 verts | — |
+| 1 | reviewer | CA-11, CA-12, CA-14, CA-15, CA-18 couverts, aucun problème (`stories/S-84-revue-1.md`) | validé |

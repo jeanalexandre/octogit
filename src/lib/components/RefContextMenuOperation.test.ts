@@ -126,18 +126,18 @@ describe("RefContextMenu pendant une opération", () => {
     render(RefContextMenu, p);
     for (const name of [/^Merge feature\/graph into main/, /^Rebase main onto feature\/graph/]) {
       disabled(name);
-      expect(item(name)).toHaveTextContent(REASON);
+      await tipOnHoverAndFocus(name);
       await press(name);
     }
     expect(p.onmerge).not.toHaveBeenCalled();
     expect(p.onrebase).not.toHaveBeenCalled();
   });
 
-  it("integrer-une-branche CA-14: the Rebase of a commit is disabled with the reason", async () => {
+  it("integrer-une-branche CA-14: the Rebase of a commit is disabled with the reason as a tooltip", async () => {
     const p = props({ menu: commit, operationBlocked: true });
     render(RefContextMenu, p);
     disabled(/^Rebase main onto abc1234/);
-    expect(item(/^Rebase main onto abc1234/)).toHaveTextContent(REASON);
+    await tipOnHoverAndFocus(/^Rebase main onto abc1234/);
     await press(/^Rebase main onto abc1234/);
     expect(p.onrebase).not.toHaveBeenCalled();
   });
@@ -234,7 +234,8 @@ describe("RefContextMenu pendant une opération", () => {
       RefContextMenu,
       props({ menu: local, operationBlocked: true, identityBlocked: "No profile." }),
     );
-    expect(item(/^Merge/)).toHaveTextContent(REASON);
     expect(item(/^Merge/)).not.toHaveTextContent("No profile.");
+    expect(item(/^Merge/)).not.toHaveTextContent(REASON);
+    expect(item(/^Merge/)).toHaveAttribute("aria-disabled", "true");
   });
 });

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { FIXTURE_IDENTITY, Workspace } from "./helpers";
+import { FIXTURE_IDENTITY, toasts, Workspace } from "./helpers";
 
 let ws: Workspace;
 test.beforeEach(() => {
@@ -61,6 +61,19 @@ async function openMenuOfDevelop(page: Page) {
   await section(page, 0).getByRole("button", { name: "develop" }).click({ button: "right" });
 }
 
+/** CA-11 : `Toast` simple sans « Details », avec bouton de fermeture, qui disparaît seul ; aucune ligne de message. */
+async function expectUpToDateToast(page: Page) {
+  await expect(toasts(page)).toHaveCount(1);
+  await expect(toasts(page).first()).toContainText("Already up to date.");
+  await expect(toasts(page).first().getByRole("button", { name: "Details" })).toHaveCount(0);
+  await expect(
+    toasts(page).first().getByRole("button", { name: "Close notification" }),
+  ).toBeVisible();
+  await expect(page.locator("main.history p.error")).toHaveCount(0);
+  await page.clock.fastForward(12_000);
+  await expect(toasts(page)).toHaveCount(0);
+}
+
 const bare = (repo: string) =>
   ws.git(`${repo}-origin.git`, "for-each-ref", "--format=%(refname) %(objectname)");
 const current = (repo: string) => ws.git(repo, "branch", "--show-current");
@@ -81,6 +94,7 @@ for (const size of sizes) {
     await expect(graphRow(page, "Merge branch 'develop' into feature/profiles")).toBeVisible();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.getByRole("alert")).toHaveCount(0);
+    await expect(toasts(page)).toHaveCount(0);
     expect(current(repo)).toBe("feature/profiles");
     expect(ws.git(repo, "log", "-1", "--format=%P")).toBe(`${oldTip} ${develop}`);
     expect(ws.git(repo, "log", "-1", "--format=%s")).toBe(
@@ -127,6 +141,7 @@ for (const size of sizes) {
     await expect(page.getByText(/force push/i)).toHaveCount(0);
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.getByRole("alert")).toHaveCount(0);
+    await expect(toasts(page)).toHaveCount(0);
     expect(current(repo)).toBe("feature/profiles");
     expect(ws.git(repo, "rev-parse", "HEAD~2")).toBe(develop);
     expect(ws.git(repo, "rev-list", "--merges", "develop..HEAD")).toBe("");
@@ -159,6 +174,7 @@ for (const size of sizes) {
   test(`integrer-une-branche CA-11 : une branche qui reçoit déjà à jour affiche « Already up to date. » et rien ne change (${size.width}x${size.height})`, async ({
     page,
   }) => {
+    await page.clock.install();
     await page.setViewportSize(size);
     // `develop` (courante) contient déjà `feature/profiles`.
     const repo = await open(page, false);
@@ -167,8 +183,7 @@ for (const size of sizes) {
 
     await section(page, 0).getByRole("button", { name: "profiles" }).click({ button: "right" });
     await menuItem(page, "Merge feature/profiles into develop").click();
-    await expect(page.getByRole("alert")).toHaveText("Already up to date.");
-    await expect(page.getByRole("alert")).toHaveClass(/notice/);
+    await expectUpToDateToast(page);
     expect(ws.localHeads(repo)).toBe(heads);
     expect(ws.git(repo, "status", "--porcelain")).toBe(status);
     await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -177,6 +192,7 @@ for (const size of sizes) {
   test(`integrer-une-branche CA-11 : rebase déjà au-dessus de la cible affiche « Already up to date. » et rien ne change (${size.width}x${size.height})`, async ({
     page,
   }) => {
+    await page.clock.install();
     await page.setViewportSize(size);
     const repo = await open(page, false);
     const heads = ws.localHeads(repo);
@@ -184,7 +200,7 @@ for (const size of sizes) {
 
     await section(page, 0).getByRole("button", { name: "profiles" }).click({ button: "right" });
     await menuItem(page, "Rebase develop onto feature/profiles").click();
-    await expect(page.getByRole("alert")).toHaveText("Already up to date.");
+    await expectUpToDateToast(page);
     expect(ws.localHeads(repo)).toBe(heads);
     expect(ws.git(repo, "status", "--porcelain")).toBe(status);
     await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -206,6 +222,7 @@ for (const size of sizes) {
     await openMenuOfDevelop(page);
     await menuItem(page, merge).click();
     await expect(page.getByRole("region", { name: "Resolve conflicts" })).toBeVisible();
+    await expect(toasts(page)).toHaveCount(0);
     expect(existsSync(join(repo, ".git", "MERGE_HEAD"))).toBe(true);
     expect(ws.git(repo, "status", "--porcelain")).toContain("AA clash.txt");
     expect(current(repo)).toBe("feature/profiles");
@@ -228,6 +245,7 @@ for (const size of sizes) {
     await menuItem(page, rebase).click();
     await expect(page.getByRole("region", { name: "Resolve conflicts" })).toBeVisible();
     await expect(page.getByRole("alert")).toHaveCount(0);
+    await expect(toasts(page)).toHaveCount(0);
     expect(existsSync(join(repo, ".git", "rebase-merge"))).toBe(true);
     expect(ws.git(repo, "status", "--porcelain")).toContain("AA clash.txt");
   });

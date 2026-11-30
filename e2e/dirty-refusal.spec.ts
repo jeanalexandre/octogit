@@ -90,43 +90,60 @@ for (const size of sizes) {
   });
 }
 
-test("integrer-une-branche CA-12 : Merge refusé avec une modification indexée, rien ne change", async ({
-  page,
-}) => {
-  const repo = ws.forcePushRepo("pushed");
-  for (const file of ["extra1.txt"]) {
-    ws.git(repo, "checkout", "-q", "feature/profiles");
-    writeFileSync(join(repo, file), "one\n");
-    ws.git(repo, "add", file);
-    ws.git(
-      repo,
-      "-c",
-      "user.name=Carol Dev",
-      "-c",
-      "user.email=carol@example.com",
-      "commit",
-      "-q",
-      "-m",
-      "Profiles extra",
+for (const gesture of [
+  { verb: "merging", entry: "Merge develop into feature/profiles" },
+  { verb: "rebasing", entry: "Rebase feature/profiles onto develop" },
+]) {
+  test(`integrer-une-branche CA-12, CA-18 : ${gesture.entry} refusé avec une modification indexée, Toast sans Details qui reste, rien ne change`, async ({
+    page,
+  }) => {
+    await page.clock.install();
+    const repo = ws.forcePushRepo("pushed");
+    for (const file of ["extra1.txt"]) {
+      ws.git(repo, "checkout", "-q", "feature/profiles");
+      writeFileSync(join(repo, file), "one\n");
+      ws.git(repo, "add", file);
+      ws.git(
+        repo,
+        "-c",
+        "user.name=Carol Dev",
+        "-c",
+        "user.email=carol@example.com",
+        "commit",
+        "-q",
+        "-m",
+        "Profiles extra",
+      );
+      ws.git(repo, "checkout", "-q", "develop");
+    }
+    ws.attachWork(repo, FIXTURE_IDENTITY);
+    ws.rememberRecent([repo]);
+    await page.goto(ws.urlWithFetchInterval(3_600_000));
+    await expect(graphRow(page, "Local two")).toBeVisible();
+    makeDirty(repo, true);
+    // L'écran doit avoir vu la modification (surveillance) : sinon le menu tente un checkout avant l'opération.
+    await expect(page.getByRole("button", { name: "WIP 1 changed file" })).toBeVisible();
+    const before = state(repo);
+
+    await section(page, 0).getByRole("button", { name: "profiles" }).click();
+    await section(page, 0).getByRole("button", { name: "develop" }).click({ button: "right" });
+    await menuItem(page, gesture.entry).click();
+
+    await expect(toasts(page)).toHaveCount(1);
+    await expect(toasts(page).first()).toContainText(
+      `Commit or stash your changes before ${gesture.verb}.`,
     );
-    ws.git(repo, "checkout", "-q", "develop");
-  }
-  ws.attachWork(repo, FIXTURE_IDENTITY);
-  ws.rememberRecent([repo]);
-  await page.goto(ws.urlWithFetchInterval(3_600_000));
-  await expect(graphRow(page, "Local two")).toBeVisible();
-  makeDirty(repo, true);
-  // L'écran doit avoir vu la modification (surveillance) : sinon le menu tente un checkout avant le merge.
-  await expect(page.getByRole("button", { name: "WIP 1 changed file" })).toBeVisible();
-  const before = state(repo);
-
-  await section(page, 0).getByRole("button", { name: "profiles" }).click();
-  await section(page, 0).getByRole("button", { name: "develop" }).click({ button: "right" });
-  await menuItem(page, "Merge develop into feature/profiles").click();
-
-  await expect(page.getByRole("alert")).toHaveText("Commit or stash your changes before merging.");
-  expect(state(repo)).toEqual(before);
-});
+    await expect(toasts(page).first().getByRole("button", { name: "Details" })).toHaveCount(0);
+    await expect(page.locator("main.history p.error")).toHaveCount(0);
+    await expect(page.getByRole("alert").filter({ hasNot: page.locator("button") })).toHaveCount(0);
+    await page.clock.fastForward(12_000);
+    await expect(toasts(page)).toHaveCount(1);
+    await toasts(page).first().getByRole("button", { name: "Close notification" }).click();
+    await expect(toasts(page)).toHaveCount(0);
+    expect(state(repo)).toEqual(before);
+    expect(ws.git(repo, "branch", "--show-current")).toBe("develop");
+  });
+}
 
 test("nettoyer-une-branche CA-11 : Start rebase refusé avec une modification, le message le dit et rien ne change", async ({
   page,

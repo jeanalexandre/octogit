@@ -97,7 +97,6 @@
     remoteDeleteConfirm = null,
     ondeleteremoteconfirm,
     ondeleteremotecancel,
-    deleteRemoteBlocked = null,
     oncreatetag,
     onpushtag,
     ondeletetag,
@@ -106,7 +105,6 @@
     ontagdeletecancel,
     pushTagBlocked = null,
     operationBlocked = false,
-    identityBlocked = null,
     mergeTarget = false,
     rootCommit = false,
   }: {
@@ -116,8 +114,6 @@
     rootCommit?: boolean;
     /** Un merge, un rebase, un cherry-pick ou un revert est en cours : les gestes qui le gêneraient sont désactivés. */
     operationBlocked?: boolean;
-    /** Raison d'identité (« Identity does not match profile X. », « No profile. ») de merge, rebase, cherry-pick, revert, rebase interactif, ou `null`. */
-    identityBlocked?: string | null;
     /** Entrée « Create tag » d'un commit : son identifiant complet (le parent ouvre la saisie en ligne). */
     oncreatetag?: (commit: string) => void;
     /** Entrée « Push tag » d'un tag : son nom. */
@@ -140,8 +136,6 @@
     ondeleteremoteconfirm?: () => void;
     /** Cancel ou Échap de la confirmation de « Delete from origin » : rien ne change. */
     ondeleteremotecancel?: () => void;
-    /** Raison du refus d'identité (celle de Push : « Identity does not match profile X. », « No profile. »), ou `null`. */
-    deleteRemoteBlocked?: string | null;
     /** Entrée Rename d'une branche locale : son nom (le parent ouvre la saisie en ligne). */
     onrenamebranch?: (name: string) => void;
     /** Entrée « Delete local » d'une branche locale non courante : son nom (le parent lit le plan : suppression ou confirmation). */
@@ -196,23 +190,20 @@
   /**
    * `disabled` : la raison, affichée dans l'entrée, qui ne se lance alors jamais (`""` : désactivée sans raison affichée).
    * `tip` : forme commune des entrées atténuées (S-83) : la raison est une infobulle au survol et au focus, sans texte
-   * ajouté dans l'entrée, qui ne se lance jamais non plus. Les autres entrées passent à `tip` avec S-84, S-85, S-86, S-91.
+   * ajouté dans l'entrée, qui ne se lance jamais non plus. Les autres entrées passent à `tip` avec S-84, S-85, S-86.
+   * L'identité ne désactive aucune entrée (S-91) : le parent refuse le geste par un `Toast`.
    */
   type Entry = { id: string; label: string; run: () => void; disabled?: string; tip?: string };
 
   const OPERATION_REASON = "Operation in progress.";
-  /**
-   * Merge et rebase : « Operation in progress. » d'abord, en infobulle (`tip`, S-84) ; sinon la raison d'identité,
-   * écrite dans l'entrée (`disabled`).
-   */
-  const shownReason = $derived(operationBlocked ? undefined : (identityBlocked ?? undefined));
+  /** Merge et rebase : « Operation in progress. » en infobulle (`tip`, S-84). */
   const integrateTip = $derived(operationBlocked ? OPERATION_REASON : undefined);
   const NO_BRANCH_REASON = "No current branch.";
   const MERGE_REASON = "Merge commits cannot be cherry-picked or reverted.";
   const ROOT_REASON = "Root commit cannot be rebased.";
   /**
    * Cherry-pick et Revert : sans raison affichée pendant une opération (S-50), sinon la raison de S-52 (HEAD détachée,
-   * commit de merge), puis la raison d'identité.
+   * commit de merge).
    */
   const pickReason = $derived(
     operationBlocked
@@ -221,11 +212,11 @@
         ? NO_BRANCH_REASON
         : mergeTarget
           ? MERGE_REASON
-          : (identityBlocked ?? undefined),
+          : undefined,
   );
   /**
    * Rebase interactif : sans raison pendant une opération, « No current branch. », « Root commit cannot be rebased. »,
-   * sans raison pour un commit hors de la branche courante (la spec n'en fixe pas), sinon la raison d'identité.
+   * sans raison pour un commit hors de la branche courante (la spec n'en fixe pas).
    */
   const rebaseReason = $derived(
     operationBlocked
@@ -236,12 +227,12 @@
           ? ROOT_REASON
           : !onCurrentBranch
             ? ""
-            : (identityBlocked ?? undefined),
+            : undefined,
   );
 
   /**
-   * Cherry-pick et Revert : « No current branch. » et le commit de merge sont des infobulles (`tip`, S-85) ; la raison
-   * d'identité reste écrite dans l'entrée jusqu'à S-91, et l'opération en cours sans raison (S-87).
+   * Cherry-pick et Revert : « No current branch. » et le commit de merge sont des infobulles (`tip`, S-85) ;
+   * l'opération en cours sans raison (S-87).
    */
   const pickTip = $derived(
     operationBlocked
@@ -284,7 +275,6 @@
                 label: `Rebase ${into} onto ${menu.name}`,
                 run: () => onrebase?.(commit, into),
                 tip: integrateTip,
-                disabled: shownReason,
               },
             ]
           : [];
@@ -341,14 +331,12 @@
               label: `Merge ${name} into ${into}`,
               run: () => onmerge?.(name, into),
               tip: integrateTip,
-              disabled: shownReason,
             },
             {
               id: "rebase",
               label: `Rebase ${into} onto ${name}`,
               run: () => onrebase?.(name, into),
               tip: integrateTip,
-              disabled: shownReason,
             },
           ]
         : [];
@@ -362,7 +350,6 @@
               label: "Delete from origin",
               run: () => ondeleteremote?.(branch),
               tip: operationBlocked ? OPERATION_REASON : undefined,
-              disabled: operationBlocked ? undefined : (deleteRemoteBlocked ?? undefined),
             },
           ]
         : [];
@@ -401,8 +388,7 @@
   /** HEAD détachée : le sous-menu Reset reste affiché, désactivé avec « No current branch. », et ne s'ouvre jamais. */
   const resetOff = $derived(currentBranch === null);
   /**
-   * Les raisons de S-86 (« No current branch. », « Root commit cannot be rebased. ») sont une infobulle ; la raison
-   * d'identité reste écrite dans l'entrée jusqu'à S-91.
+   * Les raisons de S-86 (« No current branch. », « Root commit cannot be rebased. ») sont une infobulle.
    */
   const REBASE_LABEL = "Interactive rebase from here";
   const rebaseTip = $derived(

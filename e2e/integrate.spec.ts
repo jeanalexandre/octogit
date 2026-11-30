@@ -262,12 +262,15 @@ test("décision 2 : un dépôt à l'identité non conforme refuse Merge et Rebas
 
   await section(page, 0).getByRole("button", { name: "profiles" }).click();
   await section(page, 0).getByRole("button", { name: "develop" }).click({ button: "right" });
-  // S-50 : Merge et Rebase sont désactivés d'emblée avec la raison d'identité ; un clic forcé ne lance rien.
+  // S-91 : Merge reste actif, sans raison ; le choisir est refusé par un seul Toast d'identité, rien ne se lance.
   const entry = page.getByRole("menuitem", { name: new RegExp(`^${merge}`) });
-  await expect(entry).toHaveAttribute("aria-disabled", "true");
-  await expect(entry).toContainText("Identity does not match profile Work.");
-  await entry.click({ force: true });
+  await expect(entry).not.toHaveAttribute("aria-disabled", "true");
+  await expect(entry).toHaveText(merge);
+  await entry.click();
 
+  await expect(toasts(page)).toHaveCount(1);
+  await expect(toasts(page)).toContainText("Identity does not match profile Work.");
+  await expect(toasts(page).getByRole("button", { name: "Details" })).toHaveCount(0);
   await expect(page.getByRole("alert")).toHaveCount(0);
   expect(ws.git(repo, "for-each-ref", "refs/heads")).toBe(heads);
   expect(ws.git(repo, "status", "--porcelain")).toBe("");

@@ -90,7 +90,6 @@
     blocked = null,
     merging = false,
     operationBlocked = false,
-    identityReason = null,
     onfixidentity,
     profiles = [],
     manualProfile = false,
@@ -216,8 +215,6 @@
      * Branch, Stash, Pop, Fetch All, Pull et Push sont désactivés, et plus aucune saisie en ligne ne se valide.
      */
     operationBlocked?: boolean;
-    /** Raison d'identité (« Identity does not match profile X. », « No profile. ») de Cherry-pick et Revert de `CommitDetail`, ou `null`. */
-    identityReason?: string | null;
     /** « Fix repository identity » : écrit les valeurs du profil ; rejette avec un message si l'écriture échoue. */
     onfixidentity?: () => Promise<void>;
     /** Fichiers non indexés et indexés du dépôt (ligne WIP, `WorkingChanges`), ou `null` tant qu'ils ne sont pas lus. */
@@ -1011,7 +1008,6 @@
             onfix={async () => onfixidentity?.()}
             refs={detailRefs}
             {operationBlocked}
-            {identityReason}
             noBranch={current === undefined}
             oncheckout={(name) => oncheckout?.(name)}
             oncreatebranch={(commit) => startBranch(commit, "detail")}

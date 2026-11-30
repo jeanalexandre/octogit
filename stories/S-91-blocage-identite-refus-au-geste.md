@@ -60,6 +60,7 @@ Sur un dépôt non conforme ou « No profile », merge, rebase, « Interactive r
 ## Documentation à mettre à jour
 - `README.md` : passages sur l'identité bloquée pour merge, rebase, rebase interactif, cherry-pick, revert et « Delete from origin » : entrées actives, refusées au clic ou au clavier par un seul `Toast` d'erreur d'identité, sans « Details », prioritaire sur les autres refus ; ne changer que ce qui décrit l'ancien comportement (entrées atténuées avec raison, Start rebase désactivé, ligne de raison).
 - Rattrapage : vérifier que le README reflète S-83 à S-90 sur les passages touchés ; tout retard constaté s'ajoute ici sous la mention « rattrapage ».
+- Rattrapage (report de S-90, revue 1, pour information) : le README « No profile. » du refus de « Delete from origin » doit être aligné sur le nouveau comportement (Toast d'identité sans « Details »).
 - `.env.example` : aucune (variables inchangées).
 
 ## Terminé quand
@@ -69,8 +70,17 @@ Sur un dépôt non conforme ou « No profile », merge, rebase, « Interactive r
 - [ ] Verdict du reviewer : **validé**
 
 ## Journal
-- Référence : `<commit>`   <!-- Noté par /story avant le premier passage. En parallèle, sans objet : l'agent calcule git merge-base dans le worktree. -->
+- Référence : `a775884`
 
 <!-- Rempli par l'agent story-runner : une ligne par passage dev ou reviewer. -->
 | # | Agent | Résultat | Verdict |
 |---|---|---|---|
+| 1 | dev | terminé : 18 fichiers modifiés, vérifications vertes (tests, lint, build, e2e liés) ; rouge non constaté ; README mis à jour | — |
+| 1 | reviewer | `stories/S-91-revue-1.md` : 1 bloquant (e2e `cherry-pick.spec.ts:211` instable), 1 mineur (nom `deleteRemoteBlocked`) | à corriger |
+| 2 | dev | terminé : test e2e stabilisé (15/15), `deleteRemoteBlocked` renommé `pushTagBlocked` ; vérifications vertes | — |
+| 2 | reviewer | `stories/S-91-revue-2.md` : bloquant et mineur levés | validé |
+| fin | story-runner | run de fin : `pnpm e2e` vert (exit 0) ; `pnpm audit:deps` non lancé (aucun fichier de verrouillage modifié) | — |
+
+## Décisions de l'humain
+### Après la revue 1
+- Mineur 2 (nom `deleteRemoteBlocked` trompeur) : traiter, renommer (d'office).

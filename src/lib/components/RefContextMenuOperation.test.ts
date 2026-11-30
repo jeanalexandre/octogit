@@ -103,12 +103,8 @@ describe("RefContextMenu pendant une opération", () => {
     expect(p.oncreatebranch).not.toHaveBeenCalled();
   });
 
-  it("gerer-les-branches CA-20: Delete from origin and Checkout of an origin/… are disabled with the reason, even when the identity is blocked too", async () => {
-    const p = props({
-      menu: remote,
-      operationBlocked: true,
-      deleteRemoteBlocked: "Identity does not match profile Work.",
-    });
+  it("gerer-les-branches CA-20: Delete from origin and Checkout of an origin/… are disabled with the reason", async () => {
+    const p = props({ menu: remote, operationBlocked: true });
     render(RefContextMenu, p);
     disabled(/^Delete from origin/);
     await tipOnHoverAndFocus(/^Delete from origin/);
@@ -198,44 +194,31 @@ describe("RefContextMenu pendant une opération", () => {
     expect(p.oncheckout).toHaveBeenCalledWith("feature/graph");
   });
 
-  it("proteger-l-identite CA-16: a blocked identity disables Merge, Rebase, Cherry-pick, Revert and Interactive rebase with the reason, the rest stays", async () => {
-    for (const reason of ["Identity does not match profile Work.", "No profile."]) {
-      const p = props({ menu: local, identityBlocked: reason });
-      const { unmount } = render(RefContextMenu, p);
-      for (const name of [/^Merge feature\/graph into main/, /^Rebase main onto feature\/graph/]) {
-        disabled(name);
-        expect(item(name)).toHaveTextContent(reason);
-        await press(name);
-      }
-      expect(p.onmerge).not.toHaveBeenCalled();
-      expect(p.onrebase).not.toHaveBeenCalled();
-      for (const name of [/^Checkout/, /^Rename/, /^Delete local/]) enabled(name);
-      unmount();
-
-      const c = props({ menu: commit, identityBlocked: reason });
-      const second = render(RefContextMenu, c);
-      for (const name of [/^Cherry-pick/, /^Revert/, /^Interactive rebase from here/]) {
-        disabled(name);
-        expect(item(name)).toHaveTextContent(reason);
-        await press(name);
-      }
-      expect(c.oncherrypick).not.toHaveBeenCalled();
-      expect(c.onrevert).not.toHaveBeenCalled();
-      expect(c.oninteractiverebase).not.toHaveBeenCalled();
-      enabled(/^Create branch here/);
-      await fireEvent.click(item(/^Reset main to here/));
-      for (const name of [/Soft/, /Mixed/, /Hard/]) enabled(name);
-      second.unmount();
+  it("proteger-l-identite CA-16: Merge, Rebase, Cherry-pick, Revert and Interactive rebase are active, without reason nor tooltip, and reach the parent which refuses", async () => {
+    const p = props({ menu: local });
+    const { unmount } = render(RefContextMenu, p);
+    for (const name of [/^Merge feature\/graph into main/, /^Rebase main onto feature\/graph/]) {
+      enabled(name);
+      expect(item(name).textContent).toBe(name.source.slice(1).replaceAll("\\", ""));
+      await press(name);
     }
-  });
+    expect(p.onmerge).toHaveBeenCalledTimes(1);
+    expect(p.onrebase).toHaveBeenCalledTimes(1);
+    unmount();
 
-  it("proteger-l-identite CA-16: the operation reason comes before the identity reason", () => {
-    render(
-      RefContextMenu,
-      props({ menu: local, operationBlocked: true, identityBlocked: "No profile." }),
-    );
-    expect(item(/^Merge/)).not.toHaveTextContent("No profile.");
-    expect(item(/^Merge/)).not.toHaveTextContent(REASON);
-    expect(item(/^Merge/)).toHaveAttribute("aria-disabled", "true");
+    const c = props({ menu: commit });
+    const second = render(RefContextMenu, c);
+    for (const name of [/^Cherry-pick/, /^Revert/, /^Interactive rebase from here/]) {
+      enabled(name);
+      expect(item(name)).not.toHaveTextContent(/identity|No profile/i);
+    }
+    await press(/^Cherry-pick/);
+    expect(c.oncherrypick).toHaveBeenCalledTimes(1);
+    second.unmount();
+
+    const r = props({ menu: commit });
+    render(RefContextMenu, r);
+    await press(/^Revert/);
+    expect(r.onrevert).toHaveBeenCalledTimes(1);
   });
 });

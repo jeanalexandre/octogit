@@ -24,7 +24,7 @@ const graphRow = (page: Page, summary: string) =>
 async function open(page: Page, checkedOut = "develop") {
   const repo = ws.repo("refs");
   if (checkedOut !== "develop") ws.git(repo, "checkout", "-q", checkedOut);
-  // Dépôt conforme (S-50) : sans profil, merge et rebase sont désactivés avec « No profile. ».
+  // Dépôt conforme : sans profil, merge et rebase seraient refusés par un `Toast` « No profile » (S-91).
   ws.attachWork(repo, FIXTURE_IDENTITY);
   ws.rememberLastRepository(repo);
   await page.goto(ws.url);

@@ -110,33 +110,22 @@ describe("RefContextMenu Delete from origin", () => {
     expect(p.ondeleteremoteconfirm).toHaveBeenCalledTimes(1);
   });
 
-  it("gerer-les-branches CA-19: a blocked identity disables the entry with the reason of Push, a click and Enter do nothing, Checkout stays", async () => {
-    const p = props({ menu: remote, deleteRemoteBlocked: "Identity does not match profile Work." });
+  it("gerer-les-branches CA-19: Delete from origin stays active, without reason nor tooltip: the choice reaches the parent, which refuses, Checkout stays", async () => {
+    const p = props({ menu: remote });
     render(RefContextMenu, p);
     const entry = screen.getByRole("menuitem", { name: /Delete from origin/ });
-    expect(entry).toHaveAttribute("aria-disabled", "true");
-    expect(entry).toHaveTextContent("Identity does not match profile Work.");
+    expect(entry).not.toHaveAttribute("aria-disabled", "true");
+    expect(entry.textContent).toBe("Delete from origin");
     await fireEvent.click(entry);
-    entry.focus();
-    await fireEvent.keyDown(entry, { key: "Enter" });
-    expect(p.ondeleteremote).not.toHaveBeenCalled();
-    expect(p.onclose).not.toHaveBeenCalled();
+    expect(p.ondeleteremote).toHaveBeenCalledWith("feature/graph");
     const checkout = screen.getByRole("menuitem", { name: "Checkout" });
     expect(checkout).not.toHaveAttribute("aria-disabled", "true");
     await fireEvent.click(checkout);
     expect(p.oncheckout).toHaveBeenCalledWith("origin/feature/graph");
   });
 
-  it("proteger-l-identite CA-19: No profile disables the entry with « No profile. », a local branch keeps Delete local", () => {
-    const { unmount } = render(
-      RefContextMenu,
-      props({ menu: remote, deleteRemoteBlocked: "No profile." }),
-    );
-    expect(screen.getByRole("menuitem", { name: /Delete from origin/ })).toHaveTextContent(
-      "No profile.",
-    );
-    unmount();
-    render(RefContextMenu, props({ menu: graph, deleteRemoteBlocked: "No profile." }));
+  it("proteger-l-identite CA-19: a local branch keeps Delete local", () => {
+    render(RefContextMenu, props({ menu: graph }));
     expect(screen.getByRole("menuitem", { name: /Delete local/ })).not.toHaveAttribute(
       "aria-disabled",
       "true",

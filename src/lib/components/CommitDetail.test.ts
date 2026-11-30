@@ -111,7 +111,6 @@ describe("CommitDetail pendant une opération ou avec une identité bloquée", (
     const p = {
       detail: { ...detail, parents: ["b".repeat(40), "c".repeat(40)] },
       refs: [branchRef],
-      identityReason: "No profile.",
       oncreatebranch: vi.fn(),
       oncherrypick: vi.fn(),
       onrevert: vi.fn(),
@@ -125,12 +124,11 @@ describe("CommitDetail pendant une opération ou avec une identité bloquée", (
     expect(p.onrevert).not.toHaveBeenCalled();
   });
 
-  it("proteger-l-identite CA-16: a blocked identity disables Cherry-pick and Revert with the reason, Checkout and Create branch here stay", async () => {
-    for (const reason of ["Identity does not match profile Work.", "No profile."]) {
+  it("proteger-l-identite CA-16: Cherry-pick and Revert stay enabled, no title nor tooltip, a click reaches the parent which refuses", async () => {
+    for (let round = 0; round < 2; round += 1) {
       const p = {
         detail,
         refs: [branchRef],
-        identityReason: reason,
         oncheckout: vi.fn(),
         oncreatebranch: vi.fn(),
         oncherrypick: vi.fn(),
@@ -139,12 +137,13 @@ describe("CommitDetail pendant une opération ou avec une identité bloquée", (
       const { unmount } = render(CommitDetail, p);
       for (const name of ["Cherry-pick", "Revert"]) {
         const button = screen.getByRole("button", { name });
-        expect(button).toBeDisabled();
-        expect(button).toHaveAttribute("title", reason);
+        expect(button).toBeEnabled();
+        expect(button).not.toHaveAttribute("title");
+        expect(button).not.toHaveAttribute("aria-disabled");
         await fireEvent.click(button);
       }
-      expect(p.oncherrypick).not.toHaveBeenCalled();
-      expect(p.onrevert).not.toHaveBeenCalled();
+      expect(p.oncherrypick).toHaveBeenCalledWith(detail.id);
+      expect(p.onrevert).toHaveBeenCalledWith(detail.id);
       await fireEvent.click(screen.getByRole("button", { name: "Checkout" }));
       await fireEvent.click(screen.getByRole("button", { name: "Create branch here" }));
       expect(p.oncheckout).toHaveBeenCalledWith("main");

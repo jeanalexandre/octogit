@@ -106,17 +106,17 @@ describe("RefContextMenu sur un commit de merge", () => {
     });
   }
 
-  it("revenir-en-arriere CA-20: the order is operation (no reason), then no branch, then merge, then identity", () => {
+  it("revenir-en-arriere CA-20: the order is operation (no reason), then no branch, then merge", () => {
     const text = (overrides: object) => {
       const { unmount } = render(RefContextMenu, props(overrides));
       const content = item(/^Cherry-pick/).textContent;
       unmount();
       return content;
     };
-    const identity = { mergeTarget: true, identityBlocked: "No profile." };
-    expect(text({ ...identity, currentBranch: null, operationBlocked: true })).toBe("Cherry-pick");
-    expect(text({ ...identity, currentBranch: null })).toBe("Cherry-pick");
-    expect(text(identity)).toBe("Cherry-pick");
-    expect(text({ identityBlocked: "No profile." })).toBe("Cherry-pickNo profile.");
+    const merge = { mergeTarget: true };
+    expect(text({ ...merge, currentBranch: null, operationBlocked: true })).toBe("Cherry-pick");
+    expect(text({ ...merge, currentBranch: null })).toBe("Cherry-pick");
+    expect(text(merge)).toBe("Cherry-pick");
+    expect(text({})).toBe("Cherry-pick");
   });
 });

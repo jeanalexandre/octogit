@@ -27,15 +27,12 @@
     noProfile = false,
     onfix,
     operationBlocked = false,
-    identityReason = null,
     noBranch = false,
   }: {
     /** HEAD détachée (aucune branche courante) : Cherry-pick et Revert désactivés avec « No current branch. ». */
     noBranch?: boolean;
     /** Un merge, un rebase, un cherry-pick ou un revert est en cours : Checkout et « Create branch here » désactivés avec la raison, Cherry-pick et Revert sans raison affichée. */
     operationBlocked?: boolean;
-    /** Raison d'identité (« Identity does not match profile X. », « No profile. ») de Cherry-pick et Revert, ou `null`. */
-    identityReason?: string | null;
     /** Variante « dernier commit sur arbre propre » : Summary, Description et « Amend <sha> » (décidée par l'appelant à la sélection). */
     editable?: boolean;
     /** Amend du seul message ; rejette avec le message de Git si refusé. */
@@ -77,7 +74,7 @@
   const OPERATION_REASON = "Operation in progress.";
   /**
    * Cherry-pick et Revert : désactivés pendant une opération (sans raison affichée), sinon avec leur raison : HEAD
-   * détachée, commit de merge, puis l'identité.
+   * détachée, commit de merge. L'identité ne les désactive pas (S-91) : le parent refuse le geste par un `Toast`.
    */
   const pickReason = $derived(
     operationBlocked
@@ -86,14 +83,11 @@
         ? "No current branch."
         : detail.parents.length > 1
           ? "Merge commits cannot be cherry-picked or reverted."
-          : (identityReason ?? undefined),
+          : undefined,
   );
-  /** HEAD détachée et commit de merge : infobulle sur bouton atténué (S-85) ; l'identité garde `title` (S-91). */
-  const pickTip = $derived(
-    !operationBlocked && (noBranch || detail.parents.length > 1) ? (pickReason ?? null) : null,
-  );
+  /** HEAD détachée et commit de merge : infobulle sur bouton atténué (S-85). */
+  const pickTip = $derived(pickReason ?? null);
   const pickOff = $derived(operationBlocked || pickReason !== undefined);
-  const pickTitle = $derived(pickTip === null ? pickReason : undefined);
 
   function checkout() {
     if (operationBlocked) return;
@@ -286,7 +280,6 @@
           class="action"
           disabled={pickOff && pickTip === null}
           aria-disabled={pickTip !== null ? "true" : undefined}
-          title={pickTitle}
           {...tip}
           onclick={() => !pickOff && oncherrypick?.(detail.id)}
           ><Cherry size={16} strokeWidth={1.8} aria-hidden="true" />Cherry-pick</button
@@ -300,7 +293,6 @@
           class="action"
           disabled={pickOff && pickTip === null}
           aria-disabled={pickTip !== null ? "true" : undefined}
-          title={pickTitle}
           {...tip}
           onclick={() => !pickOff && onrevert?.(detail.id)}
           ><Undo2 size={16} strokeWidth={1.8} aria-hidden="true" />Revert</button

@@ -38,7 +38,7 @@ const afterItems = (page: Page) =>
 
 async function openRepo(page: Page) {
   const repo = ws.repo("rebase-interactive");
-  // Dépôt conforme (S-50) : sans profil, l'entrée et Start rebase sont désactivés avec « No profile. ».
+  // Dépôt conforme : sans profil, l'entrée et Start rebase seraient refusés par un `Toast` « No profile » (S-91).
   ws.attachWork(repo, FIXTURE_IDENTITY);
   ws.rememberLastRepository(repo);
   await page.goto(ws.url);
@@ -254,7 +254,7 @@ for (const size of sizes) {
   }) => {
     await page.setViewportSize(size);
     const repo = ws.rebaseRepo("pushed");
-    // Rattaché à Work : « Force push » n'est pas masqué par « No profile » (Start rebase refuse aussi « No profile. »).
+    // Rattaché à Work : « Force push » n'est pas masqué par « No profile » (Start rebase refuse aussi « No profile », S-91).
     ws.attachWork(repo, FIXTURE_IDENTITY);
     ws.rememberRecent([repo]);
     await page.goto(ws.urlWithFetchInterval(3_600_000));

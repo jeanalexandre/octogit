@@ -211,7 +211,7 @@ test("gerer-les-branches CA-18 : un nom long sans suivi se termine par une ellip
   expect(await name.evaluate((el) => getComputedStyle(el).textOverflow)).toBe("ellipsis");
 });
 
-test("gerer-les-branches CA-19, proteger-l-identite CA-19 : identité non conforme, Delete from origin est désactivé avec la raison de Push, origin inchangé, puis Fix repository identity le rend possible", async ({
+test("gerer-les-branches CA-19, proteger-l-identite CA-19 : identité non conforme, Delete from origin reste active et est refusée par un Toast d'identité sans Details, origin inchangé, puis Fix repository identity le rend possible", async ({
   page,
 }) => {
   await page.setViewportSize(sizes[0]);
@@ -225,17 +225,28 @@ test("gerer-les-branches CA-19, proteger-l-identite CA-19 : identité non confor
   await expect(fixButton(page)).toBeVisible();
 
   await remoteRef(page, "spike/gix").click({ button: "right" });
-  await expect(entry(page)).toHaveAttribute("aria-disabled", "true");
-  await expect(entry(page)).toContainText("Identity does not match profile Work.");
-  await entry(page).click({ force: true });
+  await expect(entry(page)).not.toHaveAttribute("aria-disabled", "true");
+  await expect(entry(page)).toHaveText("Delete from origin");
+  await entry(page).click();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(toasts(page)).toHaveCount(1);
+  await expect(toasts(page)).toContainText("Identity does not match profile Work.");
+  await expect(toasts(page).getByRole("button", { name: "Details" })).toHaveCount(0);
+  expect(lsRemote(repo)).toBe(remote);
+  // Au clavier : Entrée sur l'entrée focalisée ; le `Toast` précédent est fermé d'abord.
+  await toasts(page).getByRole("button", { name: "Close notification" }).click();
+  await remoteRef(page, "spike/gix").click({ button: "right" });
   await entry(page).focus();
   await page.keyboard.press("Enter");
+  await expect(toasts(page)).toHaveCount(1);
   await expect(dialog(page)).toHaveCount(0);
+  expect(lsRemote(repo)).toBe(remote);
+  await toasts(page).getByRole("button", { name: "Close notification" }).click();
+  await remoteRef(page, "spike/gix").click({ button: "right" });
   await expect(page.getByRole("menuitem", { name: "Checkout", exact: true })).not.toHaveAttribute(
     "aria-disabled",
     "true",
   );
-  expect(lsRemote(repo)).toBe(remote);
   await page.keyboard.press("Escape");
 
   await remoteRef(page, "spike/gix").click({ button: "right" });
@@ -257,21 +268,27 @@ test("gerer-les-branches CA-19, proteger-l-identite CA-19 : identité non confor
   await expect(remoteRef(page, "spike/gix")).toHaveCount(0);
 });
 
-test("proteger-l-identite CA-19 : sans profil, Delete from origin est désactivé avec « No profile. », origin inchangé", async ({
+test("proteger-l-identite CA-19 : sans profil, Delete from origin reste active et est refusée par un Toast « No profile », encore là 12 s après, origin inchangé", async ({
   page,
 }) => {
   await page.setViewportSize(sizes[0]);
+  await page.clock.install();
   const repo = ws.repo("branch-delete");
   const remote = lsRemote(repo);
   await open(page, repo);
 
   await remoteRef(page, "spike/gix").click({ button: "right" });
-  await expect(entry(page)).toHaveAttribute("aria-disabled", "true");
-  await expect(entry(page)).toContainText("No profile.");
-  await entry(page).click({ force: true });
-  await entry(page).focus();
-  await page.keyboard.press("Enter");
+  await expect(entry(page)).not.toHaveAttribute("aria-disabled", "true");
+  await entry(page).click();
   await expect(dialog(page)).toHaveCount(0);
+  await expect(toasts(page)).toHaveCount(1);
+  await expect(toasts(page)).toHaveText(/^No profile/);
+  await expect(toasts(page).getByRole("button", { name: "Details" })).toHaveCount(0);
+  await page.clock.fastForward(12_000);
+  await expect(toasts(page)).toHaveCount(1);
+  await toasts(page).getByRole("button", { name: "Close notification" }).click();
+  await expect(toasts(page)).toHaveCount(0);
+  await remoteRef(page, "spike/gix").click({ button: "right" });
   await expect(page.getByRole("menuitem", { name: "Checkout", exact: true })).not.toHaveAttribute(
     "aria-disabled",
     "true",

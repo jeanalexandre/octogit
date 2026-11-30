@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { existsSync } from "node:fs";
+import { appendFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { toasts, Workspace } from "./helpers";
 
@@ -208,7 +208,7 @@ for (const size of sizes) {
   });
 }
 
-test("décision 1 : un dépôt à l'identité non conforme refuse Cherry-pick et Revert, rien n'est créé", async ({
+test("revenir-en-arriere CA-18, proteger-l-identite CA-16 : identité non conforme, Cherry-pick et Revert restent actifs et sont refusés par un seul Toast d'identité, rien n'est créé ; corrigée, les refus ordinaires reviennent", async ({
   page,
 }) => {
   const repo = await openBehind(page);
@@ -216,18 +216,48 @@ test("décision 1 : un dépôt à l'identité non conforme refuse Cherry-pick et
   await page.goto(ws.urlWithFetchInterval(3_600_000));
   await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
   const tip = ws.git(repo, "rev-parse", "HEAD");
+  // Des modifications non commitées : le refus d'identité passe avant « Commit or stash your changes… ».
+  appendFileSync(join(repo, ws.git(repo, "ls-files").split("\n")[0]), "dirty\n");
+  const status = ws.git(repo, "status", "--porcelain");
 
-  await graphRow(page, "Remote one").click({ button: "right" });
-  // S-50 : Cherry-pick et Revert sont désactivés d'emblée avec la raison d'identité ; un clic forcé ne lance rien.
   for (const name of ["Cherry-pick", "Revert"]) {
-    await expect(menuItem(page, new RegExp(`^${name}`))).toHaveAttribute("aria-disabled", "true");
-    await expect(menuItem(page, new RegExp(`^${name}`))).toContainText(
-      "Identity does not match profile Work.",
-    );
+    await graphRow(page, "Remote one").click({ button: "right" });
+    await expect(menuItem(page, name)).not.toHaveAttribute("aria-disabled", "true");
+    await expect(menuItem(page, name)).toHaveText(name);
+    await menuItem(page, name).click();
+    await expect(toasts(page)).toHaveCount(1);
+    await expect(toasts(page)).toContainText("Identity does not match profile Work.");
+    await expect(toasts(page).getByRole("button", { name: "Details" })).toHaveCount(0);
+    await toasts(page).getByRole("button", { name: "Close notification" }).click();
+    await expect(toasts(page)).toHaveCount(0);
   }
-  await menuItem(page, /^Cherry-pick/).click({ force: true });
 
-  await expect(page.getByRole("alert")).toHaveCount(0);
+  // Au clavier : Entrée sur l'entrée focalisée.
+  await graphRow(page, "Remote one").click({ button: "right" });
+  await menuItem(page, "Cherry-pick").focus();
+  await page.keyboard.press("Enter");
+  await expect(toasts(page)).toHaveCount(1);
+  await expect(toasts(page)).toContainText("Identity does not match profile Work.");
+
   expect(ws.git(repo, "rev-parse", "HEAD")).toBe(tip);
-  expect(ws.git(repo, "status", "--porcelain")).toBe("");
+  expect(ws.git(repo, "status", "--porcelain")).toBe(status);
+  expect(existsSync(join(repo, ".git", "CHERRY_PICK_HEAD"))).toBe(false);
+  expect(existsSync(join(repo, ".git", "REVERT_HEAD"))).toBe(false);
+
+  // Identité corrigée : le refus ordinaire revient.
+  await toasts(page).getByRole("button", { name: "Close notification" }).click();
+  await expect(toasts(page)).toHaveCount(0);
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  const fix = page
+    .getByRole("region", { name: "Working changes" })
+    .getByRole("button", { name: "Fix repository identity" });
+  await expect(fix).toBeVisible();
+  await expect(fix).toBeEnabled();
+  await fix.click();
+  await expect(fix).toHaveCount(0);
+  await expect(toasts(page)).toHaveCount(0);
+  await graphRow(page, "Remote one").click({ button: "right" });
+  await menuItem(page, "Cherry-pick").click();
+  await expect(toasts(page)).toHaveCount(1);
+  await expect(toasts(page)).toContainText("Commit or stash your changes before cherry-picking.");
 });

@@ -606,6 +606,17 @@
   });
 
   /**
+   * Refus d'identité d'un geste (S-91) : merge, rebase, rebase interactif, Start rebase, Cherry-pick, Revert, « Delete
+   * from origin ». Il passe avant tout autre contrôle du geste ; un seul `Toast` d'erreur, sans « Details ». Rend
+   * `true` si le geste est refusé (rien ne doit alors être lancé).
+   */
+  function refuseIdentity(): boolean {
+    if (continueReason === null) return false;
+    emit({ variant: "error", text: continueReason });
+    return true;
+  }
+
+  /**
    * Relit l'écart : le badge et l'état bloqué suivent le `.git/config` tel qu'il est maintenant
    * (changement fait au terminal, ou « Fix repository identity »).
    */
@@ -1283,6 +1294,7 @@
     source: string,
     receivingName: string,
   ) {
+    if (refuseIdentity()) return;
     await runIntegrate({
       receiving: receivingName,
       currentBranch: currentBranchName,
@@ -1445,6 +1457,7 @@
   async function pickFromTarget(commit: string, revert: boolean) {
     const path = openPath;
     if (path === null || screen?.screen !== "history") return;
+    if (refuseIdentity()) return;
     let stopped = false;
     try {
       await runStash(async (p) => {
@@ -1600,6 +1613,7 @@
 
   function openInteractiveRebase(commit: string) {
     if (operationBlocked) return;
+    if (refuseIdentity()) return;
     if (menuPlan !== null && menuPlan.commit === commit && menuPlan.path === openPath) {
       const { path, plan } = menuPlan;
       // Une plage avec un merge est refusée au choix, `InteractiveRebase` ne s'ouvre pas (le cœur refuse aussi).
@@ -1637,6 +1651,8 @@
     if (current === null || operationBusy || current.path !== openPath) {
       throw "Operation in progress.";
     }
+    // L'identité passe avant tout autre refus : un seul `Toast`, le rebase n'est pas lancé.
+    if (refuseIdentity()) return { refused: true };
     const { path, plan } = current;
     operationBusy = true;
     rebaseRunning = true;
@@ -1882,8 +1898,8 @@
         checkoutNotice = { path, text: onOrigin.error };
         return;
       }
-      if (onOrigin.data && deleteRemoteBlocked !== null) {
-        checkoutNotice = { path, text: deleteRemoteBlocked };
+      if (onOrigin.data && pushTagBlocked !== null) {
+        checkoutNotice = { path, text: pushTagBlocked };
         return;
       }
       tagDeleteConfirm = { path, name, onOrigin: onOrigin.data };
@@ -1904,8 +1920,8 @@
   /** Confirmation de « Delete from origin » : la branche (sans `origin/`), les locales qui la suivent, le dépôt concerné. */
   let remoteDeleteConfirm: (RemoteDeleteConfirm & { path: string }) | null = $state(null);
 
-  /** Pourquoi « Delete from origin » est refusé : la raison de Push (identité non conforme ou « No profile »). */
-  const deleteRemoteBlocked = $derived.by(() => {
+  /** Pourquoi Push tag et Delete tag (d'un tag sur `origin`) sont refusés : la raison de Push (identité non conforme ou « No profile »). */
+  const pushTagBlocked = $derived.by(() => {
     const mismatch = blocked as MismatchView | null;
     const current = screen as LaunchState | null;
     if (mismatch) return `Identity does not match profile ${mismatch.profileName}.`;
@@ -1919,7 +1935,9 @@
   async function askDeleteRemoteBranch(branch: string) {
     const path = openPath;
     if (path === null || checkoutPath !== null || screen?.screen !== "history") return;
-    if (deleteRemoteBlocked !== null || operationBlocked) return;
+    if (operationBlocked) return;
+    // Aucune confirmation : l'identité refusée est un `Toast` d'erreur, rien ne change sur `origin`.
+    if (refuseIdentity()) return;
     checkoutNotice = null;
     try {
       const plan = await commands.planDeleteRemoteBranch(path, branch);
@@ -2447,7 +2465,6 @@
       {blocked}
       merging={merging && operation?.kind === "merge"}
       {operationBlocked}
-      identityReason={deleteRemoteBlocked}
       onfixidentity={fixIdentity}
       {profiles}
       {manualProfile}
@@ -2560,7 +2577,6 @@
           baseShort={rebase.plan.baseShort}
           commits={rebase.plan.commits}
           pushed={rebase.pushed}
-          identityReason={deleteRemoteBlocked}
           onstart={startRebase}
           onback={() => (rebase = null)}
         />
@@ -2713,7 +2729,6 @@
       if (!operationBlocked) branchInput = { rename: name };
     }}
     {operationBlocked}
-    identityBlocked={deleteRemoteBlocked}
     ondeletebranch={askDeleteBranch}
     deleteConfirm={deleteConfirm !== null && deleteConfirm.path === openPath ? deleteConfirm : null}
     ondeleteconfirm={confirmDeleteBranch}
@@ -2724,10 +2739,9 @@
       : null}
     ondeleteremoteconfirm={confirmDeleteRemoteBranch}
     ondeleteremotecancel={() => (remoteDeleteConfirm = null)}
-    {deleteRemoteBlocked}
     oncreatetag={(commit) => (tagInput = { commit })}
     onpushtag={pushTag}
-    pushTagBlocked={deleteRemoteBlocked}
+    {pushTagBlocked}
     ondeletetag={askDeleteTag}
     tagDeleteConfirm={tagDeleteConfirm !== null && tagDeleteConfirm.path === openPath
       ? tagDeleteConfirm

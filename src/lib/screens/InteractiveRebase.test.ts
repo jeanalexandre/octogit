@@ -55,18 +55,20 @@ async function press(summary: string, key: string, init: KeyboardEventInit = {})
 }
 
 describe("InteractiveRebase identité", () => {
-  it("proteger-l-identite CA-16: Start rebase is disabled with the identity reason and runs nothing", async () => {
-    for (const reason of ["Identity does not match profile Work.", "No profile."]) {
-      const { props, unmount } = open({ identityReason: reason });
-      const start = screen.getByRole("button", { name: "Start rebase" });
-      expect(start).toHaveAttribute("aria-disabled", "true");
-      start.focus();
-      expect(await screen.findByRole("tooltip")).toHaveTextContent(reason);
-      expect(start).toHaveAccessibleDescription(reason);
-      await fireEvent.click(start);
-      expect(props.onstart).not.toHaveBeenCalled();
-      unmount();
-    }
+  it("proteger-l-identite CA-16: Start rebase stays enabled without identity tooltip; a refusal of the parent keeps the screen as it was", async () => {
+    const { props } = open({
+      onstart: vi.fn(async (): Promise<RebaseEnd> => ({ refused: true })),
+    });
+    const start = screen.getByRole("button", { name: "Start rebase" });
+    expect(start).not.toHaveAttribute("aria-disabled");
+    start.focus();
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    await fireEvent.click(start);
+    expect(props.onstart).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(/Rebase complete/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Start rebase" })).not.toHaveAttribute(
+      "aria-disabled",
+    );
   });
 
   it("proteger-l-identite CA-16: without an identity block Start rebase runs", async () => {

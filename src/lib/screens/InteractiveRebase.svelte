@@ -30,10 +30,7 @@
     pushed = null,
     onstart,
     onback,
-    identityReason = null,
   }: {
-    /** Raison d'identité (« Identity does not match profile X. », « No profile. ») : Start rebase est désactivé avec elle, ou `null`. */
-    identityReason?: string | null;
     /** Branche courante. */
     branch: string;
     /** SHA abrégé de la base : le parent du premier commit de la liste. */
@@ -59,8 +56,8 @@
   let done: { before: number; after: number } | null = $state(null);
 
   const view = $derived(preview(commits, plan, baseShort));
-  /** L'identité passe avant le blocage de la composition. */
-  const blocker = $derived(identityReason ?? startBlocker(plan));
+  /** L'identité ne désactive pas Start rebase (S-91) : `onstart` du parent la refuse par un `Toast`. */
+  const blocker = $derived(startBlocker(plan));
 
   async function start() {
     if (running || blocker !== null || done !== null) return;

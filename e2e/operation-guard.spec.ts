@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { FIXTURE_IDENTITY, Workspace } from "./helpers";
+import { FIXTURE_IDENTITY, toasts, Workspace } from "./helpers";
 
 let ws: Workspace;
 test.beforeEach(() => {
@@ -40,6 +40,18 @@ async function open(page: Page) {
   await expect(graphRow(page, "Develop settings")).toBeVisible();
   return repo;
 }
+
+/** Refus d'identité (S-91) : un seul Toast sans « Details », fermé par son bouton. */
+async function expectIdentityToast(page: Page) {
+  await expect(toasts(page)).toHaveCount(1);
+  await expect(toasts(page)).toContainText("Identity does not match profile Work.");
+  await expect(toasts(page).getByRole("button", { name: "Details" })).toHaveCount(0);
+  await toasts(page).getByRole("button", { name: "Close notification" }).click();
+  await expect(toasts(page)).toHaveCount(0);
+}
+
+const reopenDevelopMenu = (page: Page) =>
+  section(page, 0).getByRole("button", { name: "develop" }).click({ button: "right" });
 
 /** Clic sur une entrée désactivée (`aria-disabled`) : Playwright n'attend pas qu'elle soit active. */
 const pressDisabled = (page: Page, name: RegExp) => item(page, name).click({ force: true });
@@ -320,9 +332,11 @@ for (const size of sizes) {
       /^Merge develop into feature\/profiles/,
       /^Rebase feature\/profiles onto develop/,
     ]) {
-      await expect(item(page, name)).toHaveAttribute("aria-disabled", "true");
-      await expect(item(page, name)).toContainText("Identity does not match profile Work.");
-      await pressDisabled(page, name);
+      await expect(item(page, name)).not.toHaveAttribute("aria-disabled", "true");
+      await expect(item(page, name)).not.toContainText("Identity");
+      await item(page, name).click();
+      await expectIdentityToast(page);
+      await reopenDevelopMenu(page);
     }
     for (const name of [/^Checkout/, /^Rename/, /^Delete local/]) {
       await expect(item(page, name)).not.toHaveAttribute("aria-disabled", "true");
@@ -336,9 +350,11 @@ for (const size of sizes) {
 
     await graphRow(page, "Develop settings").click({ button: "right" });
     for (const name of [/^Cherry-pick/, /^Revert/]) {
-      await expect(item(page, name)).toHaveAttribute("aria-disabled", "true");
-      await expect(item(page, name)).toContainText("Identity does not match profile Work.");
-      await pressDisabled(page, name);
+      await expect(item(page, name)).not.toHaveAttribute("aria-disabled", "true");
+      await expect(item(page, name)).not.toContainText("Identity");
+      await item(page, name).click();
+      await expectIdentityToast(page);
+      await graphRow(page, "Develop settings").click({ button: "right" });
     }
     await expect(item(page, /^Create branch here/)).not.toHaveAttribute("aria-disabled", "true");
     await page.keyboard.press("Escape");

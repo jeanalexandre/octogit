@@ -30,6 +30,7 @@
     oncancelclone,
     oncreateprofile,
     onchoosefolder,
+    onchecknotempty,
   }: {
     profiles: ProfileView[];
     /** Dernier dossier parent d'un clone réussi ; `null` : aucun clone réussi auparavant. */
@@ -55,6 +56,8 @@
     oncreateprofile?: (draft: { url: string; folder: string }) => void;
     /** Sélecteur de dossier (Choose…) ; `null` : annulé. */
     onchoosefolder: () => Promise<string | null>;
+    /** Contrôle lecture seule : le dossier existe-t-il et n'est-il pas vide ? Absent : aucun contrôle avant clic. */
+    onchecknotempty?: (folder: string) => Promise<boolean>;
   } = $props();
 
   // Les valeurs de départ ne sont lues qu'une fois : ensuite, l'état du dialogue est le sien.
@@ -76,12 +79,49 @@
   const sshUrl = $derived(https ? githubSshUrl(url) : null);
   /** Case « Use git@github.com:org/app.git? », cochée par défaut. */
   let useSsh = $state(true);
-  /** Clone refusé (case décochée) : message affiché jusqu'au prochain changement de l'URL ou de la case. */
-  let refused = $state(false);
   const unsupportedHost = $derived(https && sshUrl === null);
-  const ready = $derived(
-    profile !== null && url.trim() !== "" && folder.trim() !== "" && !unsupportedHost && !busy,
+  /** Dossier (rogné) que le contrôle avant clic a trouvé non vide ; `null` : aucun. */
+  let notEmptyFolder = $state<string | null>(null);
+  const notEmpty = $derived(notEmptyFolder !== null && notEmptyFolder === folder.trim());
+  /** Une seule raison, la première dans l'ordre : profil, URL, dossier, dossier non vide, https. */
+  const reason = $derived(
+    profile === null
+      ? "Choose a profile."
+      : url.trim() === ""
+        ? "Enter a URL."
+        : folder.trim() === ""
+          ? "Choose a folder."
+          : notEmpty
+            ? "The folder is not empty."
+            : unsupportedHost || (sshUrl !== null && !useSsh)
+              ? "HTTPS cloning is not supported."
+              : null,
   );
+  const ready = $derived(reason === null && !busy);
+  let hovered = $state(false);
+  let focused = $state(false);
+  const showTip = $derived(reason !== null && !busy && (hovered || focused));
+  const tipId = `clone-tip-${Math.random().toString(36).slice(2)}`;
+
+  // Contrôle lecture seule du dossier, avant tout clic ; un résultat périmé est ignoré.
+  $effect(() => {
+    const target = folder.trim();
+    if (!onchecknotempty || target === "") {
+      notEmptyFolder = null;
+      return;
+    }
+    let stale = false;
+    onchecknotempty(target)
+      .then((nonEmpty) => {
+        if (!stale) notEmptyFolder = nonEmpty ? target : null;
+      })
+      .catch(() => {
+        if (!stale) notEmptyFolder = null;
+      });
+    return () => {
+      stale = true;
+    };
+  });
 
   async function choose() {
     const picked = await onchoosefolder();
@@ -94,10 +134,6 @@
   function submit() {
     if (!ready || !profile) return;
     if (sshUrl !== null) {
-      if (!useSsh) {
-        refused = true;
-        return;
-      }
       onclone(sshUrl, folder.trim(), profile.id);
       return;
     }
@@ -114,6 +150,7 @@
       if (!busy) oncancel();
     } else if (event.key === "Tab") {
       const focusable = [
+        // `aria-disabled` n'ôte pas le focus : Clone atténué reste atteignable au clavier.
         ...(dialog?.querySelectorAll<HTMLElement>("button:not(:disabled), input:not(:disabled)") ??
           []),
       ];
@@ -170,7 +207,6 @@
       <input
         type="text"
         bind:value={url}
-        oninput={() => (refused = false)}
         disabled={busy}
         spellcheck="false"
         autocomplete="off"
@@ -195,6 +231,11 @@
           <FolderOpen size={16} strokeWidth={1.8} aria-hidden="true" /> Choose…
         </button>
       </div>
+      {#if notEmpty && !busy}
+        <p class="error">
+          The folder is not empty. <span class="output path">{folder.trim()}</span>
+        </p>
+      {/if}
     </div>
 
     {#if profile}
@@ -203,12 +244,7 @@
 
     {#if sshUrl !== null}
       <label class="check">
-        <input
-          type="checkbox"
-          bind:checked={useSsh}
-          disabled={busy}
-          onchange={() => (refused = false)}
-        />
+        <input type="checkbox" bind:checked={useSsh} disabled={busy} />
         Use {sshUrl}?
       </label>
     {/if}
@@ -216,10 +252,6 @@
     {#if unsupportedHost}
       <p class="error" role="alert">
         Only github.com URLs can be cloned over HTTPS (converted to SSH).
-      </p>
-    {:else if refused}
-      <p class="error" role="alert">
-        Cloning over HTTPS is not supported: tick “Use {sshUrl}?” to clone over SSH.
       </p>
     {:else if refusal !== null && !busy}
       <p class="error" role="alert">{refusal}</p>
@@ -260,9 +292,24 @@
           <X size={16} strokeWidth={1.8} aria-hidden="true" /> Cancel
         </button>
       {/if}
-      <button type="button" class="primary" disabled={!ready} onclick={submit}>
-        <Copy size={16} strokeWidth={1.8} aria-hidden="true" /> Clone
-      </button>
+      <span class="tipwrap">
+        <button
+          type="button"
+          class="primary"
+          aria-disabled={ready ? undefined : "true"}
+          aria-describedby={showTip ? tipId : undefined}
+          onclick={submit}
+          onmouseenter={() => (hovered = true)}
+          onmouseleave={() => (hovered = false)}
+          onfocus={() => (focused = true)}
+          onblur={() => (focused = false)}
+        >
+          <Copy size={16} strokeWidth={1.8} aria-hidden="true" /> Clone
+        </button>
+        {#if showTip}
+          <span role="tooltip" class="tooltip" id={tipId}>{reason}</span>
+        {/if}
+      </span>
     </div>
   </div>
 </div>
@@ -417,10 +464,30 @@
     font-weight: 600;
   }
 
-  button:disabled {
+  button:disabled,
+  button[aria-disabled="true"] {
     border-color: var(--border);
     background: var(--surface-raised);
     color: var(--muted);
     cursor: default;
+  }
+
+  .tipwrap {
+    position: relative;
+    display: inline-flex;
+  }
+
+  .tooltip {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 6px);
+    z-index: 30;
+    padding: 3px 8px;
+    border: 1px solid var(--border-strong);
+    border-radius: 4px;
+    background: var(--surface-raised);
+    color: var(--ink);
+    font-size: 12px;
+    white-space: nowrap;
   }
 </style>

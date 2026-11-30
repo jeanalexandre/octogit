@@ -27,6 +27,11 @@ struct LocateArgs {
 }
 
 #[derive(Deserialize)]
+struct CloneFolderArgs {
+    folder: String,
+}
+
+#[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct CloneArgs {
     url: String,
@@ -460,6 +465,13 @@ fn main() {
             serde_json::to_string(&octogit_app::commands::get_last_clone_parent()),
             0,
         ),
+        "folder_not_empty" => {
+            let args: CloneFolderArgs = serde_json::from_str(&input).expect("arguments { folder }");
+            (
+                serde_json::to_string(&octogit_app::commands::folder_not_empty(args.folder)),
+                0,
+            )
+        }
         "clone_repository" => {
             let args: CloneArgs =
                 serde_json::from_str(&input).expect("arguments { url, folder, profileId }");

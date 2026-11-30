@@ -46,6 +46,8 @@ export const commands = {
 	chooseFolder: () => __TAURI_INVOKE<string | null>("choose_folder"),
 	/**  Dernier dossier parent d'un clone réussi ; `None` : aucun clone réussi auparavant. */
 	getLastCloneParent: () => __TAURI_INVOKE<string | null>("get_last_clone_parent"),
+	/**  Le dossier existe et n'est pas vide (un clone y serait refusé) ; lecture seule, avant tout clic sur Clone. */
+	folderNotEmpty: (folder: string) => __TAURI_INVOKE<boolean>("folder_not_empty", { folder }),
 	/**
 	 *  `CloneDialog` : clone `url` dans `folder` avec le profil `profile_id`, puis ouvre le dépôt. La progression part
 	 *  par l'événement `clone-progress` (`CloneProgress`) ; `cancel_clone` l'arrête (`CloneError::Cancelled`).

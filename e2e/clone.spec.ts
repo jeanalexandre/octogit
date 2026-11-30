@@ -50,13 +50,25 @@ for (const size of sizes) {
     await expect(radios.nth(1)).toHaveAccessibleName("Perso");
     await expect(radios.nth(0)).not.toBeChecked();
     await expect(radios.nth(1)).not.toBeChecked();
-    await expect(cloneButton(page)).toBeDisabled();
+    await expect(cloneButton(page)).toHaveAttribute("aria-disabled", "true");
+    await expect(cloneButton(page)).toHaveText("Clone");
+    await cloneButton(page).focus();
+    await expect(page.getByRole("tooltip")).toHaveText("Choose a profile.");
+    await cloneButton(page).blur();
+    await expect(page.getByRole("tooltip")).toHaveCount(0);
+    await cloneButton(page).hover();
+    await expect(page.getByRole("tooltip")).toHaveText("Choose a profile.");
 
     await dialog(page).getByRole("radio", { name: "Pro" }).check();
     await expect(
       dialog(page).getByText(".git/config will get the Pro identity, SSH key and signing."),
     ).toBeVisible();
-    await expect(cloneButton(page)).toBeDisabled();
+    await expect(cloneButton(page)).toHaveAttribute("aria-disabled", "true");
+    await cloneButton(page).focus();
+    await expect(page.getByRole("tooltip")).toHaveText("Enter a URL.");
+    await dialog(page).getByLabel("URL").fill("git@github.com:org/app.git");
+    await cloneButton(page).focus();
+    await expect(page.getByRole("tooltip")).toHaveText("Choose a folder.");
 
     await page.keyboard.press("Escape");
     await expect(dialog(page)).toHaveCount(0);
@@ -108,6 +120,11 @@ test("demarrer-un-depot CA-9, CA-15 et proteger-l-identite CA-12 : le clone avec
   await expect(dialog(page)).toHaveCount(0);
   await expect(badge(page)).toHaveText("Work");
   await expect(page.getByRole("listitem").first()).toContainText("Fix parser bug");
+  // CA-26 : History est le résultat visible, aucun Toast de succès.
+  await expect(page.getByRole("list", { name: "Notifications" }).getByRole("listitem")).toHaveCount(
+    0,
+  );
+  await expect(page.locator("[data-toast-live] p")).toHaveCount(0);
   expect(ws.localConfig(dest, "user.name")).toBe("Work User");
   expect(ws.localConfig(dest, "user.email")).toBe("work@example.org");
   expect(ws.localConfig(dest, "core.sshCommand")).toContain("id_ed25519_1");
@@ -197,7 +214,9 @@ test("demarrer-un-depot CA-18 : une URL https:// d'un autre hôte que github.com
   await expect(dialog(page).getByRole("alert")).toContainText(
     "Only github.com URLs can be cloned over HTTPS (converted to SSH).",
   );
-  await expect(cloneButton(page)).toBeDisabled();
+  await expect(cloneButton(page)).toHaveAttribute("aria-disabled", "true");
+  await cloneButton(page).focus();
+  await expect(page.getByRole("tooltip")).toHaveText("HTTPS cloning is not supported.");
   expect(existsSync(dest)).toBe(false);
   expect(existsSync(join(ws.dataDir, "repositories.json"))).toBe(false);
 });
@@ -247,26 +266,30 @@ test("demarrer-un-depot CA-18 : l'URL https://github.com est proposée en SSH, c
   }
 });
 
-test("demarrer-un-depot CA-18 : case décochée, le clic sur Clone est refusé avec un message et rien n'est cloné ni écrit", async ({
+test("demarrer-un-depot CA-18 : case décochée, Clone est atténué avec « HTTPS cloning is not supported. », le clic est sans effet, rien n'est cloné ni écrit, recochée il redevient actif", async ({
   page,
 }) => {
   const { url, dest } = githubClone();
   await page.goto(url);
   await fillGithubClone(page, dest);
+  const box = dialog(page).getByRole("checkbox", { name: /Use git@github.com:org\/app.git/ });
 
-  await dialog(page)
-    .getByRole("checkbox", { name: /Use git@github.com:org\/app.git/ })
-    .uncheck();
-  await cloneButton(page).click();
-
-  await expect(dialog(page).getByRole("alert")).toContainText(
-    "Cloning over HTTPS is not supported",
-  );
+  await box.uncheck();
+  await expect(cloneButton(page)).toHaveAttribute("aria-disabled", "true");
+  await cloneButton(page).focus();
+  await expect(page.getByRole("tooltip")).toHaveText("HTTPS cloning is not supported.");
+  await cloneButton(page).dispatchEvent("click");
+  await expect(dialog(page).getByRole("alert")).toHaveCount(0);
   await expect(dialog(page)).toBeVisible();
   expect(existsSync(dest)).toBe(false);
   expect(existsSync(join(ws.root, "Dev"))).toBe(false);
   expect(existsSync(join(ws.dataDir, "repositories.json"))).toBe(false);
   expect(ws.fakeSshLog()).toEqual([]);
+
+  await box.check();
+  await expect(cloneButton(page)).not.toHaveAttribute("aria-disabled", "true");
+  await cloneButton(page).focus();
+  await expect(page.getByRole("tooltip")).toHaveCount(0);
 });
 
 test("demarrer-un-depot CA-11 : un dépôt privé que la clé du profil ne peut pas lire échoue, seule cette clé est présentée", async ({
@@ -320,7 +343,7 @@ test("demarrer-un-depot CA-13 : un clone refusé affiche « Clone failed: », Co
   expect(existsSync(join(dest, ".git"))).toBe(true);
 });
 
-test("demarrer-un-depot CA-14 : un dossier de destination non vide est refusé avec un message qui le nomme, son contenu est intact et rien n'est écrit", async ({
+test("demarrer-un-depot CA-14 : un dossier non vide est signalé sous le champ avant tout clic, Clone est atténué, son contenu est intact et rien n'est écrit", async ({
   page,
 }) => {
   ws.rememberProfiles(["Pro"]);
@@ -332,12 +355,21 @@ test("demarrer-un-depot CA-14 : un dossier de destination non vide est refusé a
   await dialog(page).getByRole("radio", { name: "Pro" }).check();
   await dialog(page).getByLabel("URL").fill(origin);
   await dialog(page).getByLabel("Folder").fill(dest);
-  await cloneButton(page).click();
 
-  await expect(dialog(page).getByRole("alert")).toHaveText(
-    `${dest} already exists and is not empty.`,
-  );
-  await expect(dialog(page).getByRole("alert")).not.toContainText("Clone failed:");
+  const message = dialog(page).locator("p", { hasText: "The folder is not empty." });
+  await expect(message).toContainText(dest);
+  await expect(cloneButton(page)).toHaveAttribute("aria-disabled", "true");
+  await cloneButton(page).focus();
+  await expect(page.getByRole("tooltip")).toHaveText("The folder is not empty.");
+  await cloneButton(page).dispatchEvent("click");
+  await expect(dialog(page).getByRole("alert")).toHaveCount(0);
+  expect(ws.snapshot(dest)).toEqual(before);
+
+  // Un dossier absent : le message disparaît et Clone redevient actif.
+  await dialog(page).getByLabel("Folder").fill(join(ws.root, "absent-folder"));
+  await expect(message).toHaveCount(0);
+  await expect(cloneButton(page)).not.toHaveAttribute("aria-disabled", "true");
+  expect(existsSync(join(ws.root, "absent-folder"))).toBe(false);
   expect(ws.snapshot(dest)).toEqual(before);
   expect(existsSync(join(dest, ".git"))).toBe(false);
   expect(existsSync(join(ws.dataDir, "repositories.json"))).toBe(false);
@@ -392,8 +424,10 @@ for (const size of sizes) {
     await expect(dialog(page).getByRole("radio")).toHaveCount(0);
     await dialog(page).getByLabel("URL").fill("git@github.com:org/app.git");
     await dialog(page).getByLabel("Folder").fill(dest);
-    // Aucun clone sans profil.
-    await expect(cloneButton(page)).toBeDisabled();
+    // Aucun clone sans profil : Clone atténué, raison en infobulle au focus clavier.
+    await expect(cloneButton(page)).toHaveAttribute("aria-disabled", "true");
+    await cloneButton(page).focus();
+    await expect(page.getByRole("tooltip")).toHaveText("Choose a profile.");
     expect(existsSync(dest)).toBe(false);
 
     await dialog(page).getByRole("button", { name: "Create profile…" }).click();

@@ -2632,6 +2632,7 @@
     oncancelclone={() => void commands.cancelClone()}
     oncreateprofile={createProfileFromClone}
     onchoosefolder={() => commands.chooseFolder()}
+    onchecknotempty={(folder) => commands.folderNotEmpty(folder)}
   />
 {/if}
 

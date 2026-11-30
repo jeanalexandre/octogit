@@ -140,6 +140,12 @@ pub fn clone_with(
     result
 }
 
+/// Vrai si `destination` existe et contient quelque chose : un clone y serait refusé
+/// (`CloneError::DestinationNotEmpty`). Lecture seule : rien n'est jamais écrit ni créé.
+pub fn destination_not_empty(destination: &Path) -> bool {
+    Destination::before(destination).non_empty
+}
+
 /// État de la destination avant le clone : ce que `git` crée (la destination et ses dossiers parents
 /// absents) est retiré à l'annulation ou au délai ; un dossier qui existait vide est vidé, pas supprimé.
 struct Destination {
@@ -627,6 +633,27 @@ mod tests {
         assert!(matches!(error, CloneError::Failed { .. }));
         assert!(dest.is_dir());
         assert_eq!(std::fs::read_dir(&dest).unwrap().count(), 0);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn demarrer_un_depot_ca_14_destination_is_non_empty_only_for_an_existing_folder_with_content() {
+        let dir = workspace("probe");
+        let full = dir.join("full");
+        std::fs::create_dir_all(&full).unwrap();
+        std::fs::write(full.join("mine.txt"), "keep").unwrap();
+        let empty = dir.join("empty");
+        std::fs::create_dir_all(&empty).unwrap();
+        assert!(destination_not_empty(&full));
+        assert!(!destination_not_empty(&empty));
+        assert!(!destination_not_empty(&dir.join("absent")));
+        assert_eq!(
+            std::fs::read_to_string(full.join("mine.txt")).unwrap(),
+            "keep"
+        );
+        assert_eq!(std::fs::read_dir(&full).unwrap().count(), 1);
+        assert_eq!(std::fs::read_dir(&empty).unwrap().count(), 0);
+        assert!(!dir.join("absent").exists());
         let _ = std::fs::remove_dir_all(dir);
     }
 

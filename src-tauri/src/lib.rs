@@ -87,6 +87,7 @@ pub fn builder() -> Builder<tauri::Wry> {
             commands::has_manual_profile,
             commands::choose_folder,
             commands::get_last_clone_parent,
+            commands::folder_not_empty,
             commands::clone_repository,
             commands::cancel_clone,
             commands::get_hidden_columns,

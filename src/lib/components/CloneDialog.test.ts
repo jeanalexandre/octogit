@@ -36,6 +36,7 @@ function props(overrides = {}) {
 const cloneButton = () => screen.getByRole("button", { name: /Clone/ });
 const url = () => screen.getByLabelText("URL");
 const folder = () => screen.getByLabelText("Folder");
+const dimmed = () => cloneButton().getAttribute("aria-disabled") === "true";
 
 describe("CloneDialog", () => {
   it("demarrer-un-depot CA-8 : lists the profiles in the given order, none selected, Clone disabled", () => {
@@ -44,19 +45,79 @@ describe("CloneDialog", () => {
     const radios = screen.getAllByRole("radio");
     expect(radios.map((r) => (r as HTMLInputElement).value)).toEqual(["p2", "p1"]);
     expect(radios.every((r) => !(r as HTMLInputElement).checked)).toBe(true);
-    expect(cloneButton()).toBeDisabled();
+    expect(dimmed()).toBe(true);
   });
 
-  it("demarrer-un-depot CA-8 : Clone stays disabled until a profile, a URL and a folder are all set", async () => {
+  it("demarrer-un-depot CA-8 : Clone stays dimmed until a profile, a URL and a folder are all set", async () => {
     render(CloneDialog, props());
     await fireEvent.input(url(), { target: { value: "git@github.com:o/app.git" } });
-    expect(cloneButton()).toBeDisabled();
+    expect(dimmed()).toBe(true);
     await fireEvent.input(folder(), { target: { value: "/work/app" } });
-    expect(cloneButton()).toBeDisabled();
+    expect(dimmed()).toBe(true);
     await fireEvent.click(screen.getByRole("radio", { name: /Pro/ }));
-    expect(cloneButton()).toBeEnabled();
+    expect(dimmed()).toBe(false);
     await fireEvent.input(url(), { target: { value: "" } });
-    expect(cloneButton()).toBeDisabled();
+    expect(dimmed()).toBe(true);
+  });
+
+  it("demarrer-un-depot CA-8 : dimmed Clone shows « Choose a profile. » as a tooltip on hover and on keyboard focus, never as added text", async () => {
+    render(CloneDialog, props());
+    expect(cloneButton()).not.toHaveAttribute("disabled");
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    await fireEvent.mouseEnter(cloneButton());
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Choose a profile.");
+    expect(cloneButton()).toHaveAttribute("aria-describedby", screen.getByRole("tooltip").id);
+    await fireEvent.mouseLeave(cloneButton());
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    await fireEvent.focus(cloneButton());
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Choose a profile.");
+    await fireEvent.blur(cloneButton());
+    expect(screen.queryByText("Choose a profile.")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("demarrer-un-depot CA-8 : the reason is the first that applies: profile, URL, folder", async () => {
+    render(CloneDialog, props());
+    await fireEvent.click(screen.getByRole("radio", { name: /Pro/ }));
+    await fireEvent.focus(cloneButton());
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Enter a URL.");
+    await fireEvent.input(url(), { target: { value: "git@github.com:o/app.git" } });
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Choose a folder.");
+    await fireEvent.input(folder(), { target: { value: "/work/app" } });
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    expect(dimmed()).toBe(false);
+  });
+
+  it("demarrer-un-depot CA-8 : a click on dimmed Clone clones nothing, and Tab still reaches it", async () => {
+    const p = props();
+    render(CloneDialog, p);
+    await fireEvent.click(cloneButton());
+    expect(p.onclone).not.toHaveBeenCalled();
+    screen.getByRole("button", { name: /Cancel/ }).focus();
+    await fireEvent.keyDown(document.body, { key: "Tab" });
+    expect(cloneButton()).toHaveFocus();
+  });
+
+  it("demarrer-un-depot CA-14 : a non-empty folder shows « The folder is not empty. » and its path under the field, dims Clone with the same tooltip, and disappears for an empty folder", async () => {
+    const full = new Set(["/work/full"]);
+    const p = props({ onchecknotempty: vi.fn(async (f: string) => full.has(f)) });
+    render(CloneDialog, p);
+    await fireEvent.click(screen.getByRole("radio", { name: /Pro/ }));
+    await fireEvent.input(url(), { target: { value: "git@github.com:o/app.git" } });
+    await fireEvent.input(folder(), { target: { value: "/work/full" } });
+    await vi.waitFor(() =>
+      expect(screen.getByText("The folder is not empty.", { selector: "p" })).toBeInTheDocument(),
+    );
+    expect(screen.getByText("/work/full", { selector: "span.path" })).toBeInTheDocument();
+    expect(dimmed()).toBe(true);
+    await fireEvent.focus(cloneButton());
+    expect(screen.getByRole("tooltip")).toHaveTextContent("The folder is not empty.");
+    await fireEvent.click(cloneButton());
+    expect(p.onclone).not.toHaveBeenCalled();
+    await fireEvent.input(folder(), { target: { value: "/work/empty" } });
+    await vi.waitFor(() => expect(screen.queryByText("/work/full")).toBeNull());
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    expect(dimmed()).toBe(false);
   });
 
   it("demarrer-un-depot CA-8 : Clone sends the url, the folder and the profile", async () => {
@@ -148,51 +209,57 @@ describe("CloneDialog", () => {
     // L'URL saisie reste affichée telle quelle.
     expect(url()).toHaveValue("https://github.com/org/app.git");
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(cloneButton()).toBeEnabled();
+    expect(dimmed()).toBe(false);
+    await fireEvent.focus(cloneButton());
+    expect(screen.queryByRole("tooltip")).toBeNull();
     await fireEvent.click(cloneButton());
     expect(p.onclone).toHaveBeenCalledWith("git@github.com:org/app.git", "/work/app", "p2");
   });
 
-  it("demarrer-un-depot CA-18 : unchecked, the click on Clone is refused with a message and nothing is cloned", async () => {
+  it("demarrer-un-depot CA-18 : unchecked, Clone is dimmed with « HTTPS cloning is not supported. », a click does nothing, rechecked it is active again", async () => {
     const p = props();
     await fillHttps(p);
     await fireEvent.click(
       screen.getByRole("checkbox", { name: /Use git@github.com:org\/app.git/ }),
     );
+    expect(dimmed()).toBe(true);
+    await fireEvent.focus(cloneButton());
+    expect(screen.getByRole("tooltip")).toHaveTextContent("HTTPS cloning is not supported.");
     await fireEvent.click(cloneButton());
     expect(p.onclone).not.toHaveBeenCalled();
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "Cloning over HTTPS is not supported: tick “Use git@github.com:org/app.git?” to clone over SSH.",
-    );
-    // Recocher efface le refus et rend le clone possible.
+    expect(screen.queryByRole("alert")).toBeNull();
     await fireEvent.click(
       screen.getByRole("checkbox", { name: /Use git@github.com:org\/app.git/ }),
     );
-    expect(screen.queryByRole("alert")).toBeNull();
+    expect(dimmed()).toBe(false);
     await fireEvent.click(cloneButton());
     expect(p.onclone).toHaveBeenCalledOnce();
   });
 
-  it("demarrer-un-depot CA-18 : an https URL of another host than github.com is refused with a message, Clone disabled", async () => {
+  it("demarrer-un-depot CA-18 : an https URL of another host than github.com keeps its message under the URL, Clone dimmed with « HTTPS cloning is not supported. »", async () => {
     const p = props();
     await fillHttps(p, "https://gitlab.com/org/app.git");
     expect(screen.queryByRole("checkbox")).toBeNull();
     expect(screen.getByRole("alert")).toHaveTextContent(
       "Only github.com URLs can be cloned over HTTPS (converted to SSH).",
     );
-    expect(cloneButton()).toBeDisabled();
+    expect(dimmed()).toBe(true);
+    await fireEvent.focus(cloneButton());
+    expect(screen.getByRole("tooltip")).toHaveTextContent("HTTPS cloning is not supported.");
     await fireEvent.click(cloneButton());
     expect(p.onclone).not.toHaveBeenCalled();
   });
 
-  it("demarrer-un-depot CA-17 : without a profile, « No profile yet » and « Create profile… » show and Clone stays disabled", async () => {
+  it("demarrer-un-depot CA-17 : without a profile, « No profile yet » and « Create profile… » show, Clone is dimmed with « Choose a profile. » on keyboard focus", async () => {
     const p = props({ profiles: [] });
     render(CloneDialog, p);
     expect(screen.getByText("No profile yet")).toBeInTheDocument();
     expect(screen.queryAllByRole("radio")).toHaveLength(0);
     await fireEvent.input(url(), { target: { value: "git@github.com:o/app.git" } });
     await fireEvent.input(folder(), { target: { value: "/work/app" } });
-    expect(cloneButton()).toBeDisabled();
+    expect(dimmed()).toBe(true);
+    await fireEvent.focus(cloneButton());
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Choose a profile.");
     await fireEvent.click(cloneButton());
     expect(p.onclone).not.toHaveBeenCalled();
   });
@@ -240,7 +307,7 @@ describe("CloneDialog", () => {
     expect(screen.getByText("Cloning client-git with profile Pro…")).toBeInTheDocument();
     expect(url()).toBeDisabled();
     expect(folder()).toBeDisabled();
-    expect(cloneButton()).toBeDisabled();
+    expect(dimmed()).toBe(true);
   });
 
   const running = {

@@ -40,7 +40,8 @@ pub use cherry_pick::{
     revert_with_home,
 };
 pub use clone::{
-    clone, clone_with, github_ssh_url, parse_progress, CloneError, CloneProgress, CLONE_TIMEOUT,
+    clone, clone_with, destination_not_empty, github_ssh_url, parse_progress, CloneError,
+    CloneProgress, CLONE_TIMEOUT,
 };
 pub use conflict::{
     list_conflicts, list_stash_conflicts, read_conflict_file, resolve_conflict_file,

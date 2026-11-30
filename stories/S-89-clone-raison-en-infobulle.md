@@ -9,6 +9,11 @@
 - Jobs servis : J-10
 - Revue renforcée : non
 
+## Worktree
+- Chemin : `/Users/jaja/Dev/Perso/octogit-wt/S-89` ; branche `story/S-89` ; base `main` (efe3d60)
+- Environnement local : `.env.local` du worktree, créneau 2 : `OCTOGIT_PORT=1422`, `OCTOGIT_DATA_DIR=/Users/jaja/Dev/Perso/octogit-wt/S-89/.dev-data/slot-2`
+- Commandes : `pnpm --dir <chemin> <script>`, `git -C <chemin> …`, sans préfixe ni `cd`
+
 ## Objectif
 Dans `CloneDialog`, Clone désactivé est atténué, sans texte ajouté, avec une seule raison en infobulle (profil, URL, dossier, dossier non vide, https) ; le dossier non vide est signalé sous le champ avant tout clic, https décoché ne se refuse plus au clic, et un clone réussi n'affiche aucun `Toast`. Évolution de S-27, S-28, S-54, S-71.
 
@@ -22,6 +27,10 @@ Dans `CloneDialog`, Clone désactivé est atténué, sans texte ajouté, avec un
 ## Décisions de l'humain
 ### Fiche (2026-11-29)
 1. Autre hôte que github.com en `https://` : a) message de saisie gardé sous l'URL et infobulle « HTTPS cloning is not supported. » sur Clone (réponse de l'humain)
+
+### Après la revue 1
+- Captures non ouvertes par le reviewer (disposition infobulle et message sous le champ dossier) : pris en compte (pour information).
+- Message « The folder is not empty. » affiché même si profil ou URL manque : pris en compte (pour information) ; l'infobulle suit l'ordre de CA-8.
 
 ## Outillage
 - Tests ciblés : Vitest `pnpm test:js <fichier> [-t <nom>]` ; Rust `pnpm test:rs -p <crate> [<filtre>]` ; Playwright `pnpm e2e <fichier> [-g <nom>]` (lit `.env.local`)
@@ -75,3 +84,6 @@ Dans `CloneDialog`, Clone désactivé est atténué, sans texte ajouté, avec un
 <!-- Rempli par l'agent story-runner : une ligne par passage dev ou reviewer. -->
 | # | Agent | Résultat | Verdict |
 |---|---|---|---|
+| 1 | dev | terminé : tests, lint, build, e2e liés verts ; écarts : prop `onchecknotempty`, struct `CloneFolderArgs` dans le pont, `refusal` gardé comme filet, CA-26 couvert en e2e seulement | — |
+| 1 | reviewer | revue 1 : `stories/S-89-revue-1.md` | validé |
+| fin | run de fin | `pnpm e2e` complet vert (709 tests) ; `pnpm audit:deps` non lancé (aucun fichier de verrouillage modifié) | — |

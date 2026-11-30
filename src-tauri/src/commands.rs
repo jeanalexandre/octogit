@@ -175,6 +175,13 @@ pub fn get_last_clone_parent() -> Option<String> {
         .map(|p| p.to_string_lossy().into_owned())
 }
 
+/// Le dossier existe et n'est pas vide (un clone y serait refusé) ; lecture seule, avant tout clic sur Clone.
+#[tauri::command]
+#[specta::specta]
+pub fn folder_not_empty(folder: String) -> bool {
+    octogit_git::destination_not_empty(Path::new(&folder))
+}
+
 /// Clone en cours (un seul à la fois) : l'indicateur d'annulation que `cancel_clone` lève.
 #[derive(Default)]
 pub struct CloneState(std::sync::Mutex<CloneSlot>);

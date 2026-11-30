@@ -239,6 +239,20 @@
             : (identityBlocked ?? undefined),
   );
 
+  /**
+   * Cherry-pick et Revert : « No current branch. » et le commit de merge sont des infobulles (`tip`, S-85) ; la raison
+   * d'identité reste écrite dans l'entrée jusqu'à S-91, et l'opération en cours sans raison (S-87).
+   */
+  const pickTip = $derived(
+    operationBlocked
+      ? undefined
+      : currentBranch === null
+        ? NO_BRANCH_REASON
+        : mergeTarget
+          ? MERGE_REASON
+          : undefined,
+  );
+
   /** Le nom de la ref est figé avec l'entrée : le menu se ferme (`menu` repasse à `null`) avant qu'elle ne s'exécute. */
   const entries: Entry[] = $derived.by(() => {
     if (menu === null) return [];
@@ -248,9 +262,16 @@
         id: "cherry-pick",
         label: "Cherry-pick",
         run: () => oncherrypick?.(target),
-        disabled: pickReason,
+        tip: pickTip,
+        disabled: pickTip === undefined ? pickReason : undefined,
       },
-      { id: "revert", label: "Revert", run: () => onrevert?.(target), disabled: pickReason },
+      {
+        id: "revert",
+        label: "Revert",
+        run: () => onrevert?.(target),
+        tip: pickTip,
+        disabled: pickTip === undefined ? pickReason : undefined,
+      },
     ];
     const into = receiving !== null && receiving.kind === "branch" ? receiving.name : null;
     if (menu.kind === "commit") {
@@ -536,36 +557,42 @@
       </ReasonTip>
     {/each}
     {#if hasReset}
-      <button
-        type="button"
-        role="menuitem"
-        class="entry"
-        class:disabled={resetOff}
-        aria-disabled={resetOff ? "true" : undefined}
-        aria-haspopup="menu"
-        aria-expanded={resetOpen}
-        bind:this={resetTrigger}
-        onclick={() => (resetOpen ? (resetOpen = false) : openReset())}
-        >{currentBranch === null
-          ? "Reset to here ›"
-          : `Reset ${currentBranch} to here ›`}{#if resetOff}<span class="reason"
-            >{NO_BRANCH_REASON}</span
-          >{/if}</button
-      >
+      <ReasonTip reason={resetOff ? NO_BRANCH_REASON : null}>
+        {#snippet children(tipAttributes)}
+          <button
+            type="button"
+            role="menuitem"
+            class="entry"
+            class:disabled={resetOff}
+            aria-disabled={resetOff ? "true" : undefined}
+            aria-haspopup="menu"
+            aria-expanded={resetOpen}
+            bind:this={resetTrigger}
+            {...tipAttributes}
+            onclick={() => (resetOpen ? (resetOpen = false) : openReset())}
+            >{currentBranch === null
+              ? "Reset to here ›"
+              : `Reset ${currentBranch} to here ›`}</button
+          >
+        {/snippet}
+      </ReasonTip>
       {#if resetOpen}
         <div class="submenu" role="menu" aria-label="Reset {currentBranch} to here">
           {#each resetModes as item (item.mode)}
-            <button
-              type="button"
-              role="menuitem"
-              class="entry"
-              class:disabled={operationBlocked}
-              aria-disabled={operationBlocked ? "true" : undefined}
-              onclick={() => runReset(item.mode)}
-              ><strong>{item.label}</strong> — {item.line}{#if operationBlocked}<span class="reason"
-                  >{OPERATION_REASON}</span
-                >{/if}</button
-            >
+            <ReasonTip reason={operationBlocked ? OPERATION_REASON : null}>
+              {#snippet children(tipAttributes)}
+                <button
+                  type="button"
+                  role="menuitem"
+                  class="entry"
+                  class:disabled={operationBlocked}
+                  aria-disabled={operationBlocked ? "true" : undefined}
+                  {...tipAttributes}
+                  onclick={() => runReset(item.mode)}
+                  ><strong>{item.label}</strong> — {item.line}</button
+                >
+              {/snippet}
+            </ReasonTip>
           {/each}
         </div>
       {/if}

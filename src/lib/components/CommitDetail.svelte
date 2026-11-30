@@ -86,8 +86,12 @@
           ? "Merge commits cannot be cherry-picked or reverted."
           : (identityReason ?? undefined),
   );
+  /** HEAD détachée et commit de merge : infobulle sur bouton atténué (S-85) ; l'identité garde `title` (S-91). */
+  const pickTip = $derived(
+    !operationBlocked && (noBranch || detail.parents.length > 1) ? (pickReason ?? null) : null,
+  );
   const pickOff = $derived(operationBlocked || pickReason !== undefined);
-  const pickTitle = $derived(pickReason);
+  const pickTitle = $derived(pickTip === null ? pickReason : undefined);
 
   function checkout() {
     if (operationBlocked) return;
@@ -267,22 +271,34 @@
         >
       {/snippet}
     </ReasonTip>
-    <button
-      type="button"
-      class="action"
-      disabled={pickOff}
-      title={pickTitle}
-      onclick={() => !pickOff && oncherrypick?.(detail.id)}
-      ><Cherry size={16} strokeWidth={1.8} aria-hidden="true" />Cherry-pick</button
-    >
-    <button
-      type="button"
-      class="action"
-      disabled={pickOff}
-      title={pickTitle}
-      onclick={() => !pickOff && onrevert?.(detail.id)}
-      ><Undo2 size={16} strokeWidth={1.8} aria-hidden="true" />Revert</button
-    >
+    <ReasonTip reason={pickTip}>
+      {#snippet children(tip)}
+        <button
+          type="button"
+          class="action"
+          disabled={pickOff && pickTip === null}
+          aria-disabled={pickTip !== null ? "true" : undefined}
+          title={pickTitle}
+          {...tip}
+          onclick={() => !pickOff && oncherrypick?.(detail.id)}
+          ><Cherry size={16} strokeWidth={1.8} aria-hidden="true" />Cherry-pick</button
+        >
+      {/snippet}
+    </ReasonTip>
+    <ReasonTip reason={pickTip}>
+      {#snippet children(tip)}
+        <button
+          type="button"
+          class="action"
+          disabled={pickOff && pickTip === null}
+          aria-disabled={pickTip !== null ? "true" : undefined}
+          title={pickTitle}
+          {...tip}
+          onclick={() => !pickOff && onrevert?.(detail.id)}
+          ><Undo2 size={16} strokeWidth={1.8} aria-hidden="true" />Revert</button
+        >
+      {/snippet}
+    </ReasonTip>
   </div>
   {#if editable}
     <div class="form">

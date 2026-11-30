@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { FIXTURE_IDENTITY, Workspace } from "./helpers";
+import { FIXTURE_IDENTITY, toasts, Workspace } from "./helpers";
 
 let ws: Workspace;
 test.beforeEach(() => {
@@ -77,6 +77,7 @@ for (const size of sizes) {
     await expect.poll(() => ws.git(repo, "rev-parse", "HEAD").trim()).toBe(base);
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.getByRole("alert")).toHaveCount(0);
+    await expect(toasts(page)).toHaveCount(0);
     expect(ws.git(repo, "branch", "--show-current").trim()).toBe("main");
     const cached = names(ws.git(repo, "diff", "--cached", "--name-only"));
     expect(cached).toEqual(expectedStaged);
@@ -97,6 +98,7 @@ for (const size of sizes) {
 
     await expect.poll(() => ws.git(repo, "rev-parse", "HEAD").trim()).toBe(base);
     await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(toasts(page)).toHaveCount(0);
     expect(ws.git(repo, "diff", "--cached", "--name-only").trim()).toBe("");
     expect(ws.git(repo, "diff", "--name-only")).toContain("file.txt");
     // Les fichiers ajoutés par les commits retirés ne sont plus indexés : ils sont non suivis.
@@ -163,6 +165,7 @@ for (const size of sizes) {
     await expect(
       dialog(page).getByRole("heading", { name: `Hard reset main to ${base.slice(0, 7)}?` }),
     ).toBeVisible();
+    await expect(toasts(page)).toHaveCount(0);
     await expect(
       dialog(page).getByText("2 commits and 3 modified files will be lost."),
     ).toBeVisible();
@@ -195,6 +198,7 @@ for (const size of sizes) {
     expect(ws.git(repo, "branch", "--show-current").trim()).toBe("main");
     expect(ws.git(repo, "status", "--porcelain")).toBe("?? scratch.txt");
     await expect(graphRow(page, "Add parser")).toHaveCount(0);
+    await expect(toasts(page)).toHaveCount(0);
     const panel = page.getByRole("region", { name: "Working changes" });
     await expect(panel.getByRole("heading", { name: "Staged · 0" })).toBeVisible();
     await expect(panel.getByText("scratch.txt")).toBeVisible();
@@ -219,6 +223,7 @@ for (const size of sizes) {
     await chooseHard(page);
     await page.keyboard.press("Escape");
     await expect(dialog(page)).toHaveCount(0);
+    await expect(toasts(page)).toHaveCount(0);
 
     expect(ws.git(repo, "rev-parse", "HEAD").trim()).toBe(head);
     expect(ws.git(repo, "status", "--porcelain")).toBe(status);

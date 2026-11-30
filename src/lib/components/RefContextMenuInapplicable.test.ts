@@ -27,6 +27,23 @@ const item = (name: RegExp) => screen.getByRole("menuitem", { name });
 const NO_BRANCH = "No current branch.";
 const MERGE = "Merge commits cannot be cherry-picked or reverted.";
 
+/** La raison est une infobulle au survol et au focus, jamais du texte dans l'entrée. */
+async function tipOnHoverAndFocus(name: RegExp, reason: string) {
+  const entry = item(name);
+  expect(entry).not.toHaveTextContent(reason);
+  await fireEvent.blur(entry);
+  expect(screen.queryByRole("tooltip")).toBeNull();
+  await fireEvent.mouseEnter(entry.parentElement as HTMLElement);
+  expect(screen.getByRole("tooltip")).toHaveTextContent(reason);
+  expect(entry).toHaveAttribute("aria-describedby", screen.getByRole("tooltip").id);
+  await fireEvent.mouseLeave(entry.parentElement as HTMLElement);
+  expect(screen.queryByRole("tooltip")).toBeNull();
+  await fireEvent.focus(entry);
+  expect(screen.getByRole("tooltip")).toHaveTextContent(reason);
+  await fireEvent.blur(entry);
+  expect(screen.queryByRole("tooltip")).toBeNull();
+}
+
 describe("RefContextMenu en HEAD détachée", () => {
   for (const menu of [commitMenu, remoteMenu]) {
     it(`revenir-en-arriere CA-9: the ${menu.kind} menu shows Cherry-pick, Revert and Reset disabled with « ${NO_BRANCH} », nothing runs`, async () => {
@@ -34,9 +51,9 @@ describe("RefContextMenu en HEAD détachée", () => {
       render(RefContextMenu, p);
       for (const name of [/^Cherry-pick/, /^Revert/, /^Reset to here/]) {
         expect(item(name)).toHaveAttribute("aria-disabled", "true");
-        expect(item(name)).toHaveTextContent(NO_BRANCH);
         await fireEvent.click(item(name));
         await fireEvent.keyDown(item(name), { key: "Enter" });
+        await tipOnHoverAndFocus(name, NO_BRANCH);
       }
       // Le sous-menu ne s'ouvre ni au clic ni à la flèche droite.
       item(/^Reset to here/).focus();
@@ -76,9 +93,9 @@ describe("RefContextMenu sur un commit de merge", () => {
       render(RefContextMenu, p);
       for (const name of [/^Cherry-pick/, /^Revert/]) {
         expect(item(name)).toHaveAttribute("aria-disabled", "true");
-        expect(item(name)).toHaveTextContent(MERGE);
         await fireEvent.click(item(name));
         await fireEvent.keyDown(item(name), { key: "Enter" });
+        await tipOnHoverAndFocus(name, MERGE);
       }
       expect(p.oncherrypick).not.toHaveBeenCalled();
       expect(p.onrevert).not.toHaveBeenCalled();
@@ -98,8 +115,8 @@ describe("RefContextMenu sur un commit de merge", () => {
     };
     const identity = { mergeTarget: true, identityBlocked: "No profile." };
     expect(text({ ...identity, currentBranch: null, operationBlocked: true })).toBe("Cherry-pick");
-    expect(text({ ...identity, currentBranch: null })).toBe(`Cherry-pick${NO_BRANCH}`);
-    expect(text(identity)).toBe(`Cherry-pick${MERGE}`);
+    expect(text({ ...identity, currentBranch: null })).toBe("Cherry-pick");
+    expect(text(identity)).toBe("Cherry-pick");
     expect(text({ identityBlocked: "No profile." })).toBe("Cherry-pickNo profile.");
   });
 });

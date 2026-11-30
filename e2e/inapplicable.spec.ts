@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { FIXTURE_IDENTITY, Workspace } from "./helpers";
+import { FIXTURE_IDENTITY, toasts, Workspace } from "./helpers";
 
 let ws: Workspace;
 test.beforeEach(() => {
@@ -120,6 +120,7 @@ for (const size of sizes) {
   test(`revenir-en-arriere CA-6 : un cherry-pick sans changement affiche « <sha7> brings no changes to <branche>. », rien ne change (${size.width}x${size.height})`, async ({
     page,
   }) => {
+    await page.clock.install();
     await page.setViewportSize(size);
     const repo = await openRepo(page);
     const before = state(repo);
@@ -128,9 +129,14 @@ for (const size of sizes) {
     await graphRow(page, "Add shared notes").click({ button: "right" });
     await menuItem(page, /^Cherry-pick/).click();
 
-    await expect(page.getByRole("alert")).toHaveText(
+    await expect(toasts(page)).toHaveCount(1);
+    await expect(toasts(page).first()).toContainText(
       `${hotfix} brings no changes to feature/profiles.`,
     );
+    await expect(toasts(page).first().getByRole("button", { name: "Details" })).toHaveCount(0);
+    await expect(page.locator("main.history p.error")).toHaveCount(0);
+    await page.clock.fastForward(12_000);
+    await expect(toasts(page)).toHaveCount(1);
     expect(state(repo)).toEqual(before);
     expect(ws.git(repo, "status", "--porcelain")).toBe("");
     expect(ws.git(repo, "status")).not.toMatch(/cherry/i);
@@ -153,22 +159,27 @@ for (const size of sizes) {
         const item = menuItem(page, name);
         if ((await item.count()) === 0) continue;
         await expect(item).toHaveAttribute("aria-disabled", "true");
-        await expect(item).toContainText(NO_BRANCH);
+        await expect(item).not.toContainText(NO_BRANCH);
         await item.click({ force: true });
         await item.focus();
+        await expect(page.getByRole("tooltip")).toHaveText(NO_BRANCH);
         await page.keyboard.press("Enter");
       }
       await expect(page.getByRole("menu", { name: /^Reset/ })).toHaveCount(0);
       await page.keyboard.press("Escape");
     }
-    await expect(page.getByRole("alert")).toHaveCount(0);
+    await expect(toasts(page)).toHaveCount(0);
 
     await graphRow(page, "After merge one").click();
     for (const name of ["Cherry-pick", "Revert"]) {
       const button = detail(page).getByRole("button", { name });
-      await expect(button).toBeDisabled();
-      await expect(button).toHaveAttribute("title", NO_BRANCH);
+      await expect(button).toHaveAttribute("aria-disabled", "true");
+      await expect(button).not.toHaveAttribute("title");
+      await button.focus();
+      await expect(button.locator("xpath=..").getByRole("tooltip")).toHaveText(NO_BRANCH);
+      await button.click({ force: true });
     }
+    await expect(toasts(page)).toHaveCount(0);
     expect(state(repo)).toEqual(before);
   });
 
@@ -182,9 +193,10 @@ for (const size of sizes) {
     await graphRow(page, "Merge side").click({ button: "right" });
     for (const name of [/^Cherry-pick/, /^Revert/]) {
       await expect(menuItem(page, name)).toHaveAttribute("aria-disabled", "true");
-      await expect(menuItem(page, name)).toContainText(MERGE);
+      await expect(menuItem(page, name)).not.toContainText(MERGE);
       await menuItem(page, name).click({ force: true });
       await menuItem(page, name).focus();
+      await expect(page.getByRole("tooltip")).toHaveText(MERGE);
       await page.keyboard.press("Enter");
     }
     await expect(menuItem(page, /^Reset feature\/profiles to here/)).not.toHaveAttribute(
@@ -196,8 +208,10 @@ for (const size of sizes) {
     await section(page, 1).getByRole("button", { name: "release" }).click({ button: "right" });
     for (const name of [/^Cherry-pick/, /^Revert/]) {
       await expect(menuItem(page, name)).toHaveAttribute("aria-disabled", "true");
-      await expect(menuItem(page, name)).toContainText(MERGE);
+      await expect(menuItem(page, name)).not.toContainText(MERGE);
       await menuItem(page, name).click({ force: true });
+      await menuItem(page, name).focus();
+      await expect(page.getByRole("tooltip")).toHaveText(MERGE);
     }
     await expect(menuItem(page, /^Reset feature\/profiles to here/)).not.toHaveAttribute(
       "aria-disabled",
@@ -208,10 +222,13 @@ for (const size of sizes) {
     await graphRow(page, "Merge side").click();
     for (const name of ["Cherry-pick", "Revert"]) {
       const button = detail(page).getByRole("button", { name });
-      await expect(button).toBeDisabled();
-      await expect(button).toHaveAttribute("title", MERGE);
+      await expect(button).toHaveAttribute("aria-disabled", "true");
+      await expect(button).not.toHaveAttribute("title");
+      await button.focus();
+      await expect(button.locator("xpath=..").getByRole("tooltip")).toHaveText(MERGE);
+      await button.click({ force: true });
     }
-    await expect(page.getByRole("alert")).toHaveCount(0);
+    await expect(toasts(page)).toHaveCount(0);
     expect(state(repo)).toEqual(before);
     expect(ws.git(repo, "status")).not.toMatch(/cherry|revert/i);
   });

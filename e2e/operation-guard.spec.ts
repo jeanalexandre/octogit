@@ -108,7 +108,9 @@ for (const size of sizes) {
     await item(page, /^Reset feature\/profiles to here/).click();
     for (const mode of [/Soft/, /Mixed/, /Hard/]) {
       await expect(item(page, mode)).toHaveAttribute("aria-disabled", "true");
-      await expect(item(page, mode)).toContainText(REASON);
+      await expect(item(page, mode)).not.toContainText(REASON);
+      await item(page, mode).focus();
+      await expect(page.getByRole("tooltip")).toHaveText(REASON);
     }
     await pressDisabled(page, /Hard/);
     await pressDisabled(page, /Soft/);

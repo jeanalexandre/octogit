@@ -9,6 +9,11 @@
 - Jobs servis : J-8, J-14
 - Revue renforcée : non
 
+## Worktree
+- Chemin : `/Users/jaja/Dev/Perso/octogit-wt/S-85` ; branche `story/S-85` ; base `main` (efe3d60)
+- Environnement local : `.env.local` du worktree, créneau 1 : `OCTOGIT_PORT=1421`, `OCTOGIT_DATA_DIR=/Users/jaja/Dev/Perso/octogit-wt/S-85/.dev-data/slot-1`
+- Commandes : `pnpm --dir <chemin> <script>`, `git -C <chemin> …`, sans préfixe ni `cd`
+
 ## Objectif
 Faire émettre en `Toast` le cherry-pick vide, le refus pour modifications non commitées (sans « Details ») et les erreurs de Git (avec « Details ») du cherry-pick et du revert, sans aucun `Toast` de succès, et montrer en infobulle, sur contrôle atténué sans texte ajouté, les raisons « No current branch. », « Merge commits cannot be cherry-picked or reverted. » et « Operation in progress. » (Reset Soft, Mixed, Hard) des entrées du `RefContextMenu` et des boutons de `CommitDetail`.
 
@@ -24,6 +29,9 @@ Faire émettre en `Toast` le cherry-pick vide, le refus pour modifications non c
 ## Décisions de l'humain
 ### Fiche
 1. Erreur de Git d'un reset Soft ou Mixed : a) `Toast` d'erreur avec « Details », plus de ligne de message dans le parcours (réponse de l'humain)
+
+### Après la revue 1
+- Rendu Neon et Kraken (sombre et clair) non vérifié visuellement par le reviewer : pris en compte (pour information).
 
 ## Outillage
 - Tests ciblés : Vitest `pnpm test:js <fichier> [-t <nom>]` ; Playwright `pnpm e2e <fichier> [-g <nom>]` (lit `.env.local`) ; Rust `pnpm test:rs -p <crate> [<filtre>]` (inutile ici si aucun code Rust ne change)
@@ -79,7 +87,10 @@ Faire émettre en `Toast` le cherry-pick vide, le refus pour modifications non c
 - [ ] Verdict du reviewer : **validé**
 
 ## Journal
-- Référence : `<commit>`
+- Référence : `efe3d604189309dbcfd4cd533ef8cd8bec2a38f7`
 
 | # | Agent | Résultat | Verdict |
 |---|---|---|---|
+| 1 | dev | terminé : 15 fichiers ; tests, lint, build et e2e liés verts ; écart : le `catch` de `resetFromMenu` est partagé, l'erreur d'aperçu de Hard et le refus « Operation in progress. » passent aussi en `Toast` d'erreur | — |
+| 1 | reviewer | revue 1 : aucun problème, CA-6, 7, 8, 9, 20, 21, 22 couverts ; rendu Neon et Kraken non vérifié visuellement | validé |
+| fin | run de fin | `pnpm e2e` complet vert ; `pnpm audit:deps` non lancé (aucun fichier de verrouillage modifié depuis la référence) | — |

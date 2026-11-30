@@ -172,7 +172,7 @@ describe("RefContextMenu pendant une opération", () => {
     await fireEvent.click(item(/^Reset main to here/));
     for (const name of [/Soft/, /Mixed/, /Hard/]) {
       disabled(name);
-      expect(item(name)).toHaveTextContent(REASON);
+      await tipOnHoverAndFocus(name);
       await press(name);
     }
     expect(p.onresetbranch).not.toHaveBeenCalled();

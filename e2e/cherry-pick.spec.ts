@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { Workspace } from "./helpers";
+import { toasts, Workspace } from "./helpers";
 
 let ws: Workspace;
 test.beforeEach(() => {
@@ -86,6 +86,7 @@ for (const size of sizes) {
     await expect(graphRows(page, "Remote one")).toHaveCount(2);
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.getByRole("alert")).toHaveCount(0);
+    await expect(toasts(page)).toHaveCount(0);
     expect(ws.git(repo, "rev-parse", "HEAD~1")).toBe(tip);
     expect(ws.git(repo, "branch", "--show-current")).toBe("develop");
     expect(log(repo, "HEAD", "%s")).toBe("Remote one");
@@ -152,6 +153,7 @@ for (const size of sizes) {
     await expect(graphRow(page, 'Revert "Main work"')).toBeVisible();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.getByRole("alert")).toHaveCount(0);
+    await expect(toasts(page)).toHaveCount(0);
     expect(ws.git(repo, "rev-parse", "HEAD~1")).toBe(before);
     expect(ws.git(repo, "log", "-1", "--format=%B")).toBe(
       `Revert "Main work"\n\nThis reverts commit ${reverted}.`,

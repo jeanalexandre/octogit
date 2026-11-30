@@ -1401,7 +1401,7 @@
   /**
    * Reset Soft ou Mixed de la branche courante sur le commit désigné par le menu (un commit, ou la ref d'une
    * branche ou d'une `origin/…`), sans dialogue. Même garde que le stash ; le dépôt et l'arbre relus remplacent
-   * l'affichage, un refus s'affiche en une ligne près de l'en-tête. Aucun contrôle d'identité : pas de commit créé.
+   * l'affichage, un refus est un `Toast` d'erreur (S-85). Aucun contrôle d'identité : pas de commit créé.
    */
   async function resetFromMenu(menu: RefMenuTarget, mode: ResetModeView | "hard") {
     const path = openPath;
@@ -1433,17 +1433,15 @@
       }
       await runStash((p) => commands.resetBranch(p, target, mode));
     } catch (e) {
-      checkoutNotice = {
-        path,
-        text: (typeof e === "string" ? e : "The reset failed.").split("\n")[0],
-      };
+      emitGitError(typeof e === "string" ? e : "The reset failed.");
     }
   }
 
   /**
    * Cherry-pick ou Revert du commit désigné (SHA complet, ou ref `origin/…` : le commit vers lequel elle pointe),
    * sans dialogue. Même garde que le stash ; le dépôt et l'arbre relus remplacent l'affichage, sans changer
-   * d'écran ; un refus (identité, rien à appliquer) s'affiche en une ligne près de l'en-tête. Un conflit n'est pas un
+   * d'écran ; un refus (identité, rien à appliquer, modifications non commitées, erreur de Git) est un `Toast` d'erreur
+   * (S-85). Un conflit n'est pas un
    * refus : l'opération reste en cours et `ConflictResolver` s'ouvre.
    */
   async function pickFromTarget(commit: string, revert: boolean) {
@@ -1458,10 +1456,7 @@
       });
       if (stopped) await syncOperation(path, true);
     } catch (e) {
-      checkoutNotice = {
-        path,
-        text: typeof e === "string" ? e : "The action failed.",
-      };
+      emitGitError(typeof e === "string" ? e : "The action failed.");
     }
   }
 

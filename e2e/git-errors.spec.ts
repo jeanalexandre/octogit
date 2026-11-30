@@ -244,6 +244,7 @@ function commitFile(repo: string, file: string, message: string, remove = false)
 test("revenir-en-arriere CA-8 : un cherry-pick refusé pour un fichier non suivi affiche Cherry-pick failed: une ligne et Details, aucune opération ne reste en cours", async ({
   page,
 }) => {
+  await page.clock.install();
   const repo = await openPick(page, (r) => {
     ws.git(r, "checkout", "-q", "-b", "pick-src");
     commitFile(r, "picked.txt", "Add picked");
@@ -256,11 +257,15 @@ test("revenir-en-arriere CA-8 : un cherry-pick refusé pour un fichier non suivi
   await graphRow(page, "Add picked").click({ button: "right" });
   await menuItem(page, "Cherry-pick").click();
 
-  const alert = page.getByRole("alert").filter({ has: details(page) });
-  await expect(alert).toContainText("Cherry-pick failed: ");
+  const alert = toasts(page);
+  await expect(alert).toHaveCount(1);
+  await expect(alert.locator(".message")).toContainText("Cherry-pick failed: ");
   await expect(alert.locator("pre")).toHaveCount(0);
+  await expect(page.locator("main.history p.error")).toHaveCount(0);
   await details(page).click();
   await expect(alert.locator("pre")).toContainText("picked.txt");
+  await page.clock.fastForward(12_000);
+  await expect(toasts(page)).toHaveCount(1);
   await expect(banner(page)).toHaveCount(0);
   expect(existsSync(join(repo, ".git", "CHERRY_PICK_HEAD"))).toBe(false);
   expect(state(repo)).toBe(before);
@@ -269,6 +274,7 @@ test("revenir-en-arriere CA-8 : un cherry-pick refusé pour un fichier non suivi
 test("revenir-en-arriere CA-8 : un revert refusé pour un fichier non suivi affiche Revert failed: une ligne et Details, aucune opération ne reste en cours", async ({
   page,
 }) => {
+  await page.clock.install();
   const repo = await openPick(page, (r) => {
     commitFile(r, "gone.txt", "Add gone");
     commitFile(r, "gone.txt", "Remove gone", true);
@@ -280,11 +286,15 @@ test("revenir-en-arriere CA-8 : un revert refusé pour un fichier non suivi affi
   await graphRow(page, "Remove gone").click({ button: "right" });
   await menuItem(page, "Revert").click();
 
-  const alert = page.getByRole("alert").filter({ has: details(page) });
-  await expect(alert).toContainText("Revert failed: ");
+  const alert = toasts(page);
+  await expect(alert).toHaveCount(1);
+  await expect(alert.locator(".message")).toContainText("Revert failed: ");
   await expect(alert.locator("pre")).toHaveCount(0);
+  await expect(page.locator("main.history p.error")).toHaveCount(0);
   await details(page).click();
   await expect(alert.locator("pre")).toContainText("gone.txt");
+  await page.clock.fastForward(12_000);
+  await expect(toasts(page)).toHaveCount(1);
   await expect(banner(page)).toHaveCount(0);
   expect(existsSync(join(repo, ".git", "REVERT_HEAD"))).toBe(false);
   expect(state(repo)).toBe(before);

@@ -29,6 +29,25 @@ describe("CommitDetail pendant une opération ou avec une identité bloquée", (
     behind: 0,
   };
 
+  /** Bouton atténué (`aria-disabled`, jamais `disabled`), sans texte ni `title`, raison en infobulle au survol et au focus. */
+  async function expectTip(name: string, reason: string) {
+    const button = screen.getByRole("button", { name });
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    expect(button).not.toBeDisabled();
+    expect(button).not.toHaveAttribute("title");
+    expect(button).not.toHaveTextContent(reason);
+    await fireEvent.click(button);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    await fireEvent.mouseEnter(button.parentElement as HTMLElement);
+    expect(screen.getByRole("tooltip")).toHaveTextContent(reason);
+    expect(button).toHaveAttribute("aria-describedby", screen.getByRole("tooltip").id);
+    await fireEvent.mouseLeave(button.parentElement as HTMLElement);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    await fireEvent.focus(button);
+    expect(screen.getByRole("tooltip")).toHaveTextContent(reason);
+    await fireEvent.blur(button);
+  }
+
   it("resoudre-les-conflits CA-16: Checkout and Create branch here are disabled with the reason, Cherry-pick and Revert without one, nothing runs", async () => {
     const p = {
       detail,
@@ -80,10 +99,7 @@ describe("CommitDetail pendant une opération ou avec une identité bloquée", (
     };
     render(CommitDetail, p);
     for (const name of ["Cherry-pick", "Revert"]) {
-      const button = screen.getByRole("button", { name });
-      expect(button).toBeDisabled();
-      expect(button).toHaveAttribute("title", "No current branch.");
-      await fireEvent.click(button);
+      await expectTip(name, "No current branch.");
     }
     expect(screen.getByRole("button", { name: "Checkout" })).toBeEnabled();
     expect(p.oncherrypick).not.toHaveBeenCalled();
@@ -101,10 +117,7 @@ describe("CommitDetail pendant une opération ou avec une identité bloquée", (
     };
     render(CommitDetail, p);
     for (const name of ["Cherry-pick", "Revert"]) {
-      const button = screen.getByRole("button", { name });
-      expect(button).toBeDisabled();
-      expect(button).toHaveAttribute("title", "Merge commits cannot be cherry-picked or reverted.");
-      await fireEvent.click(button);
+      await expectTip(name, "Merge commits cannot be cherry-picked or reverted.");
     }
     expect(screen.getByRole("button", { name: "Create branch here" })).toBeEnabled();
     expect(p.oncherrypick).not.toHaveBeenCalled();

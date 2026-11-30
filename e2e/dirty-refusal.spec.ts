@@ -43,6 +43,7 @@ for (const size of sizes) {
     test(`revenir-en-arriere CA-7 : cherry-pick et revert refusés avec une modification ${staged ? "indexée" : "non indexée"}, rien ne change (${size.width}x${size.height})`, async ({
       page,
     }) => {
+      await page.clock.install();
       await page.setViewportSize(size);
       const repo = ws.pullRepo("behind");
       ws.attachWork(repo, WORK);
@@ -52,19 +53,24 @@ for (const size of sizes) {
       makeDirty(repo, staged);
       const before = state(repo);
 
-      await graphRow(page, "Remote one").click({ button: "right" });
-      await menuItem(page, "Cherry-pick").click();
-      await expect(page.getByRole("alert")).toHaveText(
-        "Commit or stash your changes before cherry-picking.",
-      );
-      expect(state(repo)).toEqual(before);
-
-      await graphRow(page, "Remote one").click({ button: "right" });
-      await menuItem(page, "Revert").click();
-      await expect(page.getByRole("alert")).toHaveText(
-        "Commit or stash your changes before reverting.",
-      );
-      expect(state(repo)).toEqual(before);
+      for (const [entry, verb] of [
+        ["Cherry-pick", "cherry-picking"],
+        ["Revert", "reverting"],
+      ]) {
+        await graphRow(page, "Remote one").click({ button: "right" });
+        await menuItem(page, entry).click();
+        await expect(toasts(page)).toHaveCount(1);
+        await expect(toasts(page).first()).toContainText(
+          `Commit or stash your changes before ${verb}.`,
+        );
+        await expect(toasts(page).first().getByRole("button", { name: "Details" })).toHaveCount(0);
+        await expect(page.locator("main.history p.error")).toHaveCount(0);
+        await page.clock.fastForward(12_000);
+        await expect(toasts(page)).toHaveCount(1);
+        await toasts(page).first().getByRole("button", { name: "Close notification" }).click();
+        await expect(toasts(page)).toHaveCount(0);
+        expect(state(repo)).toEqual(before);
+      }
     });
   }
 

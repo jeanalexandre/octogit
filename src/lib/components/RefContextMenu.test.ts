@@ -31,7 +31,7 @@ describe("RefContextMenu merge and rebase", () => {
     screen.getAllByRole("menuitem").map((i) => i.textContent?.replace(/\s+/g, " ").trim());
   const sha = "c41d8e0".padEnd(40, "0");
   const commitMenu = { kind: "commit" as const, name: "c41d8e0", commit: sha, x: 40, y: 60 };
-  const RESET_OFF = "Reset to here ›No current branch.";
+  const RESET_OFF = "Reset to here ›";
 
   it("integrer-une-branche CA-1: a source branch offers Merge and Rebase naming both branches, never the other way", async () => {
     const p = { ...props({ menu: develop, receiving: recv }), onmerge: vi.fn(), onrebase: vi.fn() };
@@ -81,8 +81,8 @@ describe("RefContextMenu merge and rebase", () => {
       "Checkout",
       "Merge origin/develop into feature/profiles",
       "Rebase feature/profiles onto origin/develop",
-      "Cherry-pickNo current branch.",
-      "RevertNo current branch.",
+      "Cherry-pick",
+      "Revert",
       "Delete from origin",
       RESET_OFF,
     ]);
@@ -241,12 +241,7 @@ describe("RefContextMenu reset", () => {
       within(screen.getByRole("menu"))
         .getAllByRole("menuitem")
         .map((i) => i.textContent?.trim()),
-    ).toEqual([
-      "Create branch here",
-      "Cherry-pickNo current branch.",
-      "RevertNo current branch.",
-      "Reset to here ›No current branch.",
-    ]);
+    ).toEqual(["Create branch here", "Cherry-pick", "Revert", "Reset to here ›"]);
   });
 });
 
@@ -336,14 +331,8 @@ describe("RefContextMenu menu", () => {
       const items = within(menu).getAllByRole("menuitem");
       expect(items.map((i) => i.textContent?.trim())).toEqual(
         target === remote
-          ? [
-              "Checkout",
-              "Cherry-pickNo current branch.",
-              "RevertNo current branch.",
-              "Delete from origin",
-              "Reset to here ›No current branch.",
-            ]
-          : ["Checkout", "Rename", "Delete local", "Reset to here ›No current branch."],
+          ? ["Checkout", "Cherry-pick", "Revert", "Delete from origin", "Reset to here ›"]
+          : ["Checkout", "Rename", "Delete local", "Reset to here ›"],
       );
       await fireEvent.click(items[0]);
       expect(p.oncheckout).toHaveBeenCalledTimes(1);
@@ -391,9 +380,9 @@ describe("RefContextMenu menu", () => {
     const items = within(screen.getByRole("menu")).getAllByRole("menuitem");
     expect(items.map((i) => i.textContent?.trim())).toEqual([
       "Create branch here",
-      "Cherry-pickNo current branch.",
-      "RevertNo current branch.",
-      "Reset to here ›No current branch.",
+      "Cherry-pick",
+      "Revert",
+      "Reset to here ›",
     ]);
     expect(items[0]).toHaveFocus();
     await fireEvent.click(items[0]);

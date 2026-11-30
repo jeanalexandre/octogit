@@ -9,7 +9,11 @@
   import X from "@lucide/svelte/icons/x";
   import type { ConnectionTestView, ProfileView, SshKeyView } from "../bindings";
   import { untrack } from "svelte";
+  import { isKeyFileExists, splitGitError } from "../gitError";
+  import { requiredReason } from "../missingFields";
   import { tildify, type SshApi } from "../sshKeys";
+  import { emit } from "../toasts.svelte";
+  import ReasonTip from "./ReasonTip.svelte";
 
   let {
     profile = $bindable(),
@@ -125,7 +129,15 @@
       key = view;
       profile.sshKeyPath = view.path;
     } catch (failure) {
-      generateError = String(failure);
+      const text = String(failure);
+      if (isKeyFileExists(text)) {
+        // Fichier existant : le message reste sous son champ, jamais un `Toast`.
+        generateError = text;
+      } else {
+        generateError = null;
+        const { message, details } = splitGitError(text);
+        emit({ variant: "error", text: message, details });
+      }
     }
   }
 
@@ -163,9 +175,12 @@
       await ssh.copyPublicKey(key.path);
       copied = true;
     } catch (failure) {
-      keyError = String(failure);
+      const { message, details } = splitGitError(String(failure));
+      emit({ variant: "error", text: message, details });
     }
   }
+
+  const submitReason = $derived(canSubmit ? null : requiredReason(profile));
 </script>
 
 <form
@@ -321,14 +336,19 @@
   {/if}
 
   <div class="actions">
-    <button type="submit" class="primary" disabled={!canSubmit}>
-      {#if mode === "create"}
-        <Plus size={16} strokeWidth={1.8} aria-hidden="true" />
-      {:else}
-        <Save size={16} strokeWidth={1.8} aria-hidden="true" />
-      {/if}
-      {mode === "create" ? "Create profile" : "Save"}
-    </button>
+    <!-- aria-disabled et non disabled : le focus clavier reste sur le bouton, qui dit ce qui manque en infobulle. -->
+    <ReasonTip reason={submitReason}>
+      {#snippet children(tip)}
+        <button type="submit" class="primary" aria-disabled={!canSubmit} {...tip}>
+          {#if mode === "create"}
+            <Plus size={16} strokeWidth={1.8} aria-hidden="true" />
+          {:else}
+            <Save size={16} strokeWidth={1.8} aria-hidden="true" />
+          {/if}
+          {mode === "create" ? "Create profile" : "Save"}
+        </button>
+      {/snippet}
+    </ReasonTip>
   </div>
 </form>
 
@@ -473,7 +493,7 @@
     cursor: pointer;
   }
 
-  .primary:disabled {
+  .primary[aria-disabled="true"] {
     background: var(--surface-raised);
     color: var(--muted);
     border: 1px solid var(--border);

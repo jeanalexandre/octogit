@@ -9,6 +9,11 @@
 - Jobs servis : J-11, J-18
 - Revue renforcée : oui (architecture : changement d'un contrat existant, `SavedProfileView.failed` de la commande `save_profile`, qui passe de chemins seuls à chemin et message brut)
 
+## Worktree
+- Chemin : `/Users/jaja/Dev/Perso/octogit-wt/S-88` ; branche `story/S-88` ; base `main` (c7e927d)
+- Environnement local : `.env.local` du worktree, créneau 2 : `OCTOGIT_PORT=1422`, `OCTOGIT_DATA_DIR=/Users/jaja/Dev/Perso/octogit-wt/S-88/.dev-data/slot-2`
+- Commandes : `pnpm --dir <chemin> <script>`, `git -C <chemin> …`, sans préfixe ni `cd`
+
 ## Objectif
 Create profile, Save et le Save de la confirmation à l'Échap sont désactivés tant que Name, `user.name`, `user.email` ou la clé SSH manque, avec une infobulle qui liste les champs manquants ; l'échec d'écriture d'un `.git/config` après Save s'annonce par un `Toast` d'erreur qui nomme le dépôt ; `RepoPicker` pendant une opération en cours a un sélecteur et une liste atténués, chacun avec sa seule infobulle « Operation in progress. », la liste n'ayant qu'un arrêt de focus.
 
@@ -76,3 +81,18 @@ Create profile, Save et le Save de la confirmation à l'Échap sont désactivés
 <!-- Rempli par l'agent story-runner : une ligne par passage dev ou reviewer. -->
 | # | Agent | Résultat | Verdict |
 |---|---|---|---|
+| 1 | dev | terminé : contrat `failed: Vec<FailedRepositoryView { path, message }>`, `ReasonTip` réutilisé, tests, lint, build, e2e verts | |
+| 1 | reviewer | 1 bloquant (test « aucun Toast » sans création), 4 mineurs, 1 point à décider | à corriger |
+| 2 | dev | terminé : test Create profile sans Toast, liste vide sans arrêt de focus, `isKeyFileExists`, infobulle de la liste au-dessus ; tests, lint, build, e2e verts | |
+| 2 | reviewer | aucun problème | validé |
+
+## Décisions de l'humain
+
+### Après la revue 1
+- Bloquant 1 : traité (passage 2).
+- Mineurs 2, 4, 5 : traiter (d'office), corrigés au passage 2.
+- Mineur 3 : pris en compte (pour information), acceptable selon CA-21.
+- Save désactivé sans infobulle pour un profil sans modification ou une règle au motif vide : va dans « À décider » (texte d'interface que la spec ne donne pas), la story continue sans lui.
+
+### Après la revue 2
+- Point « à décider » repris de la revue 1 : déjà consigné, pas de nouvelle entrée.

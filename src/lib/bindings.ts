@@ -705,6 +705,12 @@ export type EdgeView = {
 	color: number,
 };
 
+/**  Dépôt rattaché dont la réécriture a échoué : son chemin et le message brut du système ou de Git. */
+export type FailedRepositoryView = {
+	path: string,
+	message: string,
+};
+
 /**
  *  Échec d'un fetch : le réseau coupé (`FetchStatus` « offline ») se distingue des autres échecs, qui gardent leur
  *  message d'une ligne. Dans les deux cas rien n'a changé (ni branche locale, ni arbre de travail).
@@ -1245,9 +1251,9 @@ export type SavedProfileView = {
 	notUpdated: string[],
 	/**
 	 *  Dépôts rattachés dont la réécriture a échoué (clé `.pub` absente, `git config` en erreur) : listés
-	 *  à part, jamais parmi les dépôts changés à la main.
+	 *  à part, jamais parmi les dépôts changés à la main : leur chemin et le message brut de l'échec.
 	 */
-	failed: string[],
+	failed: FailedRepositoryView[],
 };
 
 /**  Hauteurs (pixels, par identifiant de section) et sections repliées de `BranchSidebar`. */

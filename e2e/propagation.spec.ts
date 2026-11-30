@@ -1,3 +1,5 @@
+import { chmodSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { Workspace } from "./helpers";
 
@@ -29,6 +31,55 @@ const recentBadge = (page: Page, name: string) =>
     .getByRole("listitem")
     .filter({ hasText: name })
     .getByRole("group", { name: "Profile", exact: true });
+
+test("configurer-les-profils CA-21 : un dépôt dont l'écriture échoue donne un Toast d'erreur avec son chemin et Details, encore là 12 s après, fermé par son seul bouton ; le profil est enregistré et l'autre dépôt réécrit", async ({
+  page,
+}) => {
+  const { api, web } = twoWorkRepos();
+  const sshCommand = `ssh -F none -i ${process.env.HOME}/.ssh/id_ed25519_1 -o IdentitiesOnly=yes -o IdentityAgent=none`;
+  for (const repo of [api, web]) {
+    ws.setLocalConfig(repo, "user.name", "Work User");
+    ws.setLocalConfig(repo, "user.email", "work@example.org");
+    ws.setLocalConfig(repo, "commit.gpgsign", "false");
+    ws.setLocalConfig(repo, "core.sshCommand", sshCommand);
+  }
+  const apiBefore = ws.gitConfigBytes(api);
+  await page.clock.install();
+  await page.goto(ws.url);
+  await expect(page.getByRole("heading", { name: "Welcome to Octogit" })).toBeVisible();
+  await page.keyboard.press("Meta+,");
+  await page.getByLabel("user.email").fill("new@example.org");
+  // `.git` en lecture seule : `git config` ne peut pas créer `config.lock`.
+  chmodSync(join(api, ".git"), 0o555);
+  try {
+    await page.getByRole("button", { name: "Save" }).click();
+    const toast = toastFor(page, api);
+    await expect(toast).toBeVisible();
+    await expect(toast).toContainText("user.email could not be written");
+    await toast.getByRole("button", { name: "Details" }).click();
+    await expect(toast).toContainText(".git/config");
+    expect(ws.gitConfigBytes(api).equals(apiBefore)).toBe(true);
+  } finally {
+    chmodSync(join(api, ".git"), 0o755);
+  }
+  expect(ws.localConfig(web, "user.email")).toBe("new@example.org");
+  const saved = JSON.parse(readFileSync(join(ws.dataDir, "profiles.json"), "utf8"));
+  expect(saved.profiles[0].user_email).toBe("new@example.org");
+  // Le Save est resté sans bloc « writing to .git/config failed » dans l'écran.
+  await expect(page.getByRole("status", { name: "Repositories not written" })).toHaveCount(0);
+
+  await page.clock.runFor(12_000);
+  const toast = toastFor(page, api);
+  await expect(toast).toBeVisible();
+  await toast.getByRole("button", { name: "Close notification" }).click();
+  await expect(toast).toHaveCount(0);
+});
+
+const toastFor = (page: Page, repo: string) =>
+  page
+    .getByRole("list", { name: "Notifications" })
+    .getByRole("listitem")
+    .filter({ hasText: `Could not update ${repo}:` });
 
 for (const size of sizes) {
   test(`configurer-les-profils CA-12 : Delete profile liste 2 dépôts, annuler ne change rien, confirmer les laisse intacts en « No profile » (${size.width}x${size.height})`, async ({

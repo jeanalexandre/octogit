@@ -2,6 +2,9 @@
   import type { ProfileBadgeView, RecentView } from "../bindings";
   import { formatRelative } from "../relativeTime";
   import ProfileBadge from "./ProfileBadge.svelte";
+  import ReasonTip from "./ReasonTip.svelte";
+
+  const OPERATION_REASON = "Operation in progress.";
 
   /** Valeurs du filtre qui ne sont pas un identifiant de profil. */
   const ALL = "@all";
@@ -18,7 +21,7 @@
     onswitchprofile,
     operationBlocked = false,
   }: {
-    /** Merge, rebase, cherry-pick ou revert en cours : sélecteur et liste désactivés, « Operation in progress. » affiché. */
+    /** Merge, rebase, cherry-pick ou revert en cours : sélecteur et liste désactivés, chacun avec son infobulle « Operation in progress. ». */
     operationBlocked?: boolean;
     /** « Clone… » : ouvre `CloneDialog`. */
     onclone?: () => void;
@@ -105,47 +108,65 @@
   </button>
   {#if open}
     <div class="menu">
-      {#if operationBlocked}
-        <p class="reason" role="status">Operation in progress.</p>
-      {/if}
-      <div class="selector" role="listbox" aria-label="Profile filter" bind:this={listbox}>
-        {#each options as option (option.value)}
-          <div
-            role="option"
-            class="option"
-            class:disabled={operationBlocked}
-            aria-disabled={operationBlocked}
-            aria-selected={filter === option.value}
-            tabindex={filter === option.value ? 0 : -1}
-            onclick={() => choose(option.value)}
-            onkeydown={(e) => optionKey(e, option.value)}
-          >
-            {#if filter === option.value}<span aria-hidden="true">✓ </span>{/if}{option.label}
+      <!-- Opération en cours : aucun texte ajouté, une infobulle pour le sélecteur et une pour la liste. -->
+      <ReasonTip reason={operationBlocked ? OPERATION_REASON : null} placement="below">
+        {#snippet children(tip)}
+          <div class="selector" role="listbox" aria-label="Profile filter" bind:this={listbox}>
+            {#each options as option (option.value)}
+              <div
+                role="option"
+                class="option"
+                class:disabled={operationBlocked}
+                aria-disabled={operationBlocked}
+                aria-selected={filter === option.value}
+                tabindex={filter === option.value ? 0 : -1}
+                {...tip}
+                onclick={() => choose(option.value)}
+                onkeydown={(e) => optionKey(e, option.value)}
+              >
+                {#if filter === option.value}<span aria-hidden="true">✓ </span>{/if}{option.label}
+              </div>
+            {/each}
           </div>
-        {/each}
-      </div>
+        {/snippet}
+      </ReasonTip>
       <div role="menu" aria-label="Recent repositories">
         {#if shown.length === 0}
           <p class="empty">No recent repositories.</p>
         {/if}
-        {#each shown as repo (repo.path)}
-          <button
-            type="button"
-            role="menuitem"
-            disabled={operationBlocked}
-            title={operationBlocked ? "Operation in progress." : undefined}
-            onclick={() => !operationBlocked && pick(() => onopen(repo.path))}
-          >
-            <strong class="name">{repo.name}</strong>
-            <span class="path">{repo.path}</span>
-            {#if filter === ALL}
-              <ProfileBadge profile={repo.profile ?? null} />
-            {/if}
-            <span class="date"
-              >{repo.lastOpened === null ? "" : formatRelative(repo.lastOpened)}</span
+        <!-- Au-dessus de la liste : l'infobulle ne couvre pas « Open folder… » ni « Clone… », qui restent actifs. -->
+        <ReasonTip reason={operationBlocked ? OPERATION_REASON : null}>
+          {#snippet children(tip)}
+            <!-- Bloquée, la liste est un seul arrêt de focus : ses lignes ne s'atteignent pas une par une. -->
+            <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+            <div
+              class="recent"
+              role="group"
+              aria-label="Repositories"
+              tabindex={operationBlocked && shown.length > 0 ? 0 : undefined}
+              {...tip}
             >
-          </button>
-        {/each}
+              {#each shown as repo (repo.path)}
+                <button
+                  type="button"
+                  role="menuitem"
+                  aria-disabled={operationBlocked ? "true" : undefined}
+                  tabindex={operationBlocked ? -1 : undefined}
+                  onclick={() => !operationBlocked && pick(() => onopen(repo.path))}
+                >
+                  <strong class="name">{repo.name}</strong>
+                  <span class="path">{repo.path}</span>
+                  {#if filter === ALL}
+                    <ProfileBadge profile={repo.profile ?? null} />
+                  {/if}
+                  <span class="date"
+                    >{repo.lastOpened === null ? "" : formatRelative(repo.lastOpened)}</span
+                  >
+                </button>
+              {/each}
+            </div>
+          {/snippet}
+        </ReasonTip>
         <button type="button" role="menuitem" class="open-folder" onclick={() => pick(onchoose)}>
           Open folder…
         </button>
@@ -223,21 +244,20 @@
     font-weight: 600;
   }
 
-  .menu button:hover:not(:disabled) {
+  .menu button:hover:not([aria-disabled="true"]) {
     background: var(--selection);
   }
 
-  .menu button:disabled,
+  .menu button[aria-disabled="true"],
   .option.disabled {
     color: var(--muted);
-    cursor: not-allowed;
+    cursor: default;
   }
 
-  .reason {
-    margin: 0;
-    padding: 6px 12px;
-    border-bottom: 1px solid var(--border);
-    color: var(--muted);
+  .recent:focus-visible,
+  .option:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
   }
 
   .name {

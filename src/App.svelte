@@ -2061,7 +2061,7 @@
 
   async function saveProfile(
     profile: ProfileView,
-  ): Promise<ProfileView & { notUpdated: string[]; failed: string[] }> {
+  ): Promise<ProfileView & { notUpdated: string[]; failed: { path: string; message: string }[] }> {
     const importing = importDraft !== null && profile.id === "";
     const importPath = openPath;
     const creatingFromClone = cloneDialog?.draft != null && profile.id === "";

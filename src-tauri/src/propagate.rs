@@ -21,8 +21,16 @@ pub struct SavedProfileView {
     pub profile: ProfileView,
     pub not_updated: Vec<String>,
     /// Dépôts rattachés dont la réécriture a échoué (clé `.pub` absente, `git config` en erreur) : listés
-    /// à part, jamais parmi les dépôts changés à la main.
-    pub failed: Vec<String>,
+    /// à part, jamais parmi les dépôts changés à la main : leur chemin et le message brut de l'échec.
+    pub failed: Vec<FailedRepositoryView>,
+}
+
+/// Dépôt rattaché dont la réécriture a échoué : son chemin et le message brut du système ou de Git.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct FailedRepositoryView {
+    pub path: String,
+    pub message: String,
 }
 
 /// Dépôts connus (Recent), présents sur le disque, rattachés au profil `profile_id`.
@@ -73,7 +81,7 @@ pub fn save_and_propagate(
                 match propagate_profile(&repo, &old, &new, home) {
                     Ok(Propagation::Rewritten | Propagation::NotTargeted) => {}
                     Ok(Propagation::ChangedByHand) => not_updated.push(path),
-                    Err(_) => failed.push(path),
+                    Err(message) => failed.push(FailedRepositoryView { path, message }),
                 }
             }
         }
@@ -354,6 +362,43 @@ mod tests {
     }
 
     #[test]
+    fn configurer_les_profils_ca_21_a_write_failure_gives_path_and_raw_message_while_the_others_are_rewritten(
+    ) {
+        use std::os::unix::fs::PermissionsExt;
+        let ws = Workspace::new("readonly");
+        let (work, repos) = ws.work_with(&["a", "b", "c"]);
+        let store = ws.store();
+        let before = bytes(&repos[1]);
+        // `.git` en lecture seule : `git config` ne peut pas créer `config.lock`.
+        let git_dir = repos[1].join(".git");
+        std::fs::set_permissions(&git_dir, std::fs::Permissions::from_mode(0o555)).unwrap();
+
+        let saved = save_and_propagate(&store, edited(&work), &ws.home);
+
+        std::fs::set_permissions(&git_dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let saved = saved.unwrap();
+        assert_eq!(saved.profile.user_email, "new@example.org");
+        assert_eq!(
+            profiles::list(&ws.store())[0].user_email,
+            "new@example.org",
+            "the profile stays saved"
+        );
+        assert_eq!(saved.failed.len(), 1);
+        assert_eq!(saved.failed[0].path, repos[1].to_string_lossy());
+        assert!(
+            saved.failed[0]
+                .message
+                .contains("user.email could not be written"),
+            "{}",
+            saved.failed[0].message
+        );
+        assert!(saved.not_updated.is_empty());
+        assert_eq!(bytes(&repos[1]), before);
+        assert_eq!(config(&repos[0], "user.email"), "new@example.org");
+        assert_eq!(config(&repos[2], "user.email"), "new@example.org");
+    }
+
+    #[test]
     fn configurer_les_profils_ca_18_a_repository_missing_only_a_value_is_left_byte_for_byte() {
         let ws = Workspace::new("missing-value");
         let (work, repos) = ws.work_with(&["a", "b"]);
@@ -429,7 +474,13 @@ mod tests {
         .unwrap();
 
         assert_eq!(saved.not_updated, [repos[1].to_string_lossy().into_owned()]);
-        assert_eq!(saved.failed, [repos[0].to_string_lossy().into_owned()]);
+        assert_eq!(saved.failed.len(), 1);
+        assert_eq!(saved.failed[0].path, repos[0].to_string_lossy());
+        assert!(
+            !saved.failed[0].message.trim().is_empty(),
+            "the raw message is kept"
+        );
+        assert_eq!(saved.profile.ssh_key_path, "~/.ssh/id_nopub");
         assert_eq!(bytes(&repos[0]), before);
     }
 

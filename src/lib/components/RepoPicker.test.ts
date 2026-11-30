@@ -219,16 +219,22 @@ describe("RepoPicker", () => {
     });
     const openMenu = () => fireEvent.click(document.querySelector<HTMLElement>(".trigger")!);
 
-    it("disables the selector and the list with « Operation in progress. », emits nothing", async () => {
+    const recentList = () => document.querySelector<HTMLElement>(".recent") as HTMLElement;
+    const hover = (el: Element) => fireEvent.mouseEnter(el.closest(".tip-wrap") as HTMLElement);
+
+    it("disables the selector and the list, adds no text to the menu, emits nothing", async () => {
       const p = blocked({ operationBlocked: true });
       render(RepoPicker, p);
       await openMenu();
-      expect(screen.getByText("Operation in progress.")).toBeInTheDocument();
+      expect(screen.queryByText("Operation in progress.")).toBeNull();
+      expect(screen.queryByRole("tooltip")).toBeNull();
       for (const option of screen.getAllByRole("option")) {
         expect(option).toHaveAttribute("aria-disabled", "true");
       }
       const repoItem = screen.getByRole("menuitem", { name: /repo-a/ });
-      expect(repoItem).toBeDisabled();
+      expect(repoItem).toHaveAttribute("aria-disabled", "true");
+      expect(repoItem).not.toBeDisabled();
+      expect(repoItem).not.toHaveAttribute("title");
       await fireEvent.click(screen.getByRole("option", { name: "Pro" }));
       await fireEvent.keyDown(screen.getByRole("option", { name: "Pro" }), { key: "Enter" });
       await fireEvent.click(repoItem);
@@ -237,17 +243,76 @@ describe("RepoPicker", () => {
       expect(screen.getByRole("option", { name: /Perso/, selected: true })).toBeInTheDocument();
     });
 
-    it("is active again without the prop", async () => {
+    it("the selector has its own tooltip on hover and on keyboard focus", async () => {
+      render(RepoPicker, blocked({ operationBlocked: true }));
+      await openMenu();
+      const pro = screen.getByRole("option", { name: "Pro" });
+      await hover(pro);
+      expect(screen.getAllByRole("tooltip")).toHaveLength(1);
+      expect(screen.getByRole("tooltip")).toHaveTextContent("Operation in progress.");
+      expect(screen.getByRole("tooltip").closest(".tip-wrap")).toContainElement(pro);
+      await fireEvent.mouseLeave(pro.closest(".tip-wrap") as HTMLElement);
+      expect(screen.queryByRole("tooltip")).toBeNull();
+      await fireEvent.focus(pro);
+      expect(screen.getByRole("tooltip")).toHaveTextContent("Operation in progress.");
+      expect(pro).toHaveAccessibleDescription("Operation in progress.");
+    });
+
+    it("the list has a single tooltip for every row, on hover of any row and on focus of the list", async () => {
+      render(RepoPicker, blocked({ operationBlocked: true }));
+      await openMenu();
+      const [first, second] = screen.getAllByRole("menuitem", { name: /repo-/ });
+      await hover(first);
+      expect(screen.getAllByRole("tooltip")).toHaveLength(1);
+      expect(screen.getByRole("tooltip")).toHaveTextContent("Operation in progress.");
+      await fireEvent.mouseLeave(first.closest(".tip-wrap") as HTMLElement);
+      await hover(second);
+      expect(screen.getAllByRole("tooltip")).toHaveLength(1);
+      await fireEvent.mouseLeave(second.closest(".tip-wrap") as HTMLElement);
+      expect(screen.queryByRole("tooltip")).toBeNull();
+      await fireEvent.focus(recentList());
+      expect(screen.getAllByRole("tooltip")).toHaveLength(1);
+      expect(recentList()).toHaveAccessibleDescription("Operation in progress.");
+    });
+
+    it("the list is a single focus stop, its rows are not reachable one by one", async () => {
+      render(RepoPicker, blocked({ operationBlocked: true }));
+      await openMenu();
+      expect(recentList()).toHaveAttribute("tabindex", "0");
+      for (const row of screen.getAllByRole("menuitem", { name: /repo-/ })) {
+        expect(row).toHaveAttribute("tabindex", "-1");
+      }
+    });
+
+    it("an empty list is no focus stop while blocked", async () => {
+      render(RepoPicker, blocked({ operationBlocked: true, recent: [] }));
+      await openMenu();
+      expect(recentList()).not.toHaveAttribute("tabindex");
+    });
+
+    it("is active again without the prop: no tooltip, rows reached one by one", async () => {
       const p = blocked({ operationBlocked: true });
       const view = render(RepoPicker, p);
       await openMenu();
-      expect(screen.getByRole("menuitem", { name: /repo-a/ })).toBeDisabled();
+      expect(screen.getByRole("menuitem", { name: /repo-a/ })).toHaveAttribute(
+        "aria-disabled",
+        "true",
+      );
+      await hover(screen.getByRole("menuitem", { name: /repo-a/ }));
+      expect(screen.getByRole("tooltip")).toBeInTheDocument();
       await view.rerender({ ...p, operationBlocked: false });
-      expect(screen.queryByText("Operation in progress.")).toBeNull();
+      expect(screen.queryByRole("tooltip")).toBeNull();
+      await hover(screen.getByRole("menuitem", { name: /repo-a/ }));
+      await hover(screen.getByRole("option", { name: "Pro" }));
+      expect(screen.queryByRole("tooltip")).toBeNull();
       for (const option of screen.getAllByRole("option")) {
         expect(option).not.toHaveAttribute("aria-disabled", "true");
       }
-      expect(screen.getByRole("menuitem", { name: /repo-a/ })).toBeEnabled();
+      expect(recentList()).not.toHaveAttribute("tabindex");
+      for (const row of screen.getAllByRole("menuitem")) {
+        expect(row).not.toHaveAttribute("tabindex", "-1");
+        expect(row).not.toHaveAttribute("aria-disabled", "true");
+      }
       await fireEvent.click(screen.getByRole("option", { name: "Pro" }));
       expect(p.onswitchprofile).toHaveBeenCalledWith("p2");
     });

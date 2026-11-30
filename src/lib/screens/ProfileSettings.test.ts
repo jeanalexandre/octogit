@@ -1,9 +1,13 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import { tick } from "svelte";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ProfileSettings from "./ProfileSettings.svelte";
+import { resetToasts, toastState } from "../toasts.svelte";
 import type { ProfileView, SshKeyView } from "../bindings";
 import type { SshApi } from "../sshKeys";
+
+beforeEach(resetToasts);
+afterEach(resetToasts);
 
 const pro: ProfileView = {
   id: "p1",
@@ -74,25 +78,26 @@ describe("ProfileSettings, aucun profil", () => {
     expect(screen.queryByRole("button", { name: /New profile/ })).toBeNull();
   });
 
-  it("garde Create profile désactivé tant qu'un des quatre champs manque", async () => {
+  it("configurer-les-profils CA-2 : garde Create profile désactivé (aria-disabled) tant qu'un des quatre champs manque", async () => {
     const p = props({ ssh: makeSsh({ choose: vi.fn(async () => "~/.ssh/id_pro") }) });
     render(ProfileSettings, p);
     const create = screen.getByRole("button", { name: "Create profile" });
-    expect(create).toBeDisabled();
+    expect(create).toHaveAttribute("aria-disabled", "true");
+    expect(create).not.toBeDisabled();
     const fields: [string, string][] = [
       ["Name", "Pro"],
       ["user.name", "Jean"],
       ["user.email", "j@x.org"],
     ];
     for (const [label, value] of fields) {
-      expect(create).toBeDisabled();
+      expect(create).toHaveAttribute("aria-disabled", "true");
       await fireEvent.input(screen.getByLabelText(label), { target: { value } });
     }
-    expect(create).toBeDisabled();
+    expect(create).toHaveAttribute("aria-disabled", "true");
     await fireEvent.click(screen.getByRole("button", { name: "Choose…" }));
-    await waitFor(() => expect(create).toBeEnabled());
+    await waitFor(() => expect(create).toHaveAttribute("aria-disabled", "false"));
     await fireEvent.input(screen.getByLabelText("user.email"), { target: { value: "  " } });
-    expect(create).toBeDisabled();
+    expect(create).toHaveAttribute("aria-disabled", "true");
     await fireEvent.input(screen.getByLabelText("user.email"), { target: { value: "j@x.org" } });
     await fireEvent.click(create);
     expect(p.onsave).toHaveBeenCalledOnce();
@@ -105,6 +110,48 @@ describe("ProfileSettings, aucun profil", () => {
         sshKeyPath: "~/.ssh/id_pro",
       }),
     );
+  });
+
+  it("configurer-les-profils CA-2 : l'infobulle de Create profile liste les seuls champs manquants, au survol et au focus, sans texte ajouté dans le formulaire", async () => {
+    const { container } = render(ProfileSettings, props());
+    const form = container.querySelector("form") as HTMLElement;
+    const textBefore = form.textContent;
+    const create = screen.getByRole("button", { name: "Create profile" });
+    expect(screen.queryByRole("tooltip")).toBeNull();
+
+    await fireEvent.focus(create);
+    expect(screen.getByRole("tooltip")).toHaveTextContent(
+      "Name, user.name, user.email and SSH key are required.",
+    );
+    expect(create).toHaveAccessibleDescription(
+      "Name, user.name, user.email and SSH key are required.",
+    );
+    await fireEvent.blur(create);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+
+    await fireEvent.input(screen.getByLabelText("Name"), { target: { value: "Pro" } });
+    await fireEvent.mouseEnter(create.parentElement as HTMLElement);
+    expect(screen.getByRole("tooltip")).toHaveTextContent(
+      "user.name, user.email and SSH key are required.",
+    );
+    await fireEvent.mouseLeave(create.parentElement as HTMLElement);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+
+    await fireEvent.input(screen.getByLabelText("user.name"), { target: { value: "Jean" } });
+    await fireEvent.input(screen.getByLabelText("user.email"), { target: { value: "j@x.org" } });
+    await fireEvent.focus(create);
+    expect(screen.getByRole("tooltip")).toHaveTextContent("SSH key is required.");
+    // Aucun texte de raison dans le formulaire : seule l'infobulle le porte.
+    expect(form.textContent?.replace("SSH key is required.", "")).toBe(textBefore);
+  });
+
+  it("configurer-les-profils CA-2 : ni un clic ni Entrée ne crée le profil tant qu'un champ manque", async () => {
+    const p = props();
+    const { container } = render(ProfileSettings, p);
+    await fireEvent.input(screen.getByLabelText("Name"), { target: { value: "Pro" } });
+    await fireEvent.click(screen.getByRole("button", { name: "Create profile" }));
+    await fireEvent.submit(container.querySelector("form") as HTMLFormElement);
+    expect(p.onsave).not.toHaveBeenCalled();
   });
 });
 
@@ -125,13 +172,13 @@ describe("ProfileSettings, profils enregistrés", () => {
     const p = props({ profiles: [pro] });
     render(ProfileSettings, p);
     const save = screen.getByRole("button", { name: "Save" });
-    expect(save).toBeDisabled(); // rien de modifié
+    expect(save).toHaveAttribute("aria-disabled", "true"); // rien de modifié
     await fireEvent.input(screen.getByLabelText("user.name"), { target: { value: "" } });
-    expect(save).toBeDisabled();
+    expect(save).toHaveAttribute("aria-disabled", "true");
     await fireEvent.input(screen.getByLabelText("user.name"), { target: { value: "JAG" } });
-    expect(save).toBeEnabled();
+    expect(save).toHaveAttribute("aria-disabled", "false");
     await fireEvent.input(screen.getByLabelText("user.email"), { target: { value: "" } });
-    expect(save).toBeDisabled();
+    expect(save).toHaveAttribute("aria-disabled", "true");
     await fireEvent.input(screen.getByLabelText("user.email"), { target: { value: "a@b.c" } });
     await fireEvent.click(screen.getByRole("radio", { name: "Color 4" }));
     await fireEvent.click(screen.getByLabelText(/Sign commits/));
@@ -149,9 +196,30 @@ describe("ProfileSettings, profils enregistrés", () => {
     render(ProfileSettings, props({ profiles: [pro] }));
     const save = screen.getByRole("button", { name: "Save" });
     await fireEvent.input(screen.getByLabelText("user.name"), { target: { value: "JAG" } });
-    expect(save).toBeEnabled();
+    expect(save).toHaveAttribute("aria-disabled", "false");
     await fireEvent.input(screen.getByLabelText("Name"), { target: { value: "" } });
-    expect(save).toBeDisabled();
+    expect(save).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("configurer-les-profils CA-3 : un profil existant sans clé SSH a Save désactivé avec « SSH key is required. », ni un clic ni Entrée n'enregistre", async () => {
+    const p = props({ profiles: [{ ...pro, sshKeyPath: "" }] });
+    const { container } = render(ProfileSettings, p);
+    const save = screen.getByRole("button", { name: "Save" });
+    await fireEvent.input(screen.getByLabelText("user.name"), { target: { value: "JAG" } });
+    expect(save).toHaveAttribute("aria-disabled", "true");
+    await fireEvent.focus(save);
+    expect(screen.getByRole("tooltip")).toHaveTextContent("SSH key is required.");
+    await fireEvent.click(save);
+    await fireEvent.submit(container.querySelector("form") as HTMLFormElement);
+    expect(p.onsave).not.toHaveBeenCalled();
+  });
+
+  it("configurer-les-profils CA-3 : Save désactivé pour un profil sans modification n'affiche aucune infobulle", async () => {
+    render(ProfileSettings, props({ profiles: [pro] }));
+    const save = screen.getByRole("button", { name: "Save" });
+    await fireEvent.focus(save);
+    expect(save).toHaveAttribute("aria-disabled", "true");
+    expect(screen.queryByRole("tooltip")).toBeNull();
   });
 
   describe("changer de profil avec des modifications non enregistrées", () => {
@@ -206,6 +274,41 @@ describe("ProfileSettings, profils enregistrés", () => {
       await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
       expect(p.onclose).not.toHaveBeenCalled();
       await waitFor(() => expect(screen.getByLabelText("user.email")).toHaveValue("jag@perso.dev"));
+    });
+  });
+
+  describe("configurer-les-profils CA-19 : Save du dialogue sans les quatre champs", () => {
+    async function dirtyWithoutEmail(p: ReturnType<typeof props>) {
+      render(ProfileSettings, p);
+      await fireEvent.input(screen.getByLabelText("user.email"), { target: { value: "" } });
+      await fireEvent.keyDown(window, { key: "Escape" });
+      return screen.getByRole("dialog");
+    }
+
+    it("désactive Save avec la même infobulle ; un clic n'enregistre pas et ne ferme rien", async () => {
+      const p = props({ profiles: [pro] });
+      const dialog = await dirtyWithoutEmail(p);
+      const save = within(dialog).getByRole("button", { name: "Save" });
+      expect(save).toHaveAttribute("aria-disabled", "true");
+      expect(save).not.toBeDisabled();
+      await fireEvent.focus(save);
+      expect(within(dialog).getByRole("tooltip")).toHaveTextContent("user.email is required.");
+      await fireEvent.click(save);
+      expect(p.onsave).not.toHaveBeenCalled();
+      expect(p.onclose).not.toHaveBeenCalled();
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+    });
+
+    it("garde Cancel et Discard inchangés, Tab atteint le Save désactivé", async () => {
+      const p = props({ profiles: [pro] });
+      const dialog = await dirtyWithoutEmail(p);
+      const cancel = within(dialog).getByRole("button", { name: "Cancel" });
+      const save = within(dialog).getByRole("button", { name: "Save" });
+      await fireEvent.keyDown(cancel, { key: "Tab", shiftKey: true });
+      expect(save).toHaveFocus();
+      await fireEvent.click(within(dialog).getByRole("button", { name: "Discard" }));
+      expect(p.onclose).toHaveBeenCalledOnce();
+      expect(p.onsave).not.toHaveBeenCalled();
     });
   });
 
@@ -630,7 +733,7 @@ describe("ProfileSettings, propagation et suppression (S-13)", () => {
     const onsave = vi.fn(async (p: ProfileView) => ({
       ...p,
       notUpdated: [repos[1]],
-      failed: [repos[0]],
+      failed: [{ path: repos[0], message: "user.email could not be written: lock" }],
     }));
     render(ProfileSettings, props({ profiles: [pro], onsave }));
     await fireEvent.input(screen.getByLabelText("user.email"), {
@@ -640,9 +743,135 @@ describe("ProfileSettings, propagation et suppression (S-13)", () => {
     const hand = await screen.findByRole("status", { name: "Repositories not updated" });
     expect(hand).toHaveTextContent("1 repository not updated: local settings changed by hand.");
     expect(within(hand).queryByText(repos[0])).toBeNull();
-    const failed = await screen.findByRole("status", { name: "Repositories not written" });
-    expect(failed).toHaveTextContent("1 repository not updated: writing to .git/config failed.");
-    expect(within(failed).getByText(repos[0])).toBeVisible();
+    // Le dépôt en échec n'est plus un état de l'écran : un Toast d'erreur le nomme.
+    expect(screen.queryByRole("status", { name: "Repositories not written" })).toBeNull();
+  });
+
+  it("configurer-les-profils CA-21 : un dépôt dont l'écriture échoue donne un Toast d'erreur « Could not update <chemin>: <message> » avec Details, le profil reste enregistré", async () => {
+    const onsave = vi.fn(async (p: ProfileView) => ({
+      ...p,
+      failed: [
+        { path: repos[0], message: "user.email could not be written: Permission denied" },
+        { path: repos[1], message: "fatal: could not lock config file\nsecond line" },
+      ],
+    }));
+    render(ProfileSettings, props({ profiles: [pro], onsave }));
+    await fireEvent.input(screen.getByLabelText("user.email"), {
+      target: { value: "new@pro-company.fr" },
+    });
+    await fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(toastState.items).toHaveLength(2));
+    expect(toastState.items[0]).toMatchObject({
+      variant: "error",
+      text: `Could not update ${repos[0]}: user.email could not be written: Permission denied`,
+      details: "user.email could not be written: Permission denied",
+    });
+    expect(toastState.items[1]).toMatchObject({
+      variant: "error",
+      text: `Could not update ${repos[1]}: fatal: could not lock config file`,
+      details: "fatal: could not lock config file\nsecond line",
+    });
+    // Le profil reste celui qui vient d'être enregistré.
+    expect(screen.getByLabelText("user.email")).toHaveValue("new@pro-company.fr");
+  });
+
+  it("configurer-les-profils CA-21 : Create profile, Save, Generate ed25519… et Copy public key réussis n'émettent aucun Toast", async () => {
+    const ssh = makeSsh();
+    const p = props({ ssh, profiles: [pro] });
+    render(ProfileSettings, p);
+    await fireEvent.click(await screen.findByRole("button", { name: "Copy public key" }));
+    await waitFor(() => expect(ssh.copyPublicKey).toHaveBeenCalled());
+    await fireEvent.click(screen.getByRole("button", { name: "Generate ed25519…" }));
+    await fireEvent.click(await screen.findByRole("button", { name: "Generate" }));
+    await waitFor(() => expect(ssh.generate).toHaveBeenCalled());
+    await fireEvent.input(screen.getByLabelText("user.name"), { target: { value: "JAG" } });
+    await fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(p.onsave).toHaveBeenCalled());
+    expect(toastState.items).toEqual([]);
+  });
+
+  it("configurer-les-profils CA-21 : Create profile réussi n'émet aucun Toast", async () => {
+    const p = props({ ssh: makeSsh({ choose: vi.fn(async () => "~/.ssh/id_pro") }) });
+    render(ProfileSettings, p);
+    await fireEvent.input(screen.getByLabelText("Name"), { target: { value: "Pro" } });
+    await fireEvent.input(screen.getByLabelText("user.name"), { target: { value: "Jean" } });
+    await fireEvent.input(screen.getByLabelText("user.email"), { target: { value: "j@x.org" } });
+    await fireEvent.click(screen.getByRole("button", { name: "Choose…" }));
+    const create = screen.getByRole("button", { name: "Create profile" });
+    await waitFor(() => expect(create).toHaveAttribute("aria-disabled", "false"));
+    await fireEvent.click(create);
+    await waitFor(() => expect(p.onsave).toHaveBeenCalledOnce());
+    expect(p.onsave).toHaveBeenCalledWith(expect.objectContaining({ id: "", name: "Pro" }));
+    expect(toastState.items).toEqual([]);
+  });
+
+  it("configurer-les-profils CA-21 : une écriture du profil refusée est un Toast d'erreur, Details seulement si l'erreur en a un", async () => {
+    const onsave = vi
+      .fn(async (p: ProfileView) => p)
+      .mockRejectedValueOnce("Profiles could not be saved: disk full")
+      .mockRejectedValueOnce("Profiles could not be saved: git said no\nfatal: raw output");
+    render(ProfileSettings, props({ profiles: [pro], onsave }));
+    await fireEvent.input(screen.getByLabelText("user.name"), { target: { value: "JAG" } });
+    await fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(toastState.items).toHaveLength(1));
+    expect(toastState.items[0]).toMatchObject({
+      variant: "error",
+      text: "Profiles could not be saved: disk full",
+    });
+    expect(toastState.items[0].details).toBeUndefined();
+    expect(screen.queryByRole("alert")).toBeNull();
+    await fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(toastState.items).toHaveLength(2));
+    expect(toastState.items[1]).toMatchObject({
+      text: "Profiles could not be saved: git said no",
+      details: "fatal: raw output",
+    });
+  });
+
+  it("configurer-les-profils CA-21 : une copie dans le presse-papiers refusée est un Toast d'erreur, pas un texte de l'écran", async () => {
+    const ssh = makeSsh({
+      copyPublicKey: vi.fn(async () => {
+        throw "The clipboard is not available.";
+      }),
+    });
+    render(ProfileSettings, props({ ssh, profiles: [pro] }));
+    await fireEvent.click(await screen.findByRole("button", { name: "Copy public key" }));
+    await waitFor(() => expect(toastState.items).toHaveLength(1));
+    expect(toastState.items[0]).toMatchObject({
+      variant: "error",
+      text: "The clipboard is not available.",
+    });
+    expect(screen.queryByText("The clipboard is not available.")).toBeNull();
+  });
+
+  it("configurer-les-profils CA-21 : une génération de clé en échec (hors fichier existant) est un Toast d'erreur", async () => {
+    const ssh = makeSsh({
+      generate: vi.fn(async () => {
+        throw "ssh-keygen could not be run.";
+      }),
+    });
+    render(ProfileSettings, props({ ssh, profiles: [{ ...pro, name: "Work" }] }));
+    await fireEvent.click(screen.getByRole("button", { name: "Generate ed25519…" }));
+    await fireEvent.click(await screen.findByRole("button", { name: "Generate" }));
+    await waitFor(() => expect(toastState.items).toHaveLength(1));
+    expect(toastState.items[0]).toMatchObject({
+      variant: "error",
+      text: "ssh-keygen could not be run.",
+    });
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("configurer-les-profils CA-21 : le résultat de Test connection n'est jamais un Toast", async () => {
+    const ssh = makeSsh({
+      testConnection: vi.fn(async () => ({
+        status: "failed" as const,
+        message: "Test failed: Permission denied",
+      })),
+    });
+    render(ProfileSettings, props({ ssh, profiles: [pro] }));
+    await fireEvent.click(await screen.findByRole("button", { name: "Test connection" }));
+    expect(await screen.findByTestId("ssh-test-result")).toHaveTextContent("Test failed:");
+    expect(toastState.items).toEqual([]);
   });
 
   it("CA-20 : le message passe au pluriel et disparaît quand plus aucun dépôt n'est laissé", async () => {

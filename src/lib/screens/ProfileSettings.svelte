@@ -8,7 +8,11 @@
   import type { ProfileView } from "../bindings";
   import MatchingRuleList from "../components/MatchingRuleList.svelte";
   import ProfileForm from "../components/ProfileForm.svelte";
+  import ReasonTip from "../components/ReasonTip.svelte";
+  import { splitGitError } from "../gitError";
+  import { requiredReason } from "../missingFields";
   import type { SshApi } from "../sshKeys";
+  import { emit } from "../toasts.svelte";
 
   let {
     profiles,
@@ -38,7 +42,9 @@
      */
     onsave: (
       profile: ProfileView,
-    ) => Promise<ProfileView & { notUpdated?: string[]; failed?: string[] }>;
+    ) => Promise<
+      ProfileView & { notUpdated?: string[]; failed?: { path: string; message: string }[] }
+    >;
     /** Déplace un profil d'un rang (`delta` négatif : vers le haut). */
     onmove: (id: string, delta: number) => Promise<void>;
     /** Chemins des dépôts connus rattachés au profil `id` (confirmation de Delete profile). */
@@ -77,10 +83,14 @@
   /** Brouillon pré-rempli par Import : formulaire complet (signature comprise), bouton Save. */
   let prefilled = $state(untrack(() => initial !== undefined));
   let confirming = $state(false);
-  let error: string | null = $state(null);
   /** Dépôts rattachés laissés tels quels par le dernier Save (réglages locaux changés à la main). */
   let notUpdated: string[] = $state([]);
-  let failed: string[] = $state([]);
+
+  /** Erreur de Git ou du système : un `Toast` d'erreur d'une ligne, « Details » seulement avec une sortie brute. */
+  function emitError(failure: unknown) {
+    const { message, details } = splitGitError(String(failure));
+    emit({ variant: "error", text: message, details });
+  }
   /** Confirmation de Delete profile ouverte : le profil et les dépôts connus qui lui sont rattachés. */
   let deleting: { profile: ProfileView; repos: string[] } | null = $state(null);
 
@@ -101,8 +111,11 @@
       filled(draft.userName) &&
       filled(draft.userEmail) &&
       draft.rules.every((rule) => filled(rule.pattern)) &&
-      (creating ? filled(draft.sshKeyPath) : dirty),
+      filled(draft.sshKeyPath) &&
+      (creating || dirty),
   );
+  /** Champs manquants du Save de la confirmation à l'Échap : même infobulle que Save (CA-3). */
+  const saveReason = $derived(canSubmit ? null : requiredReason(draft));
   const heading = $derived(profiles.length === 0 ? "Create a first profile" : "New profile");
   const discardName = $derived(saved?.name ?? draft.name);
 
@@ -114,9 +127,7 @@
     prefilled = false;
     selectedId = profile.id;
     draft = copy(profile);
-    error = null;
     notUpdated = [];
-    failed = [];
   }
 
   function choose(profile: ProfileView) {
@@ -145,9 +156,7 @@
     prefilled = false;
     selectedId = null;
     draft = blank();
-    error = null;
     notUpdated = [];
-    failed = [];
   }
 
   async function askDelete() {
@@ -155,9 +164,8 @@
     const profile = saved;
     try {
       deleting = { profile, repos: await onlistrepos(profile.id) };
-      error = null;
     } catch (failure) {
-      error = String(failure);
+      emitError(failure);
     }
   }
 
@@ -168,7 +176,7 @@
       await ondelete(id);
     } catch (failure) {
       deleting = null;
-      error = String(failure);
+      emitError(failure);
       return;
     }
     deleting = null;
@@ -193,12 +201,18 @@
       } = await onsave({ ...$state.snapshot(draft) });
       selectedId = result.id;
       draft = copy(result);
-      error = null;
       notUpdated = left;
-      failed = broken;
+      // Un Toast d'erreur par dépôt dont l'écriture a échoué : le profil, lui, est enregistré.
+      for (const { path, message } of broken) {
+        emit({
+          variant: "error",
+          text: `Could not update ${path}: ${splitGitError(message).message}`,
+          details: message,
+        });
+      }
       return true;
     } catch (failure) {
-      error = String(failure);
+      emitError(failure);
       return false;
     }
   }
@@ -224,6 +238,7 @@
 
   function trapTab(event: KeyboardEvent) {
     const buttons = [
+      // Un Save désactivé reste `aria-disabled`, donc focalisable : son infobulle se lit au clavier.
       ...(dialog?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)") ?? []),
     ];
     if (buttons.length === 0) return;
@@ -322,9 +337,6 @@
           </button>
         </div>
       {/if}
-      {#if error}
-        <p class="error" role="alert">{error}</p>
-      {/if}
       {#if notUpdated.length > 0}
         <div class="notice" role="status" aria-label="Repositories not updated">
           <p>
@@ -333,19 +345,6 @@
           </p>
           <ul>
             {#each notUpdated as path (path)}
-              <li class="mono">{path}</li>
-            {/each}
-          </ul>
-        </div>
-      {/if}
-      {#if failed.length > 0}
-        <div class="notice" role="status" aria-label="Repositories not written">
-          <p>
-            {failed.length === 1 ? "1 repository" : `${failed.length} repositories`} not updated: writing
-            to .git/config failed.
-          </p>
-          <ul>
-            {#each failed as path (path)}
               <li class="mono">{path}</li>
             {/each}
           </ul>
@@ -382,10 +381,22 @@
         <button type="button" onclick={discard}>
           <Trash2 size={16} strokeWidth={1.8} aria-hidden="true" />Discard
         </button>
-        <button type="button" class="primary" disabled={!canSubmit} onclick={saveAndClose}>
-          <Save size={16} strokeWidth={1.8} aria-hidden="true" />
-          Save
-        </button>
+        <ReasonTip reason={saveReason}>
+          {#snippet children(tip)}
+            <button
+              type="button"
+              class="primary"
+              aria-disabled={!canSubmit}
+              {...tip}
+              onclick={() => {
+                if (canSubmit) void saveAndClose();
+              }}
+            >
+              <Save size={16} strokeWidth={1.8} aria-hidden="true" />
+              Save
+            </button>
+          {/snippet}
+        </ReasonTip>
       </div>
     </div>
   </div>
@@ -614,14 +625,6 @@
     font-weight: 600;
   }
 
-  .error {
-    margin: 0;
-    padding: 8px 12px;
-    border: 1px solid var(--danger);
-    border-radius: 6px;
-    color: var(--danger);
-  }
-
   .backdrop {
     position: fixed;
     inset: 0;
@@ -661,7 +664,7 @@
     font-weight: 600;
   }
 
-  .choices .primary:disabled {
+  .choices .primary[aria-disabled="true"] {
     border-color: var(--border);
     background: var(--surface-raised);
     color: var(--muted);

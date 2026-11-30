@@ -10,6 +10,16 @@ export type GitErrorText = {
   details: string;
 };
 
+/**
+ * Fin du refus de `generate_ed25519` quand le fichier de clé existe (`crates/identity/src/ssh.rs`) : ce message reste
+ * sous son champ, jamais en `Toast`.
+ */
+export const KEY_FILE_EXISTS = "already exists: nothing was written.";
+
+export function isKeyFileExists(text: string): boolean {
+  return text.includes(KEY_FILE_EXISTS);
+}
+
 export function splitGitError(text: string): GitErrorText {
   const at = text.indexOf("\n");
   if (at === -1) return { message: text, details: "" };

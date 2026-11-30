@@ -40,10 +40,24 @@ for (const size of sizes) {
     await expect(page.getByLabel("user.name")).toHaveValue("");
     const create = page.getByRole("button", { name: "Create profile" });
     await expect(create).toBeDisabled();
+    await expect(create).toHaveAttribute("aria-disabled", "true");
+    await create.hover();
+    await expect(page.getByRole("tooltip")).toHaveText(
+      "Name, user.name, user.email and SSH key are required.",
+    );
+    await page.mouse.move(0, 0);
+    await expect(page.getByRole("tooltip")).toHaveCount(0);
     await page.getByLabel("Name", { exact: true }).fill("Pro");
     await page.getByLabel("user.name").fill("Jean");
     await page.getByLabel("user.email").fill("jean@pro.fr");
     await expect(create).toBeDisabled();
+    await create.focus();
+    await expect(page.getByRole("tooltip")).toHaveText("SSH key is required.");
+    await expect(create).toHaveAccessibleDescription("SSH key is required.");
+    // Un clic ne crée rien : `force` passe la vérification « enabled » de Playwright, qui lit aria-disabled.
+    await create.click({ force: true });
+    await expect(page.getByRole("heading", { name: "Create a first profile" })).toBeVisible();
+    expect(existsSync(join(ws.dataDir, "profiles.json"))).toBe(false);
     await chooseFileWith(page, ws.sshKey("id_ed25519_pro"));
     await page.getByRole("button", { name: "Choose…" }).click();
     await expect(create).toBeEnabled();

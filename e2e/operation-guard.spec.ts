@@ -216,11 +216,34 @@ test("changer-de-compte CA-10 : un merge lancé au terminal désactive le sélec
   await backInOctogit(page);
   await expect(banner(page)).toBeVisible();
   await picker.click();
-  await expect(page.getByRole("status").filter({ hasText: REASON })).toBeVisible();
+  // Aucun texte ajouté dans le menu : la raison n'est qu'en infobulle.
+  await expect(page.locator(".menu")).not.toContainText(REASON);
   for (const option of await options.all()) {
     await expect(option).toHaveAttribute("aria-disabled", "true");
   }
-  await expect(recent.getByRole("menuitem").first()).toBeDisabled();
+  await expect(recent.getByRole("menuitem").first()).toHaveAttribute("aria-disabled", "true");
+  // Sélecteur : sa propre infobulle, au survol et au focus.
+  await options.first().hover();
+  await expect(page.getByRole("tooltip")).toHaveText(REASON);
+  await page.mouse.move(0, 0);
+  await expect(page.getByRole("tooltip")).toHaveCount(0);
+  await options.first().focus();
+  await expect(page.getByRole("tooltip")).toHaveText(REASON);
+  await options.first().blur();
+  await expect(page.getByRole("tooltip")).toHaveCount(0);
+  // Liste : une seule infobulle, au survol de n'importe quelle ligne et au focus de la liste.
+  await recent.getByRole("menuitem").first().hover();
+  await expect(page.getByRole("tooltip")).toHaveCount(1);
+  await expect(page.getByRole("tooltip")).toHaveText(REASON);
+  await page.mouse.move(0, 0);
+  await expect(page.getByRole("tooltip")).toHaveCount(0);
+  const list = page.locator(".menu .recent");
+  await list.focus();
+  await expect(page.getByRole("tooltip")).toHaveText(REASON);
+  // Un seul arrêt de focus : Tab quitte la liste sans passer par ses lignes.
+  await page.keyboard.press("Tab");
+  await expect(recent.getByRole("menuitem").first()).not.toBeFocused();
+  await expect(list).not.toBeFocused();
   await options.first().click({ force: true });
   await recent.getByRole("menuitem").first().click({ force: true });
   await expect(picker).toBeVisible();
@@ -231,11 +254,13 @@ test("changer-de-compte CA-10 : un merge lancé au terminal désactive le sélec
   await backInOctogit(page);
   await expect(banner(page)).toHaveCount(0);
   await picker.click();
-  await expect(page.getByRole("status").filter({ hasText: REASON })).toHaveCount(0);
   for (const option of await options.all()) {
     await expect(option).not.toHaveAttribute("aria-disabled", "true");
   }
-  await expect(recent.getByRole("menuitem").first()).toBeEnabled();
+  await expect(recent.getByRole("menuitem").first()).not.toHaveAttribute("aria-disabled", "true");
+  await recent.getByRole("menuitem").first().hover();
+  await expect(page.getByRole("tooltip")).toHaveCount(0);
+  await expect(list).not.toHaveAttribute("tabindex", "0");
 });
 
 test("gerer-les-branches CA-20 : un rebase, un cherry-pick et un revert lancés au terminal désactivent aussi les gestes", async ({

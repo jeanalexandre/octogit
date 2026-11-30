@@ -70,26 +70,26 @@ for (const size of sizes) {
     await page.goto(ws.url);
     await expect(wip(page)).toBeVisible();
 
-    // Les cinq boutons d'action carrés de la `Toolbar` sont exemptés : libellé de 10 px au-dessus d'une icône de 24 px.
+    // Les cinq boutons d'action de la `Toolbar` ne sont plus exemptés : icône de 16 px devant le libellé de 12 px.
     for (const name of ["Fetch", "Push", "Branch", "Stash", "Pop"]) {
-      const square = toolbarButton(page, name);
-      await expect(square.locator(":scope > svg")).toHaveCount(0);
-      const found = await square.evaluate((el) => {
+      const button = toolbarButton(page, name);
+      const found = await button.evaluate((el) => {
         const svg = el.querySelector("svg")!;
+        const label = el.querySelector(".label") as HTMLElement;
         return {
           width: svg.getBoundingClientRect().width,
           stroke: svg.getAttribute("stroke-width"),
           fill: svg.getAttribute("fill"),
-          below:
-            (el.querySelector(".label") as HTMLElement).getBoundingClientRect().bottom <=
-            svg.getBoundingClientRect().top,
+          before: svg.getBoundingClientRect().right <= label.getBoundingClientRect().left,
+          label: label.textContent?.trim(),
         };
       });
-      expect(found, `carré ${name}`).toEqual({
-        width: 24,
+      expect(found, `bouton ${name}`).toEqual({
+        width: 16,
         stroke: "1.8",
         fill: "none",
-        below: true,
+        before: true,
+        label: name,
       });
     }
 

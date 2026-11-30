@@ -21,7 +21,7 @@ for (const palette of ["neon", "kraken"] as const)
 
 const name = (a: Appearance) => `${a.palette} ${a.theme}, Halo ${a.halo ? "on" : "off"}`;
 
-type Measure = "text" | "border" | "stroke" | "focus-ring" | "fill";
+type Measure = "text" | "border" | "stroke" | "focus-ring" | "fill" | "fill-on-parent";
 
 /**
  * Contraste WCAG d'une couleur réelle de l'élément sur le fond adjacent réel (calque par calque, jusqu'à la racine) :
@@ -88,6 +88,7 @@ async function contrast(locator: Locator, measure: Measure): Promise<number> {
       return ratio(opaque(style.backgroundColor, barBack), barBack);
     }
     const back = backdrop(el.parentElement);
+    if (kind === "fill-on-parent") return ratio(opaque(style.backgroundColor, back), back);
     if (kind === "border") return ratio(opaque(style.borderTopColor, back), back);
     if (kind === "stroke") return ratio(opaque(style.stroke, back), back);
     return ratio(opaque(style.outlineColor, back), back);
@@ -334,11 +335,11 @@ for (const appearance of APPEARANCES) {
     expect(await contrast(loupe, "stroke"), "loupe").toBeGreaterThanOrEqual(AA_GRAPHIC);
   });
 
-  test(`choisir-l-apparence CA-21 : les cinq carrés actifs de la Toolbar en ${name(appearance)}, libellé de 10 px à 4,5:1 et icône de 24 px à 3:1 sur le fond du bouton`, async ({
+  test(`choisir-l-apparence CA-21 : les cinq boutons actifs de la Toolbar en ${name(appearance)}, libellé de 12 px à 4,5:1 et icône de 16 px à 3:1 sur le fond du bouton`, async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1500, height: 900 });
-    // Les cinq carrés actifs : commits à pousser, un stash, puis un arbre sale.
+    // Les cinq boutons actifs : commits à pousser, un stash, puis un arbre sale.
     const repo = ws.pushRepo("ahead");
     ws.attachWork(repo, FIXTURE_IDENTITY);
     writeFileSync(join(repo, "parked.txt"), "parked\n");
@@ -355,10 +356,34 @@ for (const appearance of APPEARANCES) {
         await contrast(button.locator(".label"), "text"),
         `libellé de ${label}`,
       ).toBeGreaterThanOrEqual(AA_TEXT);
+      await expect(button.locator(".label")).toHaveCSS("font-size", "12px");
+      await expect(button.locator("svg")).toHaveAttribute("width", "16");
       expect(
         await contrast(button.locator("svg"), "stroke"),
         `icône de ${label}`,
       ).toBeGreaterThanOrEqual(AA_GRAPHIC);
     }
+  });
+
+  test(`choisir-l-apparence CA-21 : le point danger de Push bloqué par l'identité en ${name(appearance)} tient 3:1 sur le fond du bouton`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1500, height: 900 });
+    const repo = ws.pushRepo("ahead");
+    ws.attachWork(repo, FIXTURE_IDENTITY);
+    ws.setLocalConfig(repo, "user.email", "perso@example.org");
+    ws.rememberAppearance(appearance);
+    ws.rememberRecent([repo]);
+    await page.goto(ws.urlWithFetchInterval(3_600_000));
+    await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
+    const push = page
+      .getByRole("group", { name: "Actions" })
+      .getByRole("button", { name: "Push", exact: true });
+    await expect(push).toHaveAttribute("aria-disabled", "true");
+    const dot = push.locator("[data-danger-dot]");
+    await expect(dot).toBeVisible();
+    expect(await contrast(dot, "fill-on-parent"), "point danger").toBeGreaterThanOrEqual(
+      AA_GRAPHIC,
+    );
   });
 }

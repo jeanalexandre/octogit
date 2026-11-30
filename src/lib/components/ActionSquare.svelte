@@ -4,10 +4,11 @@
   import type { HTMLButtonAttributes } from "svelte/elements";
 
   /**
-   * Bouton d'action carré de la `Toolbar` : 56 px, libellé de 10 px au-dessus d'une icône de 24 px. Désactivé, il
-   * reste focalisable (`aria-disabled`) et sa raison s'affiche en infobulle `role="tooltip"`, au survol et au focus
-   * clavier ; aucune ligne de message dans le bouton. `badge` se pose dans le coin bas droit, hors du bouton (une
-   * cible à part, comme le chevron de Fetch / Pull).
+   * Bouton d'action de la `Toolbar` : rectangle de 32 px de haut (la hauteur de `SearchBox`), icône de 16 px devant
+   * un libellé de 12 px sur une seule ligne, 10 px de marge intérieure de chaque côté. Désactivé, il reste
+   * focalisable (`aria-disabled`) et sa raison s'affiche en infobulle `role="tooltip"`, au survol et au focus
+   * clavier ; aucune ligne de message dans le bouton. `badge` se pose à droite du libellé, hors du bouton (une
+   * cible à part, comme le chevron de Fetch / Pull) ; le bouton lui réserve la place.
    */
   let {
     label,
@@ -22,7 +23,7 @@
   }: Omit<HTMLButtonAttributes, "children" | "onclick" | "class"> & {
     /** Libellé affiché en texte, nom accessible du bouton. */
     label: string;
-    /** Icône de 24 px au trait de 1,8 px, sous le libellé. */
+    /** Icône de 16 px au trait de 1,8 px, devant le libellé. */
     icon: Snippet;
     badge?: Snippet;
     /** Bouton désactivé (`aria-disabled`) : un clic ne lance rien. */
@@ -51,6 +52,7 @@
   <button
     type="button"
     class="square"
+    class:with-badge={!!badge}
     {...rest}
     aria-disabled={inactive}
     aria-busy={busy}
@@ -61,14 +63,14 @@
       if (!inactive) onclick?.();
     }}
   >
-    <span class="label">{label}</span>
     <span class="icon" aria-hidden="true">
       {#if busy}
-        <span class="spin"><LoaderCircle size={24} strokeWidth={1.8} /></span>
+        <span class="spin"><LoaderCircle size={16} strokeWidth={1.8} /></span>
       {:else}
         {@render icon()}
       {/if}
     </span>
+    <span class="label">{label}</span>
     {#if danger}
       <span class="danger-dot" data-danger-dot aria-hidden="true"></span>
     {/if}
@@ -88,14 +90,13 @@
 
   .square {
     display: flex;
-    flex-direction: column;
+    flex-direction: row;
     align-items: center;
     justify-content: center;
-    gap: 4px;
+    gap: 6px;
     box-sizing: border-box;
-    width: 56px;
-    height: 56px;
-    padding: 0;
+    height: 32px;
+    padding: 0 10px;
     border: 1px solid var(--border-strong);
     position: relative;
     border-radius: 7px;
@@ -104,6 +105,11 @@
     font: inherit;
     cursor: pointer;
     box-shadow: var(--halo-brand);
+  }
+
+  /* Place du chevron (16 px) et de son écart (6 px) à droite du libellé. */
+  .square.with-badge {
+    padding-right: 32px;
   }
 
   .square:hover {
@@ -131,8 +137,8 @@
   /* Bloqué : point `danger` sur le coin haut droit ; la raison reste dite par l'infobulle et le nom accessible. */
   .danger-dot {
     position: absolute;
-    top: 3px;
-    right: 3px;
+    top: 2px;
+    right: 2px;
     width: 8px;
     height: 8px;
     border-radius: 50%;
@@ -140,15 +146,16 @@
   }
 
   .label {
-    font-size: 10px;
-    line-height: 12px;
+    font-size: 12px;
+    line-height: 16px;
     white-space: nowrap;
   }
 
   .icon {
     display: inline-flex;
-    width: 24px;
-    height: 24px;
+    flex: none;
+    width: 16px;
+    height: 16px;
   }
 
   .spin {

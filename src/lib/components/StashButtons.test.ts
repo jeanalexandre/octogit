@@ -34,11 +34,14 @@ describe("StashButtons", () => {
     await fireEvent.mouseLeave(button.parentElement as HTMLElement);
   }
 
-  it("preparer-un-commit CA-34: Stash and Pop are square buttons with their label above a 24 px icon", () => {
+  it("preparer-un-commit CA-32: Stash and Pop have a 16 px icon before their label", () => {
     render(StashButtons, props());
     for (const button of [stash(), pop()]) {
-      expect(button.querySelector(".label")).toBeVisible();
-      expect(button.querySelector("svg")).toHaveAttribute("width", "24");
+      const label = button.querySelector(".label") as HTMLElement;
+      expect(label).toBeVisible();
+      const icon = button.querySelector("svg") as SVGElement;
+      expect(icon.compareDocumentPosition(label) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(button.querySelector("svg")).toHaveAttribute("width", "16");
       expect(button.querySelector("svg")).toHaveAttribute("stroke-width", "1.8");
     }
   });

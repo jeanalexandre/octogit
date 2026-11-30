@@ -7,8 +7,9 @@
   import ActionSquare from "./ActionSquare.svelte";
 
   /**
-   * Carré de 56 px de la `Toolbar` : le libellé de l'action par défaut (« Fetch » ou « Pull », un clic la lance) et,
-   * dans son coin bas droit, un chevron à part qui ouvre le menu du choix de l'action par défaut (sans rien lancer).
+   * Bouton de 32 px de haut de la `Toolbar` : le libellé de l'action par défaut (« Fetch » ou « Pull », un clic la
+   * lance) et, à droite du libellé, un chevron à part qui ouvre le menu du choix de l'action par défaut (sans rien
+   * lancer).
    */
   let {
     action,
@@ -94,11 +95,11 @@
   >
     {#snippet icon()}
       {#if action === "fetchAll"}
-        <RefreshCw size={24} strokeWidth={1.8} />
+        <RefreshCw size={16} strokeWidth={1.8} />
       {:else if action === "pullFfOnly"}
-        <ArrowDownToLine size={24} strokeWidth={1.8} />
+        <ArrowDownToLine size={16} strokeWidth={1.8} />
       {:else}
-        <GitPullRequestArrow size={24} strokeWidth={1.8} />
+        <GitPullRequestArrow size={16} strokeWidth={1.8} />
       {/if}
     {/snippet}
     {#snippet badge()}
@@ -111,7 +112,7 @@
         aria-expanded={open}
         onclick={() => (open = !open)}
       >
-        <ChevronDown size={14} strokeWidth={1.8} aria-hidden="true" />
+        <ChevronDown size={16} strokeWidth={1.8} aria-hidden="true" />
       </button>
     {/snippet}
   </ActionSquare>
@@ -141,16 +142,17 @@
     align-items: center;
   }
 
-  /* Chevron : cible à part, dans le coin bas droit du carré. */
+  /* Chevron : cible à part, à droite du libellé, dans la marge réservée par le bouton. */
   .arrow {
     position: absolute;
-    right: 2px;
-    bottom: 2px;
+    right: 8px;
+    top: 50%;
+    transform: translateY(-50%);
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 18px;
-    height: 16px;
+    width: 20px;
+    height: 20px;
     padding: 0;
     border: 0;
     border-radius: 4px;

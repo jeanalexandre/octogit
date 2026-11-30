@@ -15,6 +15,7 @@
 - [ ] Vérifier à la main, sous `pnpm tauri dev` ou dans l'application livrée, la progression du clone : « n / m objects » et la barre avancent pendant un vrai clone, et Cancel arrête le clone (les tests passent par le pont de test et la sortie de `git` analysée ; aucun test automatique n'exerce l'événement Tauri réel `clone-progress`) (S-28, revue 1, revue 2 et revue 3)
 - [ ] Vérifier sur un Mac sans Command Line Tools (ou une session propre) : au lancement, aucune fenêtre d'Apple avant le clic, « Install Command Line Tools » ouvre la vraie fenêtre d'installation, et le lancement reprend seul après l'installation (les tests utilisent de faux `git` et `xcode-select` ; aucun test n'exerce le vrai shim d'Apple) (S-49, revue 1)
 - [ ] Regarder à l'œil le blocage d'identité (infobulles de Commit, Amend, Push et Continue, menu de `ProfileBadge`, `Toast` d'erreur) à 1280, 1500 et 1920 px, dans les quatre combinaisons Neon / Kraken × sombre / clair : aucune capture prise (S-90, revue 1 et revue 2)
+- [ ] Regarder à l'œil la ligne 2 de la `Toolbar` à 1280, 1500 et 1920 px : cinq rectangles de 32 px, chevron de Fetch / Pull à droite du libellé, point `danger` de Push bloqué, lueur Halo, dans les quatre combinaisons Neon / Kraken × sombre / clair : aucune capture ouverte, la revue repose sur des mesures e2e (S-92, revue 1 et revue 2)
 
 ## Limites et risques acceptés
 
@@ -57,3 +58,4 @@
 - Avec plusieurs remotes, un Fetch All dont un seul remote est injoignable passe `FetchStatus` à « offline » même si les autres remotes ont été récupérés : le classement porte sur l'échec entier (S-55, revue 1 et revue 2, pour information)
 - « Already up to date. » après un Pull s'affiche sur la foi du retard (`behind`) connu avant le lancement : si la distante a avancé depuis le dernier fetch, le message peut être faux. Choix imposé par la fiche, accepté pour information (S-80, revue 1 et revue 2)
 - Le menu contextuel de `RefContextMenu` dépasse de la fenêtre à 1 280 × 720 (défaut préexistant, hors périmètre ; les e2e `reset.spec.ts` et `panel.spec.ts` le contournent) (S-78, revue 1, pour information ; S-83, revues 2 et 3)
+- Le bouton Fetch / Pull a une marge droite de 32 px (place du chevron) au lieu des 10 px des autres boutons d'action ; à 1 280 px, le groupe des cinq boutons est décentré de 19 px au plus (tolérance du test e2e : 24 px). `SearchBox` a reçu `height: 32px` pour égaler la hauteur de la ligne 2, alors qu'il était hors périmètre de la fiche (S-92, revue 1 et revue 2, pour information)

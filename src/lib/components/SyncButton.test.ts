@@ -13,18 +13,26 @@ describe("SyncButton", () => {
     expect(chevron).toBeVisible();
     // Cible à part : le chevron n'est pas dans le bouton, il ne lance rien.
     expect(main.contains(chevron)).toBe(false);
+    // À droite du libellé : le chevron suit le libellé dans le DOM.
+    const label = main.querySelector(".label") as HTMLElement;
+    expect(label.compareDocumentPosition(chevron) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(chevron.querySelector("svg")).toHaveAttribute("width", "16");
     await fireEvent.click(chevron);
     expect(onrun).not.toHaveBeenCalled();
     await fireEvent.click(main);
     expect(onrun).toHaveBeenCalledTimes(1);
   });
 
-  it("synchroniser CA-26: the main button is a square with its label above a 24 px icon", () => {
+  it("synchroniser CA-26: the main button has a 16 px icon before its label", () => {
     render(SyncButton, { action: "fetchAll", onrun: vi.fn() });
     const main = screen.getByRole("button", { name: "Fetch" });
     expect(main.querySelector(".label")).toHaveTextContent("Fetch");
-    const icon = main.querySelector("svg");
-    expect(icon).toHaveAttribute("width", "24");
+    const icon = main.querySelector("svg") as SVGElement;
+    expect(icon).toHaveAttribute("width", "16");
+    expect(
+      icon.compareDocumentPosition(main.querySelector(".label") as HTMLElement) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     expect(icon).toHaveAttribute("stroke-width", "1.8");
   });
 

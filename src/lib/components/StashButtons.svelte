@@ -107,10 +107,10 @@
     aria-expanded={naming}
     onclick={open}
   >
-    {#snippet icon()}<Archive size={24} strokeWidth={1.8} />{/snippet}
+    {#snippet icon()}<Archive size={16} strokeWidth={1.8} />{/snippet}
   </ActionSquare>
   <ActionSquare label="Pop" inactive={popOff} reason={popOff ? popTip : popHint} onclick={pop}>
-    {#snippet icon()}<ArchiveRestore size={24} strokeWidth={1.8} />{/snippet}
+    {#snippet icon()}<ArchiveRestore size={16} strokeWidth={1.8} />{/snippet}
   </ActionSquare>
   {#if naming}
     <span class="pane">

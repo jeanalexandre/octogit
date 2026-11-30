@@ -5,7 +5,7 @@
   import ActionSquare from "./ActionSquare.svelte";
 
   /**
-   * Push de la branche courante, carré de 56 px de la `Toolbar`, sans compteur (l'avance est en ligne 1) : désactivé
+   * Push de la branche courante, bouton de 32 px de haut de la `Toolbar`, sans compteur (l'avance est en ligne 1) : désactivé
    * sans commit en avance, sa raison (« Nothing to push. », identité…) en infobulle ; actif pour une branche
    * « Not published » (un clic la publie sur `origin` ; sans `origin`, le refus « No origin remote. » du crate `git`
    * s'affiche en message ; sans `origin` mais avec un autre remote, le clic ouvre la liste des remotes, `remotes`,
@@ -82,7 +82,7 @@
    */
   const force = $derived(rewrite && !blocked && !noProfile && !faulty && !operationBlocked);
   const inactive = $derived(busy || (!force && reason !== null));
-  /** Bloqué par l'identité (écart, « No profile », commit fautif) : point `danger` sur le carré. */
+  /** Bloqué par l'identité (écart, « No profile », commit fautif) : point `danger` sur le coin haut droit du bouton. */
   const identityBlocked = $derived(!!blocked || noProfile || faulty);
 
   function run() {
@@ -128,7 +128,7 @@
     onclick={run}
   >
     {#snippet icon()}
-      <ArrowUpFromLine size={24} strokeWidth={1.8} />
+      <ArrowUpFromLine size={16} strokeWidth={1.8} />
     {/snippet}
   </ActionSquare>
   {#if remotes && !busy}
@@ -156,13 +156,12 @@
 </span>
 
 <style>
-  /* La largeur du groupe est celle du carré ; la liste des remotes, plus large, s'ouvre en dessous. */
+  /* La largeur du groupe est celle du bouton ; la liste des remotes, plus large, s'ouvre en dessous. */
   .wrap {
     position: relative;
     display: inline-flex;
     flex-direction: column;
     align-items: center;
-    width: 56px;
     font-size: 13px;
   }
 

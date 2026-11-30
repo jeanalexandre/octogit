@@ -30,7 +30,7 @@ describe("PushButton", () => {
     expect(screen.queryByRole("tooltip")).toBeNull();
     await fireEvent.mouseEnter(button.parentElement as HTMLElement);
     expect(screen.getByRole("tooltip")).toHaveTextContent("Nothing to push.");
-    expect(button.querySelector("svg")).toHaveAttribute("width", "24");
+    expect(button.querySelector("svg")).toHaveAttribute("width", "16");
     await fireEvent.click(button);
     expect(onrun).not.toHaveBeenCalled();
   });

@@ -9,7 +9,7 @@
 
   /**
    * `Toolbar` en deux lignes. Ligne 1 : `repo` (sélecteur de dépôt), le sélecteur de branche (liste filtrable des
-   * branches locales et des `origin/…`, choix = checkout), puis à droite `status`. Ligne 2 : les cinq carrés
+   * branches locales et des `origin/…`, choix = checkout), puis à droite `status`. Ligne 2 : les cinq boutons
    * d'action centrés, `before` (Fetch / Pull, Push), Branch, `after` (Stash, Pop), et `search` à droite.
    */
   let {
@@ -31,7 +31,7 @@
     before?: Snippet;
     /** Ligne 2, après Branch : Stash, Pop. */
     after?: Snippet;
-    /** Ligne 2, à droite des carrés. */
+    /** Ligne 2, à droite des boutons. */
     search?: Snippet;
     /** Un merge, un rebase, un cherry-pick ou un revert est en cours : sélecteur (checkout) et Branch désactivés. */
     operationBlocked?: boolean;
@@ -194,7 +194,7 @@
           if (!operationBlocked) onbranch?.();
         }}
       >
-        {#snippet icon()}<GitBranchPlus size={24} strokeWidth={1.8} />{/snippet}
+        {#snippet icon()}<GitBranchPlus size={16} strokeWidth={1.8} />{/snippet}
       </ActionSquare>
       {@render after?.()}
     </div>
@@ -225,7 +225,7 @@
     margin-left: auto;
   }
 
-  /* Ligne 2 : cinq carrés centrés, la recherche à droite. */
+  /* Ligne 2 : cinq boutons centrés, la recherche à droite. */
   .row2 {
     display: grid;
     /* Colonnes latérales égales (`1fr` : au moins la largeur de la recherche), donc le groupe reste centré. */

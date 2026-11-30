@@ -130,12 +130,15 @@ describe("Toolbar branch selector", () => {
     expect(onbranch).not.toHaveBeenCalled();
   });
 
-  it("choisir-l-apparence CA-24: Branch is a square button with its label above a 24 px icon, in row 2", () => {
+  it("choisir-l-apparence CA-24: Branch has a 16 px icon before its label, in row 2", () => {
     render(Toolbar, { refs, onselect: vi.fn(), onbranch: vi.fn() });
     const branch = screen.getByRole("button", { name: "Branch" });
     expect(branch).toHaveAttribute("data-branch-button");
-    expect(branch.querySelector(".label")).toHaveTextContent("Branch");
-    expect(branch.querySelector("svg")).toHaveAttribute("width", "24");
+    const label = branch.querySelector(".label") as HTMLElement;
+    expect(label).toHaveTextContent("Branch");
+    const icon = branch.querySelector("svg") as SVGElement;
+    expect(icon.compareDocumentPosition(label) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(branch.querySelector("svg")).toHaveAttribute("width", "16");
     expect(branch.querySelector("svg")).toHaveAttribute("stroke-width", "1.8");
     // Ligne 1 : le sélecteur ; ligne 2 : les boutons d'action.
     const row1 = screen.getByRole("button", { name: /Switch branch/ }).closest(".row1");

@@ -107,6 +107,8 @@
   input[type="search"] {
     box-sizing: border-box;
     width: 170px;
+    /* 32 px : la hauteur des boutons d'action de la ligne 2 de la `Toolbar`. */
+    height: 32px;
     padding: 4px 36px 4px 28px;
     border: 1px solid var(--border-strong);
     border-radius: 4px;

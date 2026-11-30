@@ -96,3 +96,4 @@ Create profile, Save et le Save de la confirmation à l'Échap sont désactivés
 
 ### Après la revue 2
 - Point « à décider » repris de la revue 1 : déjà consigné, pas de nouvelle entrée.
+- S-88.1 (réponse de l'humain, 30/11/2026) : b, laisser Save désactivé sans infobulle pour un profil sans modification et pour une règle au motif vide. Aucun changement de code.

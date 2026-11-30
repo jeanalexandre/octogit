@@ -94,19 +94,20 @@
   .refcut { max-width: 150px; overflow: hidden; text-overflow: ellipsis; display: inline-block; }
   .more { font-size: 10px; border: 1px solid #777; border-radius: 8px; padding: 0 5px; background: #fff; }
   .tip { position: absolute; background: #333; color: #fff; padding: 4px 8px; border-radius: 4px; font-size: 12px; white-space: nowrap; }
-  /* 28/11/2026 : barre en deux lignes, boutons d'action carrés, recherche compacte, Toast */
+  /* 28/11/2026 : barre en deux lignes, recherche compacte, Toast (boutons d'action carrés de 56 px jusqu'au 30/11/2026) */
   .toolbar.t1 { border-bottom: 0; }
   .toolbar.t2 { display: grid; grid-template-columns: 1fr auto 1fr; padding: 6px 10px; }
   .agroup { display: inline-flex; gap: 6px; }
-  .abtn { position: relative; width: 56px; height: 56px; border: 1px solid #999; background: #fafafa; border-radius: 7px; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
-  .abtn small { font-size: 10px; line-height: 1; color: #555; }
-  .abtn .ab { width: 24px; height: 24px; }
-  .abtn .chev { position: absolute; right: 4px; bottom: 2px; font-size: 9px; font-style: normal; color: #666; }
+  /* 30/11/2026 : boutons d'action de 32 px de haut (hauteur de SearchBox), icône de 16 px devant le libellé de 12 px, sur une ligne */
+  .abtn { position: relative; height: 32px; padding: 0 10px; border: 1px solid #999; background: #fafafa; border-radius: 7px; display: inline-flex; flex-direction: row; align-items: center; justify-content: center; gap: 6px; }
+  .abtn small { order: 2; font-size: 12px; line-height: 1; color: #555; }
+  .abtn .ab { order: 1; width: 16px; height: 16px; }
+  .abtn .chev { order: 3; margin-left: 2px; font-size: 10px; font-style: normal; color: #666; }
   .abtn.disabled { color: #aaa; border-color: #ccc; background: #f4f4f4; }
   .abtn.disabled small { color: #aaa; }
   .abtn.danger { border: 2px solid #333; background: #ddd; }
   .abtn.busy .ab { border-radius: 50%; border: 2px dotted #555; padding: 3px; }
-  .abtn.dot::after { content: ""; position: absolute; right: 4px; top: 4px; width: 8px; height: 8px; border-radius: 50%; background: #333; }
+  .abtn.dot::after { content: ""; position: absolute; right: 3px; top: 3px; width: 8px; height: 8px; border-radius: 50%; background: #333; }
   .search.compact { justify-self: end; display: inline-flex; align-items: center; gap: 4px; width: 170px; padding: 3px 7px; font-size: 12px; }
   .search.compact .ai { margin-right: 0; flex: none; }
   .sync { font-size: 12px; white-space: nowrap; }
@@ -754,12 +755,12 @@
 </div>
 
 <h2>9 · Toolbar action buttons and Toast — added on 28/11</h2>
-<p class="note">Square button 56 px, label above a large icon, reason in a tooltip on hover and keyboard focus. The Fetch button keeps « Fetch » or « Pull » by default action; the chevron (bottom right) opens the default-action menu without running it. Push shows no counter: ahead / behind is in the first row, right.</p>
+<p class="note">Action button 32 px high (same height as the search box), 16 px icon before a 12 px label on one line, reason in a tooltip on hover and keyboard focus. The Fetch button keeps « Fetch » or « Pull » by default action; the chevron (bottom right) opens the default-action menu without running it. Push shows no counter: ahead / behind is in the first row, right.</p>
 <div class="row">
   <div class="state"><div class="label">Normal · Pull as default · In progress · Disabled · Push after rewrite (same button) · Blocked</div>
     <div class="agroup"><span class="abtn "><small>Fetch</small><svg class="ab" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><i class="chev">▾</i></span><span class="abtn "><small>Pull</small><svg class="ab" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><i class="chev">▾</i></span><span class="abtn disabled busy"><small>Fetch</small><svg class="ab" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><i class="chev">▾</i></span><span class="abtn disabled"><small>Push</small><svg class="ab" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V9M7 14l5-5 5 5M5 4h14"/></svg></span><span class="abtn "><small>Push</small><svg class="ab" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V9M7 14l5-5 5 5M5 4h14"/></svg></span><span class="abtn disabled dot"><small>Push</small><svg class="ab" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V9M7 14l5-5 5 5M5 4h14"/></svg></span></div></div>
   <div class="state"><div class="label">Disabled with reason (tooltip on hover and keyboard focus)</div>
-    <div style="position:relative;height:90px;width:260px"><span class="agroup"><span class="abtn disabled"><small>Push</small><svg class="ab" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V9M7 14l5-5 5 5M5 4h14"/></svg></span></span><span class="tip" style="left:0;top:62px">Nothing to push.</span></div></div>
+    <div style="position:relative;height:90px;width:260px"><span class="agroup"><span class="abtn disabled"><small>Push</small><svg class="ab" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V9M7 14l5-5 5 5M5 4h14"/></svg></span></span><span class="tip" style="left:0;top:38px">Nothing to push.</span></div></div>
   <div class="state"><div class="label">Toast: simple message (closes after about 10 s) and error (stays until closed), bottom left, over the content</div>
     <div class="stage"><div class="toasts">
       <div class="toast"><span>Already up to date.</span><span class="x"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6 6 18"/></svg></span></div>
@@ -767,7 +768,7 @@
       <div class="toast err"><span>Push rejected: origin/feature/profiles is ahead. <u>Details</u></span><span class="x"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6 6 18"/></svg></span></div>
     </div></div></div>
   <div class="state"><div class="label">Push blocked (J-13): dimmed, danger dot, tooltip with the full message (tooltip on hover and keyboard focus)</div>
-    <div style="position:relative;height:110px;width:520px"><span class="agroup"><span class="abtn disabled dot"><small>Push</small><svg class="ab" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V9M7 14l5-5 5 5M5 4h14"/></svg></span></span><span class="tip" style="left:0;top:62px">1 of 2 commits authored as jag@perso.fr. Profile Work expects jag@work.fr.</span></div></div>
+    <div style="position:relative;height:110px;width:520px"><span class="agroup"><span class="abtn disabled dot"><small>Push</small><svg class="ab" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V9M7 14l5-5 5 5M5 4h14"/></svg></span></span><span class="tip" style="left:0;top:38px">1 of 2 commits authored as jag@perso.fr. Profile Work expects jag@work.fr.</span></div></div>
   <div class="state"><div class="label">Commit and Amend blocked by identity (J-13)</div>
     <div style="position:relative;height:110px;width:360px"><span class="btn disabled">Commit to feature/profiles</span> <span class="btn disabled">Amend a3f9c21</span><span class="tip" style="left:0;top:40px">Identity does not match profile Work.</span></div></div>
   <div class="state"><div class="label">RepoPicker during an operation: one tooltip for the whole list</div>

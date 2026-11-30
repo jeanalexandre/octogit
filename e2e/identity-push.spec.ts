@@ -130,8 +130,8 @@ for (const size of sizes) {
     await expect(badge(page)).toContainText("No profile");
     await expect(pushButton(page)).toHaveAttribute("aria-disabled", "true");
     await pushButton(page).focus();
-    await expect(page.getByRole("tooltip")).toHaveText("No profile.");
-    await expect(pushButton(page)).toHaveAccessibleDescription("No profile.");
+    await expect(page.getByRole("tooltip")).toHaveText("No profile");
+    await expect(pushButton(page)).toHaveAccessibleDescription("No profile");
     await expect(page.getByText(/force push/i)).toHaveCount(0);
     await summary(page).fill("feat: no profile");
     await expect(commitButton(page)).toBeDisabled();

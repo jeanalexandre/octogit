@@ -87,8 +87,18 @@ Un dépôt non conforme ou « No profile » se lit dans `ProfileBadge`, `Working
 - [ ] Verdict du reviewer : **validé**
 
 ## Journal
-- Référence : `<commit>`   <!-- Noté par /story avant le premier passage. En parallèle, sans objet : l'agent calcule git merge-base dans le worktree. -->
+- Référence : `1722186`
 
 <!-- Rempli par l'agent story-runner : une ligne par passage dev ou reviewer. -->
 | # | Agent | Résultat | Verdict |
 |---|---|---|---|
+| 1 | dev | terminé : 24 fichiers, tests, lint, build, e2e liés verts | — |
+| 1 | reviewer | `stories/S-90-revue-1.md` | validé (1 mineur) |
+| 2 | dev | terminé : code mort `failure` retiré, qualité et e2e amend-detail verts | — |
+| 2 | reviewer | `stories/S-90-revue-2.md` | validé |
+| fin | run de fin | `pnpm e2e` complet vert ; `pnpm audit:deps` non lancé (lockfiles inchangés) | — |
+
+## Décisions de l'humain
+### Après la revue 1
+- Mineur 1 (code mort `failure` dans `CommitDetail.svelte`) : traiter (d'office), passage 2.
+- Pour information (pris en compte) : captures non prises ; README « No profile. » de Delete from origin, hors périmètre (S-91).

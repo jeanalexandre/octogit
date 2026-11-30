@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/svelte";
 import { describe, expect, it, vi } from "vitest";
+import { resetToasts, toastState } from "../toasts.svelte";
 import ProfileBadge from "./ProfileBadge.svelte";
 import ProfileSettings from "../screens/ProfileSettings.svelte";
 import Welcome from "../screens/Welcome.svelte";
@@ -59,6 +60,7 @@ describe("ProfileBadge", () => {
       onreset: vi.fn(async () => {}),
       onedit: vi.fn(),
       onfix: vi.fn(async () => {}),
+      onfixcommits: vi.fn(async () => {}),
       ...over,
     };
   }
@@ -113,6 +115,56 @@ describe("ProfileBadge", () => {
     expect(screen.queryAllByRole("menuitemradio", { checked: true })).toHaveLength(0);
   });
 
+  it("proteger-l-identite CA-9 : Fix commit identity comes after Fix repository identity and before the profiles, only with a faulty commit to push", async () => {
+    const both = menuProps({
+      profile: { ...work, conform: false },
+      faulty: true,
+      onfixcommits: vi.fn(async () => {}),
+    });
+    const view = render(ProfileBadge, both);
+    await openMenu();
+    expect(entries()).toEqual([
+      "Fix repository identity",
+      "Fix commit identity",
+      "Work",
+      "Perso",
+      "Client X",
+      "Edit profiles…",
+      "Reset to rules",
+    ]);
+    await fireEvent.click(screen.getByRole("menuitem", { name: "Fix commit identity" }));
+    expect(both.onfixcommits).toHaveBeenCalledTimes(1);
+    expect(both.onfix).not.toHaveBeenCalled();
+    view.unmount();
+
+    // Conforme avec un commit fautif : « Fix commit identity » seule, en tête.
+    const only = menuProps({ faulty: true, onfixcommits: vi.fn(async () => {}) });
+    const second = render(ProfileBadge, only);
+    await openMenu();
+    expect(entries().slice(0, 2)).toEqual(["Fix commit identity", "Work"]);
+    expect(screen.queryByRole("menuitem", { name: "Fix repository identity" })).toBeNull();
+    second.unmount();
+
+    // Sans commit fautif : pas d'entrée.
+    render(ProfileBadge, menuProps({ onfixcommits: vi.fn(async () => {}) }));
+    await openMenu();
+    expect(screen.queryByRole("menuitem", { name: "Fix commit identity" })).toBeNull();
+  });
+
+  it("proteger-l-identite CA-24 : while the commits are rewritten, the entry is disabled and cannot start again", async () => {
+    const props = menuProps({
+      faulty: true,
+      fixingCommits: true,
+      onfixcommits: vi.fn(async () => {}),
+    });
+    render(ProfileBadge, props);
+    await openMenu();
+    const entry = screen.getByRole("menuitem", { name: /Fixing/ });
+    expect(entry).toHaveAttribute("aria-disabled", "true");
+    await fireEvent.click(entry);
+    expect(props.onfixcommits).not.toHaveBeenCalled();
+  });
+
   it("proteger-l-identite CA-9 : Edit profiles… calls onedit, Escape closes the menu", async () => {
     const props = menuProps();
     render(ProfileBadge, props);
@@ -151,6 +203,92 @@ describe("ProfileBadge", () => {
     expect(enabled).not.toHaveAttribute("aria-disabled", "true");
     await fireEvent.click(enabled);
     expect(manual.onreset).toHaveBeenCalledTimes(1);
+  });
+
+  it("proteger-l-identite CA-11 : without a manual choice, Reset to rules has the tooltip « No manual choice to reset. » on hover and focus, and none with a choice", async () => {
+    const view = render(ProfileBadge, menuProps());
+    await openMenu();
+    const entry = screen.getByRole("menuitem", { name: "Reset to rules" });
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    await fireEvent.mouseEnter(entry.parentElement as HTMLElement);
+    expect(screen.getByRole("tooltip")).toHaveTextContent("No manual choice to reset.");
+    await fireEvent.mouseLeave(entry.parentElement as HTMLElement);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    await fireEvent.focus(entry);
+    expect(screen.getByRole("tooltip")).toHaveTextContent("No manual choice to reset.");
+    expect(entry).toHaveAccessibleDescription("No manual choice to reset.");
+    view.unmount();
+
+    render(ProfileBadge, menuProps({ manual: true }));
+    await openMenu();
+    await fireEvent.focus(screen.getByRole("menuitem", { name: "Reset to rules" }));
+    expect(screen.queryByRole("tooltip")).toBeNull();
+  });
+
+  it("proteger-l-identite CA-30 : a failed action is a Toast of one line, « Details » only when Git speaks, and the menu has no message line", async () => {
+    resetToasts();
+    const props = menuProps({
+      profile: { ...work, conform: false },
+      manual: true,
+      onfix: vi.fn(async () => {
+        throw "user.email could not be written: Permission denied";
+      }),
+      onreset: vi.fn(async () => {
+        throw "Git failed.\nfatal: could not lock config file";
+      }),
+      onchoose: vi.fn(async () => {
+        throw new Error("boom");
+      }),
+    });
+    const view = render(ProfileBadge, props);
+    await openMenu();
+    await fireEvent.click(screen.getByRole("menuitem", { name: "Fix repository identity" }));
+    expect(toastState.items).toEqual([
+      expect.objectContaining({
+        variant: "error",
+        text: "user.email could not be written: Permission denied",
+        details: undefined,
+      }),
+    ]);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+
+    await fireEvent.click(screen.getByRole("menuitem", { name: "Reset to rules" }));
+    expect(toastState.items[1]).toEqual(
+      expect.objectContaining({
+        variant: "error",
+        text: "Git failed.",
+        details: "fatal: could not lock config file",
+      }),
+    );
+    await fireEvent.click(screen.getByRole("menuitemradio", { name: "Perso" }));
+    expect(toastState.items[2]).toEqual(
+      expect.objectContaining({ variant: "error", text: "The action failed." }),
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(document.querySelector(".error")).toBeNull();
+    view.unmount();
+    resetToasts();
+  });
+
+  it("proteger-l-identite CA-31 : a successful action closes the menu and emits no Toast", async () => {
+    resetToasts();
+    const props = menuProps({
+      profile: { ...work, conform: false },
+      manual: true,
+      faulty: true,
+      onfixcommits: vi.fn(async () => {}),
+    });
+    render(ProfileBadge, props);
+    for (const name of ["Fix repository identity", "Fix commit identity", "Reset to rules"]) {
+      await openMenu();
+      await fireEvent.click(screen.getByRole("menuitem", { name }));
+      expect(screen.queryByRole("menu")).toBeNull();
+    }
+    await openMenu();
+    await fireEvent.click(screen.getByRole("menuitemradio", { name: "Perso" }));
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(toastState.items).toEqual([]);
   });
 
   it("configurer-les-profils CA-4 : the settings list and the badge give Pro the same name and color token", () => {

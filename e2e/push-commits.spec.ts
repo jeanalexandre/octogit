@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { Workspace } from "./helpers";
+import { toasts, Workspace } from "./helpers";
 
 let ws: Workspace;
 test.beforeEach(() => {
@@ -45,23 +45,15 @@ for (const size of sizes) {
 
     await expect(pushButton(page)).toHaveText("Push");
     await expect(pushButton(page)).toHaveAttribute("aria-disabled", "true");
-    await expect(page.getByText(reason, { exact: true })).toBeVisible();
+    // Le message complet est l'infobulle seule : ni ligne, ni liste de commits, ni Toast.
+    await expect(page.getByText(reason, { exact: true })).toHaveCount(0);
     await pushButton(page).focus();
     await expect(page.getByRole("tooltip")).toHaveText(reason);
     await expect(pushButton(page)).toHaveAccessibleDescription(reason);
-    const items = commitList(page).getByRole("listitem");
-    await expect(items).toHaveCount(2);
-    await expect(items.nth(0)).toContainText("Perso by mistake");
-    await expect(items.nth(0)).toContainText("✕ author");
-    await expect(items.nth(1)).toContainText("Good work");
-    await expect(items.nth(1)).toContainText("✓");
+    await expect(commitList(page)).toHaveCount(0);
+    await expect(page.locator("#push-reason")).toHaveCount(0);
+    await expect(toasts(page)).toHaveCount(0);
     await expect(page.getByText(/force push/i)).toHaveCount(0);
-    // La liste est dans le flux de l'en-tête : elle ne recouvre ni le graphe ni le panneau de droite.
-    const listBox = await commitList(page).boundingBox();
-    const bodyBox = await page.locator(".body").boundingBox();
-    expect(listBox).not.toBeNull();
-    expect(bodyBox).not.toBeNull();
-    expect(listBox!.y + listBox!.height).toBeLessThanOrEqual(bodyBox!.y + 1);
     // CA-23 : un seul nœud porte la marque, qui nomme le champ ; ceux de Bob (déjà poussés) n'en ont pas.
     await expect(page.locator("[data-node] [data-fault]")).toHaveCount(1);
     await expect(page.locator("[data-node] [data-fault=author]")).toHaveAccessibleName("✕ author");
@@ -87,13 +79,11 @@ test("proteger-l-identite CA-20 : un committer fautif bloque Push avec son nom e
 
   await expect(pushButton(page)).toHaveText("Push");
   await expect(pushButton(page)).toHaveAttribute("aria-disabled", "true");
-  await expect(
-    page.getByText(
-      "1 of 2 commits committed as Jag Perso <jag@perso.fr>. Profile Work expects Jag Work <jag@work.fr>.",
-      { exact: true },
-    ),
-  ).toBeVisible();
-  await expect(commitList(page).getByRole("listitem").nth(0)).toContainText("✕ committer");
+  await pushButton(page).focus();
+  await expect(page.getByRole("tooltip")).toHaveText(
+    "1 of 2 commits committed as Jag Perso <jag@perso.fr>. Profile Work expects Jag Work <jag@work.fr>.",
+  );
+  await expect(commitList(page)).toHaveCount(0);
   await expect(page.locator("[data-node] [data-fault=committer]")).toHaveCount(1);
   await pushButton(page).click({ force: true });
   expect(originDevelop(repo)).toBe(remote);
@@ -173,9 +163,14 @@ test("proteger-l-identite CA-26 : un commit fait au terminal avec une autre adre
 
   await expect(pushButton(page)).toHaveText("Push");
   await expect(pushButton(page)).toHaveAttribute("aria-disabled", "true");
-  await expect(page.locator("#push-reason")).toHaveText(
+  // Le message complet est l'infobulle seule : ni ligne sous la Toolbar ni liste de commits ; aucun Toast (CA-32).
+  await pushButton(page).focus();
+  await expect(page.getByRole("tooltip")).toHaveText(
     "1 of 1 commits committed as Jag Work <jag@perso.fr>. Profile Work expects Jag Work <jag@work.fr>.",
   );
+  await expect(page.locator("#push-reason")).toHaveCount(0);
+  await expect(page.locator("[data-push-commits]")).toHaveCount(0);
+  await expect(toasts(page)).toHaveCount(0);
   await expect(page.locator("[data-node] [data-fault=committer]")).toHaveCount(1);
   await pushButton(page).click({ force: true });
   expect(originDevelop(repo)).toBe(remote);

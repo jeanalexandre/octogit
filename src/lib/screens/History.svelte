@@ -179,8 +179,8 @@
     onforcepush?: () => void;
     /** Une réécriture « Fix commit identity » (commits à pousser fautifs) est en cours. */
     fixingCommits?: boolean;
-    /** Clic sur « Fix commit identity » de `PushButton` : réécrit les commits à pousser fautifs. */
-    onfixcommits?: () => void;
+    /** « Fix commit identity » du menu de `ProfileBadge` : réécrit les commits à pousser fautifs. */
+    onfixcommits?: () => void | Promise<void>;
     /** Commits à pousser de la branche courante et leur classement (`get_push_check`), ou `null` tant qu'il n'est pas lu. */
     pushCheck?: PushCheckView | null;
     /** Un push lancé par `PushButton` est en cours. */
@@ -855,6 +855,9 @@
           onreset={onresetprofile}
           onedit={oneditprofiles}
           onfix={async () => onfixidentity?.()}
+          faulty={repository.profile != null && !!pushCheck?.reason}
+          {fixingCommits}
+          onfixcommits={async () => onfixcommits?.()}
         />
         <ThemeSwitch
           {theme}
@@ -882,14 +885,12 @@
           {blocked}
           noProfile={!repository.profile}
           check={pushCheck}
-          fixing={fixingCommits}
           {rewrite}
           onforce={() => onforcepush?.()}
           onrun={() => onpush?.()}
           remotes={pushRemotes}
           onchooseremote={(remote) => onpushremote?.(remote)}
           oncancelremote={() => oncancelpushremote?.()}
-          onfix={() => onfixcommits?.()}
         />
       {/snippet}
       {#snippet after()}

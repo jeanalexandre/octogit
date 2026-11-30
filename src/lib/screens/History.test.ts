@@ -899,13 +899,13 @@ describe("History", () => {
     expect(onpush).toHaveBeenCalledTimes(1);
   });
 
-  it("proteger-l-identite CA-13, CA-19: without profile PushButton is blocked with « No profile. » and a click pushes nothing", async () => {
+  it("proteger-l-identite CA-13, CA-19: without profile PushButton is blocked with « No profile » and a click pushes nothing", async () => {
     const onpush = vi.fn();
     render(History, props({ repository: { ...repository, profile: null }, onpush }));
     const push = screen.getByRole("button", { name: "Push" });
     expect(push).toHaveAttribute("aria-disabled", "true");
     await fireEvent.focus(push);
-    expect(push).toHaveAccessibleDescription("No profile.");
+    expect(push).toHaveAccessibleDescription("No profile");
     await fireEvent.click(push);
     expect(onpush).not.toHaveBeenCalled();
   });
@@ -980,8 +980,8 @@ describe("History", () => {
     const marks = (container: HTMLElement) =>
       [...container.querySelectorAll("[data-fault]")].map((n) => n.getAttribute("data-fault"));
 
-    it("proteger-l-identite CA-20: a faulty commit to push blocks PushButton « Push » with the reason and the list", async () => {
-      render(
+    it("proteger-l-identite CA-20: a faulty commit to push blocks PushButton « Push » with the reason as tooltip, without list nor line", async () => {
+      const { container } = render(
         History,
         props({ repository: { ...ahead2, profile: attached }, pushCheck, blocked: null }),
       );
@@ -989,9 +989,10 @@ describe("History", () => {
       expect(button).toHaveAttribute("aria-disabled", "true");
       await fireEvent.focus(button);
       expect(button).toHaveAccessibleDescription(reason);
-      const list = screen.getByRole("list", { name: "Commits to push" });
-      expect(list).toHaveTextContent("✕ author");
-      expect(list).toHaveTextContent("✓");
+      expect(screen.queryByRole("list", { name: "Commits to push" })).toBeNull();
+      expect(container.querySelector("#push-reason")).toBeNull();
+      expect(screen.getAllByText(reason)).toHaveLength(1);
+      expect(screen.getByText(reason)).toHaveAttribute("role", "tooltip");
     });
 
     it("proteger-l-identite CA-23: only the faulty node carries a mark naming the field, readable without colour", () => {
@@ -1049,25 +1050,27 @@ describe("History", () => {
       );
     });
 
-    it("proteger-l-identite CA-24: the « Fix commit identity » button of PushButton asks the fix once, and is not offered while the repository identity blocks", async () => {
+    it("proteger-l-identite CA-9, CA-24: « Fix commit identity » is in the menu of ProfileBadge, not in PushButton, asks the fix once, and is absent without faulty commit", async () => {
       const onfixcommits = vi.fn();
       const { unmount } = render(
         History,
         props({ repository: { ...ahead2, profile: attached }, pushCheck, onfixcommits }),
       );
-      await fireEvent.click(screen.getByRole("button", { name: "Fix commit identity" }));
+      expect(screen.queryByRole("button", { name: "Fix commit identity" })).toBeNull();
+      await fireEvent.click(screen.getByRole("button", { name: "Work" }));
+      await fireEvent.click(screen.getByRole("menuitem", { name: "Fix commit identity" }));
       expect(onfixcommits).toHaveBeenCalledTimes(1);
       unmount();
       render(
         History,
         props({
           repository: { ...ahead2, profile: attached },
-          pushCheck,
-          blocked: { profileName: "Work", rows: [] },
+          pushCheck: { ...pushCheck, reason: null },
           onfixcommits,
         }),
       );
-      expect(screen.queryByRole("button", { name: "Fix commit identity" })).toBeNull();
+      await fireEvent.click(screen.getByRole("button", { name: "Work" }));
+      expect(screen.queryByRole("menuitem", { name: "Fix commit identity" })).toBeNull();
     });
 
     it("proteger-l-identite CA-25: after the fix (no fault read), the marks of the graph are gone and Push is available", () => {

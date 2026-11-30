@@ -4,6 +4,8 @@
   import PencilLine from "@lucide/svelte/icons/pencil-line";
   import X from "@lucide/svelte/icons/x";
   import type { MismatchView } from "../bindings";
+  import { splitGitError } from "../gitError";
+  import { emit } from "../toasts.svelte";
   import { tildify } from "../sshKeys";
 
   let {
@@ -22,16 +24,18 @@
   } = $props();
 
   let busy = $state(false);
-  let error: string | null = $state(null);
   let dialog: HTMLElement | undefined = $state();
 
   async function run(action: () => Promise<void>) {
     busy = true;
-    error = null;
     try {
       await action();
     } catch (failure) {
-      error = String(failure);
+      // Échec de l'écriture : `Toast` d'erreur (« Details » seulement si Git a produit une sortie), aucune ligne ici.
+      const { message, details } = splitGitError(
+        typeof failure === "string" ? failure : "The action failed.",
+      );
+      emit({ variant: "error", text: message, details });
     } finally {
       busy = false;
     }
@@ -110,9 +114,6 @@
       </tbody>
     </table>
     <p class="where">Until a choice is made, Commit and Push stay blocked.</p>
-    {#if error}
-      <p class="error" role="alert">{error}</p>
-    {/if}
     <div class="choices">
       <button type="button" use:focusOnMount disabled={busy} onclick={oncancel}>
         <X size={16} strokeWidth={1.8} aria-hidden="true" />Cancel
@@ -204,14 +205,6 @@
     display: inline-block;
     margin-left: 6px;
     font-weight: 600;
-  }
-
-  .error {
-    margin: 0;
-    padding: 8px 12px;
-    border: 1px solid var(--danger);
-    border-radius: 6px;
-    color: var(--danger);
   }
 
   .choices {

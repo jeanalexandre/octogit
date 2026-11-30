@@ -1,7 +1,5 @@
 <script lang="ts">
   import ArrowUpFromLine from "@lucide/svelte/icons/arrow-up-from-line";
-  import GitCommitHorizontal from "@lucide/svelte/icons/git-commit-horizontal";
-  import RefreshCw from "@lucide/svelte/icons/refresh-cw";
   import X from "@lucide/svelte/icons/x";
   import type { MismatchView, PushCheckView } from "../bindings";
   import ActionSquare from "./ActionSquare.svelte";
@@ -12,8 +10,8 @@
    * « Not published » (un clic la publie sur `origin` ; sans `origin`, le refus « No origin remote. » du crate `git`
    * s'affiche en message ; sans `origin` mais avec un autre remote, le clic ouvre la liste des remotes, `remotes`,
    * S-55). Bloqué par un écart d'identité ou « No profile » (le garde Rust refuse aussi, voir `ensure_conform`) ou
-   * par un commit à pousser fautif : raison et liste des commits (le garde Rust refuse aussi, voir
-   * `ensure_pushable`). « Force push » (dialogue, `--force-with-lease`) seulement après une réécriture locale de
+   * par un commit à pousser fautif : la raison complète est l'infobulle, sans liste de commits (le garde Rust
+   * refuse aussi, voir `ensure_pushable`) ; la correction passe par le menu de `ProfileBadge`. « Force push » (dialogue, `--force-with-lease`) seulement après une réécriture locale de
    * commits déjà poussés (S-24) ; un distant avancé sans réécriture reste un refus, jamais un force.
    */
   let {
@@ -23,10 +21,8 @@
     blocked = null,
     noProfile = false,
     check = null,
-    fixing = false,
     rewrite = false,
     onrun,
-    onfix,
     onforce,
     operationBlocked = false,
     remotes = null,
@@ -48,15 +44,11 @@
     rewrite?: boolean;
     /** Clic après une réécriture : ouvre `ForcePushDialog`, ne pousse rien. */
     onforce?: () => void;
-    /** Une réécriture « Fix commit identity » est en cours : non relançable. */
-    fixing?: boolean;
-    /** Clic sur « Fix commit identity » (état bloqué par les commits fautifs seulement). */
-    onfix?: () => void;
     /** Commits à pousser et leur classement (`get_push_check`) ; `reason` vide : aucun n'est fautif. */
     check?: Pick<PushCheckView, "reason" | "commits"> | null;
     /** L'identité du `.git/config` local diffère du profil : bouton bloqué, même raison que Commit. */
     blocked?: Pick<MismatchView, "profileName" | "rows"> | null;
-    /** Le dépôt n'a pas de profil rattaché : bouton bloqué avec la raison « No profile. ». */
+    /** Le dépôt n'a pas de profil rattaché : bouton bloqué avec la raison « No profile ». */
     noProfile?: boolean;
     /** Commits de la branche courante absents de sa branche suivie (affichés en ligne 1, plus sur le bouton). */
     ahead: number;
@@ -75,21 +67,21 @@
       : blocked
         ? `Identity does not match profile ${blocked.profileName}.`
         : noProfile
-          ? "No profile."
+          ? "No profile"
           : check?.reason
             ? check.reason
             : published && ahead === 0
               ? "Nothing to push."
               : null,
   );
-  /** La liste des commits à pousser accompagne la raison des commits fautifs, et elle seule. */
+  /** Des commits à pousser sont fautifs (identité du dépôt conforme, profil rattaché). */
   const faulty = $derived(!blocked && !noProfile && !!check?.reason);
   /**
    * « Force push » : des commits déjà poussés ont été réécrits en local. L'identité (écart, « No profile », commit
    * fautif) garde la priorité : l'état bloqué reste celui de S-21 et S-22.
    */
   const force = $derived(rewrite && !blocked && !noProfile && !faulty && !operationBlocked);
-  const inactive = $derived(busy || fixing || (!force && reason !== null));
+  const inactive = $derived(busy || (!force && reason !== null));
   /** Bloqué par l'identité (écart, « No profile », commit fautif) : point `danger` sur le carré. */
   const identityBlocked = $derived(!!blocked || noProfile || faulty);
 
@@ -98,12 +90,6 @@
     if (force) onforce?.();
     else onrun();
   }
-
-  function fix() {
-    if (!fixing && !busy) onfix?.();
-  }
-
-  const marks = { author: "✕ author", committer: "✕ committer" } as const;
 
   let list: HTMLElement | undefined = $state();
 
@@ -167,38 +153,10 @@
       </button>
     </div>
   {/if}
-  {#if faulty && check && !busy}
-    <div class="faulty">
-      <p id="push-reason" class="reason">{reason}</p>
-      <ul class="commits" data-push-commits aria-label="Commits to push">
-        {#each check.commits as commit (commit.id)}
-          <li>
-            <code>{commit.shortId}</code>
-            <span class="summary">{commit.summary}</span>
-            <span class="mark" class:fault={commit.fault !== null}
-              >{commit.fault ? marks[commit.fault] : "✓"}</span
-            >
-          </li>
-        {/each}
-      </ul>
-      <button type="button" class="primary" aria-disabled={fixing} aria-busy={fixing} onclick={fix}>
-        {#if fixing}
-          <span class="spin" aria-hidden="true"><RefreshCw size={16} strokeWidth={1.8} /></span>
-          Fixing…
-        {:else}
-          <GitCommitHorizontal size={16} strokeWidth={1.8} aria-hidden="true" />
-          Fix commit identity
-        {/if}
-      </button>
-    </div>
-  {/if}
 </span>
 
 <style>
-  /*
-   * La largeur du groupe est celle du carré : la liste des commits fautifs, plus large, déborde de part et d'autre,
-   * sous les carrés, et reste dans le flux (elle repousse le graphe sans le recouvrir).
-   */
+  /* La largeur du groupe est celle du carré ; la liste des remotes, plus large, s'ouvre en dessous. */
   .wrap {
     position: relative;
     display: inline-flex;
@@ -206,66 +164,6 @@
     align-items: center;
     width: 56px;
     font-size: 13px;
-  }
-
-  /* Commits fautifs : un panneau sous le carré, avec la raison, la liste et « Fix commit identity ». */
-  .faulty {
-    flex: none;
-    margin-top: 8px;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    box-sizing: border-box;
-    width: 360px;
-    padding: 8px;
-    border: 1px solid var(--border-strong);
-    border-radius: 7px;
-    background: var(--surface-raised);
-    color: var(--ink);
-  }
-
-  .reason {
-    margin: 0;
-    color: var(--muted);
-  }
-
-  .commits {
-    box-sizing: border-box;
-    max-height: 240px;
-    margin: 0;
-    padding: 0;
-    overflow-y: auto;
-    list-style: none;
-  }
-
-  .commits li {
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-    padding: 2px 0;
-  }
-
-  .commits code {
-    font-family: ui-monospace, "SF Mono", monospace;
-    color: var(--muted);
-  }
-
-  .summary {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .mark {
-    color: var(--muted);
-    white-space: nowrap;
-  }
-
-  .mark.fault {
-    color: var(--danger);
-    font-weight: 600;
   }
 
   button {
@@ -285,26 +183,6 @@
   button:focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: 2px;
-  }
-
-  button[aria-disabled="true"] {
-    border-color: var(--border);
-    color: var(--muted);
-    cursor: default;
-  }
-
-  button.primary {
-    align-self: flex-start;
-    border-color: var(--brand);
-    background: var(--brand);
-    color: var(--on-brand);
-    font-weight: 600;
-  }
-
-  button.primary[aria-disabled="true"] {
-    border-color: var(--border);
-    background: var(--surface-raised);
-    color: var(--muted);
   }
 
   .remotes {
@@ -337,22 +215,5 @@
     padding: 4px 12px;
     color: var(--muted);
     font-size: 12px;
-  }
-
-  .spin {
-    display: inline-flex;
-    animation: spin 1s linear infinite;
-  }
-
-  @keyframes spin {
-    to {
-      transform: rotate(360deg);
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .spin {
-      animation: none;
-    }
   }
 </style>

@@ -213,8 +213,11 @@ describe("OperationBanner", () => {
       reason: "Identity does not match profile Work.",
     });
 
-    expect(screen.getByText("Identity does not match profile Work.")).toBeTruthy();
     expectInactive(continueButton());
+    expect(continueButton().textContent?.trim()).toBe("Continue merge");
+    expect(document.querySelector(".reason")).toBeNull();
+    expect(screen.queryByText("Identity does not match profile Work.")).toBeNull();
+    await expectTooltip(continueButton(), "Identity does not match profile Work.");
     await fireEvent.click(continueButton());
     expect(oncontinue).not.toHaveBeenCalled();
     const abort = screen.getByRole("button", { name: "Abort merge" }) as HTMLButtonElement;
@@ -263,9 +266,28 @@ describe("OperationBanner", () => {
     expect(onabort).toHaveBeenCalledTimes(1);
   });
 
-  it("resoudre-les-conflits CA-13: No profile is a reason too", () => {
+  it("resoudre-les-conflits CA-13: No profile is a reason too, as a tooltip and no line", async () => {
     open({ left: 0, reason: "No profile" });
-    expect(screen.getByText("No profile")).toBeTruthy();
+    expect(screen.queryByText("No profile")).toBeNull();
     expectInactive(continueButton());
+    await expectTooltip(continueButton(), "No profile");
+  });
+
+  it("resoudre-les-conflits CA-13: with files still conflicted the identity comes first, then the files after the fix", async () => {
+    const view = render(OperationBanner, {
+      kind: "merge",
+      other: "develop",
+      receiving: "feature/profiles",
+      left: 2,
+      reason: "Identity does not match profile Work.",
+      onresolve: vi.fn(),
+      oncontinue: vi.fn(),
+      onabort: vi.fn(),
+    });
+    await expectTooltip(continueButton(), "Identity does not match profile Work.");
+    expect(screen.queryByText(/still conflicted/)).toBeNull();
+    await view.rerender({ reason: null });
+    expectInactive(continueButton());
+    await expectTooltip(continueButton(), "2 files still conflicted.");
   });
 });

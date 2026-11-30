@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { Workspace } from "./helpers";
+import { toasts, Workspace } from "./helpers";
 
 let ws: Workspace;
 test.beforeEach(() => {
@@ -58,6 +58,14 @@ for (const size of sizes) {
       "true",
     );
     await expect(menu.getByRole("menuitem", { name: "Fix repository identity" })).toHaveCount(0);
+    await expect(menu.getByRole("menuitem", { name: "Fix commit identity" })).toHaveCount(0);
+    // Reset to rules désactivé : infobulle au focus clavier, ni clic ni Toast.
+    const reset = menu.getByRole("menuitem", { name: "Reset to rules" });
+    await reset.focus();
+    await expect(page.getByRole("tooltip")).toHaveText("No manual choice to reset.");
+    await reset.click({ force: true });
+    await expect(page.getByRole("menu")).toBeVisible();
+    await expect(toasts(page)).toHaveCount(0);
   });
 
   test(`configurer-les-profils CA-1 : Edit profiles… et Cmd+, ouvrent ProfileSettings sur le profil actif, Échap revient à History (${size.width}x${size.height})`, async ({
@@ -114,6 +122,7 @@ for (const size of sizes) {
     await expect(menu.locator("[role^=menuitem]").first()).toHaveText("Fix repository identity");
     await menu.getByRole("menuitem", { name: "Fix repository identity" }).click();
     await expect(badge(page)).toHaveText("Work");
+    await expect(toasts(page)).toHaveCount(0);
     expect(ws.localConfig(repo, "user.email")).toBe("work@example.org");
     expect(ws.localConfig(repo, "user.name")).toBe("Work User");
   });

@@ -19,7 +19,14 @@ const PERSO = { name: "Jag Perso", email: "jag@perso.fr" };
 const ALICE = { name: "Alice Client", email: "alice@client.fr" };
 
 const pushButton = (page: Page) => page.getByRole("button", { name: /^Push/ });
-const fixButton = (page: Page) => page.getByRole("button", { name: "Fix commit identity" });
+const badge = (page: Page) => page.getByRole("group", { name: "Profile", exact: true });
+const fixEntry = (page: Page) =>
+  page.getByRole("menu").getByRole("menuitem", { name: "Fix commit identity" });
+/** Ouvre le menu de `ProfileBadge`, où « Fix commit identity » est en tête. */
+const openMenu = async (page: Page) => {
+  await badge(page).getByRole("button").click();
+  await expect(page.getByRole("menu")).toBeVisible();
+};
 const commitList = (page: Page) => page.getByRole("list", { name: "Commits to push" });
 const originDevelop = (repo: string) =>
   ws.git(`${repo}-origin.git`, "rev-parse", "refs/heads/develop");
@@ -51,17 +58,24 @@ for (const size of sizes) {
 
     await expect(pushButton(page)).toHaveText("Push");
     await expect(pushButton(page)).toHaveAttribute("aria-disabled", "true");
-    const items = commitList(page).getByRole("listitem");
-    await expect(items.nth(0)).toContainText("✕ committer");
-    await expect(items.nth(1)).toContainText("✓");
-    await expect(items.nth(2)).toContainText("✕ author");
+    // Ni liste de commits ni bouton dans PushButton : la marque est dans le graphe, la correction dans le menu.
+    await expect(commitList(page)).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Fix commit identity" })).toHaveCount(0);
     await expect(page.locator("[data-node] [data-fault]")).toHaveCount(2);
     await expect(page.getByText(/force push/i)).toHaveCount(0);
 
-    await fixButton(page).click();
+    await openMenu(page);
+    await expect(page.getByRole("menu").locator("[role^=menuitem]").first()).toHaveText(
+      "Fix commit identity",
+    );
+    await fixEntry(page).click();
 
-    await expect(commitList(page)).toHaveCount(0);
-    await expect(fixButton(page)).toHaveCount(0);
+    // Succès : aucun Toast, le menu se ferme, l'entrée disparaît.
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await expect(toasts(page)).toHaveCount(0);
+    await openMenu(page);
+    await expect(fixEntry(page)).toHaveCount(0);
+    await page.keyboard.press("Escape");
     await expect(page.locator("[data-node] [data-fault]")).toHaveCount(0);
     await expect(pushButton(page)).toHaveText("Push");
     await expect(pushButton(page)).toHaveAttribute("aria-disabled", "false");
@@ -95,9 +109,10 @@ test("proteger-l-identite CA-25 : avec des modifications non commitées, la ré�
   const head = ws.git(repo, "rev-parse", "HEAD");
   const status = ws.git(repo, "status", "--porcelain=v2");
   await open(page);
-  await expect(commitList(page)).toHaveCount(1);
+  await expect(page.locator("[data-node] [data-fault]")).toHaveCount(1);
 
-  await fixButton(page).click();
+  await openMenu(page);
+  await fixEntry(page).click();
 
   await expect(toasts(page)).toHaveCount(1);
   await expect(toasts(page).first()).toContainText(
@@ -105,8 +120,14 @@ test("proteger-l-identite CA-25 : avec des modifications non commitées, la ré�
   );
   expect(ws.git(repo, "rev-parse", "HEAD")).toBe(head);
   expect(ws.git(repo, "status", "--porcelain=v2")).toBe(status);
-  await expect(commitList(page).getByRole("listitem").nth(0)).toContainText("✕ author");
+  await expect(
+    toasts(page)
+      .first()
+      .getByRole("button", { name: /details/i }),
+  ).toHaveCount(0);
+  await expect(page.locator("[data-node] [data-fault]")).toHaveCount(1);
   await expect(pushButton(page)).toHaveAttribute("aria-disabled", "true");
-  await expect(fixButton(page)).toHaveAttribute("aria-disabled", "false");
+  await openMenu(page);
+  await expect(fixEntry(page)).toBeVisible();
   await expect(page.getByText(/force push/i)).toHaveCount(0);
 });

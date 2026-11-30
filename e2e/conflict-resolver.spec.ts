@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { FIXTURE_IDENTITY, Workspace } from "./helpers";
+import { FIXTURE_IDENTITY, toasts, Workspace } from "./helpers";
 
 let ws: Workspace;
 test.beforeEach(() => {
@@ -360,8 +360,10 @@ for (const size of sizes) {
 
     ws.setLocalConfig(repo, "user.email", "perso@example.org");
 
-    await expect(banner(page)).toContainText("Identity does not match profile Work.");
     await expect(bannerButton(page, "Continue merge")).toBeDisabled();
+    await expect(banner(page)).not.toContainText("Identity does not match profile Work.");
+    await bannerButton(page, "Continue merge").focus();
+    await expect(page.getByRole("tooltip")).toHaveText("Identity does not match profile Work.");
     await expect(bannerButton(page, "Abort merge")).toBeEnabled();
     expect(ws.git(repo, "rev-parse", "HEAD")).toBe(head);
     expect(existsSync(join(repo, ".git", "MERGE_HEAD"))).toBe(true);
@@ -384,8 +386,12 @@ for (const size of sizes) {
     await expect(page.getByRole("heading", { name: "Create a first profile" })).toBeVisible();
     await page.keyboard.press("Escape");
 
-    await expect(banner(page)).toContainText("No profile");
     await expect(bannerButton(page, "Continue merge")).toBeDisabled();
+    // Raison en infobulle courte, jamais en ligne dans le bandeau ni dans le bouton.
+    await expect(banner(page)).not.toContainText("No profile");
+    await bannerButton(page, "Continue merge").focus();
+    await expect(page.getByRole("tooltip")).toHaveText("No profile");
+    await expect(toasts(page)).toHaveCount(0);
     await expect(bannerButton(page, "Abort merge")).toBeEnabled();
     expect(ws.git(repo, "rev-parse", "HEAD")).toBe(head);
     expect(existsSync(join(repo, ".git", "MERGE_HEAD"))).toBe(true);
@@ -548,8 +554,10 @@ for (const size of sizes) {
 
     ws.setLocalConfig(repo, "user.email", "perso@example.org");
 
-    await expect(banner(page)).toContainText("Identity does not match profile Work.");
     await expect(bannerButton(page, "Continue rebase")).toBeDisabled();
+    await expect(banner(page)).not.toContainText("Identity does not match profile Work.");
+    await bannerButton(page, "Continue rebase").focus();
+    await expect(page.getByRole("tooltip")).toHaveText("Identity does not match profile Work.");
     await expect(bannerButton(page, "Abort rebase")).toBeEnabled();
     expect(existsSync(join(repo, ".git", "rebase-merge"))).toBe(true);
   });

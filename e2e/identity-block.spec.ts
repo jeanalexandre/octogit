@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
-import { Workspace } from "./helpers";
+import { toasts, Workspace } from "./helpers";
 
 let ws: Workspace;
 test.beforeEach(() => {
@@ -47,6 +47,7 @@ for (const size of sizes) {
   }) => {
     await page.setViewportSize(size);
     const repo = prepare();
+    await page.clock.install();
     await openConform(page);
     // Octogit rouvert sur un dépôt dont user.email a été changé : IdentityMismatch, puis Cancel.
     ws.setLocalConfig(repo, "user.email", "perso@example.org");
@@ -69,6 +70,25 @@ for (const size of sizes) {
     const log = git(repo, "log", "--format=%H");
     await summary(page).fill("feat: must not be created");
     await expect(commitButton(page)).toBeDisabled();
+    // Le blocage s'ouvre sans geste : aucun Toast. L'infobulle du bouton atténué donne la raison.
+    await expect(toasts(page)).toHaveCount(0);
+    await commitButton(page).focus();
+    await expect(page.getByRole("tooltip")).toHaveText("Identity does not match profile Work.");
+    await summary(page).focus();
+    await summary(page).press("Meta+Enter");
+    // Cmd+Entrée refusé : `Toast` d'erreur sans « Details », encore là après 12 s, fermé par son bouton seulement.
+    await expect(toasts(page)).toHaveCount(1);
+    await expect(toasts(page).first()).toContainText("Identity does not match profile Work.");
+    await expect(
+      toasts(page)
+        .first()
+        .getByRole("button", { name: /details/i }),
+    ).toHaveCount(0);
+    await page.clock.fastForward(12_000);
+    await expect(toasts(page)).toHaveCount(1);
+    await toasts(page).first().getByRole("button", { name: "Close notification" }).click();
+    await expect(toasts(page)).toHaveCount(0);
+    await expect(summary(page)).toHaveValue("feat: must not be created");
     await summary(page).press("Meta+Enter");
     await panel(page).getByRole("checkbox", { name: "Amend last commit" }).check();
     await summary(page).press("Meta+Enter");

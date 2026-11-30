@@ -5,6 +5,8 @@
   import Wrench from "@lucide/svelte/icons/wrench";
   import { isMenuKey, menuEventAt } from "../menuKey";
   import type { FileChangeView, MismatchView, WorkingTreeView } from "../bindings";
+  import { splitGitError } from "../gitError";
+  import { emit } from "../toasts.svelte";
   import FileStatusIcon from "./FileStatusIcon.svelte";
   import ReasonTip from "./ReasonTip.svelte";
 
@@ -94,7 +96,11 @@
     try {
       await onfix();
     } catch (e) {
-      failure = (typeof e === "string" ? e : "The identity could not be fixed.").split("\n")[0];
+      // Refus ou échec de l'écriture : `Toast` d'erreur (« Details » seulement si Git a produit une sortie).
+      const { message, details } = splitGitError(
+        typeof e === "string" ? e : "The identity could not be fixed.",
+      );
+      emit({ variant: "error", text: message, details });
     } finally {
       fixing = false;
     }
@@ -149,6 +155,11 @@
   function keydown(event: KeyboardEvent) {
     if (event.metaKey && event.key === "Enter") {
       event.preventDefault();
+      // Refus par l'identité : `Toast` d'erreur sans « Details », le message saisi reste. Les autres raisons restent muettes.
+      if (reason !== null && (reason === identityReason || reason === "No profile")) {
+        emit({ variant: "error", text: reason });
+        return;
+      }
       void commit();
     }
   }

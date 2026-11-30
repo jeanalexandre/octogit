@@ -6,6 +6,8 @@
   import Undo2 from "@lucide/svelte/icons/undo-2";
   import Wrench from "@lucide/svelte/icons/wrench";
   import type { CommitDetailView, MismatchView, RefView } from "../bindings";
+  import { splitGitError } from "../gitError";
+  import { emit } from "../toasts.svelte";
   import FileStatusIcon from "./FileStatusIcon.svelte";
   import ReasonTip from "./ReasonTip.svelte";
   import { formatAbsolute, formatRelative } from "../relativeTime";
@@ -160,7 +162,6 @@
   const changed = $derived(summary !== original.summary || description !== original.description);
   let busy = $state(false);
   let fixing = $state(false);
-  let failure: string | null = $state(null);
 
   /** Pourquoi Amend est désactivé (ligne de raison), ou `null`. Un message identique le désactive sans raison. */
   const reason = $derived(
@@ -177,7 +178,6 @@
   async function amend() {
     if (disabled || !onamend) return;
     busy = true;
-    failure = null;
     try {
       await onamend(summary, description);
     } catch {
@@ -190,11 +190,14 @@
   async function fix() {
     if (fixing || !onfix) return;
     fixing = true;
-    failure = null;
     try {
       await onfix();
     } catch (e) {
-      failure = (typeof e === "string" ? e : "The identity could not be fixed.").split("\n")[0];
+      // Refus ou échec de l'écriture : `Toast` d'erreur (« Details » seulement si Git a produit une sortie).
+      const { message, details } = splitGitError(
+        typeof e === "string" ? e : "The identity could not be fixed.",
+      );
+      emit({ variant: "error", text: message, details });
     } finally {
       fixing = false;
     }
@@ -203,6 +206,11 @@
   function keydown(event: KeyboardEvent) {
     if (event.metaKey && event.key === "Enter") {
       event.preventDefault();
+      // Refus par l'identité : `Toast` d'erreur sans « Details », le message saisi reste.
+      if (blocked || noProfile) {
+        emit({ variant: "error", text: reason ?? "No profile" });
+        return;
+      }
       void amend();
     }
   }
@@ -342,7 +350,6 @@
         <!-- « Summary required » : infobulle seule, sans ligne ; « No profile » garde sa ligne (S-90). -->
         {#if reason === "No profile"}<p class="reason">{reason}</p>{/if}
       {/if}
-      {#if failure}<p class="failure" role="alert">{failure}</p>{/if}
     </div>
   {:else}
     <h2>{title}</h2>
@@ -599,11 +606,6 @@
 
   .reason {
     color: var(--muted);
-    font-size: 12px;
-  }
-
-  .failure {
-    color: var(--danger);
     font-size: 12px;
   }
 

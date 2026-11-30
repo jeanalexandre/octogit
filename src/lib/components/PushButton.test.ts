@@ -133,8 +133,9 @@ describe("PushButton", () => {
     const button = screen.getByRole("button", { name: /^Push/ });
     expect(button).toHaveAttribute("aria-disabled", "true");
     await fireEvent.focus(button);
-    expect(screen.getByRole("tooltip")).toHaveTextContent("No profile.");
-    expect(button).toHaveAccessibleDescription("No profile.");
+    expect(screen.getByRole("tooltip")).toHaveTextContent(/^No profile$/);
+    expect(button).toHaveAccessibleDescription("No profile");
+    expect(button.textContent?.trim()).toBe("Push");
     expect(screen.queryByText(/force push/i)).toBeNull();
     await fireEvent.click(button);
     expect(onrun).not.toHaveBeenCalled();
@@ -148,31 +149,37 @@ describe("PushButton", () => {
     ],
   };
 
-  it("proteger-l-identite CA-20: a faulty author blocks « Push 2 » with the reason and the list ✕ author / ✓", async () => {
+  it("proteger-l-identite CA-20: a faulty author blocks Push, the full message is the tooltip only, no list and no message line", async () => {
     const onrun = vi.fn();
-    render(PushButton, { ahead: 2, published: true, check: authorCheck, onrun });
+    const onforce = vi.fn();
+    const view = render(PushButton, {
+      ahead: 2,
+      published: true,
+      check: authorCheck,
+      onrun,
+      onforce,
+    });
     const button = screen.getByRole("button", { name: "Push" });
     expect(button).toHaveAttribute("aria-disabled", "true");
-    expect(screen.getByText(authorCheck.reason)).toBeVisible();
+    expect(button.textContent?.trim()).toBe("Push");
+    expect(screen.queryByText(authorCheck.reason)).toBeNull();
     await fireEvent.focus(button);
+    expect(screen.getByRole("tooltip")).toHaveTextContent(authorCheck.reason);
     expect(button).toHaveAccessibleDescription(authorCheck.reason);
-    const items = screen.getAllByRole("listitem");
-    expect(items).toHaveLength(2);
-    expect(items[0]).toHaveTextContent("a3f9c21");
-    expect(items[0]).toHaveTextContent("feat(profiles): inject");
-    expect(items[0]).toHaveTextContent("✕ author");
-    expect(items[1]).toHaveTextContent("b72e110");
-    expect(items[1]).toHaveTextContent("✓");
-    expect(items[1]).not.toHaveTextContent("✕");
+    expect(view.container.querySelector("[data-push-commits]")).toBeNull();
+    expect(view.container.querySelector("#push-reason")).toBeNull();
+    expect(screen.queryByRole("listitem")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Fix commit identity/ })).toBeNull();
     expect(screen.queryByText(/force push/i)).toBeNull();
     await fireEvent.click(button);
     expect(onrun).not.toHaveBeenCalled();
+    expect(onforce).not.toHaveBeenCalled();
   });
 
-  it("proteger-l-identite CA-20: a faulty committer shows its own message and « ✕ committer »", () => {
+  it("proteger-l-identite CA-20: a faulty committer shows its own message as the tooltip, without list", async () => {
     const reason =
       "1 of 2 commits committed as Jag Perso <jag@perso.fr>. Profile Work expects Jag Work <jag@work.fr>.";
-    render(PushButton, {
+    const view = render(PushButton, {
       ahead: 2,
       published: true,
       check: {
@@ -184,9 +191,12 @@ describe("PushButton", () => {
       },
       onrun: vi.fn(),
     });
-    expect(screen.getByRole("button", { name: "Push" })).toHaveAttribute("aria-disabled", "true");
-    expect(screen.getByText(reason)).toBeVisible();
-    expect(screen.getAllByRole("listitem")[0]).toHaveTextContent("✕ committer");
+    const button = screen.getByRole("button", { name: "Push" });
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    await fireEvent.focus(button);
+    expect(screen.getByRole("tooltip")).toHaveTextContent(reason);
+    expect(view.container.querySelector("[data-push-commits]")).toBeNull();
+    expect(screen.queryByRole("listitem")).toBeNull();
   });
 
   it("proteger-l-identite CA-20, CA-22: commits without fault leave Push available and show no list", async () => {
@@ -220,74 +230,13 @@ describe("PushButton", () => {
     expect(screen.queryByText(authorCheck.reason)).toBeNull();
   });
 
-  it("proteger-l-identite CA-24: « Fix commit identity » is offered in the faulty-commits state, and a click calls it once", async () => {
-    const onfix = vi.fn();
-    const onrun = vi.fn();
-    render(PushButton, { ahead: 2, published: true, check: authorCheck, onrun, onfix });
-    const fix = screen.getByRole("button", { name: "Fix commit identity" });
-    expect(fix).toHaveAttribute("aria-disabled", "false");
-    await fireEvent.click(fix);
-    expect(onfix).toHaveBeenCalledTimes(1);
-    expect(onrun).not.toHaveBeenCalled();
-    expect(screen.queryByText(/force push/i)).toBeNull();
-  });
-
-  it("proteger-l-identite CA-24: « Fix commit identity » is absent when the repository identity blocks, with no profile, and when nothing is faulty", () => {
-    const states = [
-      { ahead: 2, published: true, blocked: { profileName: "Work", rows: [] }, check: authorCheck },
-      { ahead: 2, published: true, noProfile: true, check: authorCheck },
-      { ahead: 2, published: true, check: { reason: null, commits: authorCheck.commits } },
-      { ahead: 2, published: true },
-    ];
-    for (const props of states) {
-      const { unmount } = render(PushButton, { ...props, onrun: vi.fn(), onfix: vi.fn() });
-      expect(screen.queryByRole("button", { name: /Fix commit identity/ })).toBeNull();
-      unmount();
-    }
-  });
-
-  it("proteger-l-identite CA-24: while the fix runs it cannot be started again", async () => {
-    const onfix = vi.fn();
-    render(PushButton, {
-      ahead: 2,
-      published: true,
-      check: authorCheck,
-      fixing: true,
-      onrun: vi.fn(),
-      onfix,
-    });
-    const fix = screen.getByRole("button", { name: /Fixing/ });
-    expect(fix).toHaveAttribute("aria-disabled", "true");
-    await fireEvent.click(fix);
-    expect(onfix).not.toHaveBeenCalled();
-  });
-
-  it("proteger-l-identite CA-25: the panel of faulty commits has no message line (a refused fix is a Toast) and keeps the list and the state", () => {
-    render(PushButton, {
-      ahead: 2,
-      published: true,
-      check: authorCheck,
-      onrun: vi.fn(),
-      onfix: vi.fn(),
-    });
-    expect(screen.queryByRole("alert")).toBeNull();
-    expect(screen.getAllByRole("listitem")).toHaveLength(2);
-    expect(screen.getByText(authorCheck.reason)).toBeVisible();
-    expect(screen.getByRole("button", { name: "Push" })).toHaveAttribute("aria-disabled", "true");
-    expect(screen.getByRole("button", { name: "Fix commit identity" })).toHaveAttribute(
-      "aria-disabled",
-      "false",
-    );
-  });
-
-  it("proteger-l-identite CA-25: once fixed, no fault is left and « Push 2 » is available without Fix commit identity", async () => {
+  it("proteger-l-identite CA-25: once fixed, no fault is left and Push is available", async () => {
     const onrun = vi.fn();
     render(PushButton, {
       ahead: 2,
       published: true,
       check: { reason: null, commits: authorCheck.commits.map((c) => ({ ...c, fault: null })) },
       onrun,
-      onfix: vi.fn(),
     });
     const push = screen.getByRole("button", { name: "Push" });
     expect(push).toHaveAttribute("aria-disabled", "false");

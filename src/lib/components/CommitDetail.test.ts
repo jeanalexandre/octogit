@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/svelte";
 import { describe, expect, it, vi } from "vitest";
+import { resetToasts, toastState } from "../toasts.svelte";
 import CommitDetail from "./CommitDetail.svelte";
 import type { CommitDetailView, RefView } from "../bindings";
 
@@ -521,5 +522,81 @@ describe("CommitDetail amend of the last commit message", () => {
     expect(amendButton()).toHaveAttribute("aria-disabled", "true");
     expect(screen.getByText("No profile")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Fix repository identity" })).toBeNull();
+  });
+
+  it("preparer-un-commit CA-29: Amend has the identity tooltip on focus and hover, and Cmd+Enter in Summary and Description emits an error Toast without Details and keeps the message", async () => {
+    resetToasts();
+    const onamend = vi.fn(async () => {});
+    form({ onamend, blocked: { profileName: "Work", rows: [] } });
+    const summary = screen.getByLabelText("Summary") as HTMLInputElement;
+    await fireEvent.input(summary, { target: { value: "Reworded" } });
+    const button = amendButton();
+    await fireEvent.focus(button);
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Identity does not match profile Work.");
+    expect(button).toHaveAccessibleDescription("Identity does not match profile Work.");
+    await fireEvent.blur(button);
+    await fireEvent.mouseEnter(button.parentElement as HTMLElement);
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Identity does not match profile Work.");
+    await fireEvent.mouseLeave(button.parentElement as HTMLElement);
+    expect(toastState.items).toEqual([]);
+    await fireEvent.click(button);
+    expect(toastState.items).toEqual([]);
+
+    await fireEvent.keyDown(summary, { key: "Enter", metaKey: true });
+    expect(toastState.items).toEqual([
+      expect.objectContaining({
+        variant: "error",
+        text: "Identity does not match profile Work.",
+        details: undefined,
+      }),
+    ]);
+    await fireEvent.keyDown(screen.getByLabelText("Description"), { key: "Enter", metaKey: true });
+    expect(toastState.items).toHaveLength(1);
+    expect(toastState.items[0].count).toBe(2);
+    expect(onamend).not.toHaveBeenCalled();
+    expect(summary.value).toBe("Reworded");
+    resetToasts();
+  });
+
+  it("preparer-un-commit CA-29: without profile Amend has the tooltip No profile and Cmd+Enter emits an error Toast", async () => {
+    resetToasts();
+    form({ noProfile: true });
+    const summary = screen.getByLabelText("Summary");
+    await fireEvent.input(summary, { target: { value: "Reworded" } });
+    await fireEvent.focus(amendButton());
+    expect(screen.getByRole("tooltip")).toHaveTextContent("No profile");
+    await fireEvent.keyDown(summary, { key: "Enter", metaKey: true });
+    expect(toastState.items).toEqual([
+      expect.objectContaining({ variant: "error", text: "No profile", details: undefined }),
+    ]);
+    resetToasts();
+  });
+
+  it("preparer-un-commit CA-29: Cmd+Enter refused for another reason than the identity emits no Toast", async () => {
+    resetToasts();
+    form({ identity: { profile: "Work", email: "alice@work.example" } });
+    await fireEvent.keyDown(screen.getByLabelText("Summary"), { key: "Enter", metaKey: true });
+    expect(toastState.items).toEqual([]);
+  });
+
+  it("proteger-l-identite CA-30: a failed Fix repository identity is an error Toast, no line, Details only for Git", async () => {
+    resetToasts();
+    const onfix = vi
+      .fn()
+      .mockRejectedValueOnce("No key.")
+      .mockRejectedValueOnce("Git failed.\nfatal: lock");
+    form({ onfix, blocked: { profileName: "Work", rows: [] } });
+    await fireEvent.click(screen.getByRole("button", { name: "Fix repository identity" }));
+    await vi.waitFor(() => expect(toastState.items).toHaveLength(1));
+    expect(toastState.items[0]).toEqual(
+      expect.objectContaining({ variant: "error", text: "No key.", details: undefined }),
+    );
+    await fireEvent.click(screen.getByRole("button", { name: "Fix repository identity" }));
+    await vi.waitFor(() => expect(toastState.items).toHaveLength(2));
+    expect(toastState.items[1]).toEqual(
+      expect.objectContaining({ text: "Git failed.", details: "fatal: lock" }),
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
+    resetToasts();
   });
 });

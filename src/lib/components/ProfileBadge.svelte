@@ -1,5 +1,8 @@
 <script lang="ts">
   import type { ProfileBadgeView, ProfileView } from "../bindings";
+  import { splitGitError } from "../gitError";
+  import { emit } from "../toasts.svelte";
+  import ReasonTip from "./ReasonTip.svelte";
 
   /**
    * Profil rattaché au dépôt, ou `null` (« No profile »). Non conforme : le signe ⚠ et le texte
@@ -14,7 +17,16 @@
     onreset,
     onedit,
     onfix,
+    faulty = false,
+    fixingCommits = false,
+    onfixcommits,
   }: {
+    /** Au moins un commit à pousser est fautif : « Fix commit identity » figure en tête du menu. */
+    faulty?: boolean;
+    /** Une réécriture « Fix commit identity » est en cours : l'entrée est désactivée (« Fixing… »). */
+    fixingCommits?: boolean;
+    /** « Fix commit identity » : réécrit les commits fautifs ; un refus ou un échec est un `Toast` émis par l'appelant. */
+    onfixcommits?: () => Promise<void> | void;
     profile: ProfileBadgeView | null;
     /** Profils dans l'ordre de la liste ; absent : pas de menu. */
     profiles?: ProfileView[];
@@ -31,7 +43,6 @@
   } = $props();
 
   let open = $state(false);
-  let error: string | null = $state(null);
   let root: HTMLElement | undefined = $state();
 
   const label = $derived(
@@ -44,16 +55,21 @@
 
   function toggle() {
     open = !open;
-    error = null;
   }
 
-  /** Lance l'action du menu : il se ferme si elle réussit, reste ouvert avec le message sinon. */
+  /**
+   * Lance l'action du menu : il se ferme si elle réussit, sans `Toast` ; un refus ou un échec est un `Toast` d'erreur
+   * (une ligne, « Details » seulement si Git a produit une sortie) et le menu reste ouvert.
+   */
   async function run(action: () => Promise<void> | void) {
     try {
       await action();
       open = false;
     } catch (failure) {
-      error = typeof failure === "string" ? failure : "The action failed.";
+      const { message, details } = splitGitError(
+        typeof failure === "string" ? failure : "The action failed.",
+      );
+      emit({ variant: "error", text: message, details });
     }
   }
 </script>
@@ -94,6 +110,20 @@
           Fix repository identity
         </button>
       {/if}
+      {#if faulty}
+        <button
+          type="button"
+          role="menuitem"
+          class="fix"
+          aria-disabled={fixingCommits}
+          aria-busy={fixingCommits}
+          onclick={() => {
+            if (!fixingCommits) void run(() => onfixcommits?.());
+          }}
+        >
+          {fixingCommits ? "Fixing…" : "Fix commit identity"}
+        </button>
+      {/if}
       {#each profiles as item (item.id)}
         <button
           type="button"
@@ -109,20 +139,22 @@
       <button type="button" role="menuitem" class="sep" onclick={() => run(() => onedit?.())}>
         Edit profiles…
       </button>
-      <button
-        type="button"
-        role="menuitem"
-        aria-disabled={!manual}
-        class:disabled={!manual}
-        onclick={() => {
-          if (manual) void run(() => onreset?.());
-        }}
-      >
-        Reset to rules
-      </button>
-      {#if error}
-        <p class="error" role="alert">{error}</p>
-      {/if}
+      <ReasonTip reason={manual ? null : "No manual choice to reset."}>
+        {#snippet children(tip)}
+          <button
+            type="button"
+            role="menuitem"
+            aria-disabled={!manual}
+            class:disabled={!manual}
+            {...tip}
+            onclick={() => {
+              if (manual) void run(() => onreset?.());
+            }}
+          >
+            Reset to rules
+          </button>
+        {/snippet}
+      </ReasonTip>
     </div>
   {/if}
 </span>
@@ -215,9 +247,7 @@
     cursor: default;
   }
 
-  .error {
-    margin: 0;
-    padding: 6px 12px;
-    color: var(--danger);
+  button[aria-disabled="true"] {
+    cursor: default;
   }
 </style>

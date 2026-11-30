@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { Workspace } from "./helpers";
+import { toasts, Workspace } from "./helpers";
 
 let ws: Workspace;
 test.beforeEach(() => {
@@ -131,8 +131,16 @@ test("preparer-un-commit CA-29 : identité non conforme, Amend désactivé, rais
   await expect(detail(page).getByText(/Expected|Found in/)).toHaveCount(0);
   await expect(detail(page).getByText(/Identity matches profile/)).toHaveCount(0);
   await expect(amendButton(page, sha)).toBeDisabled();
+  await expect(toasts(page)).toHaveCount(0);
+  await amendButton(page, sha).focus();
+  await expect(page.getByRole("tooltip")).toHaveText("Identity does not match profile Work.");
   await amendButton(page, sha).click({ force: true });
   await summary(page).press("Meta+Enter");
+  // Cmd+Entrée refusé : `Toast` d'erreur sans « Details », le message saisi reste.
+  await expect(toasts(page)).toHaveCount(1);
+  await expect(toasts(page).first()).toContainText("Identity does not match profile Work.");
+  await expect(toasts(page).first().getByRole("button", { name: "Details" })).toHaveCount(0);
+  await expect(summary(page)).toHaveValue("Must not be created");
   expect(git(repo, "log", "--format=%H")).toBe(log);
 });
 

@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import { describe, expect, it, vi } from "vitest";
+import { resetToasts, toastState } from "../toasts.svelte";
 import WorkingChanges from "./WorkingChanges.svelte";
 import type { WorkingTreeView } from "../bindings";
 
@@ -443,17 +444,32 @@ describe("WorkingChanges", () => {
     ]);
   });
 
-  it("proteger-l-identite CA-15: Commit is disabled, ⌘↵ and Amend create nothing", async () => {
+  it("proteger-l-identite CA-15: Commit is disabled with the tooltip, ⌘↵ and Amend create nothing and ⌘↵ emits an error Toast without Details", async () => {
+    resetToasts();
     const p = props({ blocked: blocked(), onfix: vi.fn(async () => {}) });
     render(WorkingChanges, p);
     await fireEvent.input(summary(), { target: { value: "feat: blocked" } });
     expectInactive(commitButton());
+    await expectTooltip(commitButton(), "Identity does not match profile Work.");
+    expect(toastState.items).toEqual([]);
     await fireEvent.keyDown(summary(), { key: "Enter", metaKey: true });
+    expect(toastState.items).toEqual([
+      expect.objectContaining({
+        variant: "error",
+        text: "Identity does not match profile Work.",
+        details: undefined,
+      }),
+    ]);
     await fireEvent.click(screen.getByRole("checkbox", { name: "Amend last commit" }));
     await waitFor(() => expect(summary().value).toBe("Add keep"));
     await fireEvent.keyDown(summary(), { key: "Enter", metaKey: true });
     await fireEvent.click(commitButton());
     expect(p.oncommit).not.toHaveBeenCalled();
+    // Un clic sur le bouton atténué n'émet rien de plus : le refus au clavier seul est un `Toast`.
+    expect(toastState.items).toHaveLength(1);
+    expect(toastState.items[0].count).toBe(2);
+    expect(summary().value).toBe("Add keep");
+    resetToasts();
   });
 
   it("proteger-l-identite CA-18: clicking Fix repository identity asks the fix once", async () => {
@@ -463,23 +479,59 @@ describe("WorkingChanges", () => {
     expect(onfix).toHaveBeenCalledTimes(1);
   });
 
-  it("proteger-l-identite CA-18: a refused fix shows its message and keeps Commit disabled", async () => {
-    render(
-      WorkingChanges,
-      props({ blocked: blocked(), onfix: vi.fn(async () => Promise.reject("No key.")) }),
+  it("proteger-l-identite CA-30: a refused fix is an error Toast (Details only for Git), no line in the screen, and Commit stays disabled", async () => {
+    resetToasts();
+    const onfix = vi
+      .fn()
+      .mockRejectedValueOnce("user.email could not be written: Permission denied")
+      .mockRejectedValueOnce("Git failed.\nfatal: could not lock config file");
+    render(WorkingChanges, props({ blocked: blocked(), onfix }));
+    await fireEvent.click(screen.getByRole("button", { name: "Fix repository identity" }));
+    await waitFor(() => expect(toastState.items).toHaveLength(1));
+    expect(toastState.items[0]).toEqual(
+      expect.objectContaining({
+        variant: "error",
+        text: "user.email could not be written: Permission denied",
+        details: undefined,
+      }),
     );
     await fireEvent.click(screen.getByRole("button", { name: "Fix repository identity" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("No key.");
+    await waitFor(() => expect(toastState.items).toHaveLength(2));
+    expect(toastState.items[1]).toEqual(
+      expect.objectContaining({
+        text: "Git failed.",
+        details: "fatal: could not lock config file",
+      }),
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
     expectInactive(commitButton());
+    resetToasts();
   });
 
-  it("proteger-l-identite CA-13: without profile Commit is disabled with the readable reason « No profile », ⌘↵ and Amend create nothing", async () => {
+  it("proteger-l-identite CA-31: a successful fix emits no Toast", async () => {
+    resetToasts();
+    render(WorkingChanges, props({ blocked: blocked(), onfix: vi.fn(async () => {}) }));
+    await fireEvent.click(screen.getByRole("button", { name: "Fix repository identity" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Fix repository identity" })).not.toBeDisabled(),
+    );
+    expect(toastState.items).toEqual([]);
+  });
+
+  it("proteger-l-identite CA-13: without profile Commit is disabled with the tooltip « No profile », ⌘↵ emits an error Toast, Amend creates nothing", async () => {
+    resetToasts();
     const p = props({ noProfile: true, identity: null });
     render(WorkingChanges, p);
     await fireEvent.input(summary(), { target: { value: "feat: no profile" } });
     expectInactive(commitButton());
-    expect(screen.getByText("No profile")).toBeVisible();
+    await fireEvent.focus(commitButton());
+    expect(screen.getByRole("tooltip")).toHaveTextContent("No profile");
+    await fireEvent.blur(commitButton());
     await fireEvent.keyDown(summary(), { key: "Enter", metaKey: true });
+    expect(toastState.items).toEqual([
+      expect.objectContaining({ variant: "error", text: "No profile", details: undefined }),
+    ]);
+    resetToasts();
     await fireEvent.click(screen.getByRole("checkbox", { name: "Amend last commit" }));
     await waitFor(() => expect(summary().value).toBe("Add keep"));
     await fireEvent.keyDown(summary(), { key: "Enter", metaKey: true });

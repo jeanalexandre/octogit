@@ -66,6 +66,11 @@
   const conflictTip = $derived(
     left !== null && left > 0 ? `${left} ${left === 1 ? "file" : "files"} still conflicted.` : null,
   );
+  /**
+   * Infobulle de Continue : la raison d'identité d'abord (même avec des fichiers en conflit), puis les fichiers
+   * restants. Done n'est jamais visé par l'identité.
+   */
+  const continueTip = $derived(isStashOperation(kind) ? conflictTip : (reason ?? conflictTip));
   /** Aucun clic ne lance Continue tant qu'il est désactivé. */
   function continueNow() {
     if (ready) oncontinue();
@@ -90,9 +95,6 @@
 <div class="top" {@attach measure}>
   <div class="banner" role="region" aria-label="Operation in progress">
     <span class="text">{text}</span>
-    {#if reason !== null}
-      <span class="reason">{reason}</span>
-    {/if}
     <span class="grow"></span>
     {#if onback}
       <button type="button" onclick={onback}>
@@ -108,7 +110,7 @@
     <button type="button" disabled={busy} onclick={onabort}>
       <X size={16} strokeWidth={1.8} aria-hidden="true" />Abort {name}
     </button>
-    <ReasonTip reason={conflictTip} placement="below">
+    <ReasonTip reason={continueTip} placement="below">
       {#snippet children(tip)}
         <button type="button" class="primary" aria-disabled={!ready} {...tip} onclick={continueNow}>
           {#if stash}
@@ -148,12 +150,6 @@
 
   .text {
     font-weight: 600;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .reason {
-    color: var(--warning);
     overflow: hidden;
     text-overflow: ellipsis;
   }

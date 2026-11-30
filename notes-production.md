@@ -14,6 +14,7 @@
 - [ ] Regarder à l'œil l'en-tête de `History` à 1280 px : notice, « Not published » et `SyncButton` sont tous en `nowrap`, le chemin du dépôt se coupe par « … » (aucune capture prise) (S-20, revue 2 et revue 3)
 - [ ] Vérifier à la main, sous `pnpm tauri dev` ou dans l'application livrée, la progression du clone : « n / m objects » et la barre avancent pendant un vrai clone, et Cancel arrête le clone (les tests passent par le pont de test et la sortie de `git` analysée ; aucun test automatique n'exerce l'événement Tauri réel `clone-progress`) (S-28, revue 1, revue 2 et revue 3)
 - [ ] Vérifier sur un Mac sans Command Line Tools (ou une session propre) : au lancement, aucune fenêtre d'Apple avant le clic, « Install Command Line Tools » ouvre la vraie fenêtre d'installation, et le lancement reprend seul après l'installation (les tests utilisent de faux `git` et `xcode-select` ; aucun test n'exerce le vrai shim d'Apple) (S-49, revue 1)
+- [ ] Regarder à l'œil le blocage d'identité (infobulles de Commit, Amend, Push et Continue, menu de `ProfileBadge`, `Toast` d'erreur) à 1280, 1500 et 1920 px, dans les quatre combinaisons Neon / Kraken × sombre / clair : aucune capture prise (S-90, revue 1 et revue 2)
 
 ## Limites et risques acceptés
 

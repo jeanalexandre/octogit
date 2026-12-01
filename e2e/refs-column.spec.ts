@@ -21,11 +21,11 @@ const LONG = "feature/very-long-branch-name-for-sso";
 async function openRefColumn(page: Page) {
   ws.rememberRecent([ws.repo("refcolumn")]);
   await page.goto(ws.url);
-  await expect(page.locator('[role="listitem"]:has([data-trait])')).toHaveCount(14);
+  await expect(page.locator('[role="listitem"]:has([data-band])')).toHaveCount(14);
 }
 
 const row = (page: Page, summary: string) =>
-  page.locator('[role="listitem"]:has([data-trait])').filter({ hasText: summary });
+  page.locator('[role="listitem"]:has([data-band])').filter({ hasText: summary });
 
 for (const size of sizes) {
   test(`organiser-l-espace CA-14 : la colonne des refs garde 180 px et le nom trop long est coupé en fin par « … » (${size.width}x${size.height})`, async ({
@@ -56,7 +56,7 @@ test("organiser-l-espace CA-15 : une seule étiquette par ligne, suivie de « +n
   page,
 }) => {
   await openRefColumn(page);
-  const rows = page.locator('[role="listitem"]:has([data-trait])');
+  const rows = page.locator('[role="listitem"]:has([data-band])');
   // Jamais plus d'une étiquette par ligne ; les lignes sans ref n'en ont aucune.
   const counts = await rows.evaluateAll((all) =>
     all.map((r) => r.querySelectorAll("[data-ref]").length),
@@ -139,7 +139,7 @@ for (const gap of [0, 8, 14]) {
     await page.setViewportSize({ width: 1500, height: 900 });
     ws.rememberRecent([ws.repo("search")]);
     await page.goto(ws.url);
-    const items = page.locator('[role="listitem"]:has([data-trait])');
+    const items = page.locator('[role="listitem"]:has([data-band])');
     await expect(items.first()).toContainText("Task 120");
     // Défile pour que la 6e ligne ait son haut à `gap` px sous l'en-tête collant.
     await page.evaluate((g) => {
@@ -230,4 +230,106 @@ test("organiser-l-espace CA-18 : l'infobulle du nom d'auteur donne l'adresse, au
   await checkPlacement();
   await page.keyboard.press("Tab");
   await expect(page.getByRole("tooltip")).toHaveCount(0);
+});
+
+/**
+ * Dépôt `recall` : « Add profiles » (premier parent de « Merge feature/profiles ») n'a aucune étiquette et sa
+ * lane mène à `feature/profiles` (« Profiles tip ») ; « Main work » mène à `main` ; « Scratch one » n'atteint
+ * aucune branche (au-dessus : « Scratch two », qui n'a qu'un tag).
+ */
+async function openRecall(page: Page) {
+  ws.rememberRecent([ws.repo("recall")]);
+  await page.goto(ws.url);
+  await expect(page.locator('[role="listitem"]:has([data-band])')).toHaveCount(9);
+}
+
+const recall = (page: Page) => page.locator("[data-ref-recall]");
+
+test("explorer-l-historique CA-51 : survol puis focus clavier d'une ligne sans étiquette affichent la branche de sa lane en étiquette translucide, retirée ensuite", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1500, height: 900 });
+  await openRecall(page);
+  const target = row(page, "Add profiles");
+  await expect(recall(page)).toHaveCount(0);
+
+  await target.hover();
+  await expect(recall(page)).toHaveText("feature/profiles");
+  await expect(target.locator("[data-refs] [data-ref-recall]")).toHaveCount(1);
+  const look = await recall(page).evaluate((el) => {
+    const probe = (css: string, property: "color" | "backgroundColor") => {
+      const span = document.createElement("span");
+      span.style[property] = css;
+      el.closest("[role=listitem]")!.append(span);
+      const value = getComputedStyle(span)[property];
+      span.remove();
+      return value;
+    };
+    const style = getComputedStyle(el);
+    return {
+      background: style.backgroundColor,
+      border: style.borderTopColor,
+      expectedBorder: probe("color-mix(in srgb, var(--lane) 50%, transparent)", "backgroundColor"),
+      ink: style.color,
+      expectedInk: probe("var(--muted)", "color"),
+      width: style.borderTopWidth,
+    };
+  });
+  expect(look.background).toBe("rgba(0, 0, 0, 0)");
+  expect(look.border).toBe(look.expectedBorder);
+  expect(look.ink).toBe(look.expectedInk);
+  expect(look.width).not.toBe("0px");
+
+  await page.mouse.move(2, 2);
+  await expect(recall(page)).toHaveCount(0);
+
+  // Focus clavier du résumé de la ligne : même étiquette, retirée au départ du focus.
+  await target.getByRole("button").focus();
+  await expect(recall(page)).toHaveText("feature/profiles");
+  await page.keyboard.press("Tab");
+  await expect(recall(page)).toHaveCount(0);
+
+  // Remonter les premiers parents depuis « Main work » mène à `main` (la locale, pas origin/main).
+  await row(page, "Main work").hover();
+  await expect(recall(page)).toHaveText("main");
+});
+
+test("explorer-l-historique CA-51 : un double-clic sur le rappel ne change pas de branche, un clic droit n'ouvre aucun menu de branche", async ({
+  page,
+}) => {
+  await openRecall(page);
+  const target = row(page, "Add profiles");
+  await target.hover();
+  await expect(recall(page)).toHaveText("feature/profiles");
+  await recall(page).dblclick();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.locator("[data-ref][data-current]")).toHaveText("main");
+  await expect(page.locator("[data-ref][data-current]")).toHaveCount(1);
+
+  await recall(page).click({ button: "right" });
+  await expect(
+    page.getByRole("menuitem", { name: /check ?out|rename|delete|push|pull|merge .* into/i }),
+  ).toHaveCount(0);
+  await expect(page.locator("[data-ref][data-current]")).toHaveText("main");
+});
+
+test("explorer-l-historique CA-51 : aucune étiquette de rappel sur une ligne qui porte une RefLabel ni sur une ligne qui n'atteint aucune branche", async ({
+  page,
+}) => {
+  await openRecall(page);
+  // « Merge feature/profiles » porte `main`, « Scratch two » un tag : une RefLabel chacune.
+  for (const summary of ["Merge feature/profiles", "Scratch two", "Profiles tip"]) {
+    const target = row(page, summary);
+    await expect(target.locator("[data-ref]")).toHaveCount(1);
+    await target.hover();
+    await expect(recall(page)).toHaveCount(0);
+  }
+  // « Scratch one » : seul un tag (jamais une branche) se trouve au-dessus.
+  const scratch = row(page, "Scratch one");
+  await expect(scratch.locator("[data-ref]")).toHaveCount(0);
+  await scratch.hover();
+  await expect(scratch).toHaveClass(/row/);
+  await expect(recall(page)).toHaveCount(0);
+  await scratch.getByRole("button").focus();
+  await expect(recall(page)).toHaveCount(0);
 });

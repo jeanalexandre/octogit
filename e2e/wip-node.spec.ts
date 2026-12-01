@@ -14,14 +14,14 @@ const sizes = [
 ];
 
 const row = (page: Page, summary: string | RegExp) =>
-  page.locator('[role="listitem"]:has([data-trait])').filter({ hasText: summary });
+  page.locator('[role="listitem"]:has([data-band])').filter({ hasText: summary });
 
 async function open(page: Page, script: "wip-crossing" | "simple" | "branches", checkout?: string) {
   const repo = ws.repo(script);
   if (checkout) execFileSync("git", ["-C", repo, "checkout", "-q", checkout]);
   ws.rememberRecent([repo]);
   await page.goto(ws.url);
-  await expect(page.locator("[data-trait]").first()).toBeVisible();
+  await expect(page.locator("[data-band]").first()).toBeVisible();
   return repo;
 }
 

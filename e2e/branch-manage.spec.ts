@@ -7,7 +7,7 @@ test.beforeEach(() => {
 });
 test.afterEach(() => ws.dispose());
 
-const rows = (page: Page) => page.locator('[role="listitem"]:has([data-trait])');
+const rows = (page: Page) => page.locator('[role="listitem"]:has([data-band])');
 const row = (page: Page, summary: string) => rows(page).filter({ hasText: summary });
 const field = (page: Page) => page.getByRole("textbox", { name: "Branch name" });
 const sidebar = (page: Page) => page.getByRole("navigation", { name: "Branches" });

@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/svelte";
 import { describe, expect, it, vi } from "vitest";
+import type { RefView } from "../bindings";
 import CommitGraph from "./CommitGraph.svelte";
 
 const TIMESTAMP = 1705310400;
@@ -171,6 +172,120 @@ describe("CommitGraph WIP link", () => {
     renderWip({ count: 1 }, "a");
     expect(document.querySelector("[data-wip-link]")?.getAttribute("height")).toBe("5");
     expect(document.querySelector("[data-node][data-wip]")).not.toBeNull();
+  });
+});
+
+describe("CommitGraph line band", () => {
+  it("explorer-l-historique CA-9: every row, WIP included, has a band from its node and no leading trait", () => {
+    renderFramed(null);
+    const rows = [...document.querySelectorAll(".row")];
+    expect(rows).toHaveLength(4);
+    for (const row of rows) {
+      expect(row.querySelector("[data-band]")).not.toBeNull();
+      expect(row.querySelector("[data-lanes] [data-band-graph]")).not.toBeNull();
+    }
+    expect(document.querySelector("[data-trait]")).toBeNull();
+    expect(document.querySelector(".trait")).toBeNull();
+  });
+
+  it("explorer-l-historique CA-9: the graph segment starts at the centre of the node (16 px for lane 0)", () => {
+    renderFramed(null);
+    const segment = document.querySelector("[data-band-graph]") as HTMLElement;
+    expect(segment.style.left).toBe("16px");
+  });
+
+  it("explorer-l-historique CA-9: a lane cut by the graph width has no graph segment, the message band stays", () => {
+    render(CommitGraph, {
+      commits: [{ ...commit("a", "Far"), lane: 20 }],
+      refs: [],
+      selected: null,
+      hiddenColumns: [],
+      savedWidth: 120,
+      onselect: vi.fn(),
+      onhidecolumns: vi.fn(),
+    });
+    expect(document.querySelector("[data-band]")).not.toBeNull();
+    expect(document.querySelector("[data-band-graph]")).toBeNull();
+  });
+});
+
+describe("CommitGraph branch recall", () => {
+  const edge = (kind: "through" | "in" | "out") => ({ kind, from: 0, to: 0, color: 0 });
+  const chain = [
+    { ...commit("a", "Tip"), edges: [edge("out")] },
+    { ...commit("b", "Middle"), edges: [edge("in"), edge("out")] },
+    { ...commit("c", "Base"), edges: [edge("in")] },
+  ];
+  const branch: RefView = {
+    name: "feature/graph",
+    kind: "branch",
+    target: "a".repeat(40),
+    current: false,
+    upstream: null,
+    ahead: 0,
+    behind: 0,
+  };
+
+  function renderChain(refs = [branch], extra: Record<string, unknown> = {}) {
+    return render(CommitGraph, {
+      commits: chain,
+      refs,
+      selected: null,
+      hiddenColumns: [],
+      onselect: vi.fn(),
+      onhidecolumns: vi.fn(),
+      ...extra,
+    });
+  }
+
+  const rowOf = (summary: string) => screen.getByRole("button", { name: summary }).closest(".row")!;
+
+  it("explorer-l-historique CA-51: hovering a row without RefLabel shows the branch of its lane, and leaving removes it", async () => {
+    renderChain();
+    expect(document.querySelector("[data-ref-recall]")).toBeNull();
+    await fireEvent.mouseEnter(rowOf("Base"));
+    const recall = rowOf("Base").querySelector("[data-ref-recall]");
+    expect(recall).toHaveTextContent("feature/graph");
+    expect(document.querySelectorAll("[data-ref-recall]")).toHaveLength(1);
+    await fireEvent.mouseLeave(rowOf("Base"));
+    expect(document.querySelector("[data-ref-recall]")).toBeNull();
+  });
+
+  it("explorer-l-historique CA-51: the keyboard focus of the summary shows it too, and the blur removes it", async () => {
+    renderChain();
+    await fireEvent.focus(screen.getByRole("button", { name: "Middle" }));
+    expect(rowOf("Middle").querySelector("[data-ref-recall]")).toHaveTextContent("feature/graph");
+    await fireEvent.blur(screen.getByRole("button", { name: "Middle" }));
+    expect(document.querySelector("[data-ref-recall]")).toBeNull();
+  });
+
+  it("explorer-l-historique CA-51: the recall is not a ref label: no checkout, no branch menu", async () => {
+    const onrefdblclick = vi.fn();
+    const onrefcontextmenu = vi.fn();
+    renderChain([branch], { onrefdblclick, onrefcontextmenu, onrefclick: vi.fn() });
+    await fireEvent.mouseEnter(rowOf("Base"));
+    const recall = rowOf("Base").querySelector("[data-ref-recall]")!;
+    expect(recall.hasAttribute("data-ref")).toBe(false);
+    expect(recall.querySelector("button")).toBeNull();
+    await fireEvent.dblClick(recall);
+    await fireEvent.contextMenu(recall);
+    expect(onrefdblclick).not.toHaveBeenCalled();
+    expect(onrefcontextmenu).not.toHaveBeenCalled();
+  });
+
+  it("explorer-l-historique CA-51: a row that carries a RefLabel has no recall", async () => {
+    renderChain();
+    await fireEvent.mouseEnter(rowOf("Tip"));
+    expect(document.querySelector("[data-ref-recall]")).toBeNull();
+    expect(rowOf("Tip").querySelector("[data-ref]")).not.toBeNull();
+  });
+
+  it("explorer-l-historique CA-51: no recall when no branch is reached (a tag does not count)", async () => {
+    renderChain([{ ...branch, kind: "tag", name: "v1.0" }]);
+    await fireEvent.mouseEnter(rowOf("Base"));
+    expect(document.querySelector("[data-ref-recall]")).toBeNull();
+    await fireEvent.mouseEnter(rowOf("Middle"));
+    expect(document.querySelector("[data-ref-recall]")).toBeNull();
   });
 });
 

@@ -1,4 +1,6 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { Workspace } from "./helpers";
 
 let ws: Workspace;
@@ -27,38 +29,185 @@ const graphRows = (page: Page) => page.locator(".spacer").getByRole("listitem");
 const row = (page: Page, summary: string) =>
   page.getByRole("listitem").filter({ hasText: summary });
 
+type Theme = "dark" | "light";
+/** Parts de la couleur de la lane (en %) : message / graphe, au repos puis au survol. */
+const SHARES = {
+  dark: { rest: { message: 14, graph: 7 }, hover: { message: 24, graph: 12 } },
+  light: { rest: { message: 10, graph: 5 }, hover: { message: 18, graph: 9 } },
+};
+
+async function openAppearance(page: Page, theme: Theme, halo: boolean, repo: string) {
+  ws.rememberAppearance({ theme, palette: "neon", halo });
+  ws.rememberRecent([repo]);
+  await page.goto(ws.url);
+  await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe(theme);
+}
+
+/**
+ * Bande d'une ligne : couleurs calculées des deux segments, couleurs attendues (la lane de la ligne à `share` %
+ * sur le fond, lues par un élément témoin), bord gauche du segment du graphe et centre du nœud dans la colonne.
+ */
+async function band(row: Locator, share: { message: number; graph: number }) {
+  return row.evaluate((el, share) => {
+    const mix = (percent: number) => {
+      const probe = document.createElement("span");
+      probe.style.backgroundColor = `color-mix(in srgb, var(--lane) ${percent}%, var(--surface))`;
+      el.append(probe);
+      const color = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      return color;
+    };
+    const message = el.querySelector("[data-band]") as HTMLElement;
+    const graph = el.querySelector("[data-band-graph]") as HTMLElement | null;
+    const lanes = el.querySelector("[data-lanes]")!.getBoundingClientRect();
+    const node = el.querySelector("[data-node]")!.getBoundingClientRect();
+    return {
+      message: getComputedStyle(message).backgroundColor,
+      graph: graph ? getComputedStyle(graph).backgroundColor : null,
+      expectedMessage: mix(share.message),
+      expectedGraph: mix(share.graph),
+      graphLeft: graph ? graph.getBoundingClientRect().left - lanes.left : null,
+      graphRight: graph ? graph.getBoundingClientRect().right - lanes.right : null,
+      nodeCentre: node.left + node.width / 2 - lanes.left,
+      messageLeft: message.getBoundingClientRect().left - lanes.right,
+      shadows: [message, graph, el as HTMLElement].map((n) =>
+        n ? `${getComputedStyle(n).boxShadow}|${getComputedStyle(n).outlineStyle}` : "none|none",
+      ),
+      traits: el.querySelectorAll(".trait, [data-trait]").length,
+    };
+  }, share);
+}
+
 for (const size of sizes) {
-  test(`explorer-l-historique CA-9 : lignes teintées et ouvertes d'un trait de la couleur de leur lane (${size.width}x${size.height})`, async ({
+  for (const theme of ["dark", "light"] as const) {
+    test(`explorer-l-historique CA-9 : bande teintée depuis le centre du nœud (graphe ${SHARES[theme].rest.graph} %, message ${SHARES[theme].rest.message} %), sans trait ouvrant, deux lanes voisines de couleurs différentes (${theme}, ${size.width}x${size.height})`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(size);
+      await openAppearance(page, theme, false, ws.repo("branches"));
+      await expect(graphRows(page)).toHaveCount(6);
+      // Ligne non sélectionnée : une autre est sélectionnée.
+      await row(page, "Initial commit").getByRole("button").click();
+      const rest = SHARES[theme].rest;
+      const main = await band(row(page, "Main work"), rest);
+      const feature = await band(row(page, "Add profiles"), rest);
+      const merge = await band(row(page, "Merge feature/profiles"), rest);
+      for (const b of [main, feature, merge]) {
+        expect(b.message).toBe(b.expectedMessage);
+        expect(b.graph).toBe(b.expectedGraph);
+        expect(b.traits).toBe(0);
+        // Le segment du graphe part du centre du nœud et va au bord droit de la colonne ; le message commence là.
+        expect(Math.abs(b.graphLeft! - b.nodeCentre)).toBeLessThanOrEqual(1);
+        expect(Math.abs(b.graphRight!)).toBeLessThanOrEqual(1);
+        expect(Math.abs(b.messageLeft)).toBeLessThanOrEqual(1);
+      }
+      expect(main.message).not.toBe(feature.message);
+      expect(main.graph).not.toBe(feature.graph);
+      // Les lignes d'une même branche portent la même couleur de lane.
+      expect(merge.message).toBe(main.message);
+      expect((await band(row(page, "Fix parser bug"), rest)).message).toBe(main.message);
+      // Les lanes du graphe passent au-dessus de la bande.
+      const order = await row(page, "Add profiles").evaluate((el) => {
+        const graph = el.querySelector("[data-band-graph]")!;
+        const svg = el.querySelector("[data-lanes] svg")!;
+        return graph.compareDocumentPosition(svg) & Node.DOCUMENT_POSITION_FOLLOWING;
+      });
+      expect(order).toBeTruthy();
+    });
+  }
+}
+
+test("explorer-l-historique CA-9 : la ligne WIP et la ligne d'un stash ont aussi leur bande depuis le centre de leur nœud", async ({
+  page,
+}) => {
+  const repo = ws.repo("refs");
+  writeFileSync(join(repo, "wip-note.txt"), "work in progress\n");
+  await openAppearance(page, "dark", false, repo);
+  await expect(page.locator("[data-node][data-wip]")).toBeVisible();
+  await row(page, "Signed work").getByRole("button").click();
+  const rest = SHARES.dark.rest;
+  const wip = await band(page.locator(".row.wip"), rest);
+  const stash = await band(page.locator('[role="listitem"]:has([data-variant=stash])'), rest);
+  for (const b of [wip, stash]) {
+    expect(b.message).toBe(b.expectedMessage);
+    expect(b.graph).toBe(b.expectedGraph);
+    expect(Math.abs(b.graphLeft! - b.nodeCentre)).toBeLessThanOrEqual(1);
+  }
+  await expect(page.locator(".trait, [data-trait]")).toHaveCount(0);
+});
+
+test("explorer-l-historique CA-9 : colonne SHA visible puis masquée, la bande va jusqu'à la dernière colonne", async ({
+  page,
+}) => {
+  await openAppearance(page, "dark", false, ws.repo("branches"));
+  await expect(graphRows(page)).toHaveCount(6);
+  const reach = () =>
+    row(page, "Main work").evaluate((el) => {
+      const cells = [...el.querySelector("[data-band]")!.children];
+      return Math.abs(
+        el.querySelector("[data-band]")!.getBoundingClientRect().right -
+          cells[cells.length - 1].getBoundingClientRect().right,
+      );
+    });
+  expect(await reach()).toBeLessThanOrEqual(1);
+  await page.getByText("Commit message", { exact: true }).click({ button: "right" });
+  await page.getByRole("menuitemcheckbox", { name: "SHA" }).click();
+  await page.keyboard.press("Escape");
+  await expect(row(page, "Main work").locator(".sha")).toHaveCount(0);
+  expect(await reach()).toBeLessThanOrEqual(1);
+});
+
+for (const theme of ["dark", "light"] as const) {
+  test(`explorer-l-historique CA-50 : au survol la bande passe à ${SHARES[theme].hover.message} % (message) et ${SHARES[theme].hover.graph} % (graphe), sans cadre ni lueur même avec Halo, et revient à la sortie (${theme})`, async ({
     page,
   }) => {
-    await page.setViewportSize(size);
-    await openBranches(page);
-    const colors = async (summary: string) =>
-      row(page, summary).evaluate((el) => {
-        const band = el.querySelector(".band") as HTMLElement;
-        const trait = el.querySelector("[data-trait]") as HTMLElement;
-        const node = el.querySelector("[data-node]") as HTMLElement;
-        return {
-          band: getComputedStyle(band).backgroundColor,
-          trait: getComputedStyle(trait).backgroundColor,
-          node: getComputedStyle(node).borderTopColor,
-          surface: getComputedStyle(document.body).backgroundColor,
-        };
-      });
-    const main = await colors("Main work");
-    const feature = await colors("Add profiles");
-    expect(main.trait).toBe(main.node);
-    expect(feature.trait).toBe(feature.node);
-    expect(main.trait).not.toBe(feature.trait);
-    expect(main.band).not.toBe(main.surface);
-    expect(main.band).not.toBe(feature.band);
-    // Les lignes d'une même branche portent la même couleur de lane.
-    const merge = await colors("Merge feature/profiles");
-    const fix = await colors("Fix parser bug");
-    expect(merge.trait).toBe(main.trait);
-    expect(fix.trait).toBe(main.trait);
+    await openAppearance(page, theme, true, ws.repo("branches"));
+    await expect(graphRows(page)).toHaveCount(6);
+    await row(page, "Initial commit").getByRole("button").click();
+    const target = row(page, "Main work");
+    const rest = SHARES[theme].rest;
+    const hover = SHARES[theme].hover;
+    const before = await band(target, rest);
+    expect(before.message).toBe(before.expectedMessage);
+
+    await target.hover();
+    const over = await band(target, hover);
+    expect(over.message).toBe(over.expectedMessage);
+    expect(over.graph).toBe(over.expectedGraph);
+    expect(over.message).not.toBe(before.message);
+    // Ni lueur ni cadre : la bande, son segment et la ligne n'ont ni `box-shadow` ni contour.
+    expect(over.shadows).toEqual(["none|none", "none|none", "none|none"]);
+
+    await page.mouse.move(2, 2);
+    const after = await band(target, rest);
+    expect(after.message).toBe(after.expectedMessage);
+    expect(after.graph).toBe(after.expectedGraph);
   });
 }
+
+test("explorer-l-historique CA-50 : la ligne sélectionnée garde le même aspect avec ou sans survol", async ({
+  page,
+}) => {
+  await openAppearance(page, "dark", true, ws.repo("branches"));
+  await expect(graphRows(page)).toHaveCount(6);
+  const target = row(page, "Main work");
+  await target.getByRole("button").click();
+  await page.mouse.move(2, 2);
+  const look = () =>
+    target.evaluate((el) => {
+      const frame = getComputedStyle(el.querySelector("[data-frame]")!);
+      return [
+        getComputedStyle(el.querySelector("[data-band]")!).backgroundColor,
+        getComputedStyle(el.querySelector("[data-band-graph]")!).backgroundColor,
+        frame.backgroundColor,
+        frame.borderTopColor,
+        frame.boxShadow,
+      ];
+    });
+  const rest = await look();
+  await target.hover();
+  expect(await look()).toEqual(rest);
+});
 
 test("explorer-l-historique CA-12 : initiales cerclées de la couleur de la lane, aucune image chargée", async ({
   page,
@@ -74,15 +223,20 @@ test("explorer-l-historique CA-12 : initiales cerclées de la couleur de la lane
     .locator("[data-node]")
     .evaluate((el) => {
       const style = getComputedStyle(el);
-      const trait = el.closest("[role=listitem]")!.querySelector("[data-trait]")!;
+      // Couleur de la lane de la ligne, lue par un élément témoin.
+      const probe = document.createElement("span");
+      probe.style.color = "var(--lane)";
+      el.closest("[role=listitem]")!.append(probe);
+      const lane = getComputedStyle(probe).color;
+      probe.remove();
       return {
         border: style.borderTopColor,
         radius: style.borderTopLeftRadius,
         width: style.borderTopWidth,
-        trait: getComputedStyle(trait).backgroundColor,
+        lane,
       };
     });
-  expect(node.border).toBe(node.trait);
+  expect(node.border).toBe(node.lane);
   expect(node.width).toBe("2px");
   expect(node.radius).toBe("50%");
   await expect(page.locator("img")).toHaveCount(0);

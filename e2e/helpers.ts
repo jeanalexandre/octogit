@@ -73,6 +73,7 @@ export class Workspace {
       | "refs"
       | "diff"
       | "refcolumn"
+      | "recall"
       | "branch-delete"
       | "sidebar"
       | "layout"

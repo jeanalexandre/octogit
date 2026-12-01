@@ -37,7 +37,7 @@ async function measure(page: Page, row: string) {
       .filter((el) => !el.hasAttribute("data-frame"))
       .map((el) => edges(el));
     const band = element.querySelector(".band")!;
-    const cells = [...band.children].filter((el) => !el.classList.contains("trait"));
+    const cells = [...band.children];
     return {
       frame: edges(element.querySelector("[data-frame]")!),
       graph: edges(element.querySelector("[data-lanes]")!),

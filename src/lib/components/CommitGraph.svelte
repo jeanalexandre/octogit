@@ -9,6 +9,7 @@
     defaultGraphWidth,
     lanesWidth,
   } from "../graphWidth";
+  import { laneBranch } from "../laneBranch";
   import { isMenuKey, menuEventAt } from "../menuKey";
   import { labelsByCommit } from "../refLabels";
   import { formatAbsolute, formatRelativeShort } from "../relativeTime";
@@ -105,6 +106,8 @@
   let hovered: string | null = $state(null);
   /** Commit dont le bouton `.summary` a le focus clavier : sa date absolue s'affiche comme au survol. */
   let focusedDate: string | null = $state(null);
+  /** Ligne de commit survolée : sa colonne des refs rappelle la branche de sa lane si elle n'a pas d'étiquette. */
+  let hoveredRow: string | null = $state(null);
   /** Nom d'auteur survolé ou focalisé (infobulle avec l'adresse), par commit. */
   let hoveredAuthor: string | null = $state(null);
   let focusedAuthor: string | null = $state(null);
@@ -181,6 +184,20 @@
   }
 
   const x = (lane: number) => 16 + lane * LANE;
+
+  /**
+   * Branche à rappeler sur une ligne sans étiquette, survolée ou focalisée : calculée à la demande pour cette
+   * seule ligne (jamais pour toutes les lignes affichées), sur tout l'historique et non sur les seules lignes filtrées.
+   */
+  function recallFor(id: string, labelCount: number): string | null {
+    if (labelCount > 0 || inline?.commit === id) return null;
+    if (hoveredRow !== id && focusedDate !== id) return null;
+    return laneBranch(
+      commits,
+      commits.findIndex((c) => c.id === id),
+      labelMap,
+    );
+  }
   const shown = (column: Column) => !hiddenColumns.includes(column);
 
   /** Zone du graphe : la liste des commits, sans `BranchSidebar` ni panneau de droite (absente sous jsdom : `0`). */
@@ -411,6 +428,14 @@
           {#if wipSelected}<span class="frame" data-frame aria-hidden="true"></span>{/if}
           <div class="refs"></div>
           <div class="lanes" data-lanes>
+            {#if x(wipLane) < graphWidth}
+              <span
+                class="band-graph"
+                data-band-graph
+                style="left: {x(wipLane)}px"
+                aria-hidden="true"
+              ></span>
+            {/if}
             <svg width={graphWidth} height={ROW} aria-hidden="true">
               {#if commits.length > 0 && x(wipLane) < graphWidth}
                 <path class="link" d="M{x(wipLane)} {ROW / 2}V{ROW}" />
@@ -422,8 +447,7 @@
               </span>
             {/if}
           </div>
-          <div class="band">
-            <span class="trait" data-trait aria-hidden="true"></span>
+          <div class="band" data-band>
             <button
               type="button"
               class="summary"
@@ -439,6 +463,7 @@
       <div class="spacer" role="list" style="height: {rows.length * ROW}px">
         {#each visible as commit, i (commit.id)}
           {@const labels = labelMap[commit.id] ?? []}
+          {@const recall = recallFor(commit.id, labels.length)}
           <!-- Le clic droit d'une ligne de commit ouvre son menu ; le clavier passe par le résumé (Maj+F10). -->
           <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
           <div
@@ -448,6 +473,10 @@
             role="listitem"
             style="--lane: var(--lane-{commit.color + 1}); top: {(first + i) * ROW}px"
             oncontextmenu={(event) => oncommitmenu(commit.id, event)}
+            onmouseenter={() => (hoveredRow = commit.id)}
+            onmouseleave={() => {
+              if (hoveredRow === commit.id) hoveredRow = null;
+            }}
           >
             {#if selected === commit.id}<span class="frame" data-frame aria-hidden="true"
               ></span>{/if}
@@ -507,9 +536,19 @@
                   {/if}
                 </div>
                 <span class="wire" data-wire aria-hidden="true"></span>
+              {:else if recall !== null}
+                <RefLabel name={recall} variant="synced" color={commit.color} recall />
               {/if}
             </div>
             <div class="lanes" data-lanes>
+              {#if x(commit.lane) < graphWidth}
+                <span
+                  class="band-graph"
+                  data-band-graph
+                  style="left: {x(commit.lane)}px"
+                  aria-hidden="true"
+                ></span>
+              {/if}
               <svg width={graphWidth} height={ROW} aria-hidden="true">
                 {#if labels.length > 0}
                   <line
@@ -538,8 +577,7 @@
               {/if}
               {#if cut}<span class="fade" data-fade aria-hidden="true"></span>{/if}
             </div>
-            <div class="band">
-              <span class="trait" data-trait aria-hidden="true"></span>
+            <div class="band" data-band>
               <button
                 type="button"
                 class="summary"
@@ -769,7 +807,9 @@
   }
 
   .row {
-    --tint: color-mix(in srgb, var(--lane) 14%, var(--surface));
+    /* Part de la couleur de la lane dans la bande : à partir du message, puis dans la colonne du graphe. */
+    --band-message: 14%;
+    --band-graph: 7%;
     position: absolute;
     left: 0;
     right: 0;
@@ -826,9 +866,21 @@
     font-weight: 600;
   }
 
-  /* Teinte à 10 % en clair : suit le thème effectif posé sur la racine par `App`. */
+  /* Survol : la bande se renforce, rien d'autre (ni cadre, ni lueur). La ligne sélectionnée a une bande transparente. */
+  .row:hover {
+    --band-message: 24%;
+    --band-graph: 12%;
+  }
+
+  /* Clair : 10 % / 5 % au repos, 18 % / 9 % au survol ; suit le thème effectif posé sur la racine par `App`. */
   :global(:root[data-theme="light"]) .row {
-    --tint: color-mix(in srgb, var(--lane) 10%, var(--surface));
+    --band-message: 10%;
+    --band-graph: 5%;
+  }
+
+  :global(:root[data-theme="light"]) .row:hover {
+    --band-message: 18%;
+    --band-graph: 9%;
   }
 
   .lanes {
@@ -876,21 +928,21 @@
     align-items: center;
     position: relative;
     height: 30px;
-    background: var(--tint);
+    background: color-mix(in srgb, var(--lane) var(--band-message), var(--surface));
     font-size: 13px;
   }
 
-  .trait {
+  /* Bande dans la colonne du graphe : du centre du nœud au bord droit, sous les lanes et le nœud. */
+  .band-graph {
     position: absolute;
-    inset: 0 auto 0 0;
-    width: 3px;
-    background: var(--lane);
-    /* Lueur du Halo (`none` hors du thème sombre ou Halo décoché). */
-    color: var(--lane);
-    box-shadow: var(--halo-row);
+    top: 2px;
+    right: 0;
+    height: 30px;
+    background: color-mix(in srgb, var(--lane) var(--band-graph), var(--surface));
+    pointer-events: none;
   }
 
-  .band > span:not(.trait) {
+  .band > span {
     padding-left: 10px;
   }
 
@@ -947,7 +999,8 @@
   }
 
   /* Le fond du cadre passe sous la bande : elle ne le recouvre pas de sa teinte (la sélection l'emporte sur un résultat de recherche). */
-  .band:has(.summary[aria-current="true"]) {
+  .band:has(.summary[aria-current="true"]),
+  .row:has(.summary[aria-current="true"]) .band-graph {
     background: transparent;
   }
 
@@ -958,16 +1011,6 @@
     align-items: center;
     min-width: 0;
     padding-left: 8px;
-  }
-
-  /* Lueur du Halo de la colonne des refs, sous les étiquettes (`none` hors du thème sombre ou Halo décoché). */
-  .refs::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    color: var(--lane);
-    box-shadow: var(--halo-refs);
-    pointer-events: none;
   }
 
   /* Étiquette prioritaire et « +n » : la cellule se rétrécit, le nom de l'étiquette est coupé en fin par « … ». */
@@ -1016,6 +1059,9 @@
     flex: 1 0 8px;
     height: 1px;
     background: var(--border-strong);
+    /* Lueur du Halo de la colonne des refs, en lumière extérieure le long du fil (`none` hors du thème sombre ou Halo décoché). */
+    color: var(--lane);
+    box-shadow: var(--halo-refs);
   }
 
   .wire-line {

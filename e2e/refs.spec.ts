@@ -19,11 +19,11 @@ test.use({ timezoneId: "UTC" });
 async function openRefs(page: Page) {
   ws.rememberRecent([ws.repo("refs")]);
   await page.goto(ws.url);
-  await expect(page.locator('[role="listitem"]:has([data-trait])')).toHaveCount(13);
+  await expect(page.locator('[role="listitem"]:has([data-band])')).toHaveCount(13);
 }
 
 const row = (page: Page, summary: string) =>
-  page.locator('[role="listitem"]:has([data-trait])').filter({ hasText: summary });
+  page.locator('[role="listitem"]:has([data-band])').filter({ hasText: summary });
 const sidebar = (page: Page) => page.getByRole("navigation", { name: "Branches" });
 const panel = (page: Page) => page.getByRole("region", { name: "Commit detail" });
 
@@ -103,19 +103,24 @@ test("explorer-l-historique CA-30 : le nœud du stash est un carré plein à ic�
   expect(box!.height).toBe(24);
   const style = await node.evaluate((el) => {
     const s = getComputedStyle(el);
-    const trait = el.closest("[role=listitem]")!.querySelector("[data-trait]")!;
+    // Couleur de la lane de la ligne, lue par un élément témoin.
+    const probe = document.createElement("span");
+    probe.style.color = "var(--lane)";
+    el.closest("[role=listitem]")!.append(probe);
+    const lane = getComputedStyle(probe).color;
+    probe.remove();
     return {
       radius: s.borderTopLeftRadius,
       border: s.borderTopStyle,
       width: s.borderTopWidth,
       color: s.borderTopColor,
-      trait: getComputedStyle(trait).backgroundColor,
+      lane,
     };
   });
   expect(style.radius).toBe("5px");
   expect(style.border).toBe("solid");
   expect(style.width).toBe("2px");
-  expect(style.color).toBe(style.trait);
+  expect(style.color).toBe(style.lane);
   // Un commit sans stash : cercle aux initiales, sans icône.
   const other = row(page, "Signed work").locator("[data-node]");
   await expect(other).not.toHaveText("");

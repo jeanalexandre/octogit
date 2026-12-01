@@ -32,7 +32,7 @@ function splitLayers(value: string): string[] {
   return out;
 }
 
-const NEW_TOKENS = ["--halo-node", "--halo-row", "--halo-refs", "--halo-frame"];
+const NEW_TOKENS = ["--halo-node", "--halo-refs", "--halo-frame"];
 const ALL_TOKENS = ["--halo-lane", "--halo-brand", "--halo-danger", "--halo-focus", ...NEW_TOKENS];
 
 describe("Halo tokens (choisir-l-apparence CA-8, explorer-l-historique CA-41)", () => {
@@ -55,7 +55,13 @@ describe("Halo tokens (choisir-l-apparence CA-8, explorer-l-historique CA-41)", 
 
   it("brand, danger, focus and node glows: 8 px blur, 60 % at the edge, no spread (CA-17, CA-24, CA-25)", () => {
     const on = haloBlock(':root[data-halo="on"][data-theme="dark"]');
-    for (const t of ["--halo-brand", "--halo-danger", "--halo-focus", "--halo-node"]) {
+    for (const t of [
+      "--halo-brand",
+      "--halo-danger",
+      "--halo-focus",
+      "--halo-node",
+      "--halo-refs",
+    ]) {
       const layers = splitLayers(on[t]);
       expect(layers, t).toHaveLength(2);
       for (const l of layers) expect(l, t).toMatch(/^0 0 8px (?!\d)/);
@@ -93,6 +99,7 @@ describe("Halo tokens (choisir-l-apparence CA-8, explorer-l-historique CA-41)", 
       "--halo-danger",
       "--halo-focus",
       "--halo-node",
+      "--halo-refs",
     ]) {
       expect(on[t], t).not.toMatch(/inset/);
       expect(on[t], t).not.toMatch(/0 0 \d+px \d+px/);
@@ -120,12 +127,21 @@ describe("Halo on graph elements (explorer-l-historique CA-41)", () => {
     expect(node).toMatch(/box-shadow:\s*var\(--halo-node\)/);
   });
 
-  it("commit lines use --halo-row", () => {
-    expect(graph).toMatch(/\.trait\s*\{[^}]*box-shadow:\s*var\(--halo-row\)/);
+  it("the line band and the hovered line carry no glow, no frame (CA-50)", () => {
+    expect(graph).not.toMatch(/--halo-row/);
+    expect(graph).not.toMatch(/\.trait\b/);
+    for (const selector of [".band", ".band-graph", ".row:hover"]) {
+      const body = graph.match(
+        new RegExp(`${selector.replace(".", "\\.")}[^{}]*\\{([^}]*)\\}`),
+      )?.[1];
+      expect(body, selector).toBeDefined();
+      expect(body, selector).not.toMatch(/box-shadow|outline|border|filter/);
+    }
   });
 
-  it("refs column uses --halo-refs", () => {
-    expect(graph).toMatch(/\.refs::before\s*\{[^}]*box-shadow:\s*var\(--halo-refs\)/);
+  it("the refs column links (the wire to the node) use --halo-refs, outside only", () => {
+    expect(graph).toMatch(/\.wire\s*\{[^}]*box-shadow:\s*var\(--halo-refs\)/);
+    expect(graph).not.toMatch(/\.refs::before/);
   });
 
   it("selection frame uses --halo-frame", () => {

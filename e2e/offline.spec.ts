@@ -37,7 +37,7 @@ for (const size of [
     await toasts.first().getByRole("button", { name: "Details" }).click();
     await expect(toasts.first().locator("pre")).toContainText("Could not resolve hostname");
     // Le graphe reste consultable : les commits sont là et une ligne se sélectionne.
-    const rows = page.locator('[role="listitem"]:has([data-trait])');
+    const rows = page.locator('[role="listitem"]:has([data-band])');
     await expect(rows.first()).toBeVisible();
     await rows.first().click();
     await expect(indicator).toHaveText("offline");
@@ -100,7 +100,7 @@ test("explorer-l-historique CA-43 : un refus d'authentification n'est pas une co
   const heads = ws.localHeads(repo);
   const status = ws.git(repo, "status", "--porcelain=v2");
   await page.goto(ws.urlWith({ fake_ssh_mode: "denied", fetch_interval_ms: "500" }));
-  await expect(page.locator('[role="listitem"]:has([data-trait])').first()).toBeVisible();
+  await expect(page.locator('[role="listitem"]:has([data-band])').first()).toBeVisible();
   const toasts = page.getByRole("list", { name: "Notifications" }).getByRole("listitem");
   await expect(toasts).toHaveCount(1);
   await expect(toasts.first()).toContainText(

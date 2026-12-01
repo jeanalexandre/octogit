@@ -312,7 +312,7 @@ async function openRefs(page: Page, colorScheme: "dark" | "light" = "dark") {
   await page.emulateMedia({ colorScheme });
   ws.rememberRecent([ws.repo("refs")]);
   await page.goto(ws.url);
-  await expect(page.locator('[role="listitem"]:has([data-trait])')).toHaveCount(13);
+  await expect(page.locator('[role="listitem"]:has([data-band])')).toHaveCount(13);
 }
 
 for (const size of sizes) {
@@ -588,7 +588,7 @@ test("choisir-l-apparence CA-11 : Kraken et Halo décoché choisis dans History 
   await kraken();
 });
 
-test("explorer-l-historique CA-41 / choisir-l-apparence CA-8 : lanes, nœuds (commit, WIP, stash), lignes, colonne des refs, cadre et trait WIP ont une lueur en sombre avec Halo, aucune Halo décoché ni en clair", async ({
+test("explorer-l-historique CA-41 / CA-50 / choisir-l-apparence CA-8 : lanes, nœuds (commit, WIP, stash), fil de la colonne des refs, cadre et trait WIP ont une lueur en sombre avec Halo, aucune Halo décoché ni en clair ; la bande et la ligne survolée n'en ont jamais", async ({
   page,
 }) => {
   const repo = ws.repo("refs");
@@ -601,17 +601,21 @@ test("explorer-l-historique CA-41 / choisir-l-apparence CA-8 : lanes, nœuds (co
         const el = document.querySelector(selector);
         if (!el) return `missing ${selector}`;
         const style = getComputedStyle(el, pseudo);
-        return pseudo || selector.includes("[data-trait]") || selector.includes("[data-frame]")
+        return pseudo || selector.includes("[data-wire]") || selector.includes("[data-frame]")
           ? style.boxShadow
           : style.filter;
       };
+      const bandShadows = [
+        ...document.querySelectorAll("[data-band], [data-band-graph]"),
+        ...document.querySelectorAll(".row"),
+      ].map((el) => getComputedStyle(el).boxShadow);
       return {
+        bandShadows,
         lane: one("[data-lanes] path"),
         commitNode: one('[data-node]:not([data-wip]):not([data-shape="square"])', "::after"),
         wipNode: one("[data-node][data-wip]", "::after"),
         stashNode: one('[data-node][data-shape="square"]', "::after"),
-        commitLine: one("[data-trait]"),
-        refsColumn: one("[data-refs]", "::before"),
+        refsColumn: one("[data-wire]"),
         frame: one("[data-frame]"),
         wipLink: one(".wip-link-line"),
       };
@@ -629,7 +633,10 @@ test("explorer-l-historique CA-41 / choisir-l-apparence CA-8 : lanes, nœuds (co
     await expect(page.locator("[data-node][data-wip]")).toBeVisible();
     await expect(page.locator("[data-frame]")).toHaveCount(1);
     await expect(page.locator(".wip-link-line")).toHaveCount(1);
-    const seen = await glows();
+    const { bandShadows, ...seen } = await glows();
+    // La bande et les lignes (survolées ou non) ne portent jamais de lueur, Halo coché compris.
+    expect(bandShadows.length).toBeGreaterThan(0);
+    for (const shadow of bandShadows) expect(shadow, `bande (${theme}, Halo ${halo})`).toBe("none");
     for (const [name, value] of Object.entries(seen)) {
       expect(value, `${name} (${theme}, Halo ${halo})`).not.toMatch(/^missing/);
       if (glowing) expect(value, `${name} (${theme}, Halo ${halo})`).not.toBe("none");

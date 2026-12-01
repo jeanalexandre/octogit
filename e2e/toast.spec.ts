@@ -29,7 +29,7 @@ for (const size of sizes) {
     ws.rememberRecent([repo]);
     await page.goto(ws.urlWithFetchInterval(3_600_000));
     await expect(page.getByRole("status")).toHaveText(/^fetched just now$/);
-    const graph = page.locator('[role="listitem"]:has([data-trait])').first();
+    const graph = page.locator('[role="listitem"]:has([data-band])').first();
     const before = await graph.boundingBox();
 
     await fetchAll(page).click();

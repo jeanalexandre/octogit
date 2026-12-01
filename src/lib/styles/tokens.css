@@ -117,7 +117,6 @@
   --halo-danger: none;
   --halo-focus: none;
   --halo-node: none;
-  --halo-row: none;
   --halo-refs: none;
   --halo-frame: none;
 }
@@ -140,7 +139,6 @@
   --halo-danger: 0 0 8px var(--danger), 0 0 8px color-mix(in srgb, var(--danger) 40%, transparent);
   --halo-focus: 0 0 8px var(--focus), 0 0 8px color-mix(in srgb, var(--focus) 40%, transparent);
   --halo-node: 0 0 8px currentColor, 0 0 8px color-mix(in srgb, currentColor 40%, transparent);
-  --halo-row: 0 0 6px currentColor;
-  --halo-refs: inset 0 0 8px color-mix(in srgb, currentColor 35%, transparent);
+  --halo-refs: 0 0 8px currentColor, 0 0 8px color-mix(in srgb, currentColor 40%, transparent);
   --halo-frame: 0 0 8px var(--focus);
 }

@@ -21,6 +21,10 @@ Remplacer le trait ouvrant de chaque ligne du graphe par une bande teintée qui 
 ### Fiche (01/12/2026)
 1. Rappel de la branche : quelles refs comptent quand le commit atteint en remontant les premiers parents en porte plusieurs, ou seulement une distante ou un tag : réponse a (décision de l'humain, 01/12/2026) : la branche locale la plus prioritaire selon `labelsByCommit` (courante, puis locale), puis une distante seule si aucune locale ; jamais un tag
 
+### Après la revue 1
+- Mineur 1 (coût linéaire de `recallFor` par survol) : pris en compte (pour information), rien d'obligatoire.
+- Point « à décider » CA-41 (la spec cite encore « les lignes de commit » parmi les éléments qui portent la lueur Halo, alors que la bande et la ligne n'en portent plus ; la lueur de la colonne des refs est sur le fil `wire`) : en attente de l'humain, amendement de spec éventuel via `/ksm:plan`. La story continue sans lui.
+
 ## Outillage
 - Tests ciblés : Vitest `pnpm test:js <fichier> [-t <nom>]` (= `vitest run --reporter=dot`) ; Playwright `pnpm e2e <fichier> [-g <nom>]` (lit `.env.local`) ; Rust `pnpm test:rs -p <crate> [<filtre>]` (= `cargo test -q`), seulement si un champ est ajouté côté Rust
 - Environnement local : `pnpm dev:web` (interface sur `http://localhost:1420`, ou `OCTOGIT_PORT` de `.env.local`)
@@ -61,6 +65,12 @@ Remplacer le trait ouvrant de chaque ligne du graphe par une bande teintée qui 
 - `README.md`, ligne ~54 (« Halo ») : « les lignes de commit (trait de couleur de la lane) » devient faux avec la disparition du trait ; à mettre en cohérence avec ce que S-93 aura écrit (sans trancher S-93.1). Ligne ~53 (description du graphe) : ajouter la bande depuis le centre du nœud, son renforcement au survol et le rappel translucide de la branche.
 - Rattrapage : aucun écart constaté ; `.env.example` : aucune (variables inchangées).
 
+## Worktree
+- Chemin : /Users/jaja/Dev/Perso/octogit-wt/S-94
+- Branche : story/S-94, base : main (a4a79a8)
+- Fichier d'environnement local : .env.local (créneau 1 : OCTOGIT_PORT=1421, OCTOGIT_DATA_DIR=/Users/jaja/Dev/Perso/octogit-wt/S-94/.dev-data/slot-1)
+- Commandes : `pnpm --dir <chemin> <script>`, `git -C <chemin> …`, jamais `cd`.
+
 ## Terminé quand
 - [ ] À chaque passage de `dev` : `pnpm test`, `pnpm lint:rs`, `pnpm lint`, `pnpm format:check`, `pnpm tauri build`, plus les e2e liés au diff par « Tests ciblés » (`pnpm e2e e2e/graph.spec.ts`, `e2e/refs-column.spec.ts`, `e2e/contrast.spec.ts`, `e2e/appearance.spec.ts`, `e2e/graph-arrows.spec.ts`, `e2e/wip-node.spec.ts`, `e2e/keyboard.spec.ts`, et chaque spec dont le repère `[data-trait]` a été remplacé)
 - [ ] Avant le commit, une fois, par l'agent story-runner : `pnpm e2e` ; `pnpm audit:deps` seulement si `pnpm-lock.yaml` ou `Cargo.lock` a changé depuis la Référence
@@ -68,7 +78,10 @@ Remplacer le trait ouvrant de chaque ligne du graphe par une bande teintée qui 
 - [ ] Verdict du reviewer : **validé**
 
 ## Journal
-- Référence : `<commit>`
+- Référence : `a4a79a8` (merge-base main, calculée dans le worktree)
 
 | # | Agent | Résultat | Verdict |
 |---|---|---|---|
+| 1 | dev (passage 1) | terminé ; vérifications vertes (hors `tokens.test.ts` connu) ; pas de champ ajouté à `CommitView` (chaîne des premiers parents déduite des `edges`) ; fixture `recall` ajoutée | — |
+| 2 | reviewer (revue 1) | `stories/S-94-revue-1.md` : 1 mineur, 1 point à décider (CA-41) | validé |
+| 3 | run de fin | `pnpm e2e` complet : vert (745 tests, code de sortie 0) ; `pnpm audit:deps` non lancé (aucun fichier de verrouillage modifié) | — |

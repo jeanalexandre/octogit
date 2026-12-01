@@ -25,7 +25,13 @@
     onclick,
     input = null,
     flow = false,
+    recall = false,
   }: {
+    /**
+     * Rappel de la branche de la lane sur une ligne sans étiquette : contour translucide de la lane, sans fond,
+     * nom seul, même troncature. Pas une ref : aucun geste (ni clic, ni double-clic, ni clic droit), aucune icône.
+     */
+    recall?: boolean;
     /** Saisie en ligne dans le flux (ligne de `BranchSidebar`) au lieu de flotter par-dessus le graphe. */
     flow?: boolean;
     /** Clic simple sur l'étiquette (pas ceux d'un double-clic) : rappel avec le nom de sa ref. */
@@ -119,6 +125,10 @@
       <span class="message" id="inline-input-message" role="alert">{input.message}</span>
     {/if}
   </span>
+{:else if recall}
+  <span class="ref recall" data-ref-recall title={name} style="--lane: var(--lane-{color + 1})"
+    ><span class="name">{name}</span></span
+  >
 {:else}
   <!-- Les gestes sont ceux d'une ref, rappelés par ref ; le focus clavier est porté par la cellule des refs. -->
   <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
@@ -310,6 +320,13 @@
     border: 1px solid var(--border-strong);
     background: var(--surface);
     color: var(--ink);
+  }
+
+  /* Rappel de la branche : contour de la lane à 50 %, sans remplissage, nom en `muted` (contraste tenu sur le fond de la ligne). */
+  .recall {
+    border: 1.5px solid color-mix(in srgb, var(--lane) 50%, transparent);
+    background: transparent;
+    color: var(--muted);
   }
 
   /* Contour plein et discret : ni les pointillés de la distante, ni le trait marqué du tag. */

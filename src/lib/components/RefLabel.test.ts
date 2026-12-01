@@ -29,6 +29,38 @@ describe("RefLabel click", () => {
   });
 });
 
+describe("RefLabel recall", () => {
+  it("explorer-l-historique CA-51: the recall shows the name only, answers no gesture and is no ref", async () => {
+    const onclick = vi.fn();
+    const ondblclick = vi.fn();
+    const oncontextmenu = vi.fn();
+    const { container } = render(RefLabel, {
+      name: "feature/graph",
+      variant: "synced" as const,
+      recall: true,
+      color: 2,
+      onclick,
+      ondblclick,
+      oncontextmenu,
+    });
+    const label = container.querySelector("[data-ref-recall]") as HTMLElement;
+    expect(label).toHaveTextContent("feature/graph");
+    expect(label.title).toBe("feature/graph");
+    expect(label.style.getPropertyValue("--lane")).toBe("var(--lane-3)");
+    expect(container.querySelector("[data-ref]")).toBeNull();
+    expect(container.querySelector("button, [data-icon]")).toBeNull();
+    // Même boîte et même nom coupé en fin que les autres étiquettes (classes `ref` et `name`).
+    expect(label.classList.contains("ref")).toBe(true);
+    expect(label.querySelector(".name")).toHaveTextContent("feature/graph");
+    await fireEvent.click(label);
+    await fireEvent.dblClick(label);
+    await fireEvent.contextMenu(label);
+    expect(onclick).not.toHaveBeenCalled();
+    expect(ondblclick).not.toHaveBeenCalled();
+    expect(oncontextmenu).not.toHaveBeenCalled();
+  });
+});
+
 describe("RefLabel inline input", () => {
   it("gerer-les-branches CA-8: the inline input takes the place of the label, with the focus", () => {
     const { container } = render(RefLabel, inline());

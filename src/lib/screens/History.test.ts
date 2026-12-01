@@ -554,12 +554,16 @@ describe("History", () => {
     expect(screen.getAllByRole("listitem")).toHaveLength(3);
   });
 
-  it("explorer-l-historique CA-9: each row is tinted with its lane colour, opened by a trait of it", () => {
+  it("explorer-l-historique CA-9: each row has a band in its lane colour, from its node, and no leading trait", () => {
     render(History, props());
     const rows = screen.getAllByRole("listitem");
     const lane = (row: HTMLElement) => row.style.getPropertyValue("--lane");
     expect(rows.map(lane)).toEqual(["var(--lane-1)", "var(--lane-1)", "var(--lane-2)"]);
-    for (const row of rows) expect(row.querySelector("[data-trait]")).not.toBeNull();
+    for (const row of rows) {
+      expect(row.querySelector("[data-band]")).not.toBeNull();
+      expect(row.querySelector("[data-band-graph]")).not.toBeNull();
+      expect(row.querySelector("[data-trait]")).toBeNull();
+    }
     // Deux branches voisines (« Main work » lane 0, « Add profiles » lane 1) : deux couleurs.
     expect(lane(rows[1])).not.toBe(lane(rows[2]));
     // Le tronçon de lane de chaque trait du graphe prend la couleur de sa lane.

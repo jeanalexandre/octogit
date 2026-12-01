@@ -27,7 +27,7 @@ for (const size of sizes) {
     ws.pushBranchFromOther(repo, "fresh");
     await page.goto(ws.url);
     // Le graphe est affiché ; la branche arrive d'elle-même avec le fetch d'ouverture.
-    await expect(page.locator('[role="listitem"]:has([data-trait])').first()).toBeVisible();
+    await expect(page.locator('[role="listitem"]:has([data-band])').first()).toBeVisible();
     const label = labelOf(page, "origin/fresh");
     await expect(label).toHaveCount(1);
     await expect(label).toHaveAttribute("data-variant", "remote");

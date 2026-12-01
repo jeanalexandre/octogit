@@ -12,7 +12,7 @@ const sizes = [
   { width: 1920, height: 1080 },
 ];
 
-const rows = (page: Page) => page.locator('[role="listitem"]:has([data-trait])');
+const rows = (page: Page) => page.locator('[role="listitem"]:has([data-band])');
 const row = (page: Page, summary: string) => rows(page).filter({ hasText: summary });
 const commitButton = (page: Page, summary: string) =>
   row(page, summary).getByRole("button", { name: new RegExp(summary) });

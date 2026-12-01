@@ -102,7 +102,7 @@ async function openHistory(page: Page, appearance: Appearance) {
   ws.rememberAppearance(appearance);
   ws.rememberRecent([ws.repo("refs")]);
   await page.goto(ws.url);
-  await expect(page.locator('[role="listitem"]:has([data-trait])')).toHaveCount(13);
+  await expect(page.locator('[role="listitem"]:has([data-band])')).toHaveCount(13);
   await expect
     .poll(() => page.evaluate(() => document.documentElement.dataset.palette))
     .toBe(appearance.palette);
@@ -139,7 +139,7 @@ for (const appearance of APPEARANCES) {
     await page.setViewportSize({ width: 1500, height: 900 });
     await openHistory(page, appearance);
 
-    const summary = page.locator('[role="listitem"]:has([data-trait]) .summary').first();
+    const summary = page.locator('[role="listitem"]:has([data-band]) .summary').first();
     await summary.click();
     await expect(summary).toHaveAttribute("aria-current", "true");
     const band = page.locator(".band:has(.summary[aria-current='true'])");
@@ -166,6 +166,24 @@ for (const appearance of APPEARANCES) {
     await expect(summary).toBeFocused();
     expect(await focusRingProblem(page)).toBeNull();
     expect(await contrast(summary, "focus-ring"), "focus").toBeGreaterThanOrEqual(AA_GRAPHIC);
+  });
+
+  test(`explorer-l-historique CA-51 : le nom de l'étiquette de rappel (muted) tient 4,5:1 sur son fond en ${name(appearance)}`, async ({
+    page,
+  }) => {
+    ws.rememberAppearance(appearance);
+    ws.rememberRecent([ws.repo("recall")]);
+    await page.goto(ws.url);
+    await expect(page.locator('[role="listitem"]:has([data-band])')).toHaveCount(9);
+    await page
+      .locator('[role="listitem"]:has([data-band])')
+      .filter({ hasText: "Add profiles" })
+      .hover();
+    const recall = page.locator("[data-ref-recall]");
+    await expect(recall).toHaveText("feature/profiles");
+    expect(await contrast(recall, "text"), "rappel de la branche (muted)").toBeGreaterThanOrEqual(
+      AA_TEXT,
+    );
   });
 
   test(`choisir-l-apparence CA-13 : ConflictResolver et un dialogue en ${name(appearance)} tiennent AA sur leur fond réel`, async ({

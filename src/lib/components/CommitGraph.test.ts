@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/svelte";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RefView } from "../bindings";
 import CommitGraph from "./CommitGraph.svelte";
 
@@ -340,12 +340,187 @@ describe("CommitGraph WIP lane", () => {
 
   it("explorer-l-historique CA-54: the width does not move when the WIP appears, a double-click recomputes it with the WIP lane", async () => {
     const { rerender } = renderLanes(null);
-    const separator = () => document.querySelector("[role=separator]")!;
+    const separator = () => document.querySelector('[role=separator][aria-label="Resize graph"]')!;
     expect(separator().getAttribute("aria-valuenow")).toBe("84");
     await rerender({ wip: { count: 1 } });
     expect(separator().getAttribute("aria-valuenow")).toBe("84");
     await fireEvent.dblClick(separator());
     expect(separator().getAttribute("aria-valuenow")).toBe("110");
+  });
+});
+
+describe("CommitGraph resizable columns", () => {
+  type Id = "refs" | "author" | "date" | "sha";
+  const FALLBACK: Record<Id, number> = { refs: 100, author: 60, date: 44, sha: 40 };
+  let rowsWidth = 0;
+
+  beforeEach(() => {
+    rowsWidth = 0;
+    vi.spyOn(Element.prototype, "clientWidth", "get").mockImplementation(function (this: Element) {
+      return this.classList.contains("rows") ? rowsWidth : 0;
+    });
+    HTMLElement.prototype.setPointerCapture = vi.fn();
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  const handle = (id: Id) =>
+    document.querySelector<HTMLElement>(`[role=separator][data-column=${id}]`)!;
+  const splitter = () =>
+    document.querySelector<HTMLElement>("[role=separator]:not([data-column])")!;
+  const width = (id: Id) => Number(handle(id).getAttribute("aria-valuenow"));
+  const widths = () => ({
+    refs: width("refs"),
+    author: width("author"),
+    date: width("date"),
+    sha: width("sha"),
+  });
+  const pointer = (el: Element, type: string, clientX: number) =>
+    fireEvent(el, new MouseEvent(type, { clientX, button: 0, bubbles: true }));
+  async function drag(id: Id, from: number, to: number) {
+    await pointer(handle(id), "pointerdown", from);
+    await pointer(handle(id), "pointermove", to);
+    await pointer(handle(id), "pointerup", to);
+  }
+
+  function renderWidths(
+    columnWidths: Partial<Record<Id, number>> = {},
+    extra: Record<string, unknown> = {},
+  ) {
+    const oncolumnwidth = vi.fn();
+    const onwidth = vi.fn();
+    const view = render(CommitGraph, {
+      commits: [{ ...commit("a", "One"), lane: 4 }],
+      refs: [],
+      selected: null,
+      hiddenColumns: [],
+      columnWidths,
+      oncolumnwidth,
+      onwidth,
+      onselect: vi.fn(),
+      onhidecolumns: vi.fn(),
+      ...extra,
+    });
+    return { ...view, oncolumnwidth, onwidth };
+  }
+
+  it("organiser-l-espace CA-19: dragging the right edge of a header sets its width alone, written once at the end of the gesture", async () => {
+    rowsWidth = 1400;
+    const { oncolumnwidth } = renderWidths();
+    const before = widths();
+    const graph = splitter().getAttribute("aria-valuenow");
+    await pointer(handle("author"), "pointerdown", 500);
+    await pointer(handle("author"), "pointermove", 520);
+    await pointer(handle("author"), "pointermove", 540);
+    expect(width("author")).toBe(200);
+    expect(oncolumnwidth).not.toHaveBeenCalled();
+    await pointer(handle("author"), "pointerup", 540);
+    expect(widths()).toEqual({ ...before, author: 200 });
+    expect(splitter().getAttribute("aria-valuenow")).toBe(graph);
+    expect(oncolumnwidth).toHaveBeenCalledTimes(1);
+    expect(oncolumnwidth).toHaveBeenCalledWith({ author: 200 });
+    expect(document.querySelector<HTMLElement>(".graph")!.getAttribute("style")).toContain("200px");
+  });
+
+  it("organiser-l-espace CA-19: a gesture that moves nothing writes nothing, and a width set before is shown", async () => {
+    rowsWidth = 1400;
+    const { oncolumnwidth } = renderWidths({ refs: 260, sha: 90 });
+    expect(widths()).toEqual({ refs: 260, author: 160, date: 110, sha: 90 });
+    await drag("date", 300, 300);
+    expect(oncolumnwidth).not.toHaveBeenCalled();
+  });
+
+  it("organiser-l-espace CA-17: the grid exposes the real refs column width, which the inline message follows", () => {
+    rowsWidth = 1400;
+    renderWidths({ refs: 260 });
+    expect(
+      document.querySelector<HTMLElement>(".graph")!.style.getPropertyValue("--refs-width"),
+    ).toBe("260px");
+  });
+
+  it("organiser-l-espace CA-20: double-click on the right edge goes back to the default and clears the stored width", async () => {
+    rowsWidth = 1400;
+    const { oncolumnwidth } = renderWidths({ refs: 260, author: 220, date: 150, sha: 100 });
+    expect(width("refs")).toBe(260);
+    await fireEvent.dblClick(handle("refs"));
+    expect(width("refs")).toBe(180);
+    expect(oncolumnwidth).toHaveBeenLastCalledWith({ author: 220, date: 150, sha: 100 });
+    await fireEvent.dblClick(handle("author"));
+    await fireEvent.dblClick(handle("date"));
+    await fireEvent.dblClick(handle("sha"));
+    expect(widths()).toEqual({ refs: 180, author: 160, date: 110, sha: 76 });
+    expect(oncolumnwidth).toHaveBeenLastCalledWith({});
+  });
+
+  it("organiser-l-espace CA-21: dragging left stops at the whole title, the fallback width without measure", async () => {
+    rowsWidth = 1400;
+    renderWidths();
+    for (const id of ["refs", "author", "date", "sha"] as const) {
+      await drag(id, 900, 0);
+      expect(width(id)).toBe(FALLBACK[id]);
+      expect(handle(id).getAttribute("aria-valuemin")).toBe(String(FALLBACK[id]));
+    }
+  });
+
+  it("organiser-l-espace CA-21: dragging right stops when the message reaches 200 px, graph included", async () => {
+    rowsWidth = 1000;
+    renderWidths();
+    const graph = Number(splitter().getAttribute("aria-valuenow"));
+    const others = width("author") + width("date") + width("sha");
+    await drag("refs", 0, 5000);
+    expect(width("refs")).toBe(1000 - graph - 200 - others);
+    expect(handle("refs").getAttribute("aria-valuemax")).toBe(String(width("refs")));
+  });
+
+  it("organiser-l-espace CA-21: the arrows move a column by 10 px within the same bounds", async () => {
+    rowsWidth = 1400;
+    const { oncolumnwidth } = renderWidths();
+    await fireEvent.keyDown(handle("date"), { key: "ArrowRight" });
+    expect(width("date")).toBe(120);
+    expect(oncolumnwidth).toHaveBeenLastCalledWith({ date: 120 });
+    for (let i = 0; i < 20; i++) await fireEvent.keyDown(handle("date"), { key: "ArrowLeft" });
+    expect(width("date")).toBe(FALLBACK.date);
+  });
+
+  it("organiser-l-espace CA-23: a narrow zone shrinks the four columns together, none under its title, and writes nothing", async () => {
+    rowsWidth = 1000;
+    const { oncolumnwidth } = renderWidths({ refs: 300, author: 300, date: 300, sha: 300 });
+    const graph = Number(splitter().getAttribute("aria-valuenow"));
+    const shown = widths();
+    const total = shown.refs + shown.author + shown.date + shown.sha;
+    expect(total).toBe(1000 - graph - 200);
+    for (const id of ["refs", "author", "date", "sha"] as const) {
+      expect(shown[id]).toBeLessThan(300);
+      expect(shown[id]).toBeGreaterThanOrEqual(FALLBACK[id]);
+    }
+    expect(oncolumnwidth).not.toHaveBeenCalled();
+  });
+
+  it("organiser-l-espace CA-23: a hidden column does not count, and keeps its set width when shown again", async () => {
+    rowsWidth = 900;
+    const { rerender } = renderWidths({ author: 300 }, { hiddenColumns: ["author"] });
+    expect(document.querySelector("[data-column=author]")).toBeNull();
+    expect(width("refs")).toBe(180);
+    expect(width("date")).toBe(110);
+    expect(width("sha")).toBe(76);
+    await rerender({ hiddenColumns: [] });
+    expect(width("author")).toBeGreaterThan(160);
+  });
+
+  it("organiser-l-espace CA-13: the graph splitter keeps 200 px for the message and never goes under 64 px", async () => {
+    rowsWidth = 800;
+    const { onwidth } = renderWidths({}, { commits: [{ ...commit("a", "One"), lane: 20 }] });
+    for (let i = 0; i < 30; i++) await fireEvent.keyDown(splitter(), { key: "ArrowLeft" });
+    expect(splitter().getAttribute("aria-valuenow")).toBe("64");
+    for (let i = 0; i < 30; i++) await fireEvent.keyDown(splitter(), { key: "ArrowRight" });
+    const graph = Number(splitter().getAttribute("aria-valuenow"));
+    const minColumns = FALLBACK.refs + FALLBACK.author + FALLBACK.date + FALLBACK.sha;
+    expect(graph).toBe(800 - 200 - minColumns);
+    expect(splitter().getAttribute("aria-valuemax")).toBe(String(graph));
+    expect(onwidth).toHaveBeenLastCalledWith(graph);
+    await pointer(splitter(), "pointerdown", 0);
+    await pointer(splitter(), "pointermove", 5000);
+    await pointer(splitter(), "pointerup", 5000);
+    expect(Number(splitter().getAttribute("aria-valuenow"))).toBe(graph);
   });
 });
 

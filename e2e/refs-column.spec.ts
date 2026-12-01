@@ -36,7 +36,16 @@ for (const size of sizes) {
     const sso = row(page, "Single sign-on");
     const cell = sso.locator("[data-refs]");
     const box = await cell.boundingBox();
-    expect(box!.width).toBe(180);
+    if (size.width >= 1500) {
+      expect(box!.width).toBe(180);
+    } else {
+      // À 1280 px, avec BranchSidebar et le panneau de droite, les quatre colonnes par défaut ne laissent pas
+      // 200 px au message : elles rétrécissent ensemble (CA-23), la colonne des refs un peu sous 180 px.
+      expect(box!.width).toBeLessThan(180);
+      const head = page.getByRole("group", { name: "Column headers" });
+      const message = await head.getByText("Commit message", { exact: true }).boundingBox();
+      expect(Math.round(message!.width)).toBe(200);
+    }
     const name = sso.locator("[data-ref] .name");
     await expect(name).toHaveText(LONG);
     const cut = await name.evaluate((el) => ({
@@ -204,9 +213,11 @@ test("organiser-l-espace CA-18 : l'infobulle du nom d'auteur donne l'adresse, au
     const name = (await author.boundingBox())!;
     const message = (await sso.locator("button").first().boundingBox())!;
     const head = (await page.getByRole("group", { name: "Column headers" }).boundingBox())!;
+    // La cellule de l'en-tête (le bord gauche de la colonne), pas son titre, que sa marge décale de 10 px.
     const authorHeader = (await page
       .getByRole("group", { name: "Column headers" })
       .getByText("Author", { exact: true })
+      .locator("xpath=..")
       .boundingBox())!;
     expect(tip.y + tip.height).toBeLessThanOrEqual(name.y + 1);
     expect(Math.abs(tip.x - authorHeader.x)).toBeLessThanOrEqual(1);

@@ -9,6 +9,7 @@ const commandMock = vi.hoisted(() => {
     getHalo: "off",
     listRecentRepositories: [],
     getHiddenColumns: [],
+    getColumnWidths: [],
     getSectionLayout: {},
     getPanelCollapsed: false,
     getSyncAction: "fetch",

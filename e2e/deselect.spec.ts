@@ -69,10 +69,18 @@ for (const size of sizes) {
     await lone(page, selected(page));
     await expect(panel(page)).toHaveCount(0);
     const after = await measure(page);
-    for (const key of ["graph", "refs", "author", "date", "sha"] as const) {
-      expect(after[key], key).toBe(before[key]);
+    expect(after.graph, "graph").toBe(before.graph);
+    // Les largeurs réglées ne changent pas. Quand le panneau était ouvert et que les colonnes par défaut ne
+    // laissaient pas 200 px au message (1280 px), elles étaient rétrécies ensemble (CA-23) : la place libérée
+    // leur rend d'abord leurs largeurs réglées, jamais moins.
+    const columns = ["refs", "author", "date", "sha"] as const;
+    let regained = 0;
+    for (const key of columns) {
+      if (size.width >= 1500) expect(after[key], key).toBe(before[key]);
+      else expect(after[key]!, key).toBeGreaterThanOrEqual(before[key]!);
+      regained += after[key]! - before[key]!;
     }
-    expect(after.message! - before.message!).toBeCloseTo(340, 0);
+    expect(after.message! - before.message! + regained).toBeCloseTo(340, 0);
     expect(after.zoneRight).toBe(after.window);
 
     await commits(page).filter({ hasText: "Add keep" }).click();
@@ -117,6 +125,9 @@ test("explorer-l-historique CA-48 : un clic simple isolé sur la ligne WIP séle
 test("explorer-l-historique CA-48 : un double-clic sur la ligne ou sur une RefLabel (checkout) laisse la ligne sélectionnée et le panneau affiché", async ({
   page,
 }) => {
+  // Fenêtre où les quatre colonnes gardent leurs largeurs par défaut : le nom de la ref n'est pas coupé, donc
+  // aucune étiquette flottante ne passe par-dessus celle qu'on clique.
+  await page.setViewportSize({ width: 1500, height: 900 });
   await open(page, "refs");
   await commits(page).first().click();
   await expect(selected(page)).toBeVisible();

@@ -14,6 +14,7 @@
     Theme,
     WorkingTreeView,
   } from "../bindings";
+  import type { ColumnWidths } from "../columnWidths";
   import {
     branchNameMessage,
     tagNameMessage,
@@ -61,6 +62,8 @@
     onchoose,
     onclone,
     onhidecolumns,
+    columnWidths = {},
+    oncolumnwidth,
     ontogglefolder,
     onsectionheight,
     onsectiontoggle,
@@ -264,6 +267,10 @@
     /** « Clone… » du `RepoPicker` : ouvre `CloneDialog`. */
     onclone?: () => void;
     onhidecolumns: (columns: Column[]) => void;
+    /** Largeurs réglées des colonnes refs, auteur, date et SHA (pixels), communes à tous les dépôts. */
+    columnWidths?: ColumnWidths;
+    /** Fin d'un réglage d'une de ces largeurs : toutes les largeurs réglées. */
+    oncolumnwidth?: (widths: ColumnWidths) => void;
     /** Clés des dossiers repliés de `BranchSidebar` pour ce dépôt. */
     collapsedFolders?: string[];
     /** Un dossier de `BranchSidebar` se replie ou se déplie : à mémoriser. */
@@ -975,6 +982,8 @@
       savedWidth={graphWidth}
       settled={workingTree !== null}
       onwidth={ongraphwidth}
+      {columnWidths}
+      {oncolumnwidth}
       onselect={select}
       {onhidecolumns}
       {onrefclick}

@@ -1,0 +1,11 @@
+{
+  "version": 6,
+  "hidden_columns": ["date"],
+  "section_heights": { "local": 192 },
+  "collapsed_sections": ["tags"],
+  "panel_collapsed": true,
+  "sync_action": "pull_rebase",
+  "theme": "light",
+  "palette": "kraken",
+  "halo": false
+}

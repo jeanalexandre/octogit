@@ -66,6 +66,9 @@ test("gerer-les-branches CA-1 : un double-clic sur une branche du panneau en fai
 test("gerer-les-branches CA-1 : un double-clic sur la RefLabel d'une branche du graphe la rend courante", async ({
   page,
 }) => {
+  // Fenêtre où les quatre colonnes gardent leurs largeurs par défaut : le nom de la ref n'est pas coupé, donc
+  // aucune étiquette flottante ne passe par-dessus celle qu'on clique.
+  await page.setViewportSize({ width: 1500, height: 900 });
   const repo = ws.repo("refs");
   const before = snapshot(repo);
   await open(page, repo);

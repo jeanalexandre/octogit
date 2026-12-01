@@ -60,7 +60,7 @@
 
   const local = $derived(variant === "synced" || variant === "ahead");
 
-  /** Largeur minimale du champ, en caractères : celle de la colonne des refs (180 px) à peu près. */
+  /** Largeur minimale du champ, en caractères : celle de la colonne des refs par défaut (180 px) à peu près ; la colonne garde sa largeur réglée. */
   const MIN_SIZE = 18;
   // Le champ naît avec son texte de départ ; il vit ensuite de ce qui est tapé.
   let typed = $state(untrack(() => input?.initial ?? ""));
@@ -231,10 +231,10 @@
     color: var(--danger);
     font-size: 12px;
     font-weight: 400;
-    /* Reste dans la colonne des refs (180 px - 8 px de marge) : ne masque pas le nœud de la ligne suivante. */
+    /* Reste dans la colonne des refs (sa largeur réelle, posée par CommitGraph, moins 8 px de marge) : ne masque pas le nœud de la ligne suivante. */
     box-sizing: border-box;
     width: max-content;
-    max-width: 164px;
+    max-width: calc(var(--refs-width, 180px) - 16px);
     white-space: normal;
   }
 

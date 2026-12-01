@@ -140,6 +140,9 @@ test("explorer-l-historique CA-38 : dans SearchBox, ↑ / ↓ ne changent pas la
 test("explorer-l-historique CA-38 : un RefContextMenu ouvert garde ↑ / ↓, la sélection ne change pas", async ({
   page,
 }) => {
+  // Fenêtre où les quatre colonnes gardent leurs largeurs par défaut : le nom de la ref n'est pas coupé, donc
+  // aucune étiquette flottante ne passe par-dessus celle qu'on clique.
+  await page.setViewportSize({ width: 1500, height: 900 });
   await open(page, "branch-delete");
   await commits(page).filter({ hasText: "Add profiles" }).click();
   const before = await selected(page).textContent();

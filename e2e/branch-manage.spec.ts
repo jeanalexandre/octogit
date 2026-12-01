@@ -50,6 +50,9 @@ const menuOf = (page: Page, name: string) => localRow(page, name).click({ button
 test("gerer-les-branches CA-12 : Rename depuis le graphe met le champ à la place de l'étiquette, Entrée renomme, lien de suivi gardé, origin intacte", async ({
   page,
 }) => {
+  // Fenêtre où les quatre colonnes gardent leurs largeurs par défaut : le nom de la ref n'est pas coupé, donc
+  // aucune étiquette flottante ne passe par-dessus celle qu'on clique.
+  await page.setViewportSize({ width: 1500, height: 900 });
   const repo = ws.repo("branch-delete");
   const before = snapshot(repo);
   const commit = ws.git(repo, "rev-parse", "feature/profiles");

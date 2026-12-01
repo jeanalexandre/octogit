@@ -147,7 +147,7 @@ test("choisir-l-apparence CA-10 : le thème choisi est écrit dans preferences.j
 
   await choice(page, "Light").click();
   await expect.poll(() => ws.storedPreferences().theme).toBe("light");
-  expect(ws.storedPreferences().version).toBe(6);
+  expect(ws.storedPreferences().version).toBe(7);
 
   await page.goto(ws.url);
   await expect(choice(page, "Light")).toHaveAttribute("aria-checked", "true");
@@ -515,7 +515,7 @@ test("choisir-l-apparence CA-10 : thème, palette et halo choisis sont écrits d
   await entry(page, "Light").click();
   await expect
     .poll(() => ws.storedPreferences())
-    .toMatchObject({ version: 6, palette: "kraken", halo: false, theme: "light" });
+    .toMatchObject({ version: 7, palette: "kraken", halo: false, theme: "light" });
 
   await page.goto(ws.url);
   await expect(page.getByRole("heading", { name: "my-repo" })).toBeVisible();

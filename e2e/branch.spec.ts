@@ -252,6 +252,8 @@ test("gerer-les-branches CA-11 : Échap ferme la saisie, rien n'est créé, la b
 test("organiser-l-espace CA-17 : un nom plus long que la colonne élargit le champ par-dessus le graphe, la colonne garde 180 px", async ({
   page,
 }) => {
+  // Fenêtre assez large pour que les quatre colonnes gardent leurs largeurs par défaut.
+  await page.setViewportSize({ width: 1920, height: 1080 });
   const repo = ws.repo("refs");
   await open(page, repo);
   await page.getByRole("button", { name: "Branch", exact: true }).click();
@@ -275,4 +277,31 @@ test("organiser-l-espace CA-17 : un nom plus long que la colonne élargit le cha
   // Les autres lignes gardent leur colonne de 180 px.
   const others = await rows(page).first().locator("[data-refs]").boundingBox();
   expect(others!.width).toBe(180);
+});
+
+test("organiser-l-espace CA-17 : colonne des refs réglée à 260 px, un nom plus long élargit le champ par-dessus le graphe, la colonne garde 260 px", async ({
+  page,
+}) => {
+  ws.rememberColumnWidths({ refs: 260 });
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  const repo = ws.repo("refs");
+  await open(page, repo);
+  await page.getByRole("button", { name: "Branch", exact: true }).click();
+  const long = "feature/a-very-long-branch-name-that-goes-well-past-the-refs-column-even-wide";
+  await page.keyboard.type(long);
+
+  const tipRow = row(page, "Signed work");
+  const cell = await tipRow.locator("[data-refs]").boundingBox();
+  const input = await field(page).boundingBox();
+  expect(cell!.width).toBe(260);
+  expect(input!.x + input!.width).toBeGreaterThan(cell!.x + cell!.width);
+  await expect(field(page)).toHaveValue(long);
+  expect(await field(page).evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  const topmost = await page.evaluate(
+    ([x, y]) => document.elementFromPoint(x, y)?.tagName,
+    [input!.x + input!.width - 4, input!.y + input!.height / 2],
+  );
+  expect(topmost).toBe("INPUT");
+  const others = await rows(page).first().locator("[data-refs]").boundingBox();
+  expect(others!.width).toBe(260);
 });

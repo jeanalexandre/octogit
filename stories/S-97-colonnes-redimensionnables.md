@@ -73,6 +73,12 @@ Régler la largeur des colonnes refs, auteur, date et SHA en glissant le bord dr
 - `README.md`, ligne 56 (colonnes auteur, date, SHA et `preferences.json`) : ajouter le réglage des largeurs des colonnes refs, auteur, date et SHA par le bord droit de l'en-tête (double-clic : défaut ; minimum : le titre entier ; message d'au moins 200 px, séparateur du graphe compris ; fenêtre étroite : colonnes rétrécies ensemble sans défilement horizontal), la mémorisation globale dans `preferences.json` (nom du nouveau champ, `version` 7, absent : largeurs par défaut) ; mettre à jour les lignes 58, 66, 76 et 88 si elles décrivent la colonne des refs comme fixe à 180 px (« 180 px par défaut, ou celle réglée »), et la ligne 67 (plancher du graphe) si le plancher du message y change la lecture.
 - Rattrapage : à vérifier pendant l'écriture, la ligne 33 du README cite `repositories.json` « version 6 » et la ligne 65 « version 4 » : confirmer chacune contre `crates/store/src/lib.rs` et corriger si l'une est en retard. `.env.example` : aucune (variables inchangées).
 
+## Worktree
+- Chemin : /Users/jaja/Dev/Perso/octogit-wt/S-97
+- Branche : story/S-97, base : main (9a95e1a)
+- Fichier d'environnement local : .env.local (créneau 1 : OCTOGIT_PORT=1421, OCTOGIT_DATA_DIR=/Users/jaja/Dev/Perso/octogit-wt/S-97/.dev-data/slot-1)
+- Commandes : `pnpm --dir <chemin> <script>`, `git -C <chemin> …`, jamais `cd`.
+
 ## Terminé quand
 - [ ] À chaque passage de `dev` : `pnpm test`, `pnpm lint:rs`, `pnpm lint`, `pnpm format:check`, `pnpm tauri build`, plus les e2e liés au diff par « Tests ciblés » (`pnpm e2e e2e/graph-width.spec.ts`, `e2e/refs-column.spec.ts`, `e2e/refs.spec.ts`, `e2e/graph.spec.ts`, la spec de création de branche, et chaque spec nouvelle ou adaptée)
 - [ ] Avant le commit, une fois, par l'agent story-runner : `pnpm e2e` ; `pnpm audit:deps` seulement si `pnpm-lock.yaml` ou `Cargo.lock` a changé depuis la Référence
@@ -84,3 +90,16 @@ Régler la largeur des colonnes refs, auteur, date et SHA en glissant le bord dr
 
 | # | Agent | Résultat | Verdict |
 |---|---|---|---|
+| 1 | dev | terminé (38 fichiers ; tests, lint, build, e2e liés verts ; README rattrapé : ligne 68 « version 4 » corrigée en 6, ligne 33 déjà juste). Écart métier en attente de l'humain avant revue : à 1280 px (panneau de droite 340 px + BranchSidebar), CA-23 appliqué aux colonnes par défaut, la colonne des refs mesure ~151-157 px au lieu de 180 (CA-14). Tests « rouge non constaté » : `src-tauri` CA-19 et e2e nouveaux. | question |
+
+| 2 | dev | terminé : `RefLabel.svelte` `.message` suit la colonne des refs via `--refs-width` (`max-width: calc(var(--refs-width, 180px) - 16px)`), 3 fichiers ; tests, lint, build, e2e liés (40) verts. Test CA-17 unitaire : rouge non constaté. | terminé |
+| 2 | reviewer | revue 1 (`stories/S-97-revue-1.md`) : tous les critères couverts, aucun bloquant ni mineur ; un point « pour information » (captures non vues, coup d'oeil humain sur le repère de glisser). | validé |
+| 3 | run de fin | `pnpm e2e` complet lancé en arrière-plan (audit des dépendances non lancé : `pnpm-lock.yaml` et `Cargo.lock` inchangés) : résultat : 785 passés (17,4 min), aucun échec. | vert |
+
+## Décisions de l'humain
+
+### Question 1 (avant la revue 1) : CA-14 contre CA-23 à 1280 px
+Réponse a (décision de l'humain, 01/12/2026) : garder le comportement de `dev`. CA-23 prime sur CA-14 à 1280 px ; CA-14 reste vérifié à 1500 et 1920 px, et à 1280 px le test exige « moins de 180 px, message à 200 px ». La spec `organiser-l-espace.md` devra préciser que CA-14 vaut pour une zone assez large (`/ksm:spec`, à signaler au bilan). `RefLabel.svelte` : `max-width: 164px` à traiter au passage suivant.
+
+### Après la revue 1
+- Point « pour information » du reviewer (captures non vues, coup d'oeil humain sur le repère de glisser) : pris en compte (pour information) ; reporté dans `notes-production.md`.

@@ -12,7 +12,7 @@ pub const REPOSITORIES_FILE: &str = "repositories.json";
 pub const REPOSITORIES_VERSION: u32 = 6;
 
 pub const PREFERENCES_FILE: &str = "preferences.json";
-pub const PREFERENCES_VERSION: u32 = 6;
+pub const PREFERENCES_VERSION: u32 = 7;
 
 pub const PROFILES_FILE: &str = "profiles.json";
 pub const PROFILES_VERSION: u32 = 2;
@@ -53,6 +53,10 @@ struct PreferencesFile {
     /// Halo (lueur du thème sombre) coché ou non (version 6 ; absent avant : coché).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     halo: Option<bool>,
+    /// Largeurs réglées des colonnes refs, auteur, date et SHA du graphe, en pixels, par nom de colonne
+    /// (`refs`, `author`, `date`, `sha`) ; version 7. Absent : largeurs par défaut.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    column_widths: BTreeMap<String, u32>,
 }
 
 /// Palette de l'interface tant que rien n'est mémorisé.
@@ -363,6 +367,18 @@ impl Store {
         self.write_preferences(file)
     }
 
+    /// Largeurs réglées des colonnes du graphe, par nom de colonne. Absentes : aucune (largeurs par défaut).
+    pub fn column_widths(&self) -> BTreeMap<String, u32> {
+        self.read_preferences().column_widths
+    }
+
+    /// Mémorise les largeurs réglées des colonnes du graphe (vide : toutes au défaut).
+    pub fn set_column_widths(&self, widths: &BTreeMap<String, u32>) -> io::Result<()> {
+        let mut file = self.read_preferences();
+        file.column_widths = widths.clone();
+        self.write_preferences(file)
+    }
+
     /// Hauteurs et repli des sections de `BranchSidebar`.
     pub fn section_layout(&self) -> SectionLayout {
         let file = self.read_preferences();
@@ -655,6 +671,69 @@ mod tests {
     }
 
     #[test]
+    fn organiser_l_espace_ca_19_column_widths_survive_a_new_store_in_version_7_and_keep_the_other_preferences(
+    ) {
+        let tmp = TempDir::new();
+        let data = tmp.0.join("data");
+        assert!(Store::new(&data).column_widths().is_empty());
+        let store = Store::new(&data);
+        store.set_hidden_columns(&["sha".to_string()]).unwrap();
+        store.set_theme("light").unwrap();
+        let widths = BTreeMap::from([("refs".to_string(), 260), ("date".to_string(), 90)]);
+        store.set_column_widths(&widths).unwrap();
+        assert_eq!(Store::new(&data).column_widths(), widths);
+        assert_eq!(Store::new(&data).hidden_columns(), ["sha"]);
+        assert_eq!(Store::new(&data).theme(), "light");
+        let json: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(data.join(PREFERENCES_FILE)).unwrap())
+                .unwrap();
+        assert_eq!(PREFERENCES_VERSION, 7);
+        assert_eq!(json["version"], 7);
+        assert_eq!(
+            json["column_widths"],
+            serde_json::json!({ "date": 90, "refs": 260 })
+        );
+        Store::new(&data).set_hidden_columns(&[]).unwrap();
+        assert_eq!(Store::new(&data).column_widths(), widths);
+        Store::new(&data)
+            .set_column_widths(&BTreeMap::new())
+            .unwrap();
+        assert!(Store::new(&data).column_widths().is_empty());
+        let json: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(data.join(PREFERENCES_FILE)).unwrap())
+                .unwrap();
+        assert!(json.get("column_widths").is_none());
+    }
+
+    #[test]
+    fn organiser_l_espace_ca_19_version_6_preferences_are_read_without_loss_and_gain_widths() {
+        let tmp = TempDir::new();
+        let store = Store::new(&tmp.0);
+        fs::write(
+            tmp.0.join(PREFERENCES_FILE),
+            include_str!("../tests-data/preferences-v6.json"),
+        )
+        .unwrap();
+        assert!(store.column_widths().is_empty());
+        assert_eq!(store.hidden_columns(), ["date"]);
+        assert_eq!(store.theme(), "light");
+        assert_eq!(store.palette(), "kraken");
+        assert!(!store.halo());
+        store
+            .set_column_widths(&BTreeMap::from([("author".to_string(), 200)]))
+            .unwrap();
+        let json: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(tmp.0.join(PREFERENCES_FILE)).unwrap())
+                .unwrap();
+        assert_eq!(json["version"], 7);
+        assert_eq!(store.column_widths()["author"], 200);
+        assert_eq!(store.hidden_columns(), ["date"]);
+        assert_eq!(store.section_layout().heights["local"], 192);
+        assert_eq!(store.palette(), "kraken");
+        assert!(!store.halo());
+    }
+
+    #[test]
     fn preferences_file_has_a_version_and_leaves_no_temporary_file() {
         let tmp = TempDir::new();
         let data = tmp.0.join("data");
@@ -847,7 +926,7 @@ mod tests {
     }
 
     #[test]
-    fn choisir_l_apparence_ca_10_version_5_preferences_are_read_without_loss_and_written_as_version_6(
+    fn choisir_l_apparence_ca_10_version_5_preferences_are_read_without_loss_and_written_as_the_current_version(
     ) {
         let tmp = TempDir::new();
         let store = Store::new(&tmp.0);
@@ -863,7 +942,7 @@ mod tests {
         let json: serde_json::Value =
             serde_json::from_str(&fs::read_to_string(tmp.0.join(PREFERENCES_FILE)).unwrap())
                 .unwrap();
-        assert_eq!(json["version"], 6);
+        assert_eq!(json["version"], PREFERENCES_VERSION);
         assert_eq!(json["palette"], "kraken");
         assert_eq!(json["theme"], "light");
         assert_eq!(store.sync_action(), "pull_rebase");

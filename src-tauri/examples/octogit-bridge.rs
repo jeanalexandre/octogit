@@ -15,6 +15,11 @@ struct ColumnsArgs {
 }
 
 #[derive(Deserialize)]
+struct WidthsArgs {
+    widths: Vec<octogit_app::preferences::ColumnWidth>,
+}
+
+#[derive(Deserialize)]
 struct OpenArgs {
     path: String,
 }
@@ -570,6 +575,15 @@ fn main() {
         "set_hidden_columns" => {
             let args: ColumnsArgs = serde_json::from_str(&input).expect("arguments { columns }");
             octogit_app::commands::set_hidden_columns(args.columns);
+            (serde_json::to_string(&()), 0)
+        }
+        "get_column_widths" => (
+            serde_json::to_string(&octogit_app::commands::get_column_widths()),
+            0,
+        ),
+        "set_column_widths" => {
+            let args: WidthsArgs = serde_json::from_str(&input).expect("arguments { widths }");
+            octogit_app::commands::set_column_widths(args.widths);
             (serde_json::to_string(&()), 0)
         }
         "get_section_layout" => (

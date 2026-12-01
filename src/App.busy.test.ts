@@ -94,6 +94,7 @@ beforeEach(() => {
     getHalo: "off",
     listRecentRepositories: [],
     getHiddenColumns: [],
+    getColumnWidths: [],
     getSectionLayout: { collapsed: [], heights: {} },
     getCollapsedFolders: [],
     getPanelCollapsed: false,

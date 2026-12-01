@@ -62,7 +62,7 @@ test("organiser-l-espace CA-9 : le bouton replie le panneau en bande d'icônes a
     await expect(icon(page, title).locator("svg")).toBeVisible();
   }
   await expect.poll(() => stored().panel_collapsed).toBe(true);
-  expect(stored().version).toBe(6);
+  expect(stored().version).toBe(7);
 
   await page.reload();
   await expect(icon(page, "Local")).toBeVisible();
@@ -150,7 +150,16 @@ for (const size of sizes) {
     await expect(page.getByRole("region", { name: "Commit detail" })).toBeVisible();
     await sidebar(page).getByRole("button", { name: "Collapse branches panel" }).click();
     await expect(icon(page, "Local")).toBeVisible();
-    const before = await graphGeometry(page);
+    // Les largeurs des colonnes suivent la zone mesurée : on attend que la mesure ait rattrapé la mise en page.
+    let before = await graphGeometry(page);
+    await expect
+      .poll(async () => {
+        const next = await graphGeometry(page);
+        const same = JSON.stringify(next) === JSON.stringify(before);
+        before = next;
+        return same;
+      })
+      .toBe(true);
 
     await icon(page, "Local").click();
     await expect(pane(page, "Local")).toBeVisible();

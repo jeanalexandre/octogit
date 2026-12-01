@@ -93,6 +93,8 @@ pub fn builder() -> Builder<tauri::Wry> {
             commands::cancel_clone,
             commands::get_hidden_columns,
             commands::set_hidden_columns,
+            commands::get_column_widths,
+            commands::set_column_widths,
             commands::get_section_layout,
             commands::set_section_height,
             commands::set_section_collapsed,

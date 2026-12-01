@@ -493,6 +493,14 @@ export class Workspace {
     );
   }
 
+  /** Mémorise les largeurs réglées des colonnes refs, auteur, date et SHA, comme une session précédente. */
+  rememberColumnWidths(widths: Partial<Record<"refs" | "author" | "date" | "sha", number>>): void {
+    writeFileSync(
+      join(this.dataDir, "preferences.json"),
+      JSON.stringify({ version: 7, column_widths: widths }),
+    );
+  }
+
   /** Sortie d'une commande `git` lancée dans `repo`, pour vérifier l'état d'un dépôt. */
   git(repo: string, ...args: string[]): string {
     return execFileSync("git", ["-C", repo, ...args], {
@@ -529,6 +537,7 @@ export class Workspace {
     theme?: string;
     palette?: string;
     halo?: boolean;
+    column_widths?: Record<string, number>;
   } {
     try {
       return JSON.parse(readFileSync(join(this.dataDir, "preferences.json"), "utf8"));

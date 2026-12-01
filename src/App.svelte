@@ -29,6 +29,7 @@
     type Theme,
     type WorkingTreeView,
   } from "./lib/bindings";
+  import { widthsFromList, widthsToList, type ColumnWidths } from "./lib/columnWidths";
   import { applyWindowTheme, effectiveTheme, systemIsDark, watchSystem } from "./lib/theme";
   import type { BranchInput, BranchNameVerdict, TagNameVerdict } from "./lib/branchInput";
   import { createFetchFailureGate, runFetchNow, scheduleFetch } from "./lib/fetchScheduler";
@@ -73,6 +74,8 @@
   let recent: RecentView[] = $state([]);
   let error: string | null = $state(null);
   let hiddenColumns: Column[] = $state([]);
+  /** Largeurs réglées des colonnes refs, auteur, date et SHA, communes à tous les dépôts. */
+  let columnWidths: ColumnWidths = $state({});
   let profiles: ProfileView[] = $state([]);
   /** `ProfileSettings` ouvert (Cmd+,) par-dessus l'écran d'origine, où Échap ramène. */
   let settingsOpen = $state(false);
@@ -1988,6 +1991,7 @@
     halo = await commands.getHalo();
     recent = await commands.listRecentRepositories();
     hiddenColumns = await commands.getHiddenColumns();
+    columnWidths = widthsFromList(await commands.getColumnWidths());
     sectionLayout = await commands.getSectionLayout();
     panelCollapsed = await commands.getPanelCollapsed();
     syncAction = await commands.getSyncAction();
@@ -2140,6 +2144,12 @@
   async function hideColumns(columns: Column[]) {
     hiddenColumns = columns;
     await commands.setHiddenColumns(columns);
+  }
+
+  /** Fin d'un réglage d'une largeur de colonne : mémorisée globalement (un échec d'écriture est ignoré). */
+  async function setColumnWidths(widths: ColumnWidths) {
+    columnWidths = widths;
+    await commands.setColumnWidths(widthsToList(widths));
   }
 
   async function loadDetail(id: string) {
@@ -2437,6 +2447,8 @@
       {recent}
       {error}
       {hiddenColumns}
+      {columnWidths}
+      oncolumnwidth={setColumnWidths}
       {lastFetched}
       {collapsedFolders}
       ontogglefolder={toggleFolder}

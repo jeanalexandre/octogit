@@ -31,7 +31,27 @@ export function defaultGraphWidth(lanes: number, zone: number): number {
   return Math.max(MIN_GRAPH_WIDTH, Math.min(lanes, Math.floor(zone * MAX_DEFAULT_SHARE)));
 }
 
-/** Borne une largeur réglée : au moins `MIN_GRAPH_WIDTH`, au plus toutes les lanes, en pixels entiers. */
-export function clampGraphWidth(width: number, lanes: number): number {
-  return Math.round(Math.min(Math.max(width, MIN_GRAPH_WIDTH), Math.max(lanes, MIN_GRAPH_WIDTH)));
+/** Plancher de la colonne du message, séparateur du graphe compris. */
+export const MIN_MESSAGE_WIDTH = 200;
+
+/**
+ * Plus grande largeur du graphe qui laisse `MIN_MESSAGE_WIDTH` au message une fois `columns` pixels
+ * pris par les autres colonnes. Zone pas encore mesurée (`0`) : aucune borne.
+ */
+export function maxGraphWidth(zone: number, columns: number): number {
+  if (zone <= 0) return Number.POSITIVE_INFINITY;
+  return zone - MIN_MESSAGE_WIDTH - columns;
+}
+
+/**
+ * Borne une largeur réglée : au moins `MIN_GRAPH_WIDTH`, au plus toutes les lanes et `room` (`maxGraphWidth`,
+ * jamais sous `MIN_GRAPH_WIDTH`), en pixels entiers.
+ */
+export function clampGraphWidth(
+  width: number,
+  lanes: number,
+  room = Number.POSITIVE_INFINITY,
+): number {
+  const max = Math.max(Math.min(lanes, room), MIN_GRAPH_WIDTH);
+  return Math.round(Math.min(Math.max(width, MIN_GRAPH_WIDTH), max));
 }

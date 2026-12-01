@@ -1,13 +1,23 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import type { Column, CommitView, EdgeView, RefView } from "../bindings";
+  import type { Column, CommitView, EdgeView, RefView, SizedColumn } from "../bindings";
   import type { InlineInput } from "../branchInput";
+  import {
+    DEFAULT_COLUMN_WIDTHS,
+    FALLBACK_TITLE_WIDTHS,
+    clampColumnWidth,
+    fitWidths,
+    maxColumnWidth,
+    type ColumnWidths,
+  } from "../columnWidths";
   import {
     LANE_WIDTH,
     MIN_GRAPH_WIDTH,
+    MIN_MESSAGE_WIDTH,
     clampGraphWidth,
     defaultGraphWidth,
     lanesWidth,
+    maxGraphWidth,
   } from "../graphWidth";
   import { laneBranch } from "../laneBranch";
   import { isMenuKey, menuEventAt } from "../menuKey";
@@ -27,6 +37,8 @@
     onselect,
     onhidecolumns,
     onwidth,
+    columnWidths = {},
+    oncolumnwidth,
     onrefclick,
     onrefdblclick,
     onrefcontextmenu,
@@ -83,6 +95,10 @@
     onhidecolumns: (columns: Column[]) => void;
     /** Fin d'un glisser ou geste clavier sur le séparateur : la largeur réglée, ou `null` (retour au défaut). */
     onwidth?: (width: number | null) => void;
+    /** Largeurs réglées (globales) des colonnes refs, auteur, date et SHA ; une colonne absente est à son défaut. */
+    columnWidths?: ColumnWidths;
+    /** Fin d'un glisser, d'un geste clavier ou d'un double-clic sur le bord d'un en-tête : toutes les largeurs réglées. */
+    oncolumnwidth?: (widths: ColumnWidths) => void;
   } = $props();
 
   /** Hauteur d'une ligne ; la bande teintée en fait 30. */
@@ -100,9 +116,16 @@
     { id: "date", label: "Date" },
     { id: "sha", label: "SHA" },
   ];
-  const WIDTHS: Record<Column, string> = { author: "160px", date: "110px", sha: "76px" };
-  /** Largeur de la colonne des refs, à gauche du graphe. */
-  const REFS_WIDTH = "180px";
+  /** Marge à gauche du titre d'une colonne, comprise dans son minimum. */
+  const TITLE_PADDING = 10;
+  /** Pas d'un geste clavier sur le bord d'un en-tête. */
+  const COLUMN_STEP = 10;
+  const TITLES: Record<SizedColumn, string> = {
+    refs: "Branch / Tag",
+    author: "Author",
+    date: "Date",
+    sha: "SHA",
+  };
 
   let scrollTop = $state(0);
   let viewport = $state(0);
@@ -122,14 +145,20 @@
   let menuElement: HTMLElement | undefined = $state();
   let rowsElement: HTMLElement | undefined = $state();
   let headElement: HTMLElement | undefined = $state();
+  /** Largeur de la liste, sans sa barre de défilement (absente sous jsdom : `0`, aucune borne). */
+  let rowsWidth = $state(0);
 
-  // Hauteur visible de la liste (absente sous jsdom : `FALLBACK_HEIGHT`).
+  // Hauteur et largeur visibles de la liste (absentes sous jsdom : `FALLBACK_HEIGHT`, largeur non mesurée).
   $effect(() => {
     const element = rowsElement;
     if (!element) return;
     viewport = element.clientHeight;
+    rowsWidth = element.clientWidth;
     if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(() => (viewport = element.clientHeight));
+    const observer = new ResizeObserver(() => {
+      viewport = element.clientHeight;
+      rowsWidth = element.clientWidth;
+    });
     observer.observe(element);
     return () => observer.disconnect();
   });
@@ -258,9 +287,122 @@
     if (adjusted !== null) return Math.max(MIN_GRAPH_WIDTH, adjusted);
     return frozen ?? defaultGraphWidth(lanes, zone);
   }
-  const graphWidth = $derived.by(currentWidth);
+  /** Colonnes dont on règle la largeur et qui sont affichées : les refs, puis auteur, date et SHA visibles. */
+  const sizedIds = $derived<SizedColumn[]>([
+    "refs",
+    ...COLUMNS.filter((c) => shown(c.id)).map((c) => c.id),
+  ]);
+  /** Largeur du titre entier de chaque en-tête, mesurée sur l'en-tête rendu (vide sous jsdom : repli). */
+  let titleWidths: ColumnWidths = $state({});
+  const minOf = (id: SizedColumn) => titleWidths[id] ?? FALLBACK_TITLE_WIDTHS[id];
+
+  function measureTitles() {
+    const head = headElement;
+    if (!head) return;
+    const next: ColumnWidths = {};
+    for (const title of head.querySelectorAll<HTMLElement>("[data-title]")) {
+      const width = Math.ceil(title.getBoundingClientRect().width);
+      if (width > 0) next[title.dataset.title as SizedColumn] = width + TITLE_PADDING;
+    }
+    if (JSON.stringify(next) !== JSON.stringify(untrack(() => titleWidths))) titleWidths = next;
+  }
+  $effect(() => {
+    void sizedIds.join();
+    measureTitles();
+    // La police de l'en-tête peut arriver après le premier rendu.
+    void document.fonts?.ready.then(measureTitles);
+  });
+
+  /**
+   * Le message garde 200 px : le graphe ne dépasse pas ce que la liste laisse une fois les autres colonnes
+   * à leur minimum (au moins `MIN_GRAPH_WIDTH`).
+   */
+  const graphCap = $derived(
+    maxGraphWidth(
+      rowsWidth,
+      sizedIds.reduce((total, id) => total + minOf(id), 0),
+    ),
+  );
+  const graphWidth = $derived.by(() =>
+    Math.round(Math.max(MIN_GRAPH_WIDTH, Math.min(currentWidth(), graphCap))),
+  );
   /** Des lanes dépassent la largeur : le fondu au bord les signale. */
   const cut = $derived(shownLanes > graphWidth);
+
+  /** Largeurs réglées, ou celles du parent (les gestes les mettent à jour sans attendre). */
+  let adjustedWidths: ColumnWidths = $derived(columnWidths);
+  /**
+   * Largeurs affichées des colonnes visibles : les largeurs réglées, rétrécies ensemble (aucune sous son titre)
+   * quand le message n'aurait plus 200 px. Les largeurs réglées ne changent pas.
+   */
+  const fitted = $derived.by(() => {
+    const room =
+      rowsWidth > 0 ? rowsWidth - graphWidth - MIN_MESSAGE_WIDTH : Number.POSITIVE_INFINITY;
+    const fit = fitWidths(
+      sizedIds.map((id) => adjustedWidths[id] ?? DEFAULT_COLUMN_WIDTHS[id]),
+      sizedIds.map(minOf),
+      room,
+    );
+    return Object.fromEntries(sizedIds.map((id, i) => [id, fit[i]])) as Record<SizedColumn, number>;
+  });
+  /** Glisser en cours sur le bord d'un en-tête : la largeur suit le pointeur, rien n'est écrit avant la fin. */
+  let columnDrag: {
+    id: SizedColumn;
+    startX: number;
+    startWidth: number;
+    width: number;
+    max: number;
+  } | null = $state(null);
+  const widthOf = $derived.by<Record<SizedColumn, number>>(() =>
+    columnDrag ? { ...fitted, [columnDrag.id]: columnDrag.width } : fitted,
+  );
+  /** Plus grande largeur de la colonne : le message garde 200 px, le graphe et les autres colonnes leur largeur. */
+  function maxOf(id: SizedColumn): number {
+    const others = sizedIds.reduce((total, other) => total + (other === id ? 0 : fitted[other]), 0);
+    return Math.max(minOf(id), maxColumnWidth(rowsWidth, graphWidth, others));
+  }
+
+  function startColumnDrag(event: PointerEvent, id: SizedColumn) {
+    if (event.button !== 0) return;
+    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+    columnDrag = {
+      id,
+      startX: event.clientX,
+      startWidth: fitted[id],
+      width: fitted[id],
+      max: maxOf(id),
+    };
+  }
+
+  function moveColumnDrag(event: PointerEvent) {
+    if (!columnDrag) return;
+    const { id, startX, startWidth, max } = columnDrag;
+    columnDrag.width = clampColumnWidth(startWidth + event.clientX - startX, minOf(id), max);
+  }
+
+  function endColumnDrag() {
+    if (!columnDrag) return;
+    const { id, width, startWidth } = columnDrag;
+    columnDrag = null;
+    if (width === startWidth) return;
+    setColumnWidth(id, width);
+  }
+
+  function setColumnWidth(id: SizedColumn, width: number | null) {
+    const next = { ...adjustedWidths };
+    if (width === null) delete next[id];
+    else next[id] = width;
+    adjustedWidths = next;
+    oncolumnwidth?.({ ...next });
+  }
+
+  function keyColumn(event: KeyboardEvent, id: SizedColumn) {
+    const step =
+      event.key === "ArrowRight" ? COLUMN_STEP : event.key === "ArrowLeft" ? -COLUMN_STEP : 0;
+    if (step === 0) return;
+    event.preventDefault();
+    setColumnWidth(id, clampColumnWidth(widthOf[id] + step, minOf(id), maxOf(id)));
+  }
 
   function startDrag(event: PointerEvent) {
     if (event.button !== 0) return;
@@ -270,7 +412,11 @@
 
   function moveDrag(event: PointerEvent) {
     if (!drag) return;
-    drag.width = clampGraphWidth(drag.startWidth + event.clientX - drag.startX, shownLanes);
+    drag.width = clampGraphWidth(
+      drag.startWidth + event.clientX - drag.startX,
+      shownLanes,
+      graphCap,
+    );
   }
 
   function endDrag() {
@@ -293,7 +439,7 @@
     const step = event.key === "ArrowRight" ? LANE : event.key === "ArrowLeft" ? -LANE : 0;
     if (step === 0) return;
     event.preventDefault();
-    const next = clampGraphWidth(graphWidth + step, shownLanes);
+    const next = clampGraphWidth(graphWidth + step, shownLanes, graphCap);
     adjusted = next;
     onwidth?.(next);
   }
@@ -320,10 +466,10 @@
   }
   const template = $derived(
     [
-      REFS_WIDTH,
+      `${widthOf.refs}px`,
       `${graphWidth}px`,
       "minmax(0, 1fr)",
-      ...COLUMNS.filter((c) => shown(c.id)).map((c) => WIDTHS[c.id]),
+      ...COLUMNS.filter((c) => shown(c.id)).map((c) => `${widthOf[c.id]}px`),
     ].join(" "),
   );
   /** Lignes affichées : tout l'historique, ou les seuls résultats de la recherche. */
@@ -455,7 +601,34 @@
   onpointerdown={(e) => menu && !menuElement?.contains(e.target as Node) && closeMenu(false)}
 />
 
-<section class="graph" style="--columns: {template}" bind:this={zoneElement}>
+<!-- Bord droit d'un en-tête : « window splitter » d'ARIA 1.2 (valeurs, flèches), comme le séparateur du graphe. -->
+{#snippet resizer(id: SizedColumn)}
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+  <div
+    class="resizer"
+    class:dragging={columnDrag?.id === id}
+    role="separator"
+    aria-orientation="vertical"
+    aria-label="Resize {TITLES[id]} column"
+    data-column={id}
+    aria-valuemin={minOf(id)}
+    aria-valuemax={rowsWidth > 0 ? maxOf(id) : undefined}
+    aria-valuenow={widthOf[id]}
+    tabindex="0"
+    onpointerdown={(e) => startColumnDrag(e, id)}
+    onpointermove={moveColumnDrag}
+    onpointerup={endColumnDrag}
+    onpointercancel={endColumnDrag}
+    ondblclick={() => setColumnWidth(id, null)}
+    onkeydown={(e) => keyColumn(e, id)}
+  ></div>
+{/snippet}
+
+<section
+  class="graph"
+  style="--columns: {template}; --refs-width: {widthOf.refs}px"
+  bind:this={zoneElement}
+>
   <div class="main">
     <div
       class="rows"
@@ -471,11 +644,12 @@
         oncontextmenu={openMenu}
         onkeydown={onheadkeydown}
       >
-        <span>Branch / Tag</span>
+        <span><span data-title="refs">{TITLES.refs}</span>{@render resizer("refs")}</span>
         <span>Graph</span>
         <span>Commit message</span>
         {#each COLUMNS.filter((c) => shown(c.id)) as column (column.id)}
-          <span>{column.label}</span>
+          <span><span data-title={column.id}>{column.label}</span>{@render resizer(column.id)}</span
+          >
         {/each}
       </div>
       {#if wip}
@@ -713,7 +887,10 @@
         {/each}
         {#if wip && wipLinkHeight !== null && x(wipLane) < graphWidth}
           <!-- Après les lignes ; le trait descend dans la lane du WIP, où aucune autre lane ne passe : rien à interrompre. -->
-          <div class="wip-link-layer" style="grid-template-columns: {REFS_WIDTH} {graphWidth}px">
+          <div
+            class="wip-link-layer"
+            style="grid-template-columns: {widthOf.refs}px {graphWidth}px"
+          >
             <svg
               data-wip-link
               width={graphWidth}
@@ -736,10 +913,10 @@
       aria-orientation="vertical"
       aria-label="Resize graph"
       aria-valuemin={MIN_GRAPH_WIDTH}
-      aria-valuemax={Math.max(shownLanes, graphWidth)}
+      aria-valuemax={Math.max(Math.min(shownLanes, graphCap), MIN_GRAPH_WIDTH, graphWidth)}
       aria-valuenow={graphWidth}
       tabindex="0"
-      style="left: calc({REFS_WIDTH} + {graphWidth}px - 3px)"
+      style="left: {widthOf.refs + graphWidth - 3}px"
       onpointerdown={startDrag}
       onpointermove={moveDrag}
       onpointerup={endDrag}
@@ -856,7 +1033,41 @@
   }
 
   .head > span {
+    position: relative;
     padding-left: 10px;
+  }
+
+  /* Le titre ne se coupe jamais : sa largeur est le minimum de la colonne. */
+  .head [data-title] {
+    white-space: nowrap;
+  }
+
+  /* Repère de glisser sur le bord droit d'un en-tête réglable : zone à saisir de 7 px, trait fin au milieu. */
+  .resizer {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 7px;
+    cursor: col-resize;
+    touch-action: none;
+  }
+
+  .resizer::after {
+    content: "";
+    position: absolute;
+    inset: 4px 3px;
+    border-left: 1px solid var(--border);
+  }
+
+  .resizer:hover::after,
+  .resizer.dragging::after {
+    border-left-color: var(--focus);
+  }
+
+  .resizer:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
   }
 
   .head:focus-visible,

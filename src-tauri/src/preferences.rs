@@ -44,6 +44,66 @@ pub fn set_hidden_columns(store: &Store, columns: &[Column]) {
     let _ = store.set_hidden_columns(&names);
 }
 
+/// Colonnes du graphe dont on règle la largeur (distinct de `Column` : les refs ne se masquent pas).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum SizedColumn {
+    Refs,
+    Author,
+    Date,
+    Sha,
+}
+
+impl SizedColumn {
+    const ALL: [SizedColumn; 4] = [
+        SizedColumn::Refs,
+        SizedColumn::Author,
+        SizedColumn::Date,
+        SizedColumn::Sha,
+    ];
+
+    fn name(self) -> &'static str {
+        match self {
+            SizedColumn::Refs => "refs",
+            SizedColumn::Author => "author",
+            SizedColumn::Date => "date",
+            SizedColumn::Sha => "sha",
+        }
+    }
+}
+
+/// Largeur réglée d'une colonne, en pixels.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ColumnWidth {
+    pub column: SizedColumn,
+    pub width: u32,
+}
+
+/// Largeurs réglées, dans l'ordre refs, auteur, date, SHA ; une colonne absente est à sa largeur par défaut.
+/// Un nom inconnu du fichier ou une largeur nulle est ignoré.
+pub fn column_widths(store: &Store) -> Vec<ColumnWidth> {
+    let stored = store.column_widths();
+    SizedColumn::ALL
+        .into_iter()
+        .filter_map(|column| {
+            let width = *stored.get(column.name())?;
+            (width > 0).then_some(ColumnWidth { column, width })
+        })
+        .collect()
+}
+
+/// Mémorise les largeurs réglées (liste vide : toutes au défaut). Une préférence est une aide : un échec
+/// d'écriture est ignoré. Une colonne répétée garde sa dernière largeur ; une largeur nulle est ignorée.
+pub fn set_column_widths(store: &Store, widths: &[ColumnWidth]) {
+    let map = widths
+        .iter()
+        .filter(|w| w.width > 0)
+        .map(|w| (w.column.name().to_string(), w.width))
+        .collect();
+    let _ = store.set_column_widths(&map);
+}
+
 /// Action par défaut de `SyncButton` (Pull : exécution en S-19).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -254,6 +314,30 @@ mod tests {
         assert!(!halo(&Store::new(store.dir())));
         store.set_palette("sepia").unwrap();
         assert_eq!(palette(&store), Palette::Neon);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn organiser_l_espace_ca_19_column_widths_are_remembered_and_unknown_names_are_ignored() {
+        let (store, dir) = store("widths");
+        assert!(column_widths(&store).is_empty());
+        let sha = ColumnWidth {
+            column: SizedColumn::Sha,
+            width: 90,
+        };
+        let refs = ColumnWidth {
+            column: SizedColumn::Refs,
+            width: 260,
+        };
+        set_column_widths(&store, &[sha, refs, ColumnWidth { width: 0, ..sha }]);
+        let again = Store::new(store.dir());
+        assert_eq!(column_widths(&again), [refs, sha]);
+        let mut raw = again.column_widths();
+        raw.insert("weight".into(), 40);
+        again.set_column_widths(&raw).unwrap();
+        assert_eq!(column_widths(&again), [refs, sha]);
+        set_column_widths(&again, &[]);
+        assert!(column_widths(&Store::new(store.dir())).is_empty());
         let _ = std::fs::remove_dir_all(dir);
     }
 

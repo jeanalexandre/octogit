@@ -63,6 +63,9 @@ export const commands = {
 	cancelClone: () => __TAURI_INVOKE<void>("cancel_clone"),
 	getHiddenColumns: () => __TAURI_INVOKE<Column[]>("get_hidden_columns"),
 	setHiddenColumns: (columns: Column[]) => __TAURI_INVOKE<void>("set_hidden_columns", { columns }),
+	/**  Largeurs réglées des colonnes refs, auteur, date et SHA, communes à tous les dépôts. */
+	getColumnWidths: () => __TAURI_INVOKE<ColumnWidth[]>("get_column_widths"),
+	setColumnWidths: (widths: ColumnWidth[]) => __TAURI_INVOKE<void>("set_column_widths", { widths }),
 	/**  Hauteurs et repli des sections de `BranchSidebar`, communs à tous les dépôts. */
 	getSectionLayout: () => __TAURI_INVOKE<SectionLayoutView>("get_section_layout"),
 	/**  Mémorise la hauteur (pixels) d'une section ; `None` la remet à son défaut calculé. */
@@ -495,6 +498,12 @@ export type CloneProgress = {
 
 /**  Colonnes du graphe que l'on peut masquer. */
 export type Column = "author" | "date" | "sha";
+
+/**  Largeur réglée d'une colonne, en pixels. */
+export type ColumnWidth = {
+	column: SizedColumn,
+	width: number,
+};
 
 export type CommitDetailView = CommitDetailView_Serialize | CommitDetailView_Deserialize;
 
@@ -1286,6 +1295,9 @@ export type SettingRowView_Serialize = {
 	local: string | null,
 	differs: boolean,
 };
+
+/**  Colonnes du graphe dont on règle la largeur (distinct de `Column` : les refs ne se masquent pas). */
+export type SizedColumn = "refs" | "author" | "date" | "sha";
 
 /**
  *  Clé choisie ou générée : chemins, empreinte, et si sa passphrase doit être demandée (clé protégée

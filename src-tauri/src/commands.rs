@@ -14,7 +14,9 @@ use crate::detail::{self, CommitDetailView};
 use crate::fetch;
 use crate::launch::{self, LaunchState, RepositoryView};
 use crate::open::{self, OpenError, RecentView};
-use crate::preferences::{self, Column, Palette, SectionLayoutView, SyncAction, Theme};
+use crate::preferences::{
+    self, Column, ColumnWidth, Palette, SectionLayoutView, SyncAction, Theme,
+};
 use crate::profiles::{self, ProfileView};
 use crate::propagate::{self, SavedProfileView};
 use crate::rebase_plan::{self, RebasePlanView};
@@ -336,6 +338,19 @@ pub fn get_hidden_columns() -> Vec<Column> {
 #[specta::specta]
 pub fn set_hidden_columns(columns: Vec<Column>) {
     preferences::set_hidden_columns(&Store::new(data_dir()), &columns);
+}
+
+/// Largeurs réglées des colonnes refs, auteur, date et SHA, communes à tous les dépôts.
+#[tauri::command]
+#[specta::specta]
+pub fn get_column_widths() -> Vec<ColumnWidth> {
+    preferences::column_widths(&Store::new(data_dir()))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn set_column_widths(widths: Vec<ColumnWidth>) {
+    preferences::set_column_widths(&Store::new(data_dir()), &widths);
 }
 
 /// Hauteurs et repli des sections de `BranchSidebar`, communs à tous les dépôts.

@@ -19,6 +19,15 @@ const separator = (page: Page) => page.getByRole("separator", { name: "Resize gr
 const fade = (page: Page) => page.locator("[data-fade]");
 const widthOf = async (page: Page) => Number(await separator(page).getAttribute("aria-valuenow"));
 const maxOf = async (page: Page) => Number(await separator(page).getAttribute("aria-valuemax"));
+/** Plus grande largeur du graphe qui laisse 200 px au message, les autres colonnes à leur titre entier. */
+const roomOf = (page: Page) =>
+  page.evaluate(() => {
+    const rows = document.querySelector<HTMLElement>(".rows")!;
+    const titles = [...document.querySelectorAll("[data-column]")].map((el) =>
+      Number(el.getAttribute("aria-valuemin")),
+    );
+    return rows.clientWidth - 200 - titles.reduce((a, b) => a + b, 0);
+  });
 const zoneOf = (page: Page) => page.locator("section.graph").evaluate((el) => el.clientWidth);
 /** Largeur réellement affichée de la colonne des lanes d'une ligne. */
 const columnOf = (page: Page) =>
@@ -58,8 +67,10 @@ for (const size of sizes) {
     await openRepo(page, [ws.repo("wide")]);
     const zone = await zoneOf(page);
     const width = await widthOf(page);
-    expect(await maxOf(page)).toBeGreaterThan(0.4 * zone);
-    expect(width).toBe(Math.floor(0.4 * zone));
+    // 40 % de la zone, sans prendre au message ses 200 px (colonnes refs, auteur, date et SHA à leur titre entier).
+    const limit = Math.min(Math.floor(0.4 * zone), await roomOf(page));
+    expect(await maxOf(page)).toBeGreaterThanOrEqual(limit);
+    expect(width).toBe(limit);
     expect(await columnOf(page)).toBe(width);
     await expect(fade(page).first()).toBeVisible();
     // Le fondu n'est pas une couleur : un dégradé vers la surface, visible en clair comme en sombre.
@@ -200,6 +211,49 @@ test("organiser-l-espace CA-13 : glisser le séparateur règle la largeur à la 
   await expect(page.getByRole("button", { name: /^alpha/ })).toBeVisible();
   await expect.poll(() => widthOf(page)).toBe(initial - 130);
 });
+
+for (const size of sizes) {
+  test(`organiser-l-espace CA-13 : glisser le séparateur au plus large laisse 200 px au message, la largeur est gardée pour ce dépôt (${size.width}x${size.height})`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(size);
+    const repo = ws.repo("wide");
+    await openRepo(page, [repo]);
+    const message = async () =>
+      Math.round(
+        (await page
+          .getByRole("group", { name: "Column headers" })
+          .getByText("Commit message", { exact: true })
+          .boundingBox())!.width,
+      );
+    const dragBy = async (dx: number) => {
+      const box = (await separator(page).boundingBox())!;
+      const x = box.x + box.width / 2;
+      const y = box.y + 200;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + dx, y, { steps: 6 });
+    };
+    // D'abord un pas en arrière (le défaut peut déjà être au plus large), puis le plus loin possible.
+    await dragBy(-100);
+    await page.mouse.up();
+    await expect.poll(() => ws.storedGraphWidths()[repo]).toBeDefined();
+    await dragBy(3000);
+    await expect.poll(() => widthOf(page)).toBe(await maxOf(page));
+    expect(await message()).toBeGreaterThanOrEqual(200);
+    await page.mouse.up();
+    const dragged = await widthOf(page);
+    await expect.poll(() => ws.storedGraphWidths()[repo]).toBe(dragged);
+
+    await page.reload();
+    await expect(separator(page)).toBeVisible();
+    await expect.poll(() => widthOf(page)).toBe(dragged);
+    expect(await message()).toBeGreaterThanOrEqual(200);
+    expect(await page.locator(".rows").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+      true,
+    );
+  });
+}
 
 test("organiser-l-espace CA-13 : le séparateur se règle aussi aux flèches", async ({ page }) => {
   await page.setViewportSize({ width: 1500, height: 900 });

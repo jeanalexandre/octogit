@@ -47,6 +47,13 @@ pub fn copy_install_command(app: tauri::AppHandle) -> Result<(), String> {
     octogit_platform::write_clipboard(&app, INSTALL_COMMAND)
 }
 
+/// Ouvre le menu d'édition natif (Cut, Copy, Paste, Select All) sous le pointeur, dans un champ de saisie.
+#[tauri::command]
+#[specta::specta]
+pub fn open_edit_menu(window: tauri::Window) -> Result<(), String> {
+    octogit_platform::popup_edit_menu(&window)
+}
+
 /// Revérifie Git (« Check again » et revérification automatique) : l'état de lancement normal quand Git
 /// répond, `GitMissing` sinon.
 #[tauri::command]

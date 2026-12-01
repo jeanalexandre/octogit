@@ -51,6 +51,12 @@ Supprimer le menu natif de la vue web (Reload, Inspect Element…) au clic droit
 - `.env.example` : aucune variable ajoutée ; à jour.
 - Rattrapage : aucun constaté.
 
+## Worktree
+- Chemin : /Users/jaja/Dev/Perso/octogit-wt/S-100
+- Branche : story/S-100, base : main (6f8e776)
+- Fichier d'environnement local : .env.local (créneau 2 : OCTOGIT_PORT=1422, OCTOGIT_DATA_DIR=/Users/jaja/Dev/Perso/octogit-wt/S-100/.dev-data/slot-2)
+- Commandes : `pnpm --dir <chemin> <script>`, `git -C <chemin> …`, jamais `cd`.
+
 ## Terminé quand
 - [ ] À chaque passage de `dev` : `pnpm test`, `pnpm lint:rs`, `pnpm lint`, `pnpm format:check`, `pnpm tauri build` (vérifie aussi `pnpm check`), plus les tests ciblés des composants à menu prévu (`pnpm test:js src/lib/components/RefLabel.test.ts`, `pnpm test:js src/lib/components/BranchSidebar.test.ts`, `pnpm test:js src/lib/screens/History.test.ts`)
 - [ ] Avant le commit, une fois, par l'agent story-runner : `pnpm e2e` ; `pnpm audit:deps` seulement si `pnpm-lock.yaml` ou `Cargo.lock` a changé depuis la Référence
@@ -58,9 +64,23 @@ Supprimer le menu natif de la vue web (Reload, Inspect Element…) au clic droit
 - [ ] Vérification manuelle de CA-53 faite dans `pnpm tauri dev` et consignée au Journal
 - [ ] Verdict du reviewer : **validé**
 
+## Décisions de l'humain
+
+### Après la revue 1
+- Mineur 1 (test d'intégration avec un vrai composant à menu prévu) : traiter (d'office).
+- Mineur 2 (`input` `readonly` ou `disabled` : pas de menu d'édition) : traiter (d'office).
+- Vérification manuelle de CA-53 dans `pnpm tauri dev` : à décider, à faire par l'humain (aucun agent ne peut ouvrir la fenêtre) ; la story continue sans elle.
+- `pnpm e2e` complet et `capabilities/default.json` : pris en compte (pour information).
+
 ## Journal
-- Référence : `<commit>`
+- Référence : `6f8e776` (merge-base de main et HEAD)
 
 <!-- Rempli par l'agent story-runner : une ligne par passage dev ou reviewer. -->
 | # | Agent | Résultat | Verdict |
 |---|---|---|---|
+| 1 | dev | bloqué : `pnpm test` rouge sur `tokens.test.ts` (ux/tokens.md 23 tokens, tokens.css 22 : `rebase-squash` de S-99, déjà sur main 6f8e776) et `working_tree.rs` (watcher, instable en worktree) ; reste : contrôle `capabilities/default.json`, vérification manuelle | — |
+| 2 | dev | terminé : tests ❌ seulement `tokens.test.ts` (préexistant, S-99, accepté d'office) ; lint, build, e2e liés ✅ ; `capabilities/default.json` inchangé (commande applicative) ; vérification manuelle CA-53 dans `pnpm tauri dev` à faire par l'humain | — |
+| 3 | dev | terminé : mineurs 1 et 2 traités (readonly/disabled, test `RefLabel` réel) ; tests ❌ seulement `tokens.test.ts` (S-99) ; lint, build ✅ | — |
+| fin | story-runner | run de fin : `pnpm e2e` (727 tests) vert ; `pnpm audit:deps` non lancé (aucun fichier de verrouillage changé) ; notes de production complétées | — |
+| 3 | reviewer | revue 2, `stories/S-100-revue-2.md` : aucun problème, mineurs levés ; vérification manuelle à l'humain | validé |
+| 2 | reviewer | revue 1, `stories/S-100-revue-1.md` : 2 mineurs, vérification manuelle à l'humain | validé |

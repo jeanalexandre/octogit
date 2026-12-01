@@ -182,6 +182,19 @@ pub fn write_clipboard<R: Runtime>(app: &AppHandle<R>, text: &str) -> Result<(),
         .map_err(|e| format!("The clipboard could not be written: {e}"))
 }
 
+/// Ouvre sous le pointeur le menu d'édition natif : Cut, Copy, Paste, Select All (état des entrées et
+/// presse-papiers gérés par le système).
+pub fn popup_edit_menu<R: Runtime>(window: &tauri::Window<R>) -> Result<(), String> {
+    use tauri::menu::{ContextMenu, Menu, PredefinedMenuItem};
+    let fail = |e: tauri::Error| format!("The edit menu could not be opened: {e}");
+    let cut = PredefinedMenuItem::cut(window, None).map_err(fail)?;
+    let copy = PredefinedMenuItem::copy(window, None).map_err(fail)?;
+    let paste = PredefinedMenuItem::paste(window, None).map_err(fail)?;
+    let select_all = PredefinedMenuItem::select_all(window, None).map_err(fail)?;
+    let menu = Menu::with_items(window, &[&cut, &copy, &paste, &select_all]).map_err(fail)?;
+    menu.popup(window.clone()).map_err(fail)
+}
+
 /// Passphrases de clés SSH, indexées par le chemin de la clé privée. Jamais écrites dans un fichier
 /// d'Octogit : en production le trousseau macOS (`KeychainStore`) ; en test `MemoryPassphraseStore`.
 pub trait PassphraseStore: Send + Sync {

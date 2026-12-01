@@ -13,6 +13,8 @@ export const commands = {
 	installCommandLineTools: () => typedError<null, string>(__TAURI_INVOKE("install_command_line_tools")),
 	/**  Copie `xcode-select --install` dans le presse-papiers (« Copy » de l'état « installation impossible »). */
 	copyInstallCommand: () => typedError<null, string>(__TAURI_INVOKE("copy_install_command")),
+	/**  Ouvre le menu d'édition natif (Cut, Copy, Paste, Select All) sous le pointeur, dans un champ de saisie. */
+	openEditMenu: () => typedError<null, string>(__TAURI_INVOKE("open_edit_menu")),
 	/**
 	 *  Revérifie Git (« Check again » et revérification automatique) : l'état de lancement normal quand Git
 	 *  répond, `GitMissing` sinon.

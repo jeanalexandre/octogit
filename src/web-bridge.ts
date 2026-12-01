@@ -173,6 +173,8 @@ async function call(command: string, args?: unknown): Promise<unknown> {
       window.__octogitClipboard = (await call("read_install_command")) as string;
       return null;
     }
+    // Pas de menu natif dans Chromium : no-op.
+    if (command === "open_edit_menu") return null;
     if (command === "open_file_in_default_app") {
       // Chromium n'ouvre aucune application : le chemin complet validé est rangé, le test le vérifie.
       const full = (await call("openable_path", args)) as string;

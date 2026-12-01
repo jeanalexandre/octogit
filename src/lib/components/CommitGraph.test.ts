@@ -134,7 +134,7 @@ describe("CommitGraph WIP link", () => {
     const link = document.querySelector("[data-wip-link]") as SVGElement;
     expect(link).not.toBeNull();
     expect(link.querySelector("path.wip-link-line")).not.toBeNull();
-    expect(link.getAttribute("height")).toBe(String(2 * 34 + 5));
+    expect(link.getAttribute("height")).toBe(String(3 * 34));
     expect(link.style.getPropertyValue("--lane")).toBe("var(--lane-1)");
     const rows = [...document.querySelectorAll(".spacer > .row")];
     expect(rows.length).toBeGreaterThan(0);
@@ -159,7 +159,7 @@ describe("CommitGraph WIP link", () => {
     });
     expect(document.querySelectorAll(".spacer > .row").length).toBeLessThan(250);
     const link = document.querySelector("[data-wip-link]") as SVGElement;
-    expect(link.getAttribute("height")).toBe(String(250 * 34 + 5));
+    expect(link.getAttribute("height")).toBe(String(251 * 34));
   });
 
   it("explorer-l-historique CA-39: a clean tree has neither a WIP node nor a link", () => {
@@ -170,8 +170,98 @@ describe("CommitGraph WIP link", () => {
 
   it("explorer-l-historique CA-39: with the last commit on the first row, the link still reaches its node", () => {
     renderWip({ count: 1 }, "a");
-    expect(document.querySelector("[data-wip-link]")?.getAttribute("height")).toBe("5");
+    expect(document.querySelector("[data-wip-link]")?.getAttribute("height")).toBe("34");
     expect(document.querySelector("[data-node][data-wip]")).not.toBeNull();
+  });
+});
+
+describe("CommitGraph WIP lane", () => {
+  const e = (kind: "through" | "in" | "out", lane: number) => ({
+    kind,
+    from: lane,
+    to: lane,
+    color: lane,
+  });
+  // A on lane 0, the current branch `h` on lane 1, B on lane 2.
+  const commits = [
+    { ...commit("b", "B tip"), lane: 2, color: 2, edges: [e("through", 0), e("out", 2)] },
+    {
+      ...commit("h", "Head"),
+      lane: 1,
+      color: 1,
+      edges: [e("through", 0), e("out", 1), e("through", 2)],
+    },
+    { ...commit("a", "A"), lane: 0, color: 0, edges: [e("out", 0)] },
+  ];
+  const refs = [
+    {
+      name: "feature/profiles",
+      kind: "branch" as const,
+      target: "h".repeat(40),
+      current: true,
+      upstream: null,
+      ahead: 0,
+      behind: 0,
+    },
+  ];
+  function renderLanes(wip: { count: number } | null, savedWidth?: number) {
+    return render(CommitGraph, {
+      savedWidth,
+      commits,
+      refs,
+      selected: null,
+      hiddenColumns: [],
+      wip,
+      onselect: vi.fn(),
+      onhidecolumns: vi.fn(),
+    });
+  }
+  const slotLeft = (row: Element) => (row.querySelector(".node-slot") as HTMLElement).style.left;
+  const dataRows = () => [...document.querySelectorAll(".spacer > .row")];
+  const pathStarts = (row: Element) =>
+    [...row.querySelectorAll("svg path")].map((p) => p.getAttribute("d")?.split(/[VHQ]/)[0]);
+
+  it("explorer-l-historique CA-39: with the WIP row, the WIP takes the second lane, the current branch and B shift one lane right, A stays", () => {
+    renderLanes({ count: 1 }, 200);
+    const [b, h, a] = dataRows();
+    expect(slotLeft(document.querySelector(".row.wip")!)).toBe("30px");
+    expect(slotLeft(h)).toBe("56px");
+    expect(slotLeft(b)).toBe("82px");
+    expect(slotLeft(a)).toBe("4px");
+    expect(pathStarts(b)).toEqual(["M16 0", "M94 " + 17]);
+    expect(pathStarts(h)).toEqual(["M16 0", "M68 17", "M94 0"]);
+  });
+
+  it("explorer-l-historique CA-39: no lane runs in the WIP lane between the WIP row and the last commit of the current branch, the dashed link reaches its node with an elbow", () => {
+    renderLanes({ count: 1 });
+    const [b, h] = dataRows();
+    for (const row of [b, h]) expect(pathStarts(row)).not.toContain("M42 0");
+    const link = document.querySelector("[data-wip-link]")!;
+    expect(link.getAttribute("height")).toBe(String(2 * 34));
+    const d = link.querySelector("path.wip-link-line")!.getAttribute("d")!;
+    expect(d.startsWith("M42 0V")).toBe(true);
+    expect(d).toContain("Q");
+    expect(d.endsWith("H56")).toBe(true);
+    expect(link.querySelector("path.wip-link-gap")).toBeNull();
+  });
+
+  it("explorer-l-historique CA-39: a clean tree keeps the original lanes", () => {
+    renderLanes(null);
+    const [b, h, a] = dataRows();
+    expect(slotLeft(h)).toBe("30px");
+    expect(slotLeft(b)).toBe("56px");
+    expect(slotLeft(a)).toBe("4px");
+    expect(pathStarts(h)).toEqual(["M16 0", "M42 17", "M68 0"]);
+  });
+
+  it("explorer-l-historique CA-54: the width does not move when the WIP appears, a double-click recomputes it with the WIP lane", async () => {
+    const { rerender } = renderLanes(null);
+    const separator = () => document.querySelector("[role=separator]")!;
+    expect(separator().getAttribute("aria-valuenow")).toBe("84");
+    await rerender({ wip: { count: 1 } });
+    expect(separator().getAttribute("aria-valuenow")).toBe("84");
+    await fireEvent.dblClick(separator());
+    expect(separator().getAttribute("aria-valuenow")).toBe("110");
   });
 });
 

@@ -54,6 +54,12 @@ Donner à la ligne WIP sa propre lane, immédiatement à gauche de celle de la c
 - `README.md`, ligne ~54 (Halo : « le trait du WIP ») à garder juste ; section du graphe de `History` : lane propre du WIP à gauche de la courante (courante et suivantes décalées), trait pointillé et coude sans croisement, largeur du graphe inchangée à l'apparition du WIP ; section des fixtures (ligne ~94) si une fixture est ajoutée ou `wip-crossing.sh` changé (« Dépôt dont une autre lane croise le trait WIP » devient faux si le trait ne croise plus rien).
 - Rattrapage : aucun écart constaté de plus ; `.env.example` : aucune (variables inchangées). Les lignes du README liées à S-94 (bande, survol) sont à la charge de S-94.
 
+## Worktree
+- Chemin : /Users/jaja/Dev/Perso/octogit-wt/S-95
+- Branche : story/S-95, base : main (e142666)
+- Fichier d'environnement local : .env.local (créneau 1 : OCTOGIT_PORT=1421, OCTOGIT_DATA_DIR=/Users/jaja/Dev/Perso/octogit-wt/S-95/.dev-data/slot-1)
+- Commandes : `pnpm --dir <chemin> <script>`, `git -C <chemin> …`, jamais `cd`.
+
 ## Terminé quand
 - [ ] À chaque passage de `dev` : `pnpm test`, `pnpm lint:rs`, `pnpm lint`, `pnpm format:check`, `pnpm tauri build`, plus les e2e liés au diff par « Tests ciblés » (`pnpm e2e e2e/wip-node.spec.ts`, `e2e/graph.spec.ts`, `e2e/graph-arrows.spec.ts`, `e2e/keyboard.spec.ts`, `e2e/appearance.spec.ts`, `e2e/working-changes.spec.ts`)
 - [ ] Avant le commit, une fois, par l'agent story-runner : `pnpm e2e` ; `pnpm audit:deps` seulement si `pnpm-lock.yaml` ou `Cargo.lock` a changé depuis la Référence
@@ -61,8 +67,19 @@ Donner à la ligne WIP sa propre lane, immédiatement à gauche de celle de la c
 - [ ] Verdict du reviewer : **validé**
 
 ## Journal
-- Référence : `<commit>`
+- Référence : `e1426668bc538ef7d754fb7dc877ed9586112b2a` (merge-base main, calculée par le runner)
 
 <!-- Rempli par l'agent story-runner : une ligne par passage dev ou reviewer. -->
 | # | Agent | Résultat | Verdict |
 |---|---|---|---|
+| 1 | dev | terminé : lane WIP projetée à l'affichage, trait + coude, largeur figée ; tests, lint, build, e2e liés verts (seul `tokens.test.ts` rouge, S-99, décision de l'humain). Écarts : `wip-crossing.sh` remplacée par `wip-lanes.sh`, `wip-link-gap` supprimé | n/a |
+| 1 | reviewer | `stories/S-95-revue-1.md` : 1 mineur (arête de merge vers une lane ≥ courante croise la lane du WIP et le trait) | validé |
+| 2 | dev | bloqué, aucun fichier modifié : le mineur 1 demande de changer la mise en page Rust (voir Décisions) | n/a |
+| fin | runner | run de fin : `pnpm e2e` complet vert ; `pnpm audit:deps` non lancé (aucun fichier de verrouillage changé depuis la référence) | n/a |
+
+## Décisions de l'humain
+
+### Après la revue 1
+- Mineur 1 (trait du WIP croisé par une arête de merge) : traiter (d'office) : passage 2. Le trait ne doit croiser aucune lane (CA-39).
+- Passage 2 (dev) bloqué : le croisement est inévitable sans changer la mise en page Rust / `CommitView` (hors périmètre). Mineur 1 : non traité, va dans « À décider » (d'office), la story continue ; limite consignée dans `notes-production.md`. Options : 1) accepter et documenter (proposée) ; 2) interrompre le trait au croisement par un contour de la couleur du fond (nouvelle story) ; 3) changer la mise en page Rust (nouvelle story).
+- Captures non vues par le reviewer : pris en compte (pour information).

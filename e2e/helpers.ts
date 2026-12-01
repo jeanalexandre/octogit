@@ -89,7 +89,7 @@ export class Workspace {
       | "large"
       | "search"
       | "wip"
-      | "wip-crossing"
+      | "wip-lanes"
       | "rename"
       | "stage",
     name = "my-repo",

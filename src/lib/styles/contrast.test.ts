@@ -144,6 +144,12 @@ describe("WCAG AA contrast of tokens.css", () => {
         check("danger (error bar) on Toast", c("danger"), c("surface-raised"), 3);
       });
 
+      it("choisir-l-apparence CA-26: gives rebase-squash 4.5:1 on surface, surface-raised and selection", () => {
+        for (const back of ["surface", "surface-raised", "selection"]) {
+          check(`rebase-squash on ${back}`, c("rebase-squash"), c(back), 4.5);
+        }
+      });
+
       it("keeps lane, focus and border-strong 3:1 on the derived tints", () => {
         const alpha = dark ? 0.14 : 0.1;
         for (const lane of LANES) {

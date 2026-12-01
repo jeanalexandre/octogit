@@ -125,6 +125,36 @@ describe("rebasePlan", () => {
     expect(after(state)).toEqual(["Combined title", "signature", "fix typo", "debug print"]);
   });
 
+  it("nettoyer-une-branche CA-20: Before items carry the action of their line, in the original order, After items none", () => {
+    let state = openState(commits);
+    expect(preview(commits, state, base).before.items.map((i) => i.action)).toEqual([
+      "pick",
+      "pick",
+      "pick",
+      "pick",
+      "pick",
+    ]);
+    state = setAction(state, id(2), "squash");
+    state = setAction(state, id(3), "fixup");
+    state = setAction(state, id(4), "drop");
+    state = setAction(state, id(1), "reword");
+    // Un déplacement ne change ni l'ordre de « Before » ni l'action de chaque commit.
+    state = swapLines(state, id(5), -1);
+    const view = preview(commits, state, base);
+    expect(view.before.items.map((i) => [i.id, i.action])).toEqual([
+      [id(1), "reword"],
+      [id(2), "squash"],
+      [id(3), "fixup"],
+      [id(4), "drop"],
+      [id(5), "pick"],
+    ]);
+    expect(view.after.items.every((i) => i.action === undefined)).toBe(true);
+    // Reset : un état rouvert redonne pick partout.
+    expect(
+      preview(commits, openState(commits), base).before.items.every((i) => i.action === "pick"),
+    ).toBe(true);
+  });
+
   it("nettoyer-une-branche CA-8: one commit reads « 1 commit »", () => {
     const view = preview(commits.slice(0, 1), openState(commits.slice(0, 1)), base);
     expect(view.before.title).toBe("Before · 1 commit");

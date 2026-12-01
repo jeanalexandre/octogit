@@ -50,12 +50,26 @@ function walk(dir: string, out: string[] = []): string[] {
 
 describe("tokens.css", () => {
   it("reads the whole table of ux/tokens.md, Neon then Kraken", () => {
-    expect(tableTokens(0).size).toBe(22);
+    expect(tableTokens(0).size).toBe(23);
     expect(tableTokens(0).get("brand")).toBe("#2563eb");
     expect(tableTokens(1).get("lane-6")).toBe("#126b31");
-    expect(tableTokens(2).size).toBe(22);
+    expect(tableTokens(2).size).toBe(23);
     expect(tableTokens(2).get("brand")).toBe("#2dd4bf");
     expect(tableTokens(3).get("lane-6")).toBe("#11692f");
+  });
+
+  it("choisir-l-apparence CA-26: rebase-squash has its four values in tokens.css", () => {
+    const expected: [string, string][] = [
+      [DARK, "#c084fc"],
+      [LIGHT, "#7e22ce"],
+      [KRAKEN_DARK, "#d8b4fe"],
+      [KRAKEN_LIGHT, "#7e22ce"],
+    ];
+    for (const [selector, value] of expected) {
+      expect(block(selector), `${selector} --rebase-squash`).toMatch(
+        new RegExp(`--rebase-squash:\\s*${value}\\b`, "i"),
+      );
+    }
   });
 
   it("defines every value of the four combinations under its selector", () => {

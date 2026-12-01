@@ -168,6 +168,46 @@ for (const appearance of APPEARANCES) {
     expect(await contrast(summary, "focus-ring"), "focus").toBeGreaterThanOrEqual(AA_GRAPHIC);
   });
 
+  test(`choisir-l-apparence CA-26 : le sélecteur d'une ligne squash de InteractiveRebase prend la valeur de rebase-squash et tient 4,5:1 en ${name(appearance)}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1500, height: 900 });
+    const repo = ws.repo("rebase-interactive");
+    ws.attachWork(repo, FIXTURE_IDENTITY);
+    ws.rememberLastRepository(repo);
+    ws.rememberAppearance(appearance);
+    await page.goto(ws.url);
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.dataset.palette))
+      .toBe(appearance.palette);
+    await page
+      .locator('[role="listitem"]')
+      .filter({ hasText: "wip ssh" })
+      .first()
+      .click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Interactive rebase from here" }).click();
+    const row = page
+      .getByRole("list", { name: "Commits to rebase" })
+      .getByRole("listitem")
+      .filter({ hasText: "fix typo" });
+    const select = row.getByRole("combobox");
+    await select.selectOption("squash");
+    // Neon sombre #c084fc, Neon clair #7e22ce, Kraken sombre #d8b4fe, Kraken clair #7e22ce.
+    const expected = {
+      "neon dark": "rgb(192, 132, 252)",
+      "neon light": "rgb(126, 34, 206)",
+      "kraken dark": "rgb(216, 180, 254)",
+      "kraken light": "rgb(126, 34, 206)",
+    }[`${appearance.palette} ${appearance.theme}`]!;
+    await expect(select).toHaveCSS("color", expected);
+    expect(await contrast(select, "text"), "squash (rebase-squash)").toBeGreaterThanOrEqual(
+      AA_TEXT,
+    );
+    // Ligne sélectionnée (fond selection) : le sélecteur garde sa couleur, la ligne a le fond selection.
+    await row.locator("button.pick").click();
+    await expect(select).toHaveCSS("color", expected);
+  });
+
   test(`explorer-l-historique CA-51 : le nom de l'étiquette de rappel (muted) tient 4,5:1 sur son fond en ${name(appearance)}`, async ({
     page,
   }) => {

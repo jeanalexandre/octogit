@@ -164,6 +164,59 @@ describe("InteractiveRebase", () => {
     expect(previewItems(/^After/)[0]).toContain("One commit");
   });
 
+  const beforeItem = (summary: string) =>
+    within(screen.getByRole("region", { name: /^Before/ }))
+      .getAllByRole("listitem")
+      .find((i) => i.textContent?.includes(summary))!;
+  const afterItems = () =>
+    within(screen.getByRole("region", { name: /^After/ })).getAllByRole("listitem");
+
+  it("nettoyer-une-branche CA-20: every row exposes its action, and its Before commit carries the same one", async () => {
+    open();
+    expect(rowOf("wip ssh").getAttribute("data-action")).toBe("pick");
+    expect(select("wip ssh").getAttribute("data-action")).toBe("pick");
+    for (const [key, action] of [
+      ["r", "reword"],
+      ["s", "squash"],
+      ["f", "fixup"],
+      ["d", "drop"],
+      ["p", "pick"],
+    ] as const) {
+      await press("wip ssh", key);
+      expect(rowOf("wip ssh").getAttribute("data-action")).toBe(action);
+      expect(select("wip ssh").getAttribute("data-action")).toBe(action);
+      expect(beforeItem("wip ssh").getAttribute("data-action")).toBe(action);
+    }
+    await fireEvent.change(select("fix typo"), { target: { value: "fixup" } });
+    expect(rowOf("fix typo").getAttribute("data-action")).toBe("fixup");
+    expect(beforeItem("fix typo").getAttribute("data-action")).toBe("fixup");
+    for (const item of afterItems()) expect(item.hasAttribute("data-action")).toBe(false);
+  });
+
+  it("nettoyer-une-branche CA-20: after a move and a Reset, Before keeps the bar of each row action", async () => {
+    open();
+    await press("wip ssh", "s");
+    await press("fix typo", "d");
+    await press("signature", "ArrowUp", { altKey: true });
+    expect(beforeItem("wip ssh").getAttribute("data-action")).toBe("squash");
+    expect(beforeItem("fix typo").getAttribute("data-action")).toBe("drop");
+    expect(beforeItem("signature").getAttribute("data-action")).toBe("pick");
+    await fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+    for (const c of commits) expect(beforeItem(c.summary).getAttribute("data-action")).toBe("pick");
+  });
+
+  it("nettoyer-une-branche CA-20: the action stays readable without its color", async () => {
+    open();
+    await press("wip ssh", "s");
+    await press("fix typo", "f");
+    await press("debug print", "d");
+    expect(select("wip ssh").selectedOptions[0].textContent).toBe("squash");
+    expect(select("fix typo").selectedOptions[0].textContent).toBe("fixup");
+    expect(rowOf("wip ssh").hasAttribute("data-indented")).toBe(true);
+    expect(rowOf("fix typo").hasAttribute("data-indented")).toBe(true);
+    expect(rowOf("debug print").querySelector("s")).not.toBeNull();
+  });
+
   it("nettoyer-une-branche CA-6: Alt+ArrowUp and Alt+ArrowDown swap the row and keep it selected", async () => {
     open();
     await press("wip ssh", "ArrowUp", { altKey: true });

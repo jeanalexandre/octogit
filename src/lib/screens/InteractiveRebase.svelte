@@ -138,7 +138,9 @@
             <h3 id="preview-{column.title.split(' ')[0]}">{column.title}</h3>
             <ul>
               {#each column.items as item (item.id)}
-                <li><span class="node" aria-hidden="true">{item.initials}</span>{item.summary}</li>
+                <li data-action={item.action}>
+                  <span class="node" aria-hidden="true">{item.initials}</span>{item.summary}
+                </li>
               {/each}
               <li class="base"><code>{column.base}</code> <span class="muted">base</span></li>
             </ul>
@@ -351,12 +353,39 @@
   }
 
   li {
+    position: relative;
     display: flex;
     align-items: center;
     gap: 6px;
     padding: 3px 6px;
     border-left: 3px solid var(--lane-1);
     overflow-wrap: anywhere;
+  }
+
+  /* Barre d'action de la colonne « Before » : la même que celle de la ligne, contre la bande de lane. */
+  li[data-action]:not([data-action="pick"])::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 3px;
+  }
+
+  li[data-action="reword"]::before {
+    background: var(--link);
+  }
+
+  li[data-action="squash"]::before {
+    background: var(--rebase-squash);
+  }
+
+  li[data-action="fixup"]::before {
+    background: color-mix(in srgb, var(--rebase-squash) 50%, transparent);
+  }
+
+  li[data-action="drop"]::before {
+    background: var(--danger);
   }
 
   li.base {

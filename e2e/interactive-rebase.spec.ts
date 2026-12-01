@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { FIXTURE_IDENTITY, toasts, Workspace } from "./helpers";
@@ -173,6 +173,109 @@ for (const size of sizes) {
     }
     await expect(page.getByRole("heading", { name: "After · 6 commits" })).toBeVisible();
     await expect(page.getByRole("textbox", { name: "New message" })).toHaveCount(0);
+  });
+
+  test(`nettoyer-une-branche CA-20 : couleur d'action du sélecteur, barre de 3 px de la ligne et de « Before », suivies après p r s f d, Alt+↑ ↓ et Reset (${size.width}x${size.height})`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(size);
+    ws.rememberAppearance({ theme: "dark", palette: "neon", halo: true });
+    await openRepo(page);
+    await openRebase(page);
+    const before = (summary: string) =>
+      page
+        .getByRole("region", { name: /^Before/ })
+        .getByRole("listitem")
+        .filter({ hasText: summary });
+    const bar = (loc: Locator) =>
+      loc.evaluate((el) => {
+        const s = getComputedStyle(el, "::before");
+        return { content: s.content, width: s.width, color: s.backgroundColor };
+      });
+    // Neon sombre : ink, link, rebase-squash, danger, lane-1.
+    const INK = "rgb(232, 233, 236)";
+    const LINK = "rgb(110, 160, 255)";
+    const SQUASH = "rgb(192, 132, 252)";
+    const DANGER = "rgb(248, 113, 113)";
+    const LANE = "rgb(107, 156, 255)";
+    const half = /^color\(srgb [\d. ]+ \/ 0\.5\)$/;
+
+    const expectBar = async (loc: Locator, kind: string) => {
+      if (kind === "pick") {
+        expect((await bar(loc)).content).toBe("none");
+        return;
+      }
+      const got = await bar(loc);
+      expect(got.width).toBe("3px");
+      if (kind === "fixup") expect(got.color).toMatch(half);
+      else expect(got.color).toBe({ reword: LINK, squash: SQUASH, drop: DANGER }[kind]);
+    };
+    const expectSelect = async (summary: string, kind: string) => {
+      const color = { pick: INK, reword: LINK, squash: SQUASH, fixup: SQUASH, drop: DANGER }[kind]!;
+      await expect(action(page, summary)).toHaveCSS("color", color);
+      await expect(action(page, summary)).toHaveCSS("border-top-color", color);
+    };
+
+    const picked: [string, string][] = [
+      ["Add profile model", "pick"],
+      ["wip ssh", "reword"],
+      ["fix typo", "squash"],
+      ["debug: print args", "fixup"],
+      ["Add signing", "drop"],
+    ];
+    for (const [summary, kind] of picked) {
+      await action(page, summary).selectOption(kind);
+    }
+    for (const [summary, kind] of picked) {
+      await expectSelect(summary, kind);
+      await expectBar(row(page, summary), kind);
+      await expectBar(before(summary), kind);
+      // La bande de lane garde sa couleur, quelle que soit l'action.
+      await expect(row(page, summary)).toHaveCSS("border-left-color", LANE);
+      await expect(row(page, summary)).toHaveCSS("border-left-width", "3px");
+    }
+    // La colonne « After » n'a pas de barre.
+    for (const item of await afterItems(page).all()) {
+      expect((await bar(item.locator("xpath=."))).content).toBe("none");
+    }
+    // Lisible sans la couleur : libellé, indentation, résumé barré.
+    await expect(action(page, "fix typo")).toHaveValue("squash");
+    await expect(row(page, "fix typo")).toHaveAttribute("data-indented", "");
+    await expect(row(page, "debug: print args")).toHaveAttribute("data-indented", "");
+    await expect(row(page, "Add signing").locator("s")).toHaveText("Add signing");
+
+    // Touches p r s f d.
+    await pick(page, "Add profile list").click();
+    for (const [key, kind] of [
+      ["r", "reword"],
+      ["s", "squash"],
+      ["f", "fixup"],
+      ["d", "drop"],
+      ["p", "pick"],
+    ]) {
+      await page.keyboard.press(key);
+      await expectSelect("Add profile list", kind);
+      await expectBar(row(page, "Add profile list"), kind);
+      await expectBar(before("Add profile list"), kind);
+    }
+
+    // Déplacement : la barre de « Before » reste celle de l'action de sa ligne.
+    await page.keyboard.press("d");
+    await page.keyboard.press("Alt+ArrowUp");
+    await expect(rows(page).nth(4)).toContainText("Add profile list");
+    await expectBar(row(page, "Add profile list"), "drop");
+    await expectBar(before("Add profile list"), "drop");
+    await page.keyboard.press("Alt+ArrowDown");
+    await expectBar(before("Add profile list"), "drop");
+    await expectBar(before("Add signing"), "drop");
+
+    // Reset : tout revient en pick, sans barre.
+    await page.getByRole("button", { name: "Reset" }).click();
+    for (const summary of SUMMARIES) {
+      await expectSelect(summary, "pick");
+      await expectBar(row(page, summary), "pick");
+      await expectBar(before(summary), "pick");
+    }
   });
 
   test(`nettoyer-une-branche CA-10 : Cancel, Échap et Back to graph rendent History sans rien écrire (${size.width}x${size.height})`, async ({

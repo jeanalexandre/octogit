@@ -21,6 +21,7 @@
   --success: #4ade80;
   --warning: #f5a524;
   --danger: #f87171;
+  --rebase-squash: #c084fc;
   --lane-1: #6b9cff;
   --lane-2: #2ec4b0;
   --lane-3: #f5a524;
@@ -47,6 +48,7 @@
   --success: #126b31;
   --warning: #9a4708;
   --danger: #c81e1e;
+  --rebase-squash: #7e22ce;
   --lane-1: #1d4ed8;
   --lane-2: #0f766e;
   --lane-3: #9a4708;
@@ -72,6 +74,7 @@
   --success: #4ade80;
   --warning: #fbbf24;
   --danger: #f87171;
+  --rebase-squash: #d8b4fe;
   --lane-1: #22d3ee;
   --lane-2: #a78bfa;
   --lane-3: #f472b6;
@@ -97,6 +100,7 @@
   --success: #11692f;
   --warning: #8a5300;
   --danger: #b91c1c;
+  --rebase-squash: #7e22ce;
   --lane-1: #0e7490;
   --lane-2: #6d28d9;
   --lane-3: #be185d;

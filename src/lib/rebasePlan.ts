@@ -173,7 +173,13 @@ export function todoEntries(state: RebaseState): TodoEntry[] {
   });
 }
 
-export type PreviewItem = { id: string; summary: string; initials: string };
+/** `action` : seulement dans la colonne « Before », où il pilote la barre de couleur du commit. */
+export type PreviewItem = {
+  id: string;
+  summary: string;
+  initials: string;
+  action?: RebaseAction;
+};
 export type PreviewColumn = { title: string; items: PreviewItem[]; base: string };
 
 const count = (n: number) => `${n} ${n === 1 ? "commit" : "commits"}`;
@@ -189,10 +195,16 @@ export function preview(
     summary: firstLine(hasSquash(g) ? combinedMessage(state, g) : headMessage(g.head)),
     initials: g.head.initials,
   }));
+  const actionOf = new Map(state.lines.map((l) => [l.id, l.action] as const));
   return {
     before: {
       title: `Before · ${count(original.length)}`,
-      items: original.map((c) => ({ id: c.id, summary: c.summary, initials: c.initials })),
+      items: original.map((c) => ({
+        id: c.id,
+        summary: c.summary,
+        initials: c.initials,
+        action: actionOf.get(c.id),
+      })),
       base,
     },
     after: { title: `After · ${count(produced.length)}`, items: produced, base },

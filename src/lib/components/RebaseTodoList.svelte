@@ -111,6 +111,7 @@
       class="row"
       class:selected={selected === line.id}
       data-id={line.id}
+      data-action={line.action}
       data-indented={isIndented(plan, line.id) ? "" : undefined}
     >
       <div class="line">
@@ -136,6 +137,7 @@
         </span>
         <select
           class="action"
+          data-action={line.action}
           aria-label="Action for {line.summary}"
           value={line.action}
           onchange={(event) => {
@@ -196,7 +198,26 @@
     list-style: none;
   }
 
+  /* Couleur de l'action : sélecteur (texte et contour) et barre ; pick garde `ink` et n'a pas de barre. */
+  [data-action="pick"] {
+    --action-color: var(--ink);
+  }
+
+  [data-action="reword"] {
+    --action-color: var(--link);
+  }
+
+  [data-action="squash"],
+  [data-action="fixup"] {
+    --action-color: var(--rebase-squash);
+  }
+
+  [data-action="drop"] {
+    --action-color: var(--danger);
+  }
+
   .row {
+    position: relative;
     display: flex;
     flex-direction: column;
     gap: 6px;
@@ -204,6 +225,21 @@
     border-left: 3px solid var(--lane-1);
     border-radius: 7px;
     background: var(--surface-raised);
+  }
+
+  /* Barre d'action de 3 px, contre la bande de lane (la bordure) et sans décaler le contenu. */
+  .row:not([data-action="pick"])::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 3px;
+    background: var(--action-color);
+  }
+
+  .row[data-action="fixup"]::before {
+    background: color-mix(in srgb, var(--rebase-squash) 50%, transparent);
   }
 
   .row[data-indented] {
@@ -245,10 +281,10 @@
   .action {
     width: 88px;
     padding: 2px 6px;
-    border: 1px solid var(--border-strong);
+    border: 1px solid var(--action-color);
     border-radius: 7px;
     background: var(--surface);
-    color: var(--ink);
+    color: var(--action-color);
     font: inherit;
     font-size: 12px;
   }

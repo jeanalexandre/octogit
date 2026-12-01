@@ -54,6 +54,12 @@ Donner à chaque action du rebase interactif sa couleur (sélecteur et barre de 
 - `README.md` : section sur `InteractiveRebase` (et la ligne des tokens / contraste, `src/lib/styles/contrast.test.ts`) : couleur d'action du sélecteur et barre de 3 px par ligne et par commit de « Before », token `rebase-squash`. La section `Toolbar` et le rattrapage Halo (S-93) ne sont pas de cette story.
 - Rattrapage : vérifier au passage que le README ne garde aucun texte contraire à l'état livré dans ces sections. `.env.example` : aucune (variables inchangées).
 
+## Worktree
+- Chemin : /Users/jaja/Dev/Perso/octogit-wt/S-99
+- Branche : story/S-99, base : main (e142666)
+- Fichier d'environnement local : .env.local (créneau 2 : OCTOGIT_PORT=1422, OCTOGIT_DATA_DIR=/Users/jaja/Dev/Perso/octogit-wt/S-99/.dev-data/slot-2)
+- Commandes : `pnpm --dir <chemin> <script>`, `git -C <chemin> …`, jamais `cd`.
+
 ## Terminé quand
 - [ ] À chaque passage de `dev` : `pnpm test`, `pnpm lint:rs`, `pnpm lint`, `pnpm format:check`, `pnpm tauri build`, plus les e2e liés au diff par « Tests ciblés » (`pnpm e2e e2e/interactive-rebase.spec.ts`, `pnpm e2e e2e/contrast.spec.ts`)
 - [ ] Avant le commit, une fois, par l'agent story-runner : `pnpm e2e` ; `pnpm audit:deps` seulement si `pnpm-lock.yaml` ou `Cargo.lock` a changé depuis la Référence
@@ -66,3 +72,9 @@ Donner à chaque action du rebase interactif sa couleur (sélecteur et barre de 
 <!-- Rempli par l'agent story-runner : une ligne par passage dev ou reviewer. -->
 | # | Agent | Résultat | Verdict |
 |---|---|---|---|
+| 1 | dev | terminé : tests, lint, build, e2e liés (108) verts ; rouge non constaté sur plusieurs tests (code avant test) | — |
+| 1 | reviewer | revue 1, aucun bloquant ni mineur ; captures non vues à l'œil | validé |
+| fin | story-runner | run de fin : `pnpm e2e` vert (exit 0) ; `pnpm audit:deps` non lancé (aucun fichier de verrouillage modifié) | — |
+
+### Décisions de l'humain
+- Après la revue 1 : point « à décider » du reviewer (coup d'œil visuel 1280×720, Kraken clair, Halo coché) : pris en compte (pour information), pas de code à changer.

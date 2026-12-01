@@ -21,6 +21,12 @@ Un clic simple isolé sur la ligne sélectionnée (commit, stash ou WIP) la dés
 ### Fiche (01/12/2026)
 1. Ligne mémorisée disparue avant la première touche ↑ / ↓ : réponse a (décision de l'humain, 01/12/2026) : comportement actuel sans sélection, ↓ sélectionne la première ligne, ↑ ne fait rien
 
+### Après la revue 1
+1. Mineur « fenêtre de double-clic fixe à 350 ms, clignotement du panneau sur un double-clic lent » : traiter (d'office) : élargir la fenêtre (500 ms) pour couvrir les réglages OS lents, CA-48 exigeant que le panneau ne soit jamais masqué pendant un double-clic.
+
+### Après la revue 2
+1. Mineur « README.md:49 dit 350 ms, le code 500 ms » : traiter (d'office) : corriger la valeur dans le README.
+
 ## Outillage
 - Tests ciblés : Vitest `pnpm test:js <fichier> [-t <nom>]` (= `vitest run --reporter=dot`) ; Playwright `pnpm e2e <fichier> [-g <nom>]` (lit `.env.local`)
 - Environnement local : `pnpm dev:web` (interface sur `http://localhost:1420`, ou `OCTOGIT_PORT` de `.env.local`)
@@ -60,6 +66,12 @@ Un clic simple isolé sur la ligne sélectionnée (commit, stash ou WIP) la dés
 - `README.md`, ligne 47 (« ↑ / ↓ changent la ligne sélectionnée (WIP en première, sans bouclage) … ») : ajouter la désélection par clic simple isolé sur la ligne sélectionnée (panneau masqué, graphe et colonnes inchangés), la resélection par clic, recherche ou ↑ / ↓ (première touche : la même ligne) et l'absence de désélection au double-clic.
 - Rattrapage : aucun écart constaté pour cette story ; `.env.example` : aucune (variables inchangées).
 
+## Worktree
+- Chemin : /Users/jaja/Dev/Perso/octogit-wt/S-96
+- Branche : story/S-96, base : main (eecfacb)
+- Fichier d'environnement local : .env.local (créneau 1 : OCTOGIT_PORT=1421, OCTOGIT_DATA_DIR=/Users/jaja/Dev/Perso/octogit-wt/S-96/.dev-data/slot-1)
+- Commandes : `pnpm --dir <chemin> <script>`, `git -C <chemin> …`, jamais `cd`.
+
 ## Terminé quand
 - [ ] À chaque passage de `dev` : `pnpm test`, `pnpm lint:rs`, `pnpm lint`, `pnpm format:check`, `pnpm tauri build`, plus les e2e liés au diff par « Tests ciblés » (`pnpm e2e e2e/graph-arrows.spec.ts`, `e2e/panel.spec.ts`, `e2e/graph-width.spec.ts`, `e2e/checkout.spec.ts`, `e2e/refs.spec.ts`, `e2e/working-changes.spec.ts`, `e2e/commit.spec.ts`, `e2e/keyboard.spec.ts`, et chaque spec nouvelle ou adaptée)
 - [ ] Avant le commit, une fois, par l'agent story-runner : `pnpm e2e` ; `pnpm audit:deps` seulement si `pnpm-lock.yaml` ou `Cargo.lock` a changé depuis la Référence
@@ -67,7 +79,14 @@ Un clic simple isolé sur la ligne sélectionnée (commit, stash ou WIP) la dés
 - [ ] Verdict du reviewer : **validé**
 
 ## Journal
-- Référence : `<commit>`
+- Référence : `eecfacb3b3b1c26ca9a583a3be879726a96f0d73`
 
 | # | Agent | Résultat | Verdict |
 |---|---|---|---|
+| 1 | dev | passage 1 : terminé, vérifications ✅, 118 e2e liés passés, rouge non constaté | |
+| 1 | reviewer | revue 1 : `stories/S-96-revue-1.md`, 1 mineur (fenêtre de double-clic fixe 350 ms) | validé |
+| 2 | dev | passage 2 : fenêtre 500 ms, vérifications ✅, 118 e2e liés passés | |
+| 2 | reviewer | revue 2 : `stories/S-96-revue-2.md`, 1 mineur (README dit 350 ms) | validé |
+| 3 | dev | passage 3 : README 350 vers 500 ms, `pnpm format:check` ✅ | |
+| 3 | reviewer | revue 3 : `stories/S-96-revue-3.md`, aucun problème | validé |
+| fin | story-runner | run de fin : `pnpm e2e` complet ✅ (exit 0) ; `pnpm audit:deps` non lancé (aucun fichier de verrouillage changé) | |

@@ -1717,6 +1717,105 @@ describe("History arrow keys in the graph (J-1, J-4)", () => {
     await shownInPanel("Add profiles");
   });
 
+  /** Clic simple isolé (`detail` 1) puis la fenêtre de double-clic écoulée. */
+  const lone = async (row: Element) => {
+    await fireEvent.click(row, { detail: 1 });
+    await new Promise((resolve) => setTimeout(resolve, 600));
+  };
+  const rowOf = (text: RegExp) => screen.getByRole("button", { name: text });
+  const noPanel = () => {
+    expect(document.querySelector("aside.panel")).toBeNull();
+    expect(document.querySelector("[data-frame]")).toBeNull();
+    expect(document.querySelector('button.summary[aria-current="true"]')).toBeNull();
+  };
+
+  it("explorer-l-historique CA-48: a lone click on the selected commit removes the panel and the frame; a click on a row brings it back", async () => {
+    render(History, arrows({ workingTree }));
+    await fireEvent.click(rowOf(/Main work/));
+    await shownInPanel("Main work");
+    await lone(rowOf(/Main work/));
+    noPanel();
+    await fireEvent.click(rowOf(/Add profiles/));
+    await shownInPanel("Add profiles");
+  });
+
+  it("explorer-l-historique CA-48: a lone click on the selected WIP row removes the panel; the search brings it back", async () => {
+    render(History, arrows({ workingTree }));
+    await shownInPanel("WIP");
+    await lone(wipRow());
+    noPanel();
+    await fireEvent.input(screen.getByRole("searchbox", { name: "Search history" }), {
+      target: { value: "Add profiles" },
+    });
+    await shownInPanel("Add profiles");
+  });
+
+  it("explorer-l-historique CA-48: a double-click, a click then a click on a ref, or Enter never remove the panel", async () => {
+    render(History, arrows({ workingTree }));
+    await fireEvent.click(rowOf(/Merge feature/));
+    await shownInPanel("Merge feature/profiles");
+    const row = rowOf(/Merge feature/);
+    const seen: boolean[] = [];
+    const watch = () => seen.push(document.querySelector("aside.panel") !== null);
+    for (const event of ["click", "dblclick"]) window.addEventListener(event, watch);
+    await fireEvent.click(row, { detail: 1 });
+    await fireEvent.click(row, { detail: 2 });
+    await fireEvent.dblClick(row);
+    await fireEvent.click(row, { detail: 1 });
+    const label = row.closest(".row")!.querySelector<HTMLElement>("[data-ref]")!;
+    await fireEvent.click(label, { detail: 1 });
+    await fireEvent.dblClick(label);
+    await fireEvent.click(row, { detail: 0 });
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    for (const event of ["click", "dblclick"]) window.removeEventListener(event, watch);
+    expect(seen.every(Boolean)).toBe(true);
+    expect(document.querySelector("aside.panel")).not.toBeNull();
+    expect(current()).toContain("Merge feature/profiles");
+  });
+
+  it("explorer-l-historique CA-49: after a deselection, either arrow selects the same row again, then CA-37 applies", async () => {
+    render(History, arrows({ workingTree }));
+    await fireEvent.click(rowOf(/Main work/));
+    await lone(rowOf(/Main work/));
+    await key("ArrowUp");
+    expect(current()).toContain("Main work");
+    await shownInPanel("Main work");
+    await key("ArrowDown");
+    expect(current()).toContain("Add profiles");
+
+    await lone(rowOf(/Add profiles/));
+    noPanel();
+    await key("ArrowDown");
+    expect(current()).toContain("Add profiles");
+    await shownInPanel("Add profiles");
+    await key("ArrowUp");
+    expect(current()).toContain("Main work");
+  });
+
+  it("explorer-l-historique CA-49: a deselected WIP row comes back with either arrow, not C1", async () => {
+    render(History, arrows({ workingTree }));
+    await lone(wipRow());
+    await key("ArrowDown");
+    expect(current()).toContain("WIP");
+    await shownInPanel("WIP");
+    await lone(wipRow());
+    await key("ArrowUp");
+    expect(current()).toContain("WIP");
+  });
+
+  it("explorer-l-historique CA-49: a remembered row that disappeared leaves the usual behaviour without selection", async () => {
+    const view = render(History, arrows({ workingTree }));
+    await fireEvent.click(rowOf(/Main work/));
+    await lone(rowOf(/Main work/));
+    await view.rerender({
+      repository: { ...repository, commits: repository.commits.filter((c) => c.id[0] !== "b") },
+    });
+    await key("ArrowUp");
+    noPanel();
+    await key("ArrowDown");
+    expect(current()).toContain("WIP");
+  });
+
   it("explorer-l-historique CA-37: with Show matches only, the arrows walk the displayed rows", async () => {
     const noStash = { ...repository, refs: refs.filter((r) => r.kind !== "stash") };
     render(History, arrows({ workingTree, repository: noStash }));

@@ -296,6 +296,8 @@
   let detail: CommitDetailView | null = $state(null);
   /** Dernier commit dont le `CommitDetail` porte le formulaire d'Amend (arbre propre à la sélection), sinon `null`. */
   let amendable: string | null = $state(null);
+  /** Ligne désélectionnée par clic (`null` = WIP) : la première touche ↑ / ↓ la resélectionne ; `undefined` sinon. */
+  let deselectedRow: string | null | undefined;
 
   /** Vrai de l'ouverture d'un dépôt jusqu'à la première lecture de l'arbre : la sélection initiale en dépend. */
   let initialPending = true;
@@ -317,7 +319,18 @@
     });
   });
 
+  /** Clic simple isolé sur la ligne sélectionnée : plus de sélection, plus de panneau. */
+  function deselect() {
+    if (!wipSelected && selected === null) return;
+    deselectedRow = wipSelected ? null : selected;
+    wipSelected = false;
+    selected = null;
+    amendable = null;
+    detail = null;
+  }
+
   function selectWip() {
+    deselectedRow = undefined;
     wipSelected = true;
     selected = null;
     amendable = null;
@@ -359,6 +372,8 @@
     // Un choix fait avant la lecture de l'arbre n'est pas écrasé par la sélection initiale.
     initialPending = false;
     const before = { wipSelected, selected, amendable, detail };
+    const rememberedRow = deselectedRow;
+    deselectedRow = undefined;
     wipSelected = false;
     selected = id;
     // Décidée ici, pas recalculée ensuite : la ligne WIP qui apparaît pendant la saisie ne retire pas le formulaire.
@@ -371,6 +386,7 @@
       if (selected !== id) return;
       // Lecture en échec : `Toast` d'erreur, la sélection et le détail d'avant restent affichés.
       ({ wipSelected, selected, amendable, detail } = before);
+      deselectedRow = rememberedRow;
       const { message, details } = splitGitError(
         typeof e === "string" ? e : "Could not read this commit.",
       );
@@ -479,9 +495,13 @@
 
   /** ↑ ligne précédente (plus récente), ↓ suivante, sans bouclage ; le graphe défile pour garder la ligne en vue. */
   function stepRow(delta: 1 | -1) {
-    const at = graphRows.indexOf(wipSelected ? null : selected);
-    const next = at < 0 ? (delta === 1 ? 0 : -1) : at + delta;
-    if (next < 0 || next >= graphRows.length || next === at) return;
+    // Ligne désélectionnée par clic : la première touche, quel que son sens, resélectionne cette même ligne.
+    const none = !wipSelected && selected === null;
+    const back = none && deselectedRow !== undefined ? graphRows.indexOf(deselectedRow) : -1;
+    // Ligne mémorisée disparue : comportement d'une absence de sélection (↓ la première ligne, ↑ rien).
+    const at = none ? -1 : graphRows.indexOf(wipSelected ? null : selected);
+    const next = back >= 0 ? back : at < 0 ? (delta === 1 ? 0 : -1) : at + delta;
+    if (next < 0 || next >= graphRows.length || (next === at && back < 0)) return;
     const id = graphRows[next];
     if (id === null) selectWip();
     else void select(id);
@@ -969,6 +989,7 @@
       wip={showWip ? { count: changedFiles } : null}
       {wipSelected}
       onselectwip={selectWip}
+      ondeselect={deselect}
     />
     {#if wipSelected}
       <!-- Le panneau tient sa place dès l'ouverture, même avant la lecture de l'arbre : la zone du graphe, mesurée pour sa largeur par défaut, ne rétrécit pas ensuite. -->

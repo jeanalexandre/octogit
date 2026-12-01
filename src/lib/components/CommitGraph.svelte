@@ -35,6 +35,7 @@
     wip = null,
     wipSelected = false,
     onselectwip,
+    ondeselect,
     faults = {},
     highlighted = new Set<string>(),
     matchesOnly = false,
@@ -58,6 +59,8 @@
     /** La ligne WIP est la sélection (et non un commit). */
     wipSelected?: boolean;
     onselectwip?: () => void;
+    /** Clic simple isolé sur la ligne sélectionnée (commit ou WIP) : la sélection est retirée. */
+    ondeselect?: () => void;
     /** Double-clic sur une étiquette de ref (celle de la colonne ou une flottante) : le nom de la ref. */
     /** Clic sur une étiquette de ref : sélection de la branche qui reçoit. */
     onrefclick?: (name: string) => void;
@@ -401,6 +404,37 @@
     openMenu(new MouseEvent("contextmenu", { clientX: box.left + 16, clientY: box.bottom }));
   }
 
+  /** Fenêtre d'un double-clic : un clic simple isolé n'est reconnu qu'une fois elle écoulée. */
+  const DOUBLE_CLICK = 500;
+  let deselectTimer: ReturnType<typeof setTimeout> | undefined;
+  function cancelDeselect() {
+    clearTimeout(deselectTimer);
+    deselectTimer = undefined;
+  }
+  $effect(() => cancelDeselect);
+
+  /**
+   * Clic sur le résumé d'une ligne : une ligne non sélectionnée l'est tout de suite ; un clic simple
+   * (`detail` 1) sur la ligne sélectionnée la désélectionne après la fenêtre de double-clic, sauf si
+   * un autre clic ou un `dblclick` arrive entre-temps. Le clavier (`detail` 0) ne désélectionne pas.
+   */
+  function clickRow(event: MouseEvent, still: () => boolean, select: () => void) {
+    if (!still()) {
+      select();
+      return;
+    }
+    if (!ondeselect) {
+      select();
+      return;
+    }
+    if (event.detail !== 1) return;
+    cancelDeselect();
+    deselectTimer = setTimeout(() => {
+      deselectTimer = undefined;
+      if (still()) ondeselect?.();
+    }, DOUBLE_CLICK);
+  }
+
   function onmenukeydown(event: KeyboardEvent) {
     const items = [...(menuElement?.querySelectorAll<HTMLElement>(ENABLED_ITEMS) ?? [])];
     const at = items.indexOf(document.activeElement as HTMLElement);
@@ -416,6 +450,8 @@
 </script>
 
 <svelte:window
+  onclickcapture={cancelDeselect}
+  ondblclickcapture={cancelDeselect}
   onpointerdown={(e) => menu && !menuElement?.contains(e.target as Node) && closeMenu(false)}
 />
 
@@ -472,7 +508,12 @@
               class="summary"
               data-wip
               aria-current={wipSelected ? "true" : undefined}
-              onclick={() => onselectwip?.()}
+              onclick={(e) =>
+                clickRow(
+                  e,
+                  () => wipSelected,
+                  () => onselectwip?.(),
+                )}
               ><span class="wip-name">WIP</span>
               {#if wipLabel}<span class="muted">{wipLabel}</span>{/if}</button
             >
@@ -608,7 +649,12 @@
                 commit.timestamp !== null
                   ? `date-tip-${commit.id}`
                   : undefined}
-                onclick={() => onselect(commit.id)}
+                onclick={(e) =>
+                  clickRow(
+                    e,
+                    () => selected === commit.id,
+                    () => onselect(commit.id),
+                  )}
                 onfocus={() => (focusedDate = commit.id)}
                 onblur={() => {
                   if (focusedDate === commit.id) focusedDate = null;

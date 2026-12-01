@@ -106,6 +106,90 @@ describe("CommitGraph selection frame", () => {
   });
 });
 
+describe("CommitGraph deselection", () => {
+  const setup = (selected: string | null, wipSelected = false) => {
+    const ondeselect = vi.fn();
+    const onselect = vi.fn();
+    const onselectwip = vi.fn();
+    render(CommitGraph, {
+      commits: [commit("a", "One"), commit("b", "Two")],
+      refs: [],
+      selected,
+      hiddenColumns: [],
+      wip: { count: 2 },
+      wipSelected,
+      onselect,
+      onselectwip,
+      ondeselect,
+      onhidecolumns: vi.fn(),
+    });
+    return { ondeselect, onselect, onselectwip };
+  };
+  const one = () => screen.getByRole("button", { name: /One/ });
+  const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+
+  it("explorer-l-historique CA-48: a lone click on the selected commit deselects it once the double-click window is over", async () => {
+    vi.useFakeTimers();
+    try {
+      const { ondeselect, onselect } = setup("a".repeat(40));
+      await fireEvent.click(one(), { detail: 1 });
+      await wait(400);
+      expect(ondeselect).not.toHaveBeenCalled();
+      await wait(200);
+      expect(ondeselect).toHaveBeenCalledTimes(1);
+      expect(onselect).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("explorer-l-historique CA-48: a lone click on the selected WIP row deselects it", async () => {
+    vi.useFakeTimers();
+    try {
+      const { ondeselect } = setup(null, true);
+      await fireEvent.click(screen.getByRole("button", { name: /WIP/ }), { detail: 1 });
+      await wait(500);
+      expect(ondeselect).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("explorer-l-historique CA-48: a second click or a dblclick cancels the deselection; Enter never deselects", async () => {
+    vi.useFakeTimers();
+    try {
+      const { ondeselect } = setup("a".repeat(40));
+      await fireEvent.click(one(), { detail: 1 });
+      await fireEvent.click(one(), { detail: 2 });
+      await fireEvent.dblClick(one());
+      await wait(500);
+      expect(ondeselect).not.toHaveBeenCalled();
+      await fireEvent.click(one(), { detail: 1 });
+      await fireEvent.dblClick(one());
+      await wait(500);
+      expect(ondeselect).not.toHaveBeenCalled();
+      await fireEvent.click(one(), { detail: 0 });
+      await wait(500);
+      expect(ondeselect).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("explorer-l-historique CA-48: a click on a row that is not selected selects it at once, without delay", async () => {
+    vi.useFakeTimers();
+    try {
+      const { onselect, ondeselect } = setup("a".repeat(40));
+      await fireEvent.click(screen.getByRole("button", { name: /Two/ }), { detail: 1 });
+      expect(onselect).toHaveBeenCalledWith("b".repeat(40));
+      await wait(500);
+      expect(ondeselect).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe("CommitGraph WIP link", () => {
   const headRef = (letter: string) => ({
     name: "main",

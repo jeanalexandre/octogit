@@ -1,6 +1,6 @@
 # Tokens : Octogit
 
-> Extrait de `ux.md` (« Direction visuelle ») le 06/11/2026, amendé le 28/11/2026 (`Toast`). Seule source des couleurs du code. Maquettes : `ux/direction/neon.html`, `ux/direction/neon-kraken.html`.
+> Extrait de `ux.md` (« Direction visuelle ») le 06/11/2026, amendé le 28/11/2026 (`Toast`) et le 30/11/2026 (`rebase-squash`). Seule source des couleurs du code. Maquettes : `ux/direction/neon.html`, `ux/direction/neon-kraken.html`.
 
 | Token | Neon sombre | Neon clair | Kraken sombre | Kraken clair | Rôle |
 |---|---|---|---|---|---|
@@ -19,9 +19,11 @@
 | `warning` | `#f5a524` | `#9a4708` | `#fbbf24` | `#8a5300` | statut M, opération en cours |
 | `danger` | `#f87171` | `#c81e1e` | `#f87171` | `#b91c1c` | identité non conforme, perte, erreur |
 | `lane-1`…`lane-6` | `#6b9cff #2ec4b0 #f5a524 #f472b6 #b38cff #5fd068` | `#1d4ed8 #0f766e #9a4708 #be185d #6d28d9 #126b31` | `#22d3ee #a78bfa #f472b6 #facc15 #fb923c #4ade80` | `#0e7490 #6d28d9 #be185d #8a5300 #b03a0a #11692f` | lanes, dans l'ordre puis cycliques |
+| `rebase-squash` | `#c084fc` | `#7e22ce` | `#d8b4fe` | `#7e22ce` | action squash et fixup de `InteractiveRebase` (30/11/2026) |
 | `on-label` | `#111316` | `#ffffff` | `#0b0e14` | `#ffffff` | texte sur étiquette pleine et pastille de statut |
 | `node-ink` | `#111316` | `#111827` | `#0b0e14` | `#111827` | initiales dans un nœud |
 
 - **Dérivés** : teinte de ligne et d'étiquette distante = lane à 10 % (clair) ou 14 % (sombre) sur `surface` ; remplissage de nœud = lane à 40 % sur blanc ; bandeau conforme = `success` à 12 % sur `surface-raised`. Toutes les paires vérifiées en AA, teintes comprises. `border-strong` et `focus` atteignent 3:1 sur `surface`, `surface-raised` et `selection` ; `ink`, `muted` et `link` atteignent 4,5:1 sur `selection` (révision du 26/11/2026).
 - **`Toast`** (28/11/2026) : aucune couleur nouvelle. Fond `surface-raised`, texte du message `ink`, lien « Details » `link`, bouton de fermeture `muted`, barre sur le bord gauche `danger` pour un refus ou une erreur, aucune barre pour un `Toast` simple (marque de forme, pas la seule couleur). Contrastes vérifiés sur `surface-raised` dans les quatre combinaisons (Neon sombre, Neon clair, Kraken sombre, Kraken clair) : `ink` de 13,6:1 à 15,7:1 et `link` de 5,6:1 à 11,2:1 (4,5:1 requis) ; `muted` de 5,7:1 à 6,9:1 (3:1 requis pour l'icône de fermeture) ; `danger` de 5,4:1 à 6,2:1 (3:1 requis pour la barre) ; le Halo ne change aucun fond.
+- **Couleurs d'action du rebase interactif** (30/11/2026) : pick `ink`, reword `link`, squash et fixup `rebase-squash` (barre de fixup à 50 %), drop `danger`. `rebase-squash` atteint 4,5:1 sur `surface`, `surface-raised` et `selection` dans les quatre combinaisons (de 5,3:1 à 10,3:1).
 - **Couleurs de profil** : les 6 couleurs de lanes (`lane-1`…`lane-6`) de la palette active, au choix ; la pastille du profil (liste de `ProfileSettings`, `ProfileBadge`) suit le thème et la palette.

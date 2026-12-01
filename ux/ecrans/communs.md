@@ -1,8 +1,11 @@
 # Composants communs
 
-> Détail extrait de `ux.md` (section « Écrans ») le 06/11/2026, amendé le 07/11/2026 et le 28/11/2026 (deux révisions). Couleurs : `ux/tokens.md`.
+> Détail extrait de `ux.md` (section « Écrans ») le 06/11/2026, amendé le 07/11/2026 et le 28/11/2026 (deux révisions) et le 30/11/2026 (clic droit). Couleurs : `ux/tokens.md`.
 
 Partagés par plusieurs écrans.
+
+## Clic droit (30/11/2026)
+Le menu natif de la vue web (Reload, Inspect Element…) n'apparaît jamais, sur aucun écran ni dialogue. Clic droit sur un élément qui a un menu prévu (`RefContextMenu`, en-tête de colonnes de `CommitGraph`…) : ce menu. Dans un champ de saisie (Summary, Description, `SearchBox`, saisie en ligne, champs des dialogues et de `ProfileSettings`) : menu d'édition minimal, Cut, Copy, Paste, Select All, entrées sans objet désactivées. Partout ailleurs : rien.
 
 ## Statut de fichier (26/11/2026)
 Icône de 16 px devant chaque nom de fichier (`WorkingChanges`, `CommitDetail`, `ConflictResolver`, `DiffView`), plus aucune lettre ; la forme porte l'information, la couleur la renforce : crayon `warning` (modifié) · + `success` (ajouté) · − `danger` (supprimé) · → (renommé) · ? (non suivi) · ⚠ (conflit) · ✓ (résolu, `ConflictResolver` seulement). Infobulle du nom du statut (« Modified », « Added », « Deleted », « Renamed », « Untracked », « Conflict », « Resolved »).

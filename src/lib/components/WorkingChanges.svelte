@@ -3,6 +3,7 @@
   import Minus from "@lucide/svelte/icons/minus";
   import Plus from "@lucide/svelte/icons/plus";
   import Wrench from "@lucide/svelte/icons/wrench";
+  import { fitDescription } from "../descriptionBox";
   import { isMenuKey, menuEventAt } from "../menuKey";
   import type { FileChangeView, MismatchView, WorkingTreeView } from "../bindings";
   import { splitGitError } from "../gitError";
@@ -186,7 +187,11 @@
     </label>
     <label class="field">
       <span>Description</span>
-      <textarea rows="4" bind:value={description} onkeydown={keydown}></textarea>
+      <textarea
+        rows="2"
+        use:fitDescription={description}
+        bind:value={description}
+        onkeydown={keydown}></textarea>
     </label>
     <label class="check" class:off={merging || !canAmend}>
       <ReasonTip reason={merging ? "Merge in progress" : null}>
@@ -383,7 +388,8 @@
     color: var(--ink);
     font: inherit;
     font-size: 13px;
-    resize: vertical;
+    line-height: 20px;
+    resize: none;
   }
 
   .field input:focus-visible,

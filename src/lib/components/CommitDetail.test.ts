@@ -599,3 +599,36 @@ describe("CommitDetail amend of the last commit message", () => {
     resetToasts();
   });
 });
+
+describe("CommitDetail description bornée à 8 lignes (S-98)", () => {
+  const twenty = Array.from({ length: 20 }, (_, i) => `line ${i + 1}`).join("\n");
+  const long: CommitDetailView = { ...detail, message: `Long\n\n${twenty}\n` };
+
+  it("explorer-l-historique CA-52: the read description is capped at 160 px and scrolls inside", () => {
+    render(CommitDetail, { detail: long });
+    const body = document.querySelector(".body") as HTMLElement;
+    expect(body.textContent).toBe(twenty);
+    expect(body.style.maxHeight).toBe("160px");
+    expect(body.style.overflowY).toBe("auto");
+  });
+
+  it("preparer-un-commit CA-35: the editable Description is fitted to its content, capped at 160 px, value kept", async () => {
+    const spy = vi.spyOn(HTMLTextAreaElement.prototype, "scrollHeight", "get");
+    try {
+      spy.mockReturnValue(1000);
+      render(CommitDetail, { detail: long, editable: true, onamend: vi.fn(async () => {}) });
+      const field = screen.getByLabelText("Description") as HTMLTextAreaElement;
+      expect(field.value).toBe(twenty);
+      expect(field.style.height).toBe("160px");
+      spy.mockReturnValue(60);
+      await fireEvent.input(field, { target: { value: "a\nb\nc" } });
+      expect(field.style.height).toBe("60px");
+      spy.mockReturnValue(1000);
+      await fireEvent.input(field, { target: { value: twenty } });
+      expect(field.style.height).toBe("160px");
+      expect(field.value).toBe(twenty);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});

@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { toasts, Workspace } from "./helpers";
 
 let ws: Workspace;
@@ -89,6 +89,102 @@ for (const size of sizes) {
     expect(git(repo, "rev-parse", "HEAD^")).toBe(parent);
     expect(git(repo, "rev-parse", "HEAD^{tree}")).toBe(tree);
     expect(git(repo, "log", "-1", "--format=%B")).toBe("Fix parser bug, reworded\n\nBody added.");
+  });
+}
+
+const twenty = Array.from({ length: 20 }, (_, i) => `line ${i + 1}`).join("\n");
+
+/** Hauteur de texte du champ ou de la zone : `clientHeight` sans les marges intérieures. */
+const textHeight = (box: Locator) =>
+  box.evaluate((el) => {
+    const style = getComputedStyle(el);
+    return el.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+  });
+
+/** Ajoute au dépôt un commit dont le message est `summary` puis `body`. */
+function commitWithBody(repo: string, file: string, summary: string, body: string) {
+  writeFileSync(join(repo, file), `${summary}\n`);
+  git(repo, "add", file);
+  const message = join(repo, "..", `${file}.msg`);
+  writeFileSync(message, `${summary}\n\n${body}\n`);
+  git(
+    repo,
+    "-c",
+    "user.name=Work User",
+    "-c",
+    "user.email=work@example.org",
+    "commit",
+    "-F",
+    message,
+  );
+}
+
+for (const size of sizes) {
+  test(`explorer-l-historique CA-52 : description de 20 lignes bornée à 160 px qui défile, en-tête et fichiers immobiles ; de 3 lignes entière (${size.width}x${size.height})`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(size);
+    const repo = ws.repo("simple");
+    ws.attachWork(repo);
+    ws.rememberLastRepository(repo);
+    commitWithBody(repo, "long.txt", "Long description", twenty);
+    commitWithBody(repo, "short.txt", "Short description", "one\ntwo\nthree");
+    commitWithBody(repo, "tip.txt", "Tip commit", "tip");
+    await page.goto(ws.url);
+    await expect(summary(page)).toHaveValue("Tip commit");
+
+    await row(page, "Long description").click();
+    const heading = detail(page).getByRole("heading", { name: "Long description" });
+    const body = detail(page).locator(".body");
+    await expect(body).toBeVisible();
+    expect(await textHeight(body)).toBeLessThanOrEqual(160);
+    const scrollable = await body.evaluate((el) => el.scrollHeight > el.clientHeight);
+    expect(scrollable).toBe(true);
+
+    const meta = detail(page).locator(".meta");
+    const before = await Promise.all([heading.boundingBox(), meta.boundingBox()]);
+    await body.evaluate((el) => (el.scrollTop = el.scrollHeight));
+    expect(await body.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    const after = await Promise.all([heading.boundingBox(), meta.boundingBox()]);
+    expect(after).toEqual(before);
+    expect(await detail(page).evaluate((el) => el.scrollTop)).toBe(0);
+
+    // 3 lignes : affichée entière, sans défilement.
+    await row(page, "Short description").click();
+    const short = detail(page).locator(".body");
+    await expect(short).toHaveText("one\ntwo\nthree");
+    expect(await short.evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true);
+  });
+
+  test(`preparer-un-commit CA-35 : dernier commit à description de 20 lignes, champ de 8 lignes qui défile, Amend et identité visibles, l'amend garde les 20 lignes (${size.width}x${size.height})`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(size);
+    const repo = ws.repo("simple");
+    ws.attachWork(repo);
+    ws.rememberLastRepository(repo);
+    commitWithBody(repo, "long.txt", "Long description", twenty);
+    await page.goto(ws.url);
+    await expect(summary(page)).toHaveValue("Long description");
+    const sha = git(repo, "rev-parse", "--short=7", "HEAD");
+
+    const field = description(page);
+    await expect(field).toHaveValue(twenty);
+    expect(await textHeight(field)).toBe(160);
+    expect(await field.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+    const identity = detail(page).getByText("Identity matches profile Work · work@example.org");
+    const [button, text] = await Promise.all([
+      amendButton(page, sha).boundingBox(),
+      identity.boundingBox(),
+    ]);
+    expect(button!.y + button!.height).toBeLessThanOrEqual(size.height);
+    expect(text!.y).toBeGreaterThanOrEqual(button!.y + button!.height - 1);
+    expect(text!.y + text!.height).toBeLessThanOrEqual(size.height);
+
+    await summary(page).fill("Long description, reworded");
+    await amendButton(page, sha).click();
+    await expect(row(page, "Long description, reworded")).toHaveAttribute("aria-current", "true");
+    expect(git(repo, "log", "-1", "--format=%B")).toBe(`Long description, reworded\n\n${twenty}`);
   });
 }
 

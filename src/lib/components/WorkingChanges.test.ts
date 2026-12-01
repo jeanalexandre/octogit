@@ -539,3 +539,26 @@ describe("WorkingChanges", () => {
     expect(p.oncommit).not.toHaveBeenCalled();
   });
 });
+
+describe("WorkingChanges Description bornée à 8 lignes (S-98)", () => {
+  it("preparer-un-commit CA-35: the height follows the typed lines up to 160 px, the 20 lines are committed", async () => {
+    const spy = vi.spyOn(HTMLTextAreaElement.prototype, "scrollHeight", "get");
+    try {
+      spy.mockReturnValue(60);
+      const p = props();
+      render(WorkingChanges, p);
+      const twenty = Array.from({ length: 20 }, (_, i) => `line ${i + 1}`).join("\n");
+      await fireEvent.input(summary(), { target: { value: "feat: long" } });
+      await fireEvent.input(description(), { target: { value: "a\nb\nc" } });
+      expect(description().style.height).toBe("60px");
+      spy.mockReturnValue(1000);
+      await fireEvent.input(description(), { target: { value: twenty } });
+      expect(description().style.height).toBe("160px");
+      expect(description().value).toBe(twenty);
+      await fireEvent.click(commitButton());
+      expect(p.oncommit).toHaveBeenCalledWith("feat: long", twenty, false);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});

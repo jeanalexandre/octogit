@@ -77,6 +77,43 @@ for (const size of sizes) {
   });
 }
 
+for (const size of sizes) {
+  test(`preparer-un-commit CA-35 : Description de 3, 8 puis 20 lignes, hauteur qui croît puis vaut 8 lignes, Commit visible à la même position, 20 lignes committées (${size.width}x${size.height})`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(size);
+    const repo = await open(page);
+    const lines = (n: number) => Array.from({ length: n }, (_, i) => `line ${i + 1}`).join("\n");
+    const textHeight = () =>
+      description(page).evaluate((el) => {
+        const style = getComputedStyle(el);
+        return el.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+      });
+
+    await summary(page).fill("feat: long body");
+    await description(page).fill(lines(3));
+    const three = await textHeight();
+    await description(page).fill(lines(8));
+    const eight = await textHeight();
+    expect(three).toBe(60);
+    expect(eight).toBe(160);
+    const atEight = await commitButton(page).boundingBox();
+
+    await description(page).fill(lines(20));
+    await expect(description(page)).toHaveValue(lines(20));
+    expect(await textHeight()).toBe(160);
+    expect(await description(page).evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+    const atTwenty = await commitButton(page).boundingBox();
+    expect(atTwenty).toEqual(atEight);
+    expect(atTwenty!.y + atTwenty!.height).toBeLessThanOrEqual(size.height);
+    expect(await panel(page).evaluate((el) => el.scrollTop)).toBe(0);
+
+    await commitButton(page).click();
+    await expect(commitRow(page, "feat: long body")).toBeVisible();
+    expect(git(repo, "log", "-1", "--format=%B").trim()).toBe(`feat: long body\n\n${lines(20)}`);
+  });
+}
+
 test("explorer-l-historique CA-35 : un Commit qui rend l'arbre propre retire la ligne WIP et sélectionne le commit créé", async ({
   page,
 }) => {

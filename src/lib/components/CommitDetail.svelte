@@ -6,6 +6,7 @@
   import Undo2 from "@lucide/svelte/icons/undo-2";
   import Wrench from "@lucide/svelte/icons/wrench";
   import type { CommitDetailView, MismatchView, RefView } from "../bindings";
+  import { DESCRIPTION_MAX_HEIGHT, fitDescription } from "../descriptionBox";
   import { splitGitError } from "../gitError";
   import { emit } from "../toasts.svelte";
   import FileStatusIcon from "./FileStatusIcon.svelte";
@@ -150,6 +151,8 @@
   });
   /** Saisies ; `null` tant que le champ n'a pas été modifié (il montre alors le message d'origine). */
   let editedSummary: string | null = $state(null);
+  /** Description lue : 8 lignes au plus, puis défilement interne (l'en-tête et les fichiers restent immobiles). */
+  const bodyBox = `max-height: ${DESCRIPTION_MAX_HEIGHT}px; overflow-y: auto`;
   let editedDescription: string | null = $state(null);
   const summary = $derived(editedSummary ?? original.summary);
   const description = $derived(editedDescription ?? original.description);
@@ -314,7 +317,8 @@
       <label class="field">
         <span>Description</span>
         <textarea
-          rows="4"
+          rows="2"
+          use:fitDescription={description}
           value={description}
           oninput={(e) => (editedDescription = e.currentTarget.value)}
           onkeydown={keydown}></textarea>
@@ -345,7 +349,7 @@
     </div>
   {:else}
     <h2>{title}</h2>
-    {#if body}<p class="body">{body}</p>{/if}
+    {#if body}<p class="body" style={bodyBox}>{body}</p>{/if}
   {/if}
   <p class="meta">
     Author: {detail.author} · {detail.email}<br />
@@ -522,6 +526,7 @@
   .body {
     color: var(--muted);
     white-space: pre-wrap;
+    line-height: 20px;
   }
 
   .form {
@@ -552,7 +557,8 @@
     color: var(--ink);
     font: inherit;
     font-size: 13px;
-    resize: vertical;
+    line-height: 20px;
+    resize: none;
   }
 
   .field input:focus-visible,

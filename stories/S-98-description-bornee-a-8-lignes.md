@@ -54,6 +54,12 @@ Borner la description à 8 lignes (environ 160 px) puis la faire défiler en int
 - `.env.example` : aucune variable ajoutée ; à jour.
 - Rattrapage : aucun retard constaté sur les 76 premières lignes du README et sur `.env.example`.
 
+## Worktree
+- Chemin : /Users/jaja/Dev/Perso/octogit-wt/S-98
+- Branche : story/S-98, base : main (a4a79a8)
+- Fichier d'environnement local : .env.local (créneau 2 : OCTOGIT_PORT=1422, OCTOGIT_DATA_DIR=/Users/jaja/Dev/Perso/octogit-wt/S-98/.dev-data/slot-2)
+- Commandes : `pnpm --dir <chemin> <script>`, `git -C <chemin> …`, jamais `cd`.
+
 ## Terminé quand
 - [ ] À chaque passage de `dev` : `pnpm test`, `pnpm lint`, `pnpm lint:rs`, `pnpm format:check`, `pnpm tauri build` (inclut `pnpm check`), plus les e2e liés au diff par « Tests ciblés » (`pnpm e2e e2e/working-changes.spec.ts`, `pnpm e2e e2e/amend-detail.spec.ts`, `pnpm e2e e2e/commit.spec.ts`)
 - [ ] Avant le commit, une fois, par l'agent story-runner : `pnpm e2e` ; `pnpm audit:deps` seulement si `pnpm-lock.yaml` ou `Cargo.lock` a changé depuis la Référence
@@ -66,3 +72,14 @@ Borner la description à 8 lignes (environ 160 px) puis la faire défiler en int
 <!-- Rempli par l'agent story-runner : une ligne par passage dev ou reviewer. -->
 | # | Agent | Résultat | Verdict |
 |---|---|---|---|
+| 1 | dev | terminé ; lint, format, build, 33 e2e liés verts ; `tokens.test.ts` rouge (S-99, décision humain) ; flaky Rust `detection_writes_nothing_in_a_repository` repassé vert seul | — |
+| 1 | reviewer | CA-52 et CA-35 couverts ; 1 mineur (hauteur non recalculée au redimensionnement du volet) | validé (1 mineur) |
+
+| 2 | dev | terminé ; `ResizeObserver` + test `descriptionBox.test.ts` ; lint, build, 33 e2e verts | — |
+| 2 | reviewer | mineur 1 levé, aucun problème | validé |
+| fin | story-runner | `pnpm e2e` : 732 passés, 1 échec `cherry-pick.spec.ts:211` (instable : 11/11 passés seul, non touché par la story) ; audit non lancé (lockfiles inchangés) | — |
+
+## Décisions de l'humain
+
+### Après la revue 1
+- Mineur 1 (`fitDescription` sans `ResizeObserver`) : traiter (d'office), passage 2.

@@ -68,7 +68,7 @@
   .node::after {
     content: "";
     position: absolute;
-    inset: -2px;
+    inset: 0;
     border-radius: inherit;
     color: var(--lane);
     box-shadow: var(--halo-node);

@@ -834,7 +834,9 @@
   .lanes {
     position: relative;
     height: 34px;
-    overflow: hidden;
+    /* Les lanes au-delà de la largeur sont coupées, mais pas les 8 px de lueur du Halo autour des lanes et des nœuds. */
+    overflow: clip;
+    overflow-clip-margin: 8px;
   }
 
   /* Fondu au bord droit : les lanes au-delà de la largeur sont coupées ; un dégradé vers la surface, sans couleur propre. */
@@ -849,6 +851,8 @@
   svg {
     position: absolute;
     inset: 0;
+    /* `drop-shadow` est limité à la boîte du SVG : rien ne la coupe, le cadre `.lanes` coupe à 8 px. */
+    overflow: visible;
   }
 
   path {

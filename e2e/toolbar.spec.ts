@@ -67,15 +67,30 @@ const geometry = (button: Locator) =>
     };
   });
 
-/** Lueur calculée d'un bouton : flou et opacité de départ de sa première ombre, ou `null` sans ombre. */
-async function glow(button: Locator): Promise<{ blur: number; alpha: number } | null> {
+/**
+ * Lueur calculée d'un bouton : flou, étalement et opacité au bord, ou `null` sans ombre. Un flou gaussien donne
+ * 50 % de l'opacité de chaque couche au bord ; les couches se composent.
+ */
+async function glow(
+  button: Locator,
+): Promise<{ blur: number; spread: number; layers: number; alpha: number } | null> {
   const shadow = await button.evaluate((el) => getComputedStyle(el).boxShadow);
   if (shadow === "none") return null;
-  const first = shadow.split(/,(?![^(]*\))/)[0];
-  const px = first.match(/(-?[\d.]+)px\s+(-?[\d.]+)px\s+([\d.]+)px/);
-  const alpha =
-    first.match(/\/\s*([\d.]+)\s*\)/)?.[1] ?? first.match(/rgba\([^)]*,\s*([\d.]+)\)/)?.[1] ?? "1";
-  return px ? { blur: Number(px[3]), alpha: Number(alpha) } : null;
+  // `rgba(r, g, b, a)` : les virgules des parenthèses ne séparent pas les couches.
+  const layers = shadow.split(/,\s(?=rgb|color)/).map((layer) => {
+    const px = layer.match(/(-?[\d.]+)px\s+(-?[\d.]+)px\s+([\d.]+)px(?:\s+(-?[\d.]+)px)?/);
+    const alpha =
+      layer.match(/\/\s*([\d.]+)\s*\)/)?.[1] ??
+      layer.match(/rgba\([^)]*,\s*([\d.]+)\)/)?.[1] ??
+      "1";
+    return { blur: Number(px?.[3] ?? NaN), spread: Number(px?.[4] ?? 0), alpha: Number(alpha) };
+  });
+  return {
+    blur: Math.max(...layers.map((l) => l.blur)),
+    spread: Math.max(...layers.map((l) => Math.abs(l.spread))),
+    layers: layers.length,
+    alpha: 1 - layers.reduce((rest, l) => rest * (1 - l.alpha / 2), 1),
+  };
 }
 
 for (const size of [
@@ -207,8 +222,10 @@ for (const theme of ["dark", "light"] as const) {
         const g = await glow(action(page, name));
         if (theme === "dark") {
           expect(g, `lueur de ${name}`).not.toBeNull();
-          expect(g!.blur, `étendue de ${name}`).toBeGreaterThanOrEqual(8);
-          expect(g!.alpha, `opacité de ${name}`).toBeGreaterThanOrEqual(0.6);
+          expect(g!.blur, `étendue de ${name}`).toBe(8);
+          expect(g!.spread, `étalement de ${name}`).toBe(0);
+          expect(g!.layers, `couches de ${name}`).toBe(2);
+          expect(g!.alpha, `opacité au bord de ${name}`).toBeCloseTo(0.6, 2);
         } else {
           expect(g, `aucune lueur de ${name} en clair`).toBeNull();
         }

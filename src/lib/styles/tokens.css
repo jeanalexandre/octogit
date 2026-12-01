@@ -123,15 +123,23 @@
 }
 
 /*
- * Boutons d'action et focus : lueur d'au moins 8 px, à au moins 60 % d'opacité au départ.
+ * Lueur extérieure : flou de 8 px seul (sans étalement ni `inset`), de la couleur de l'élément. Un flou de 8 px
+ * donne 50 % de l'opacité de la couleur au bord et environ 0 à 8 px : une couche pleine plus une couche à 40 %
+ * donnent 1 - 0,5 × 0,8 = 60 % au bord, sans plateau.
+ * Lanes : le rayon d'un `drop-shadow` est un écart-type (deux fois un flou de `box-shadow`) et les `drop-shadow`
+ * chaînés composent leurs flous. Trois de 2 px sur un trait de 2 px : 0 à 9 px du trait, mesuré.
  * Éléments du graphe : `currentColor` est la couleur de la lane, posée par le composant (`color: var(--lane)`).
+ * Étiquettes : la lane n'est pas une couleur de texte, le composant compose la lueur avec ces trois valeurs.
  */
 :root[data-halo="on"][data-theme="dark"] {
-  --halo-lane: drop-shadow(0 0 3px currentColor);
-  --halo-brand: 0 0 12px color-mix(in srgb, var(--brand) 70%, transparent);
-  --halo-danger: 0 0 10px color-mix(in srgb, var(--danger) 70%, transparent);
-  --halo-focus: 0 0 10px var(--focus);
-  --halo-node: 0 0 6px currentColor;
+  --halo-blur: 8px;
+  --halo-soft: 40%;
+  --halo-lane: drop-shadow(0 0 2px currentColor) drop-shadow(0 0 2px currentColor)
+    drop-shadow(0 0 2px currentColor);
+  --halo-brand: 0 0 8px var(--brand), 0 0 8px color-mix(in srgb, var(--brand) 40%, transparent);
+  --halo-danger: 0 0 8px var(--danger), 0 0 8px color-mix(in srgb, var(--danger) 40%, transparent);
+  --halo-focus: 0 0 8px var(--focus), 0 0 8px color-mix(in srgb, var(--focus) 40%, transparent);
+  --halo-node: 0 0 8px currentColor, 0 0 8px color-mix(in srgb, currentColor 40%, transparent);
   --halo-row: 0 0 6px currentColor;
   --halo-refs: inset 0 0 8px color-mix(in srgb, currentColor 35%, transparent);
   --halo-frame: 0 0 8px var(--focus);

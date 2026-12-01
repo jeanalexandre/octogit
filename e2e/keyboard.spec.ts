@@ -878,12 +878,18 @@ function parseShadows(value: string) {
 test("choisir-l-apparence CA-17 : en sombre avec Halo, dans Neon et Kraken, la lueur d'un bouton brand ou danger et celle de leur focus s'étend sur au moins 8 px à au moins 60 % d'opacité", async ({
   page,
 }) => {
+  // Chaque lueur est de deux couches de flou 8 px (pleine et à 40 %) : 60 % au bord, sans étalement.
   const expectGlow = (value: string, count: number) => {
     const shadows = parseShadows(value);
-    expect(shadows, value).toHaveLength(count);
-    for (const s of shadows) {
-      expect(s.blur + s.spread, value).toBeGreaterThanOrEqual(8);
-      expect(s.alpha, value).toBeGreaterThanOrEqual(0.6);
+    expect(shadows, value).toHaveLength(count * 2);
+    for (let i = 0; i < shadows.length; i += 2) {
+      const [core, soft] = [shadows[i], shadows[i + 1]];
+      expect(core.blur, value).toBe(8);
+      expect(soft.blur, value).toBe(8);
+      expect(Math.abs(core.spread) + Math.abs(soft.spread), value).toBe(0);
+      const edge = 1 - (1 - core.alpha / 2) * (1 - soft.alpha / 2);
+      expect(edge, value).toBeGreaterThanOrEqual(0.595);
+      expect(edge, value).toBeLessThanOrEqual(0.605);
     }
   };
   for (const palette of ["neon", "kraken"] as const) {

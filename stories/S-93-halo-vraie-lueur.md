@@ -20,6 +20,11 @@ Remplacer la lueur actuelle du Halo (flous de 6 à 12 px, opacités de 35 à 70 
 ## Décisions de l'humain
 ### Fiche
 1. Périmètre de CA-25 : lignes de commit, colonne des refs, cadre de la ligne sélectionnée et trait du WIP : réponse b (décision de l'humain, 01/12/2026). S-93 ne couvre que la liste du plan (étiquettes, boutons, focus, lanes et nœuds). Les lignes de commit, la colonne des refs, le cadre de sélection et le trait du WIP gardent leur lueur actuelle, sans y toucher (donc `--halo-refs` et son `inset` restent) ; S-94 ou S-95 les reprendront. CA-25 n'est donc vérifié ici que pour la liste du plan ; ignore ci-dessous toute consigne qui touche ces quatre éléments.
+2. `tokens.test.ts` rouge sur `main` (jeton `rebase-squash` absent de `tokens.css`, attribué à S-99) : réponse a (décision de l'humain, 01/12/2026). Le test reste rouge jusqu'à S-99 ; S-93 n'ajoute aucune couleur ; le reviewer en est informé.
+
+### Après la revue 2
+- Mineur 1 (lueur de lane à 72-83 % au bord au lieu de 60 %, trait de 2 px) : non traité (d'office) : le reviewer constate qu'un `drop-shadow` simple ne fait pas mieux sur un trait fin sans dépasser 8 px ; à juger à l'œil par l'humain, Halo coché. Va dans « À décider » (conserver, ou demander un autre empilement) et dans les limites acceptées de `notes-production.md`.
+- Point « pour l'humain » de la revue (lane plus vive que boutons et étiquettes) : pris en compte (pour information).
 
 ## Outillage
 - Tests ciblés : Vitest `pnpm test:js <fichier> [-t <nom>]` (= `vitest run --reporter=dot`) ; Playwright `pnpm e2e <fichier> [-g <nom>]` (lit `.env.local`) ; Rust sans objet (aucun code Rust)
@@ -57,6 +62,12 @@ Remplacer la lueur actuelle du Halo (flous de 6 à 12 px, opacités de 35 à 70 
 - `README.md`, ligne ~109 : mention « lueur Halo autour du bouton » à garder cohérente.
 - Rattrapage : aucun écart constaté ; `.env.example` : aucune (variables inchangées).
 
+## Worktree
+- Chemin : /Users/jaja/Dev/Perso/octogit-wt/S-93
+- Branche : story/S-93, base : main (6f8e776)
+- Fichier d'environnement local : .env.local (créneau 1 : OCTOGIT_PORT=1421, OCTOGIT_DATA_DIR=/Users/jaja/Dev/Perso/octogit-wt/S-93/.dev-data/slot-1)
+- Commandes : `pnpm --dir <chemin> <script>`, `git -C <chemin> …`, jamais `cd`.
+
 ## Terminé quand
 - [ ] À chaque passage de `dev` : `pnpm test`, `pnpm lint:rs`, `pnpm lint`, `pnpm format:check`, `pnpm tauri build`, plus les e2e liés au diff par « Tests ciblés » (`pnpm e2e e2e/appearance.spec.ts`, `e2e/toolbar.spec.ts`, `e2e/contrast.spec.ts`, `e2e/keyboard.spec.ts`)
 - [ ] Avant le commit, une fois, par l'agent story-runner : `pnpm e2e` ; `pnpm audit:deps` seulement si `pnpm-lock.yaml` ou `Cargo.lock` a changé depuis la Référence
@@ -69,3 +80,8 @@ Remplacer la lueur actuelle du Halo (flous de 6 à 12 px, opacités de 35 à 70 
 <!-- Rempli par l'agent story-runner : une ligne par passage dev ou reviewer. -->
 | # | Agent | Résultat | Verdict |
 |---|---|---|---|
+| 1 | dev | bloqué : `tokens.test.ts` rouge sur la base (jeton `--rebase-squash` de `ux/tokens.md` absent de `tokens.css`, attribué à S-99) ; reste du travail fait (8 fichiers, lint, build, 131 e2e verts) ; `DiffViewWorking.test.ts` expire sous charge, vert seul ; question posée à l'humain | — |
+| 2 | dev | `--halo-lane` : 3 `drop-shadow(0 0 2px)` (nul à 9 px, 72 % au bord) ; test « lane glow » borné ; seul rouge : `tokens.test.ts` (décision n°2) ; lint, format, build, 131 e2e verts | — |
+| fin | story-runner | run de fin : `pnpm e2e` (727 tests) vert ; `pnpm audit:deps` non lancé (aucun fichier de verrouillage changé) | — |
+| 2 | reviewer | revue 2 : bloquants 1 et 2 levés ; 1 mineur (lane 72-83 % au bord), consigné ; `stories/S-93-revue-2.md` | validé |
+| 1 | reviewer | revue 1 (reprise après réponse a de la question 2, `dev` non relancé) : 2 bloquants (`--halo-lane` : 3 `drop-shadow` chaînés dépassent 8 px ; test « lane glow » ne prouve pas la borne) ; `stories/S-93-revue-1.md` | à corriger |

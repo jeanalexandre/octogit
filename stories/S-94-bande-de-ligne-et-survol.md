@@ -23,7 +23,7 @@ Remplacer le trait ouvrant de chaque ligne du graphe par une bande teintée qui 
 
 ### Après la revue 1
 - Mineur 1 (coût linéaire de `recallFor` par survol) : pris en compte (pour information), rien d'obligatoire.
-- Point « à décider » CA-41 (la spec cite encore « les lignes de commit » parmi les éléments qui portent la lueur Halo, alors que la bande et la ligne n'en portent plus ; la lueur de la colonne des refs est sur le fil `wire`) : en attente de l'humain, amendement de spec éventuel via `/ksm:plan`. La story continue sans lui.
+- Point « à décider » CA-41 (la spec cite encore « les lignes de commit » parmi les éléments qui portent la lueur Halo, alors que la bande et la ligne n'en portent plus ; la lueur de la colonne des refs est sur le fil `wire`) : réponse a (décision de l'humain, 01/12/2026) : amender CA-41 par `/ksm:spec` (plus de lueur sur les lignes, lueur sur le fil des refs seulement). Le code de S-94 tient déjà la règle : aucune story d'évolution.
 
 ## Outillage
 - Tests ciblés : Vitest `pnpm test:js <fichier> [-t <nom>]` (= `vitest run --reporter=dot`) ; Playwright `pnpm e2e <fichier> [-g <nom>]` (lit `.env.local`) ; Rust `pnpm test:rs -p <crate> [<filtre>]` (= `cargo test -q`), seulement si un champ est ajouté côté Rust

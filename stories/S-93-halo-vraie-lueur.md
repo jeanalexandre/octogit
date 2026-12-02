@@ -25,6 +25,7 @@ Remplacer la lueur actuelle du Halo (flous de 6 à 12 px, opacités de 35 à 70 
 ### Après la revue 2
 - Mineur 1 (lueur de lane à 72-83 % au bord au lieu de 60 %, trait de 2 px) : non traité (d'office) : le reviewer constate qu'un `drop-shadow` simple ne fait pas mieux sur un trait fin sans dépasser 8 px ; à juger à l'œil par l'humain, Halo coché. Va dans « À décider » (conserver, ou demander un autre empilement) et dans les limites acceptées de `notes-production.md`.
 - Point « pour l'humain » de la revue (lane plus vive que boutons et étiquettes) : pris en compte (pour information).
+- Question S-93.3 (lueur des lanes à 72-83 % au bord au lieu de 60 %) : réponse a (décision de l'humain, 02/12/2026) : conserver l'empilement actuel, à juger à l'œil Halo coché ; aucune story d'évolution.
 
 ## Outillage
 - Tests ciblés : Vitest `pnpm test:js <fichier> [-t <nom>]` (= `vitest run --reporter=dot`) ; Playwright `pnpm e2e <fichier> [-g <nom>]` (lit `.env.local`) ; Rust sans objet (aucun code Rust)

@@ -81,5 +81,5 @@ Donner à la ligne WIP sa propre lane, immédiatement à gauche de celle de la c
 
 ### Après la revue 1
 - Mineur 1 (trait du WIP croisé par une arête de merge) : traiter (d'office) : passage 2. Le trait ne doit croiser aucune lane (CA-39).
-- Passage 2 (dev) bloqué : le croisement est inévitable sans changer la mise en page Rust / `CommitView` (hors périmètre). Mineur 1 : non traité, va dans « À décider » (d'office), la story continue ; limite consignée dans `notes-production.md`. Options : 1) accepter et documenter (proposée) ; 2) interrompre le trait au croisement par un contour de la couleur du fond (nouvelle story) ; 3) changer la mise en page Rust (nouvelle story).
+- Passage 2 (dev) bloqué : le croisement est inévitable sans changer la mise en page Rust / `CommitView` (hors périmètre). Mineur 1 : non traité, va dans « À décider » (d'office), la story continue. Question S-95.1 : réponse a (décision de l'humain, 02/12/2026) : accepter et documenter la limite (déjà dans `notes-production.md`) ; aucune story d'évolution ; limite consignée dans `notes-production.md`. Options : 1) accepter et documenter (proposée) ; 2) interrompre le trait au croisement par un contour de la couleur du fond (nouvelle story) ; 3) changer la mise en page Rust (nouvelle story).
 - Captures non vues par le reviewer : pris en compte (pour information).

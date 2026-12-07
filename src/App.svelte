@@ -2166,6 +2166,17 @@
     throw result.error;
   }
 
+  /** Mise en page du graphe avec la lane de la courante réservée pour la ligne WIP ; `null` si elle ne peut être lue. */
+  async function loadGraph(wip: boolean) {
+    if (screen?.screen !== "history") return null;
+    try {
+      const result = await commands.getGraph(screen.repository.path, wip);
+      return result.status === "ok" ? result.data : null;
+    } catch {
+      return null;
+    }
+  }
+
   async function show(repository: RepositoryView) {
     error = null;
     settingsOpen = false;
@@ -2468,6 +2479,7 @@
       onhidecolumns={hideColumns}
       {loadDetail}
       {searchMessages}
+      {loadGraph}
       {workingTree}
       onstageall={() => moveAll(commands.stageAll)}
       onunstageall={() => moveAll(commands.unstageAll)}

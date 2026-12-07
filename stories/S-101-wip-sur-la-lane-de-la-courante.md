@@ -60,8 +60,19 @@ Poser le nœud WIP sur la lane de la courante, au-dessus de son dernier commit, 
 - [ ] Verdict du reviewer : **validé**
 
 ## Journal
-- Référence : `<commit>`   <!-- Noté par /story avant le premier passage. En parallèle, sans objet : l'agent calcule git merge-base dans le worktree. -->
+- Référence : `a9ecb16`   <!-- Noté par /story avant le premier passage. En parallèle, sans objet : l'agent calcule git merge-base dans le worktree. -->
 
 <!-- Rempli par l'agent story-runner : une ligne par passage dev ou reviewer. -->
 | # | Agent | Résultat | Verdict |
 |---|---|---|---|
+| 1 | dev | terminé (statut bloqué sur 2 points non bloquants : rouge non constaté Rust/e2e, format:check sur notes-production.md préexistant). Nouvelle commande `get_graph`, prévue par la fiche. 97 e2e liés verts | — |
+| 2 | reviewer (opus) | 1 bloquant (HEAD ne garde pas la lane réservée si une branche l'attend au-dessus, graph.rs:108-121, 158), 1 mineur (test perf linéaire) | à corriger |
+| 3 | dev | terminé : fix de la précédence dans `layout`, 2 tests Rust + e2e `wip-lane-above`, test perf avec vraies branches ; 99 e2e liés verts ; `format:check` rouge sur notes-production.md seulement (préexistant) | — |
+| 4 | reviewer (opus) | aucun problème ; contre-épreuve rouge sur les nouveaux tests ; bloquant 1 et mineur 2 levés | validé |
+| 5 | run de fin | `pnpm e2e` complet (789 tests) vert ; `pnpm audit:deps` non lancé (aucun fichier de verrouillage changé depuis a9ecb16) | — |
+
+## Décisions de l'humain
+
+### Après la revue 1
+- Mineur 2 (test de performance linéaire) : traiter (d'office), passage 2.
+- Pour information : mise en page avec WIP demandée par commande à part après l'affichage, donc C change de lane un court instant à l'ouverture avec WIP déjà présent : pris en compte (pour information).

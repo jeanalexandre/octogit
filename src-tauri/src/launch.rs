@@ -130,37 +130,10 @@ pub fn repository_view(path: &Path) -> Option<RepositoryView> {
 fn repository_view_with_limit(path: &Path, limit: usize) -> Option<RepositoryView> {
     let commits = octogit_git::read_commits(path, limit).ok()?;
     let refs = octogit_git::read_refs(path).ok()?;
-    let rows = octogit_git::layout(&commits);
     Some(RepositoryView {
         name: folder_name(path),
         path: path.to_string_lossy().into_owned(),
-        commits: commits
-            .into_iter()
-            .zip(rows)
-            .map(|(c, row)| CommitView {
-                id: c.id,
-                summary: c.summary,
-                author: c.author,
-                author_email: c.author_email,
-                timestamp: c.timestamp as f64,
-                lane: row.lane as u32,
-                color: row.color as u32,
-                edges: row
-                    .edges
-                    .into_iter()
-                    .map(|e| EdgeView {
-                        kind: match e.kind {
-                            octogit_git::EdgeKind::Through => EdgeKindView::Through,
-                            octogit_git::EdgeKind::In => EdgeKindView::In,
-                            octogit_git::EdgeKind::Out => EdgeKindView::Out,
-                        },
-                        from: e.from as u32,
-                        to: e.to as u32,
-                        color: e.color as u32,
-                    })
-                    .collect(),
-            })
-            .collect(),
+        commits: commit_views(commits, None),
         refs: refs
             .into_iter()
             .map(|r| RefView {
@@ -181,6 +154,56 @@ fn repository_view_with_limit(path: &Path, limit: usize) -> Option<RepositoryVie
         profile: None,
         mismatch: None,
     })
+}
+
+/// Les commits avec leur mise en page ; `wip_head` : id du commit que HEAD désigne quand la ligne WIP existe
+/// (sa lane est alors réservée, voir `octogit_git::layout`).
+fn commit_views(commits: Vec<octogit_git::CommitInfo>, wip_head: Option<&str>) -> Vec<CommitView> {
+    let rows = octogit_git::layout(&commits, wip_head);
+    commits
+        .into_iter()
+        .zip(rows)
+        .map(|(c, row)| CommitView {
+            id: c.id,
+            summary: c.summary,
+            author: c.author,
+            author_email: c.author_email,
+            timestamp: c.timestamp as f64,
+            lane: row.lane as u32,
+            color: row.color as u32,
+            edges: row
+                .edges
+                .into_iter()
+                .map(|e| EdgeView {
+                    kind: match e.kind {
+                        octogit_git::EdgeKind::Through => EdgeKindView::Through,
+                        octogit_git::EdgeKind::In => EdgeKindView::In,
+                        octogit_git::EdgeKind::Out => EdgeKindView::Out,
+                    },
+                    from: e.from as u32,
+                    to: e.to as u32,
+                    color: e.color as u32,
+                })
+                .collect(),
+        })
+        .collect()
+}
+
+/// Mise en page du graphe de `path` avec ou sans la ligne WIP : recalculée par `History` quand la ligne WIP
+/// apparaît ou disparaît (la lane de la courante est réservée tant qu'elle existe). Les mêmes commits que
+/// `repository_view`, même limite.
+pub fn graph_view(path: &Path, wip: bool) -> Option<Vec<CommitView>> {
+    let commits = octogit_git::read_commits(path, COMMIT_LIMIT).ok()?;
+    let head = if wip {
+        octogit_git::read_refs(path)
+            .ok()?
+            .into_iter()
+            .find(|r| r.kind == octogit_git::RefKind::Branch && r.current)
+            .map(|r| r.target)
+    } else {
+        None
+    };
+    Some(commit_views(commits, head.as_deref()))
 }
 
 /// Nom du dossier (dernier élément du chemin).

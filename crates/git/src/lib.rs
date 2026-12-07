@@ -670,7 +670,7 @@ mod tests {
     fn lanes_of_the_branches_repository_split_and_rejoin_with_distinct_colors() {
         let fixture = Fixture::new("branches.sh");
         let commits = read_commits(&fixture.0, 100).unwrap();
-        let rows = layout(&commits);
+        let rows = layout(&commits, None);
         assert_eq!(rows.len(), commits.len());
         let row = |summary: &str| &rows[by_summary(&commits, summary)];
         let (merge, main, feature, fix) = (
@@ -723,12 +723,15 @@ mod tests {
             parents: parents.iter().map(|p| p.to_string()).collect(),
         };
         // X attend B sur la lane 0 ; le merge M (lane 1) a pour second parent B.
-        let rows = layout(&[
-            commit("x", &["b"]),
-            commit("m", &["a", "b"]),
-            commit("a", &["b"]),
-            commit("b", &[]),
-        ]);
+        let rows = layout(
+            &[
+                commit("x", &["b"]),
+                commit("m", &["a", "b"]),
+                commit("a", &["b"]),
+                commit("b", &[]),
+            ],
+            None,
+        );
         assert_eq!((rows[0].lane, rows[1].lane), (0, 1));
         assert_ne!(rows[0].color, rows[1].color);
         let elbow = rows[1]
@@ -742,8 +745,167 @@ mod tests {
     #[test]
     fn simple_history_stays_on_one_lane() {
         let fixture = Fixture::new("simple.sh");
-        let rows = layout(&read_commits(&fixture.0, 100).unwrap());
+        let rows = layout(&read_commits(&fixture.0, 100).unwrap(), None);
         assert!(rows.iter().all(|r| r.lane == 0 && r.color == rows[0].color));
+    }
+
+    fn graph_commit(id: &str, parents: &[&str]) -> CommitInfo {
+        CommitInfo {
+            id: id.into(),
+            summary: id.into(),
+            author: "A".into(),
+            author_email: "a@example.com".into(),
+            timestamp: 0,
+            parents: parents.iter().map(|p| p.to_string()).collect(),
+        }
+    }
+
+    fn lanes_of(rows: &[GraphRow]) -> Vec<usize> {
+        rows.iter().map(|r| r.lane).collect()
+    }
+
+    #[test]
+    fn explorer_l_historique_ca_39_wip_reserves_the_lane_of_the_current_branch_without_moving_any_lane(
+    ) {
+        // A, la courante (p1) et B en lanes 0, 1, 2 ; personne d'autre dans la lane 1.
+        let commits = [
+            graph_commit("a1", &["r"]),
+            graph_commit("p1", &["r"]),
+            graph_commit("b1", &["r"]),
+            graph_commit("r", &[]),
+        ];
+        let clean = layout(&commits, None);
+        assert_eq!(lanes_of(&clean), [0, 1, 2, 0]);
+        let with_wip = layout(&commits, Some("p1"));
+        assert_eq!(with_wip, clean);
+    }
+
+    #[test]
+    fn explorer_l_historique_ca_39_branch_c_in_the_lane_of_the_current_branch_moves_to_the_next_free_lane(
+    ) {
+        // C (c2, c1) occupe la lane 1 au-dessus du dernier commit de la courante (p1).
+        let commits = [
+            graph_commit("a1", &["r"]),
+            graph_commit("c2", &["c1"]),
+            graph_commit("c1", &[]),
+            graph_commit("p1", &["r"]),
+            graph_commit("b1", &["r"]),
+            graph_commit("r", &[]),
+        ];
+        let clean = layout(&commits, None);
+        assert_eq!(lanes_of(&clean), [0, 1, 1, 1, 2, 0]);
+        let with_wip = layout(&commits, Some("p1"));
+        assert_eq!(lanes_of(&with_wip), [0, 2, 2, 1, 2, 0]);
+        // Entre la ligne WIP et p1, la lane 1 ne porte ni nœud ni tronçon.
+        for row in &with_wip[..3] {
+            assert_ne!(row.lane, 1);
+            assert!(row.edges.iter().all(|e| e.from != 1 && e.to != 1));
+        }
+        // Retour à l'arbre propre : chaque branche retrouve sa lane.
+        assert_eq!(layout(&commits, None), clean);
+    }
+
+    /// Aucun nœud ni tronçon d'une autre branche dans `lane` sur les lignes `0..until`.
+    fn assert_lane_empty_above(rows: &[GraphRow], lane: usize, until: usize) {
+        for (i, row) in rows[..until].iter().enumerate() {
+            assert_ne!(row.lane, lane, "node of row {i} in the reserved lane");
+            assert!(
+                row.edges.iter().all(|e| e.from != lane && e.to != lane),
+                "edge of row {i} in the reserved lane"
+            );
+        }
+    }
+
+    #[test]
+    fn explorer_l_historique_ca_39_head_keeps_its_lane_when_a_descendant_branch_waits_above_it() {
+        // o2 -> o1 -> p1 : une branche au-dessus descend du dernier commit de la courante (p1).
+        let commits = [
+            graph_commit("o2", &["o1"]),
+            graph_commit("o1", &["p1"]),
+            graph_commit("p1", &["r"]),
+            graph_commit("r", &[]),
+        ];
+        let clean = layout(&commits, None);
+        assert_eq!(lanes_of(&clean), [0, 0, 0, 0]);
+        let with_wip = layout(&commits, Some("p1"));
+        assert_eq!(with_wip[2].lane, clean[2].lane);
+        assert_eq!(with_wip[3].lane, clean[3].lane);
+        assert_lane_empty_above(&with_wip, clean[2].lane, 2);
+    }
+
+    #[test]
+    fn explorer_l_historique_ca_39_head_keeps_its_lane_when_a_merge_above_has_it_as_second_parent()
+    {
+        // m(a1, p1) : le second parent du merge est le dernier commit de la courante.
+        let commits = [
+            graph_commit("m", &["a1", "p1"]),
+            graph_commit("a1", &["r"]),
+            graph_commit("p1", &["r"]),
+            graph_commit("r", &[]),
+        ];
+        let clean = layout(&commits, None);
+        assert_eq!(clean[2].lane, 1);
+        let with_wip = layout(&commits, Some("p1"));
+        assert_eq!(with_wip[2].lane, clean[2].lane);
+        assert_lane_empty_above(&with_wip, clean[2].lane, 2);
+    }
+
+    #[test]
+    fn explorer_l_historique_ca_39_wip_head_absent_from_the_commits_changes_nothing() {
+        let commits = [graph_commit("a1", &["r"]), graph_commit("r", &[])];
+        assert_eq!(layout(&commits, Some("zzz")), layout(&commits, None));
+    }
+
+    #[test]
+    fn explorer_l_historique_ca_54_wip_reservation_can_push_a_branch_to_the_right_of_every_lane() {
+        // Sans WIP, tout tient en 2 lanes ; avec WIP, c2 / c1 passent en lane 2.
+        let commits = [
+            graph_commit("a1", &["r"]),
+            graph_commit("c2", &["c1"]),
+            graph_commit("c1", &[]),
+            graph_commit("p1", &["r"]),
+            graph_commit("r", &[]),
+        ];
+        let width = |rows: &[GraphRow]| rows.iter().map(|r| r.lane).max().unwrap();
+        assert_eq!(width(&layout(&commits, None)), 1);
+        assert_eq!(width(&layout(&commits, Some("p1"))), 2);
+    }
+
+    #[test]
+    fn performance_layout_with_wip_of_10000_commits_stays_under_one_second() {
+        // Historique de 10 000 commits : lane principale c{i}, avec toutes les 10 lignes une branche
+        // de deux commits (b{i}a, b{i}b) greffée sur la lane principale et mergée 3 commits plus haut.
+        let mut commits = Vec::new();
+        for i in 0..10_000 {
+            let next = format!("c{}", i + 1);
+            let branch = format!("b{}a", i + 3);
+            let mut parents: Vec<&str> = if i == 9_999 {
+                vec![]
+            } else {
+                vec![next.as_str()]
+            };
+            if i % 10 == 0 && i + 3 < 9_999 {
+                // merge : second parent = tête de la branche, qui descend de c{i+3}.
+                parents.push(branch.as_str());
+                commits.push(graph_commit(&format!("c{i}"), &parents));
+                continue;
+            }
+            if i >= 3 && (i - 3) % 10 == 0 {
+                // commits de la branche, insérés avant le commit principal (plus récent d'abord).
+                let tail = format!("b{i}b");
+                commits.push(graph_commit(&format!("b{i}a"), &[tail.as_str()]));
+                commits.push(graph_commit(&tail, &[next.as_str()]));
+            }
+            commits.push(graph_commit(&format!("c{i}"), &parents));
+        }
+        let started = std::time::Instant::now();
+        let rows = layout(&commits, Some("c5000"));
+        assert!(started.elapsed() < std::time::Duration::from_secs(1));
+        assert_eq!(rows.len(), commits.len());
+        assert!(
+            rows.iter().any(|r| r.lane > 0),
+            "branches use parallel lanes"
+        );
     }
 
     #[test]
@@ -872,7 +1034,7 @@ mod tests {
         assert!(!without_node.is_empty(), "the limit cuts some ref off");
         assert!(refs.iter().all(|r| all.iter().any(|c| c.id == r.target)));
         // Le graphe tronqué se calcule sans erreur : un parent hors limite ne casse rien.
-        assert_eq!(layout(&commits).len(), 3);
+        assert_eq!(layout(&commits, None).len(), 3);
     }
 
     #[test]

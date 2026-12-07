@@ -1925,3 +1925,20 @@ describe("History arrow keys in the graph (J-1, J-4)", () => {
     }
   });
 });
+
+describe("History : mise en page avec la ligne WIP", () => {
+  it("explorer-l-historique CA-39: the layout with the reserved lane is asked when the WIP appears and drawn; a clean tree keeps the layout of the repository", async () => {
+    const reserved = repository.commits.map((c, i) => (i === 0 ? { ...c, lane: 1 } : c));
+    const loadGraph = vi.fn(async () => reserved);
+    const firstSlot = () =>
+      (document.querySelector(".spacer .row .node-slot") as HTMLElement).style.left;
+    const { rerender } = render(History, props({ workingTree: clean, loadGraph }));
+    expect(loadGraph).not.toHaveBeenCalled();
+    const before = firstSlot();
+    await rerender({ workingTree });
+    await vi.waitFor(() => expect(loadGraph).toHaveBeenCalledWith(true));
+    await vi.waitFor(() => expect(firstSlot()).toBe("30px"));
+    await rerender({ workingTree: clean });
+    await vi.waitFor(() => expect(firstSlot()).toBe(before));
+  });
+});

@@ -112,6 +112,11 @@ export const commands = {
 	searchCommitMessages: (path: string, query: string) => typedError<string[], string>(__TAURI_INVOKE("search_commit_messages", { path, query })),
 	/**  Fichiers non indexés et indexés du dépôt `path` (`WorkingChanges`, compteur de la ligne WIP). */
 	getWorkingTree: (path: string) => typedError<WorkingTreeView_Serialize, string>(__TAURI_INVOKE("get_working_tree", { path })),
+	/**
+	 *  Mise en page du graphe de `path`, avec (`wip`) ou sans la lane de la courante réservée pour la ligne WIP :
+	 *  appelée par `History` quand la ligne WIP apparaît ou disparaît.
+	 */
+	getGraph: (path: string, wip: boolean) => typedError<CommitView[], string>(__TAURI_INVOKE("get_graph", { path, wip })),
 	/**  Stage all : tout l'arbre de travail passe dans l'index ; rend le nouvel état. */
 	stageAll: (path: string) => typedError<WorkingTreeView_Serialize, string>(__TAURI_INVOKE("stage_all", { path })),
 	/**  Unstage all : l'index revient à `HEAD` ; rend le nouvel état. */

@@ -216,18 +216,14 @@
   }
 
   const x = (lane: number) => 16 + lane * LANE;
-  /** Le nœud WIP se tient sur la lane du commit que HEAD désigne (lane 0 sans commit). */
+  /**
+   * Le nœud WIP se tient sur la lane du commit que HEAD désigne (lane 0 sans commit). La mise en page
+   * (crate `git`) réserve cette lane tant que la ligne WIP existe : aucun décalage à l'affichage.
+   */
   const headCommit = $derived.by(() => {
     const target = refs.find((r) => r.kind === "branch" && r.current)?.target;
     return commits.find((c) => c.id === target);
   });
-  /**
-   * Avec la ligne WIP, sa lane s'insère juste à gauche de celle de la courante : toute lane d'indice
-   * ≥ celle de la courante est décalée d'un cran à l'affichage (la mise en page ne change pas).
-   */
-  const insertAt = $derived(wip && headCommit ? headCommit.lane : null);
-  const shifted = (lane: number) => (insertAt !== null && lane >= insertAt ? lane + 1 : lane);
-  const px = (lane: number) => x(shifted(lane));
 
   /**
    * Branche à rappeler sur une ligne sans étiquette, survolée ou focalisée : calculée à la demande pour cette
@@ -257,10 +253,8 @@
     return () => observer.disconnect();
   });
 
-  /** Largeur de toutes les lanes du dépôt. */
+  /** Largeur de toutes les lanes de la mise en page reçue (avec la lane que la ligne WIP pousse, le cas échéant). */
   const lanes = $derived(lanesWidth(commits));
-  /** Largeur des lanes affichées : une lane de plus quand la ligne WIP a la sienne. */
-  const shownLanes = $derived(insertAt !== null ? lanes + LANE : lanes);
   /**
    * Défaut figé : calculé à l'ouverture d'un dépôt (dès que la zone est mesurée), pas à chaque fetch ;
    * les lanes ajoutées ensuite au-delà de la largeur sont coupées, signalées par le fondu.
@@ -327,7 +321,7 @@
     Math.round(Math.max(MIN_GRAPH_WIDTH, Math.min(currentWidth(), graphCap))),
   );
   /** Des lanes dépassent la largeur : le fondu au bord les signale. */
-  const cut = $derived(shownLanes > graphWidth);
+  const cut = $derived(lanes > graphWidth);
 
   /** Largeurs réglées, ou celles du parent (les gestes les mettent à jour sans attendre). */
   let adjustedWidths: ColumnWidths = $derived(columnWidths);
@@ -412,11 +406,7 @@
 
   function moveDrag(event: PointerEvent) {
     if (!drag) return;
-    drag.width = clampGraphWidth(
-      drag.startWidth + event.clientX - drag.startX,
-      shownLanes,
-      graphCap,
-    );
+    drag.width = clampGraphWidth(drag.startWidth + event.clientX - drag.startX, lanes, graphCap);
   }
 
   function endDrag() {
@@ -431,7 +421,7 @@
   /** Double-clic : retour au défaut, recalculé sur les lanes présentes. */
   function resetWidth() {
     adjusted = null;
-    frozen = defaultGraphWidth(shownLanes, zone);
+    frozen = defaultGraphWidth(lanes, zone);
     onwidth?.(null);
   }
 
@@ -439,7 +429,7 @@
     const step = event.key === "ArrowRight" ? LANE : event.key === "ArrowLeft" ? -LANE : 0;
     if (step === 0) return;
     event.preventDefault();
-    const next = clampGraphWidth(graphWidth + step, shownLanes, graphCap);
+    const next = clampGraphWidth(graphWidth + step, lanes, graphCap);
     adjusted = next;
     onwidth?.(next);
   }
@@ -481,25 +471,18 @@
   const visible = $derived(rows.slice(first, last));
 
   /**
-   * Hauteur du trait WIP dans la liste : de son haut jusqu'au bas de la ligne du dernier commit de la courante,
-   * où un coude le mène à son nœud. `null` sans commit désigné par HEAD, ou s'il n'est pas dans les lignes.
+   * Hauteur du trait WIP dans la liste : de son haut jusqu'au centre du nœud du dernier commit de la courante.
+   * `null` sans commit désigné par HEAD, ou s'il n'est pas dans les lignes.
    */
   const wipLinkHeight = $derived.by(() => {
     if (!headCommit) return null;
     const index = rows.findIndex((c) => c.id === headCommit.id);
-    return index < 0 ? null : (index + 1) * ROW;
+    return index < 0 ? null : index * ROW + ROW / 2;
   });
-  /** Trait pointillé dans la lane du WIP, puis coude vers le nœud de la courante (décalé d'un cran à droite). */
-  const wipLinkPath = $derived.by(() => {
-    if (wipLinkHeight === null) return "";
-    const mid = ROW / 2;
-    const top = wipLinkHeight - ROW;
-    const [a, b] = [x(wipLane), x(wipLane + 1) - 12];
-    const radius = Math.min(8, b - a, mid);
-    return `M${a} 0V${top + mid - radius}Q${a} ${top + mid} ${a + radius} ${top + mid}H${b}`;
-  });
-  /** Lane du WIP : celle d'origine de la courante, juste à gauche de la courante décalée. */
+  /** Lane du WIP : celle de la courante. */
   const wipLane = $derived(headCommit?.lane ?? 0);
+  /** Trait pointillé droit et vertical dans la lane de la courante, sans coude. */
+  const wipLinkPath = $derived(wipLinkHeight === null ? "" : `M${x(wipLane)} 0V${wipLinkHeight}`);
   const wipColor = $derived(headCommit?.color ?? 0);
   const wipLabel = $derived(
     wip?.count ? `${wip.count} changed ${wip.count === 1 ? "file" : "files"}` : "",
@@ -508,7 +491,7 @@
   /** Tronçon à angles droits et coude arrondi ; la ligne fait `ROW` de haut, le nœud est à mi-hauteur. */
   function path(edge: EdgeView): string {
     const mid = ROW / 2;
-    const [a, b] = [px(edge.from), px(edge.to)];
+    const [a, b] = [x(edge.from), x(edge.to)];
     if (edge.kind === "through") return `M${a} 0V${ROW}`;
     const radius = Math.min(8, Math.abs(b - a), mid);
     const sign = b > a ? 1 : -1;
@@ -775,11 +758,11 @@
               {/if}
             </div>
             <div class="lanes" data-lanes>
-              {#if px(commit.lane) < graphWidth}
+              {#if x(commit.lane) < graphWidth}
                 <span
                   class="band-graph"
                   data-band-graph
-                  style="left: {px(commit.lane)}px"
+                  style="left: {x(commit.lane)}px"
                   aria-hidden="true"
                 ></span>
               {/if}
@@ -788,19 +771,19 @@
                   <line
                     class="wire-line"
                     x1="0"
-                    x2={px(commit.lane) - 12}
+                    x2={x(commit.lane) - 12}
                     y1={ROW / 2}
                     y2={ROW / 2}
                   />
                 {/if}
                 {#each commit.edges as edge, k (k)}
-                  {#if px(Math.min(edge.from, edge.to)) < graphWidth}
+                  {#if x(Math.min(edge.from, edge.to)) < graphWidth}
                     <path d={path(edge)} style="--lane: var(--lane-{edge.color + 1})" />
                   {/if}
                 {/each}
               </svg>
-              {#if px(commit.lane) - 12 < graphWidth}
-                <span class="node-slot" style="left: {px(commit.lane) - 12}px">
+              {#if x(commit.lane) - 12 < graphWidth}
+                <span class="node-slot" style="left: {x(commit.lane) - 12}px">
                   <CommitNode
                     author={commit.author}
                     color={commit.color}
@@ -886,7 +869,7 @@
           </div>
         {/each}
         {#if wip && wipLinkHeight !== null && x(wipLane) < graphWidth}
-          <!-- Après les lignes ; le trait descend dans la lane du WIP, où aucune autre lane ne passe : rien à interrompre. -->
+          <!-- Après les lignes ; le trait descend dans la lane réservée par la mise en page, droit jusqu'au nœud de la courante. -->
           <div
             class="wip-link-layer"
             style="grid-template-columns: {widthOf.refs}px {graphWidth}px"
@@ -913,7 +896,7 @@
       aria-orientation="vertical"
       aria-label="Resize graph"
       aria-valuemin={MIN_GRAPH_WIDTH}
-      aria-valuemax={Math.max(Math.min(shownLanes, graphCap), MIN_GRAPH_WIDTH, graphWidth)}
+      aria-valuemax={Math.max(Math.min(lanes, graphCap), MIN_GRAPH_WIDTH, graphWidth)}
       aria-valuenow={graphWidth}
       tabindex="0"
       style="left: {widthOf.refs + graphWidth - 3}px"

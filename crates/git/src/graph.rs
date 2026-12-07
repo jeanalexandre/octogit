@@ -60,23 +60,44 @@ fn pick_color(lanes: &[Option<Lane>], lane: usize, counter: &mut usize) -> usize
     }
 }
 
-/// Première lane libre, sinon une nouvelle à droite.
-fn free_lane(lanes: &mut Vec<Option<Lane>>) -> usize {
-    match lanes.iter().position(Option::is_none) {
-        Some(i) => i,
-        None => {
+/// Première lane libre autre que la lane réservée, sinon une nouvelle à droite.
+fn free_lane(lanes: &mut Vec<Option<Lane>>, reserved: Option<usize>) -> usize {
+    let mut i = 0;
+    loop {
+        if i >= lanes.len() {
             lanes.push(None);
-            lanes.len() - 1
         }
+        if lanes[i].is_none() && Some(i) != reserved {
+            return i;
+        }
+        i += 1;
     }
 }
 
 /// Une ligne de graphe par commit, dans l'ordre reçu (le plus récent d'abord).
-pub fn layout(commits: &[CommitInfo]) -> Vec<GraphRow> {
+///
+/// `wip_head` : l'id du commit que HEAD désigne quand la ligne WIP existe. La lane de ce commit est alors
+/// réservée de la ligne WIP (au-dessus de la première ligne) jusqu'à lui : aucune autre branche ne l'occupe
+/// avant ce commit, elle passe sur la lane libre suivante. Sans `wip_head` (ou si ce commit n'est pas dans
+/// `commits`), la mise en page est celle d'un arbre propre.
+pub fn layout(commits: &[CommitInfo], wip_head: Option<&str>) -> Vec<GraphRow> {
+    let head = wip_head.and_then(|id| commits.iter().position(|c| c.id == id));
+    let reserved = head.and_then(|h| {
+        let clean = layout_with(&commits[..=h], None);
+        clean.last().map(|row| (row.lane, h))
+    });
+    layout_with(commits, reserved)
+}
+
+/// `reserved` : (lane, indice du commit de HEAD) ; la lane n'est attribuée à aucune autre branche avant ce commit.
+fn layout_with(commits: &[CommitInfo], reserved: Option<(usize, usize)>) -> Vec<GraphRow> {
     let mut lanes: Vec<Option<Lane>> = Vec::new();
     let mut counter = 0;
     let mut rows = Vec::with_capacity(commits.len());
-    for commit in commits {
+    for (row_index, commit) in commits.iter().enumerate() {
+        // Avant le commit de HEAD la lane réservée est interdite aux autres ; sur sa ligne, il la prend.
+        let excluded = reserved.and_then(|(lane, until)| (row_index < until).then_some(lane));
+        let head_lane = reserved.and_then(|(lane, until)| (row_index == until).then_some(lane));
         let id = commit.id.as_str();
         let waiting: Vec<usize> = lanes
             .iter()
@@ -84,10 +105,22 @@ pub fn layout(commits: &[CommitInfo]) -> Vec<GraphRow> {
             .filter(|(_, l)| l.as_ref().is_some_and(|l| l.waiting_for == id))
             .map(|(i, _)| i)
             .collect();
-        let (lane, color) = match waiting.first() {
-            Some(&i) => (i, lanes[i].as_ref().map_or(0, |l| l.color)),
-            None => {
-                let i = free_lane(&mut lanes);
+        // Le commit de HEAD garde la lane réservée même si d'autres lanes l'attendent : elles le rejoignent par des arêtes `In`.
+        let reserved_free = head_lane.filter(|&i| lanes.get(i).is_none_or(|l| l.is_none()));
+        let (lane, color) = match (reserved_free, waiting.first()) {
+            (Some(i), first) => {
+                if i >= lanes.len() {
+                    lanes.resize(i + 1, None);
+                }
+                let color = match first {
+                    Some(&w) => lanes[w].as_ref().map_or(0, |l| l.color),
+                    None => pick_color(&lanes, i, &mut counter),
+                };
+                (i, color)
+            }
+            (None, Some(&i)) => (i, lanes[i].as_ref().map_or(0, |l| l.color)),
+            (None, None) => {
+                let i = free_lane(&mut lanes, excluded);
                 (i, pick_color(&lanes, i, &mut counter))
             }
         };
@@ -123,7 +156,11 @@ pub fn layout(commits: &[CommitInfo]) -> Vec<GraphRow> {
                 // Premier parent déjà attendu ailleurs : la lane reste ouverte jusqu'au parent,
                 // qui la rejoint par une arête `In` sur sa propre ligne (coude de création).
                 _ => {
-                    let i = if n == 0 { lane } else { free_lane(&mut lanes) };
+                    let i = if n == 0 {
+                        lane
+                    } else {
+                        free_lane(&mut lanes, excluded)
+                    };
                     let lane_color = if n == 0 {
                         color
                     } else {

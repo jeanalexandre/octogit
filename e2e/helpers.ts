@@ -90,6 +90,8 @@ export class Workspace {
       | "search"
       | "wip"
       | "wip-lanes"
+      | "wip-lane-taken"
+      | "wip-lane-above"
       | "rename"
       | "stage",
     name = "my-repo",

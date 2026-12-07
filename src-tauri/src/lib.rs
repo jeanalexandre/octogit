@@ -112,6 +112,7 @@ pub fn builder() -> Builder<tauri::Wry> {
             commands::commit_file_diff,
             commands::search_commit_messages,
             commands::get_working_tree,
+            commands::get_graph,
             commands::stage_all,
             commands::unstage_all,
             commands::working_file_diff,

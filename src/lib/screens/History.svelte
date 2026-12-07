@@ -3,6 +3,7 @@
   import type {
     Column,
     CommitDetailView,
+    CommitView,
     FileChangeView,
     MismatchView,
     ProfileView,
@@ -84,6 +85,7 @@
     checkoutStarts = 0,
     loadDetail,
     searchMessages = async () => [],
+    loadGraph,
     workingTree = null,
     onstageall,
     onunstageall,
@@ -151,6 +153,11 @@
     onfilecontextmenu?: (file: FileChangeView, event: MouseEvent) => void;
     /** Identifiants des commits du dépôt affiché dont le message complet (description comprise) contient la saisie, sans casse ; rejette si la lecture échoue. */
     searchMessages?: (query: string) => Promise<string[]>;
+    /**
+     * Mise en page du graphe avec la lane de la courante réservée pour la ligne WIP (`wip` vrai), recalculée par le cœur
+     * quand la ligne WIP apparaît ; `null` si la lecture échoue. Sans elle, le graphe garde la mise en page de `repository`.
+     */
+    loadGraph?: (wip: boolean) => Promise<CommitView[] | null>;
     /** Clic sur un fichier de `CommitDetail` : ouvre `DiffView` (mode commit) sur ce fichier, par-dessus `History`. */
     onopendiff?: (open: {
       commit: string;
@@ -361,6 +368,34 @@
 
   /** La ligne WIP n'existe que s'il y a des changements, ou seule dans un dépôt sans commit. */
   const showWip = $derived(repository.commits.length === 0 || (changedFiles ?? 0) > 0);
+
+  /**
+   * Mise en page avec la ligne WIP, valable pour les `commits` de `repository` qui l'ont servie. Arbre propre : la mise
+   * en page de `repository` (sans lane réservée) ; elle revient dès que le WIP disparaît.
+   */
+  let wipGraph = $state.raw<{ source: CommitView[]; commits: CommitView[] } | null>(null);
+  const graphCommits = $derived(
+    wipGraph !== null && showWip && wipGraph.source === repository.commits
+      ? wipGraph.commits
+      : repository.commits,
+  );
+  let graphAsked = 0;
+  $effect(() => {
+    const source = repository.commits;
+    const wip = showWip && source.length > 0;
+    untrack(() => {
+      const ask = ++graphAsked;
+      if (!wip || !loadGraph) {
+        wipGraph = null;
+        return;
+      }
+      void loadGraph(true)
+        .then((commits) => {
+          if (ask === graphAsked && commits !== null) wipGraph = { source, commits };
+        })
+        .catch(() => undefined);
+    });
+  });
 
   // Arbre propre : le dernier commit est sélectionné à l'ouverture, et quand l'arbre le devient avec la ligne WIP sélectionnée.
   $effect.pre(() => {
@@ -974,7 +1009,7 @@
       {checkoutStarts}
     />
     <CommitGraph
-      commits={repository.commits}
+      commits={graphCommits}
       refs={repository.refs}
       {selected}
       {hiddenColumns}

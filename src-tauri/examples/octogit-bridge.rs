@@ -25,6 +25,12 @@ struct OpenArgs {
 }
 
 #[derive(Deserialize)]
+struct GraphArgs {
+    path: String,
+    wip: bool,
+}
+
+#[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct LocateArgs {
     old_path: String,
@@ -736,6 +742,13 @@ fn main() {
                         Err(error) => (serde_json::to_string(&error), 3),
                     }
                 }
+            }
+        }
+        "get_graph" => {
+            let args: GraphArgs = serde_json::from_str(&input).expect("arguments { path, wip }");
+            match octogit_app::commands::get_graph(args.path, args.wip) {
+                Ok(view) => (serde_json::to_string(&view), 0),
+                Err(error) => (serde_json::to_string(&error), 3),
             }
         }
         "get_working_tree" | "stage_all" | "unstage_all" => {

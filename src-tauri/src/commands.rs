@@ -547,6 +547,15 @@ pub fn get_working_tree(path: String) -> Result<WorkingTreeView, String> {
     working_tree::working_tree(Path::new(&path))
 }
 
+/// Mise en page du graphe de `path`, avec (`wip`) ou sans la lane de la courante réservée pour la ligne WIP :
+/// appelée par `History` quand la ligne WIP apparaît ou disparaît.
+#[tauri::command]
+#[specta::specta]
+pub fn get_graph(path: String, wip: bool) -> Result<Vec<launch::CommitView>, String> {
+    launch::graph_view(Path::new(&path), wip)
+        .ok_or_else(|| "Could not read repository.".to_string())
+}
+
 /// Stage all : tout l'arbre de travail passe dans l'index ; rend le nouvel état.
 #[tauri::command]
 #[specta::specta]

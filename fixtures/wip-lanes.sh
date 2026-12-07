@@ -2,8 +2,8 @@
 # Dépôt à trois lanes sans merge, avec des changements non commités. Usage : wip-lanes.sh <dossier>
 # Trois branches issues de « Initial commit » : `main` (« Work main », lane 1), `a` (« Work a », lane 2) et `b`
 # (« Work b », lane 3), dans cet ordre du plus récent au plus ancien. HEAD est sur `a`, avec `file.txt`
-# modifié : la lane du WIP s'insère entre celle de `main` et celle de `a`, sans qu'aucune lane ne passe entre
-# la ligne WIP et « Work a ».
+# modifié : le WIP est sur la lane de `a` (la deuxième), au-dessus de « Work a », et aucune lane ne bouge à son
+# apparition.
 set -e
 . "$(dirname "$0")/lib.sh"
 init_repo "$1"

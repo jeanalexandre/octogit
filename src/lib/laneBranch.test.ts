@@ -15,6 +15,7 @@ const row = (id: string, lane: number, edges: EdgeView[]): CommitView => ({
   summary: id,
   author: "Alice Martin",
   authorEmail: "alice@example.com",
+  merge: false,
   timestamp: 0,
   lane,
   color: 0,

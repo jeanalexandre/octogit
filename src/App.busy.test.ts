@@ -30,6 +30,7 @@ const repository = {
       summary: "Work",
       author: "Alice Martin",
       authorEmail: "alice@example.com",
+      merge: false,
       timestamp: 1705310400,
       lane: 0,
       color: 0,

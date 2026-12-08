@@ -6,6 +6,7 @@ const commit = (letter: string, summary: string, parent = false) => ({
   summary,
   author: "Alice Martin",
   authorEmail: "alice@example.com",
+  merge: false,
   timestamp: 1705310400,
   lane: 0,
   color: 0,

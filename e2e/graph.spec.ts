@@ -243,6 +243,65 @@ test("explorer-l-historique CA-12 : initiales cerclées de la couleur de la lane
   expect(images).toEqual([]);
 });
 
+test("explorer-l-historique CA-55 : un commit de merge est un disque plein de 12 px sans initiales, de la couleur de sa lane, et un commit simple reste un cercle de 24 px", async ({
+  page,
+}) => {
+  await openBranches(page);
+  const merge = row(page, "Merge feature/profiles");
+  const dot = merge.locator("[data-node]");
+  await expect(dot).toHaveAttribute("data-shape", "dot");
+  await expect(dot).toHaveText("");
+  await expect(merge).toContainText("Alice Martin");
+  const look = await dot.evaluate((el) => {
+    const disc = getComputedStyle(el, "::before");
+    const probe = document.createElement("span");
+    probe.style.color = "var(--lane)";
+    el.append(probe);
+    const lane = getComputedStyle(probe).color;
+    probe.remove();
+    const box = el.getBoundingClientRect();
+    return {
+      width: disc.width,
+      height: disc.height,
+      radius: disc.borderTopLeftRadius,
+      background: disc.backgroundColor,
+      lane,
+      boxWidth: box.width,
+      images: el.querySelectorAll("img, svg").length,
+    };
+  });
+  expect(look).toMatchObject({
+    width: "12px",
+    height: "12px",
+    radius: "50%",
+    boxWidth: 24,
+    images: 0,
+  });
+  expect(look.background).toBe(look.lane);
+  const simple = row(page, "Main work").locator("[data-node]");
+  await expect(simple).toHaveAttribute("data-shape", "circle");
+  await expect(simple).toHaveText("BD");
+  expect((await simple.boundingBox())!.width).toBe(24);
+  await expect(page.locator("img")).toHaveCount(0);
+});
+
+for (const [theme, halo, glowing] of [
+  ["dark", true, true],
+  ["dark", false, false],
+  ["light", true, false],
+] as const) {
+  test(`explorer-l-historique CA-55 : le point de merge ${glowing ? "porte" : "ne porte aucune"} lueur (${theme}, Halo ${halo ? "coché" : "décoché"})`, async ({
+    page,
+  }) => {
+    await openAppearance(page, theme, halo, ws.repo("branches"));
+    const dot = row(page, "Merge feature/profiles").locator("[data-node]");
+    await expect(dot).toHaveAttribute("data-shape", "dot");
+    const shadow = await dot.evaluate((el) => getComputedStyle(el, "::after").boxShadow);
+    if (glowing) expect(shadow).not.toBe("none");
+    else expect(shadow).toBe("none");
+  });
+}
+
 test("explorer-l-historique CA-13 : un clic droit sur l'en-tête masque ou réaffiche chaque colonne séparément", async ({
   page,
 }) => {

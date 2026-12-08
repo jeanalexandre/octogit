@@ -60,8 +60,21 @@ Un commit de merge s'affiche comme un disque plein de 12 px sans initiales, de l
 - [ ] Verdict du reviewer : **validé**
 
 ## Journal
-- Référence : `<commit>`   <!-- Noté par /story avant le premier passage. En parallèle, sans objet : l'agent calcule git merge-base dans le worktree. -->
+- Référence : `736bfe0`   <!-- Noté par /story avant le premier passage. En parallèle, sans objet : l'agent calcule git merge-base dans le worktree. -->
 
 <!-- Rempli par l'agent story-runner : une ligne par passage dev ou reviewer. -->
 | # | Agent | Résultat | Verdict |
 |---|---|---|---|
+| 1 | dev | terminé (passage 1) : `merge` dans `CommitView`, point `dot` de 12 px, README ; vérifications vertes, 81 e2e liés | |
+| 2 | reviewer | revue 1 (`stories/S-104-revue-1.md`) : 1 mineur (nom accessible du point) | validé |
+| 3 | dev | terminé (passage 2) : `aria-label="merge"` sur le point (`role="img"`), test ; vérifications vertes, 81 e2e liés | |
+| 4 | reviewer | revue 2 (`stories/S-104-revue-2.md`) : aucun problème, mineur n°1 levé | validé |
+| 5 | run de fin | `pnpm e2e` : 780 passés, 17 échecs (timeouts et géométrie, run de 2,8 h) ; les 16 fichiers en échec relancés ensemble : 159 verts. `graph.spec.ts:426` (10 000 commits, perf) vert dans les passages de `dev`. `pnpm audit:deps` non lancé (aucun lockfile modifié) | |
+
+## Décisions de l'humain
+
+### Après la revue 1
+- Mineur n°1 (nom accessible du point de merge, `aria-label`) : traiter (d'office), passage 2.
+
+### Après la revue 2
+- Aucun retour. Écarts de `dev` consignés pour information : fixture `branches.sh` réutilisée (auteur « Alice Martin », pas « Jean-Alexandre Gautreau »), merge fautif couvert en unitaire seulement, `merge` d'un stash vaut `true` en Rust et le carré l'emporte dans `CommitNode`.

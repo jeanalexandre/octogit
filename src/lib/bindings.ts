@@ -562,6 +562,11 @@ export type CommitView = {
 	color: number,
 	/**  Tronçons de lignes à tracer dans la hauteur de la ligne. */
 	edges: EdgeView[],
+	/**
+	 *  Vrai quand le commit a au moins deux parents : l'interface le dessine en point plein.
+	 *  Le commit d'un stash en a aussi ; `CommitGraph` lui garde son carré.
+	 */
+	merge: boolean,
 };
 
 /**

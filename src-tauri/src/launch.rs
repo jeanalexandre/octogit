@@ -32,6 +32,9 @@ pub struct CommitView {
     pub color: u32,
     /// Tronçons de lignes à tracer dans la hauteur de la ligne.
     pub edges: Vec<EdgeView>,
+    /// Vrai quand le commit a au moins deux parents : l'interface le dessine en point plein.
+    /// Le commit d'un stash en a aussi ; `CommitGraph` lui garde son carré.
+    pub merge: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Type)]
@@ -164,6 +167,7 @@ fn commit_views(commits: Vec<octogit_git::CommitInfo>, wip_head: Option<&str>) -
         .into_iter()
         .zip(rows)
         .map(|(c, row)| CommitView {
+            merge: c.parents.len() >= 2,
             id: c.id,
             summary: c.summary,
             author: c.author,
@@ -288,6 +292,44 @@ mod tests {
         fn drop(&mut self) {
             let _ = std::fs::remove_dir_all(&self.0);
         }
+    }
+
+    fn info(id: &str, parents: &[&str]) -> octogit_git::CommitInfo {
+        octogit_git::CommitInfo {
+            id: id.to_string(),
+            summary: id.to_string(),
+            author: "Jean-Alexandre Gautreau".to_string(),
+            author_email: "jag@example.com".to_string(),
+            timestamp: 1,
+            parents: parents.iter().map(|p| p.to_string()).collect(),
+        }
+    }
+
+    #[test]
+    fn explorer_l_historique_ca_55_merge_is_true_only_with_two_parents_or_more() {
+        let views = commit_views(
+            vec![
+                info("m", &["a", "b"]),
+                info("a", &["r"]),
+                info("b", &["r"]),
+                info("r", &[]),
+            ],
+            None,
+        );
+        let merge: Vec<(&str, bool)> = views.iter().map(|v| (v.id.as_str(), v.merge)).collect();
+        assert_eq!(
+            merge,
+            [("m", true), ("a", false), ("b", false), ("r", false)]
+        );
+    }
+
+    #[test]
+    fn explorer_l_historique_ca_30_stash_commit_keeps_its_git_parents_so_merge_is_true() {
+        // Le commit d'un stash a deux parents (ou plus) : `merge` le dit tel quel ;
+        // c'est `CommitGraph` qui donne le carré du stash la priorité sur le point.
+        let views = commit_views(vec![info("s", &["a", "i"]), info("a", &[])], None);
+        assert!(views[0].merge);
+        assert!(!views[1].merge);
     }
 
     #[test]

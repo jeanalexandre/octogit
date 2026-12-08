@@ -788,6 +788,7 @@
                     author={commit.author}
                     color={commit.color}
                     stash={stashTargets.has(commit.id)}
+                    merge={commit.merge}
                     fault={faults[commit.id] ?? null}
                   />
                 </span>

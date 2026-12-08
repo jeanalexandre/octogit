@@ -41,6 +41,7 @@ const repository: RepositoryView = {
       summary: "Merge feature/profiles",
       author: "Alice Martin",
       authorEmail: "alice@example.com",
+      merge: false,
       timestamp: 1705310400,
       lane: 0,
       color: 0,
@@ -54,6 +55,7 @@ const repository: RepositoryView = {
       summary: "Main work",
       author: "Bob Durand",
       authorEmail: "bob@example.com",
+      merge: false,
       timestamp: 1705222800,
       lane: 0,
       color: 0,
@@ -68,6 +70,7 @@ const repository: RepositoryView = {
       summary: "Add profiles",
       author: "Jean-Alexandre Gautreau",
       authorEmail: "jag@example.com",
+      merge: false,
       timestamp: 1705136400,
       lane: 1,
       color: 1,
@@ -757,6 +760,7 @@ describe("History", () => {
       ...repository.commits[0],
       author: "Valérie Olivier",
       authorEmail: "v.olivier@pro-company.fr",
+      merge: false,
     };
     render(History, props({ repository: { ...repository, commits: [olivier] } }));
     const author = screen.getByText("Valérie Olivier");

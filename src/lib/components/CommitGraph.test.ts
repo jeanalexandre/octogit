@@ -20,6 +20,7 @@ function renderGraph(hiddenColumns: ("author" | "date" | "sha")[] = []) {
         summary: "Work",
         author: "Alice Martin",
         authorEmail: "alice@example.com",
+        merge: false,
         timestamp: TIMESTAMP,
         lane: 0,
         color: 0,
@@ -39,6 +40,7 @@ const commit = (letter: string, summary: string) => ({
   summary,
   author: "Alice Martin",
   authorEmail: "alice@example.com",
+  merge: false,
   timestamp: TIMESTAMP,
   lane: 0,
   color: 0,
@@ -70,6 +72,64 @@ function renderFramed(
     onhidecolumns: vi.fn(),
   });
 }
+
+describe("CommitGraph merge node", () => {
+  const edges = [
+    { kind: "out" as const, from: 0, to: 0, color: 0 },
+    { kind: "out" as const, from: 0, to: 1, color: 1 },
+  ];
+  const draw = (merge: boolean, stash = false) =>
+    render(CommitGraph, {
+      commits: [
+        {
+          id: "m".repeat(40),
+          summary: "Merge feature/graph",
+          author: "Jean-Alexandre Gautreau",
+          authorEmail: "jag@example.com",
+          timestamp: TIMESTAMP,
+          lane: 0,
+          color: 0,
+          edges,
+          merge,
+        },
+      ],
+      refs: stash
+        ? [
+            {
+              name: "stash@{0}",
+              kind: "stash" as const,
+              target: "m".repeat(40),
+              current: false,
+              upstream: null,
+              ahead: 0,
+              behind: 0,
+            },
+          ]
+        : [],
+      selected: null,
+      hiddenColumns: [],
+      onselect: vi.fn(),
+      onhidecolumns: vi.fn(),
+    });
+
+  it("explorer-l-historique CA-55: merge true draws the dot, merge false the circle, with the same edges", () => {
+    const first = draw(true);
+    const dot = first.container.querySelector("[data-node]") as HTMLElement;
+    expect(dot).toHaveAttribute("data-shape", "dot");
+    expect(dot.textContent?.trim()).toBe("");
+    expect(first.container.querySelector(".author")).toHaveTextContent("Jean-Alexandre Gautreau");
+    first.unmount();
+    const second = draw(false);
+    const circle = second.container.querySelector("[data-node]") as HTMLElement;
+    expect(circle).toHaveAttribute("data-shape", "circle");
+    expect(circle.textContent?.trim()).toBe("JG");
+  });
+
+  it("explorer-l-historique CA-30: a stash row stays a square even when merge is true", () => {
+    const { container } = draw(true, true);
+    expect(container.querySelector("[data-node]")).toHaveAttribute("data-shape", "square");
+  });
+});
 
 describe("CommitGraph selection frame", () => {
   it("explorer-l-historique CA-36: a selected commit has one frame, in its row only", () => {

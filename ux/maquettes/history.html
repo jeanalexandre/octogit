@@ -870,5 +870,32 @@ fatal: the remote end hung up unexpectedly</div></div>
     </div>
   </div>
 </div>
+
+<h2>11 · Update of 08/12/2026 — merge commit node</h2>
+<p class="note">A merge commit is a plain filled dot of 12 px, without initials, in the colour of the lane that receives it (first parent): it reads at a glance against the 24 px circles with initials of change commits. The second parent joins it by an oblique edge in its own lane colour. A faulty merge (J-13) keeps its mark « ✕ committer » or « ✕ author » next to the dot, in the Graph column, like any commit. Author stays in the Author column; the dot has no initials. With Halo, the dot glows like any node.</p>
+<div class="row">
+  <div class="state">
+    <div class="label">Merge dots among change commits · row 3 is a faulty merge</div>
+    <div class="frame lofi" style="width:1040px">
+      <div class="g10 head"><span class="rs">Branch / tag</span><span class="rs">Graph</span><span>Commit message</span><span class="rs">Author</span><span class="rs">Date</span><span class="rs">SHA</span></div>
+      <svg class="g10svg" width="100" height="170" aria-hidden="true">
+        <path style="color:var(--lane-3)" d="M40 17 V153" fill="none" stroke="currentColor" stroke-width="2.5"/>
+        <path style="color:var(--lane-5)" d="M66 51 V69 Q66 85 52 85 H46" fill="none" stroke="currentColor" stroke-width="2.5"/>
+        <path style="color:var(--lane-5)" d="M66 119 V35 Q66 17 52 17 H46" fill="none" stroke="currentColor" stroke-width="2.5"/>
+        <circle style="color:var(--lane-3);fill:currentColor" cx="40" cy="17" r="6" stroke="currentColor" stroke-width="2"/>
+        <circle style="color:var(--lane-5);fill:color-mix(in srgb, var(--lane-5) 40%, #fff)" cx="66" cy="51" r="12" stroke="currentColor" stroke-width="2"/><text x="66" y="55" text-anchor="middle" font-size="12" font-weight="700" fill="var(--node-ink)">BI</text>
+        <circle style="color:var(--lane-3);fill:currentColor" cx="40" cy="85" r="6" stroke="currentColor" stroke-width="2"/><text x="52" y="89" font-size="11" font-weight="700" fill="var(--ink)">✕ committer</text>
+        <circle style="color:var(--lane-3);fill:color-mix(in srgb, var(--lane-3) 40%, #fff)" cx="40" cy="119" r="12" stroke="currentColor" stroke-width="2"/><text x="40" y="123" text-anchor="middle" font-size="12" font-weight="700" fill="var(--node-ink)">VO</text>
+        <circle style="color:var(--lane-3);fill:color-mix(in srgb, var(--lane-3) 40%, #fff)" cx="40" cy="153" r="12" stroke="currentColor" stroke-width="2"/><text x="40" y="157" text-anchor="middle" font-size="12" font-weight="700" fill="var(--node-ink)">VO</text>
+      </svg>
+      <div class="g10 r"><span><span class="r full ahead cur">feature/profils ◎</span></span><span></span><span>Merge branch 'develop' into feature/profils</span><span class="muted">V. Olivier</span><span class="muted">12 min ago</span><span class="mono muted">a3f9c21</span></div>
+      <div class="g10 r"><span></span><span></span><span>feat(graph): calcul des lanes</span><span class="muted">B. Imbert</span><span class="muted">yesterday</span><span class="mono muted">b8e2d93</span></div>
+      <div class="g10 r"><span></span><span></span><span>Merge branch 'develop' into feature/profils</span><span class="muted">V. Olivier</span><span class="muted">yesterday</span><span class="mono muted">7d4e0b2</span></div>
+      <div class="g10 r"><span></span><span></span><span>feat(profils): modèle Profile + stockage SQLite</span><span class="muted">V. Olivier</span><span class="muted">2 days ago</span><span class="mono muted">5f2c1a0</span></div>
+      <div class="g10 r"><span></span><span></span><span>chore: init</span><span class="muted">V. Olivier</span><span class="muted">3 days ago</span><span class="mono muted">1c0a9d8</span></div>
+      <div class="hint">Merge: filled dot 12 px, lane colour of the receiving branch, no initials. Change commit: 24 px circle with initials.</div>
+    </div>
+  </div>
+</div>
 </body>
 </html>

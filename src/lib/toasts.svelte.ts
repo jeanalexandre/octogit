@@ -39,13 +39,16 @@ export const toastState: { items: ToastItem[]; windowActive: boolean } = $state(
 
 let nextId = 1;
 
-/** Émet un résultat : fusionne avec un `Toast` identique (variante et texte), sinon en ajoute un. */
-export function emit(toast: { variant: ToastVariant; text: string; details?: string }): void {
+/**
+ * Émet un résultat : fusionne avec un `Toast` identique (variante et texte), sinon en ajoute un. Rend l'identifiant du
+ * `Toast` affiché (celui fusionné ou le nouveau), pour le retirer par `dismiss` ou savoir s'il l'est encore.
+ */
+export function emit(toast: { variant: ToastVariant; text: string; details?: string }): number {
   const same = toastState.items.find((t) => t.variant === toast.variant && t.text === toast.text);
   if (same) {
     same.count += 1;
     same.stamp += 1;
-    return;
+    return same.id;
   }
   const item: ToastItem = {
     id: nextId++,
@@ -61,6 +64,7 @@ export function emit(toast: { variant: ToastVariant; text: string; details?: str
     const oldest = toastState.items.findIndex((t) => isTransient(t.variant) && t.id !== item.id);
     if (oldest !== -1) toastState.items.splice(oldest, 1);
   }
+  return item.id;
 }
 
 export function dismiss(id: number): void {

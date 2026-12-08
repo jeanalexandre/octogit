@@ -298,7 +298,9 @@ fn synchroniser_ca_9_pull_is_refused_with_staged_or_unstaged_changes() {
         let before = sb.snapshot(&repo);
 
         for rebase in [false, true] {
-            let pull = pull_repository(&repo, rebase).map(|_| ());
+            let pull = pull_repository(&repo, rebase)
+                .map(|_| ())
+                .map_err(|e| e.message());
             assert_eq!(
                 pull,
                 Err("Commit or stash your changes before pulling.".to_string()),

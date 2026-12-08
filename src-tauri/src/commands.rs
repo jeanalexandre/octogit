@@ -1060,11 +1060,15 @@ pub async fn fetch_all_repository(
 }
 
 /// Pull de `SyncButton` (`rebase` : Pull (rebase), sinon Pull (fast-forward only)) en tâche de fond, puis
-/// relecture du dépôt, et si le Pull (rebase) est resté en cours sur un conflit. L'erreur est un message d'une
-/// ligne (divergence, branche non publiée…).
+/// relecture du dépôt, et si le Pull (rebase) est resté en cours sur un conflit. L'erreur est un
+/// `FetchFailureView` : `kind` `offline` (réseau coupé) ou `failed`, et `message` d'une ligne (divergence, branche
+/// non publiée…).
 #[tauri::command]
 #[specta::specta]
-pub async fn pull_repository(path: String, rebase: bool) -> Result<fetch::PullView, String> {
+pub async fn pull_repository(
+    path: String,
+    rebase: bool,
+) -> Result<fetch::PullView, fetch::FetchFailureView> {
     tauri::async_runtime::spawn_blocking(move || fetch::pull_repository(Path::new(&path), rebase))
         .await
         .map_err(|_| "Pull was interrupted.".to_string())?
@@ -1229,11 +1233,14 @@ pub async fn tag_on_origin(path: String, name: String) -> Result<bool, String> {
         .map_err(|_| "Tag check was interrupted.".to_string())?
 }
 
-/// Push tag en tâche de fond (garde d'identité refait ici), puis relecture du dépôt. L'erreur est un message d'une
-/// ligne.
+/// Push tag en tâche de fond (garde d'identité refait ici), puis relecture du dépôt. L'erreur est un
+/// `FetchFailureView` : `kind` `offline` ou `failed`, et `message` d'une ligne.
 #[tauri::command]
 #[specta::specta]
-pub async fn push_tag_repository(path: String, name: String) -> Result<RepositoryView, String> {
+pub async fn push_tag_repository(
+    path: String,
+    name: String,
+) -> Result<RepositoryView, fetch::FetchFailureView> {
     tauri::async_runtime::spawn_blocking(move || {
         fetch::push_tag_repository(
             &Store::new(data_dir()),
@@ -1263,11 +1270,11 @@ pub async fn delete_tag_repository(path: String, name: String) -> Result<Reposit
     .map_err(|_| "Delete tag was interrupted.".to_string())?
 }
 
-/// Push de `PushButton` en tâche de fond, puis relecture du dépôt. L'erreur est un message d'une ligne
-/// (distante en avance, pas d'`origin`…).
+/// Push de `PushButton` en tâche de fond, puis relecture du dépôt. L'erreur est un `FetchFailureView` : `kind`
+/// `offline` ou `failed`, et `message` d'une ligne (distante en avance, pas d'`origin`…).
 #[tauri::command]
 #[specta::specta]
-pub async fn push_repository(path: String) -> Result<RepositoryView, String> {
+pub async fn push_repository(path: String) -> Result<RepositoryView, fetch::FetchFailureView> {
     tauri::async_runtime::spawn_blocking(move || {
         fetch::push_repository(
             &Store::new(data_dir()),
@@ -1293,7 +1300,10 @@ pub async fn list_push_remotes(path: String) -> Vec<String> {
 /// fond, puis relecture du dépôt. Mêmes gardes d'identité que `push_repository`, calculés pour ce remote.
 #[tauri::command]
 #[specta::specta]
-pub async fn push_repository_to(path: String, remote: String) -> Result<RepositoryView, String> {
+pub async fn push_repository_to(
+    path: String,
+    remote: String,
+) -> Result<RepositoryView, fetch::FetchFailureView> {
     tauri::async_runtime::spawn_blocking(move || {
         fetch::push_repository_to(
             &Store::new(data_dir()),
@@ -1319,13 +1329,13 @@ pub async fn get_force_push_check(path: String) -> Option<fetch::ForcePushView> 
 
 /// Force push de `ForcePushDialog` en tâche de fond (`--force-with-lease` avec `expected`, le commit de la ref de
 /// suivi lu à l'ouverture du dialogue), puis relecture du dépôt. Le refus du bail est la valeur `refused` ; les
-/// autres échecs sont un message d'une ligne.
+/// autres échecs sont un `FetchFailureView` : `kind` `offline` ou `failed`, et `message` d'une ligne.
 #[tauri::command]
 #[specta::specta]
 pub async fn force_push_repository(
     path: String,
     expected: String,
-) -> Result<fetch::ForcePushOutcomeView, String> {
+) -> Result<fetch::ForcePushOutcomeView, fetch::FetchFailureView> {
     tauri::async_runtime::spawn_blocking(move || {
         fetch::force_push_repository(
             &Store::new(data_dir()),

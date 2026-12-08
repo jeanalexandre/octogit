@@ -25,28 +25,39 @@ export async function runFetchNow(path: string, run: () => Promise<void>): Promi
   if (failure) throw (failure as { error: unknown }).error;
 }
 
+/** Cause d'un échec de fetch : réseau coupé (`offline`) ou autre échec (`failed`), avec son texte. */
+export type FetchFailureCause = { kind: "offline" | "failed"; message: string };
+
+/** Ce que l'appelant fait du `Toast` après un échec : en émettre un, remplacer celui affiché, ou rien. */
+export type FetchFailureAction = "emit" | "replace" | "none";
+
 /**
- * Garde du `Toast` d'erreur du fetch automatique (CA-47) : un seul tant qu'aucun fetch n'a réussi, même fermé.
- * `failed()` dit s'il faut émettre ; `succeeded()` (fetch automatique ou Fetch All réussi) ou `reset()` (autre dépôt)
- * réarme l'émission.
+ * Garde du `Toast` du fetch automatique (CA-47) : un seul tant qu'aucun fetch n'a réussi, même fermé.
+ * `failed(cause)` dit quoi faire : `emit` au premier échec, `replace` quand la cause (type ou texte) change pendant la
+ * série (l'appelant remplace le `Toast` affiché, s'il l'est encore, par celui du nouvel échec), `none` sinon.
+ * `succeeded()` (fetch automatique ou Fetch All réussi) ou `reset()` (autre dépôt) réarme l'émission.
  */
 export function createFetchFailureGate(): {
-  failed: () => boolean;
+  failed: (cause: FetchFailureCause) => FetchFailureAction;
   succeeded: () => void;
   reset: () => void;
 } {
-  let announced = false;
+  let announced: FetchFailureCause | null = null;
   return {
-    failed() {
-      if (announced) return false;
-      announced = true;
-      return true;
+    failed(cause) {
+      if (announced === null) {
+        announced = cause;
+        return "emit";
+      }
+      if (announced.kind === cause.kind && announced.message === cause.message) return "none";
+      announced = cause;
+      return "replace";
     },
     succeeded() {
-      announced = false;
+      announced = null;
     },
     reset() {
-      announced = false;
+      announced = null;
     },
   };
 }

@@ -96,7 +96,9 @@ impl Sandbox {
     }
 
     fn push(&self, repo: &Path) -> Result<(), String> {
-        push_repository(&self.store, &self.home, repo).map(|_| ())
+        push_repository(&self.store, &self.home, repo)
+            .map(|_| ())
+            .map_err(|e| e.message())
     }
 }
 

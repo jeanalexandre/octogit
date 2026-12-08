@@ -337,11 +337,18 @@ fn synchroniser_ca_20_fetch_pull_and_push_denied_give_the_reason_and_the_raw_out
         .map(|_| ())
         .unwrap_err()
         .message();
-    let pull_ff = pull_repository(&repo, false).map(|_| ()).unwrap_err();
-    let pull_rebase = pull_repository(&repo, true).map(|_| ()).unwrap_err();
+    let pull_ff = pull_repository(&repo, false)
+        .map(|_| ())
+        .unwrap_err()
+        .message();
+    let pull_rebase = pull_repository(&repo, true)
+        .map(|_| ())
+        .unwrap_err()
+        .message();
     let push = push_repository(&sb.store, &sb.home, &repo)
         .map(|_| ())
-        .unwrap_err();
+        .unwrap_err()
+        .message();
 
     for (error, gesture) in [
         (&fetch, "Fetch"),

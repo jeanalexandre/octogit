@@ -85,7 +85,9 @@ impl Sandbox {
 
     fn force_push(&self, repo: &Path) -> Result<(), String> {
         let expected = git(repo, &["rev-parse", "refs/remotes/origin/develop"]);
-        force_push_repository(&self.store, &self.home, repo, &expected).map(|_| ())
+        force_push_repository(&self.store, &self.home, repo, &expected)
+            .map(|_| ())
+            .map_err(|e| e.message())
     }
 
     /// Dépôt rattaché à Work par sa règle de chemin, ouvert donc conforme.
@@ -118,7 +120,9 @@ impl Sandbox {
     }
 
     fn push(&self, repo: &Path) -> Result<(), String> {
-        push_repository(&self.store, &self.home, repo).map(|_| ())
+        push_repository(&self.store, &self.home, repo)
+            .map(|_| ())
+            .map_err(|e| e.message())
     }
 }
 
@@ -278,12 +282,16 @@ fn synchroniser_ca_24_push_tag_is_refused_on_a_mismatch_and_on_no_profile_withou
         &["config", "--local", "user.email", "perso@example.org"],
     );
     assert_eq!(
-        push_tag_repository(&sb.store, &sb.home, &repo, "v2.0.0").map(|_| ()),
+        push_tag_repository(&sb.store, &sb.home, &repo, "v2.0.0")
+            .map(|_| ())
+            .map_err(|e| e.message()),
         Err("Identity does not match profile Work.".to_string())
     );
     sb.store.set_manual_profile(&repo, Some("gone")).unwrap();
     assert_eq!(
-        push_tag_repository(&sb.store, &sb.home, &repo, "v2.0.0").map(|_| ()),
+        push_tag_repository(&sb.store, &sb.home, &repo, "v2.0.0")
+            .map(|_| ())
+            .map_err(|e| e.message()),
         Err("No profile.".to_string())
     );
 

@@ -35,7 +35,7 @@
   import { createFetchFailureGate, runFetchNow, scheduleFetch } from "./lib/fetchScheduler";
   import { sshApi } from "./lib/sshKeys";
   import { splitGitError } from "./lib/gitError";
-  import { emit } from "./lib/toasts.svelte";
+  import { dismiss, emit, toastState } from "./lib/toasts.svelte";
   import ToastLayer from "./lib/components/ToastLayer.svelte";
   import { parentCount } from "./lib/graphParents";
   import CloneDialog from "./lib/components/CloneDialog.svelte";
@@ -434,6 +434,8 @@
   let fetchOffline = $state(false);
   /** Un seul `Toast` d'erreur de fetch automatique tant qu'aucun fetch n'a réussi (fermé ou non). */
   const fetchFailureGate = createFetchFailureGate();
+  /** Le `Toast` de fetch automatique affiché (`null` : aucun) ; retrouvé pour être remplacé quand la cause change. */
+  let fetchToastId: number | null = null;
   /** Incrémenté à chaque ouverture explicite : rouvrir le dépôt déjà ouvert relance son fetch d'ouverture. */
   let openCount = $state(0);
   const openPath = $derived.by(() => {
@@ -449,6 +451,7 @@
     lastFetched = null;
     fetchOffline = false;
     fetchFailureGate.reset();
+    fetchToastId = null;
     pushRemotes = null;
     return scheduleFetch({
       path,
@@ -460,7 +463,19 @@
           // Réseau coupé : « offline » seul, le dernier âge est gardé ; un autre échec (le réseau répond) garde
           // l'affichage normal. Dans les deux cas un seul `Toast` d'erreur tant qu'aucun fetch n'a réussi.
           fetchOffline = result.error.kind === "offline";
-          if (fetchFailureGate.failed()) emitGitError(result.error.message);
+          const action = fetchFailureGate.failed(result.error);
+          if (action === "emit") {
+            // Un `Toast` déjà là au même texte (Fetch All manuel) fusionne : son id n'est pas à nous, on ne le retient pas.
+            const before = new Set(toastState.items.map((t) => t.id));
+            const id = emitSyncFailure(result.error);
+            fetchToastId = before.has(id) ? null : id;
+          } else if (action === "replace" && toastState.items.some((t) => t.id === fetchToastId)) {
+            // La cause a changé : le `Toast` affiché (s'il ne l'a pas été fermé) cède la place à celui du nouvel échec.
+            if (fetchToastId !== null) dismiss(fetchToastId);
+            const before = new Set(toastState.items.map((t) => t.id));
+            const id = emitSyncFailure(result.error);
+            fetchToastId = before.has(id) ? null : id;
+          }
           return;
         }
         fetchOffline = false;
@@ -889,10 +904,18 @@
     return { name: current.name, remote, behind: current.behind };
   }
 
-  /** Refus ou échec d'un geste réseau : `Toast` d'erreur (une ligne, et « Details » si Git a produit une sortie). */
-  function emitGitError(text: string) {
+  /** Refus ou échec d'un geste : `Toast` d'erreur (une ligne, et « Details » si Git a produit une sortie). */
+  function emitGitError(text: string, variant: "error" | "offline" = "error"): number {
     const { message, details } = splitGitError(text);
-    emit({ variant: "error", text: message, details });
+    return emit({ variant, text: message, details });
+  }
+
+  /**
+   * Échec d'un fetch, d'un Fetch All, d'un Pull ou d'un Push : son `kind` choisit le type du `Toast`, hors ligne
+   * pour une coupure du réseau, erreur pour tout autre échec (refus d'authentification, refus d'Octogit…).
+   */
+  function emitSyncFailure(failure: { kind: "offline" | "failed"; message: string }): number {
+    return emitGitError(failure.message, failure.kind === "offline" ? "offline" : "error");
   }
 
   async function chooseSyncAction(action: SyncAction) {
@@ -984,7 +1007,7 @@
       await runFetchNow(path, async () => {
         const result = await send();
         if (result.status !== "ok") {
-          emitGitError(result.error);
+          emitSyncFailure(result.error);
           return;
         }
         emit({ variant: "success", text: `Pushed ${branch} to ${remote}.` });
@@ -1042,7 +1065,7 @@
         const result = await commands.forcePushRepository(path, dialog.view.expected);
         if (result.status !== "ok") {
           if (forceDialog?.path === path)
-            forceDialog = { ...dialog, busy: false, error: result.error };
+            forceDialog = { ...dialog, busy: false, error: result.error.message };
           return;
         }
         if (result.data.kind === "refused") {
@@ -1127,7 +1150,7 @@
       await runFetchNow(path, async () => {
         const result = await commands.pullRepository(path, rebase);
         if (result.status !== "ok") {
-          emitGitError(result.error);
+          emitSyncFailure(result.error);
           return;
         }
         if (!result.data.conflict) {
@@ -1172,8 +1195,7 @@
         const result = await commands.fetchAllRepository(path);
         if (result.status !== "ok") {
           // Échec de Git : `Toast` d'erreur (message d'une ligne et « Details ») ; le dernier âge est gardé.
-          const { message, details } = splitGitError(result.error.message);
-          emit({ variant: "error", text: message, details });
+          emitSyncFailure(result.error);
           if (screen?.screen === "history" && screen.repository.path === path) {
             fetchOffline = result.error.kind === "offline";
           }
@@ -1881,7 +1903,11 @@
 
   /** Push tag : pousse le tag vers `origin` (jamais de force) ; l'identité non conforme est refusée comme Push. */
   const pushTag = (name: string) =>
-    writeBranches((path) => commands.pushTagRepository(path, name), false);
+    writeBranches(async (path) => {
+      const result = await commands.pushTagRepository(path, name);
+      // L'échec de Push tag reste un message près du bouton : seul son texte compte ici.
+      return result.status === "ok" ? result : { status: "error", error: result.error.message };
+    }, false);
 
   /** Confirmation de Delete tag : le tag, s'il est sur `origin`, et le dépôt concerné. */
   let tagDeleteConfirm: (TagDeleteConfirm & { path: string }) | null = $state(null);

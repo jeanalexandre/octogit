@@ -26,6 +26,16 @@ pub enum FetchFailureView {
 }
 
 impl FetchFailureView {
+    /// `Offline` si `offline`, sinon `Failed` : même message dans les deux cas. Sert aussi à Pull, Push, Force push
+    /// et Push tag, dont le `kind` choisit le type du `Toast` (hors ligne ou erreur).
+    pub fn new(offline: bool, message: String) -> Self {
+        if offline {
+            FetchFailureView::Offline { message }
+        } else {
+            FetchFailureView::Failed { message }
+        }
+    }
+
     /// Le message d'une ligne (avec sa sortie brute pour « Details » quand il y en a une).
     pub fn message(self) -> String {
         match self {
@@ -57,9 +67,10 @@ pub struct PullView {
 }
 
 /// Pull de `SyncButton` (fast-forward only, ou rebase) puis relecture du dépôt, toujours rendu : les refs ont
-/// bougé (le pull récupère aussi la distante). L'erreur est le message d'une ligne affiché près du bouton ;
-/// la sortie brute de Git reste dans le crate `git`.
-pub fn pull_repository(path: &Path, rebase: bool) -> Result<PullView, String> {
+/// bougé (le pull récupère aussi la distante). L'erreur est le message d'une ligne et la sortie brute de Git
+/// (`octogit_git::failure_text`, « Details ») ; son `kind` dit si c'est le réseau coupé (`Toast` hors ligne) ou un
+/// autre échec, refus d'Octogit compris (`Toast` d'erreur).
+pub fn pull_repository(path: &Path, rebase: bool) -> Result<PullView, FetchFailureView> {
     crate::working_tree::ensure_no_operation(path)?;
     crate::working_tree::ensure_clean(path, crate::working_tree::DIRTY_PULLING)?;
     let mode = if rebase {
@@ -70,12 +81,18 @@ pub fn pull_repository(path: &Path, rebase: bool) -> Result<PullView, String> {
     let conflict = match octogit_git::pull(path, mode, octogit_git::FETCH_TIMEOUT) {
         Ok(_) => false,
         Err(octogit_git::PullError::Conflict) => true,
-        Err(octogit_git::PullError::TimedOut { .. }) => return Err("Pull timed out.".to_string()),
-        Err(octogit_git::PullError::Failed { output }) => {
-            return Err(octogit_git::failure_text("Pull failed.", &output))
+        Err(error) => {
+            let offline = error.is_offline();
+            let message = match error {
+                octogit_git::PullError::TimedOut { .. } => "Pull timed out.".to_string(),
+                octogit_git::PullError::Failed { output } => {
+                    octogit_git::failure_text("Pull failed.", &output)
+                }
+                octogit_git::PullError::Spawn(_) => "Git could not run.".to_string(),
+                refusal => refusal.to_string(),
+            };
+            return Err(FetchFailureView::new(offline, message));
         }
-        Err(octogit_git::PullError::Spawn(_)) => return Err("Git could not run.".to_string()),
-        Err(refusal) => return Err(refusal.to_string()),
     };
     let repository =
         repository_view(path).ok_or_else(|| "Could not read the repository.".to_string())?;
@@ -359,11 +376,13 @@ pub fn push_tag_repository(
     home: &Path,
     path: &Path,
     name: &str,
-) -> Result<RepositoryView, String> {
+) -> Result<RepositoryView, FetchFailureView> {
     crate::attach::ensure_conform(store, path, home)?;
-    octogit_git::push_tag(path, name, octogit_git::FETCH_TIMEOUT)
-        .map_err(|e| tag_message(e, "Push tag"))?;
-    repository_view(path).ok_or_else(|| "Could not read the repository.".to_string())
+    octogit_git::push_tag(path, name, octogit_git::FETCH_TIMEOUT).map_err(|e| {
+        let offline = e.is_offline();
+        FetchFailureView::new(offline, tag_message(e, "Push tag"))
+    })?;
+    Ok(repository_view(path).ok_or_else(|| "Could not read the repository.".to_string())?)
 }
 
 /// Delete tag : supprime `name` sur `origin` s'il y est (garde d'identité refait ici avant tout `git push`), puis en
@@ -420,24 +439,31 @@ fn branch_message(error: octogit_git::BranchError) -> String {
 /// Push de `PushButton` (branche courante vers sa branche suivie, ou publication sur `origin`) puis relecture du
 /// dépôt, toujours rendu : `ahead` et les refs ont bougé. L'erreur est le message d'une ligne affiché près du
 /// bouton (distante en avance, pas d'`origin`…) ; la sortie brute de Git reste dans le crate `git`.
-pub fn push_repository(store: &Store, home: &Path, path: &Path) -> Result<RepositoryView, String> {
+pub fn push_repository(
+    store: &Store,
+    home: &Path,
+    path: &Path,
+) -> Result<RepositoryView, FetchFailureView> {
     // Garde d'identité refait ici, avant tout `git push` (publication comprise) : un refus ne lance rien.
     // Puis garde des commits à pousser : un fautif (auteur ou committer) refuse aussi, avec sa raison.
     crate::working_tree::ensure_no_operation(path)?;
     crate::attach::ensure_pushable(store, path, home)?;
-    octogit_git::push(path, octogit_git::FETCH_TIMEOUT).map_err(push_message)?;
-    repository_view(path).ok_or_else(|| "Could not read the repository.".to_string())
+    octogit_git::push(path, octogit_git::FETCH_TIMEOUT).map_err(push_failure)?;
+    Ok(repository_view(path).ok_or_else(|| "Could not read the repository.".to_string())?)
 }
 
-fn push_message(error: octogit_git::PushError) -> String {
-    match error {
+/// Échec d'un push : message d'une ligne et sortie brute (« Details »), `kind` `offline` pour le réseau coupé.
+fn push_failure(error: octogit_git::PushError) -> FetchFailureView {
+    let offline = error.is_offline();
+    let message = match error {
         octogit_git::PushError::TimedOut { .. } => "Push timed out.".to_string(),
         octogit_git::PushError::Failed { output } => {
             octogit_git::failure_text("Push failed.", &output)
         }
         octogit_git::PushError::Spawn(_) => "Git could not run.".to_string(),
         refusal => refusal.to_string(),
-    }
+    };
+    FetchFailureView::new(offline, message)
 }
 
 /// Remotes à proposer quand on pousse la branche courante : seulement pour une branche « Not published » d'un dépôt
@@ -465,7 +491,7 @@ pub fn push_repository_to(
     home: &Path,
     path: &Path,
     remote: &str,
-) -> Result<RepositoryView, String> {
+) -> Result<RepositoryView, FetchFailureView> {
     crate::working_tree::ensure_no_operation(path)?;
     // Comme `push_remote_choices` : une branche déjà suivie ou un dépôt avec `origin` n'a rien à choisir ;
     // `--set-upstream` remplacerait le suivi existant.
@@ -474,19 +500,21 @@ pub fn push_repository_to(
             .any(|r| r.kind == octogit_git::RefKind::Branch && r.current && r.upstream.is_some())
     });
     if tracked {
-        return Err("This branch is already published.".to_string());
+        return Err("This branch is already published.".to_string().into());
     }
     // Un remote inconnu se refuse avant le garde : ses « commits à pousser » n'auraient aucun sens.
-    let known = octogit_git::remotes(path, octogit_git::FETCH_TIMEOUT).map_err(push_message)?;
+    let known = octogit_git::remotes(path, octogit_git::FETCH_TIMEOUT).map_err(push_failure)?;
     if known.iter().any(|r| r == "origin") {
-        return Err("This repository has an origin remote.".to_string());
+        return Err("This repository has an origin remote.".to_string().into());
     }
     if !known.iter().any(|r| r == remote) {
-        return Err(octogit_git::PushError::UnknownRemote(remote.to_string()).to_string());
+        return Err(octogit_git::PushError::UnknownRemote(remote.to_string())
+            .to_string()
+            .into());
     }
     crate::attach::ensure_pushable_to(store, path, home, Some(remote))?;
-    octogit_git::push_to(path, remote, octogit_git::FETCH_TIMEOUT).map_err(push_message)?;
-    repository_view(path).ok_or_else(|| "Could not read the repository.".to_string())
+    octogit_git::push_to(path, remote, octogit_git::FETCH_TIMEOUT).map_err(push_failure)?;
+    Ok(repository_view(path).ok_or_else(|| "Could not read the repository.".to_string())?)
 }
 
 /// Un commit distant que le force push écraserait.
@@ -549,7 +577,7 @@ pub fn force_push_repository(
     home: &Path,
     path: &Path,
     expected: &str,
-) -> Result<ForcePushOutcomeView, String> {
+) -> Result<ForcePushOutcomeView, FetchFailureView> {
     crate::working_tree::ensure_no_operation(path)?;
     crate::attach::ensure_pushable(store, path, home)?;
     match octogit_git::force_push(path, expected, octogit_git::FETCH_TIMEOUT) {
@@ -557,20 +585,22 @@ pub fn force_push_repository(
         Err(octogit_git::ForcePushError::LeaseRefused { output, .. }) => {
             return Ok(ForcePushOutcomeView::Refused { output })
         }
-        Err(octogit_git::ForcePushError::TimedOut { .. }) => {
-            return Err("Force push timed out.".to_string())
+        Err(error) => {
+            let offline = error.is_offline();
+            let message = match error {
+                octogit_git::ForcePushError::TimedOut { .. } => "Force push timed out.".to_string(),
+                octogit_git::ForcePushError::Failed { .. } => "Force push failed.".to_string(),
+                octogit_git::ForcePushError::Spawn(_) => "Git could not run.".to_string(),
+                other => other.to_string(),
+            };
+            return Err(FetchFailureView::new(offline, message));
         }
-        Err(octogit_git::ForcePushError::Failed { .. }) => {
-            return Err("Force push failed.".to_string())
-        }
-        Err(octogit_git::ForcePushError::Spawn(_)) => return Err("Git could not run.".to_string()),
-        Err(other) => return Err(other.to_string()),
     }
     repository_view(path)
         .map(|repository| ForcePushOutcomeView::Pushed {
             repository: Box::new(repository),
         })
-        .ok_or_else(|| "Could not read the repository.".to_string())
+        .ok_or_else(|| "Could not read the repository.".to_string().into())
 }
 
 /// Résultat de « Fix commit identity » : le dépôt relu, ou le refus (modifications non commitées) que le front
@@ -628,11 +658,7 @@ fn run_and_reread(
             }
             octogit_git::FetchError::Spawn(_) => "Git could not run.".to_string(),
         };
-        if offline {
-            FetchFailureView::Offline { message }
-        } else {
-            FetchFailureView::Failed { message }
-        }
+        FetchFailureView::new(offline, message)
     })?;
     if before.is_some() && before == octogit_git::read_refs(path).ok() {
         return Ok(None);

@@ -67,7 +67,7 @@ vi.mock("./lib/theme", () => ({
 }));
 
 import App from "./App.svelte";
-import { resetToasts, toastState } from "./lib/toasts.svelte";
+import { dismissAll, emit, resetToasts, toastState } from "./lib/toasts.svelte";
 
 /** Un appel resté en attente jusqu'à `release`. */
 function pending(name: string) {
@@ -196,7 +196,7 @@ describe("App, fetch automatique en échec", () => {
     await waitFor(() => expect(screen.getByRole("status").textContent?.trim()).toBe("offline"));
     expect(toastState.items).toHaveLength(1);
     expect(toastState.items[0]).toMatchObject({
-      variant: "error",
+      variant: "offline",
       text: "Fetch failed: Could not resolve hostname.",
       details: "ssh: Could not resolve hostname github.com",
     });
@@ -213,19 +213,22 @@ describe("App, fetch automatique en échec", () => {
     };
     render(App);
     await waitFor(() => expect(toastState.items).toHaveLength(1));
+    expect(toastState.items[0].variant).toBe("error");
     expect(toastState.items[0].text).toBe("Fetch failed: Permission denied (publickey).");
     expect(toastState.items[0].details).toBe("fatal: Could not read from remote repository.");
     expect(screen.queryByText("offline")).toBeNull();
   });
 
-  const errorToasts = () => toastState.items.filter((t) => t.variant === "error");
-  /** Fetch automatique à 20 ms ; `mode` pilote la réponse de `fetchRepository` ; `afterMore` attend ses appels. */
+  /** Les `Toast` d'erreur de fetch : type erreur ou hors ligne (le `Toast` hors ligne est un `Toast` d'erreur). */
+  const errorToasts = () =>
+    toastState.items.filter((t) => t.variant === "error" || t.variant === "offline");
+  /** Fetch automatique à 20 ms ; `state` pilote la réponse de `fetchRepository` ; `afterMore` attend ses appels. */
   function autoFetch(initial: "fail" | "ok", kind: "failed" | "offline" = "failed") {
-    const state = { mode: initial };
+    const state = { mode: initial, kind, message: "Fetch failed: boom." };
     Object.assign(window, { __octogitFetchIntervalMs: 20 });
     commandMock.fns.fetchRepository = vi.fn(async () =>
       state.mode === "fail"
-        ? { status: "error", error: { kind, message: "Fetch failed: boom." } }
+        ? { status: "error", error: { kind: state.kind, message: state.message } }
         : { status: "ok", data: null },
     );
     const calls = () => commandMock.fns.fetchRepository.mock.calls.length;
@@ -274,6 +277,58 @@ describe("App, fetch automatique en échec", () => {
     await fireEvent.click(fetchAll());
     await waitFor(() => expect(fetchAll()).toHaveAttribute("aria-busy", "false"));
     await waitFor(() => expect(errorToasts()).toHaveLength(1));
+  });
+
+  it("explorer-l-historique CA-47, CA-45 : réseau coupé puis refus de clé, le Toast est remplacé par celui du nouvel échec, un seul reste ; l'inverse aussi", async () => {
+    const auto = autoFetch("fail", "offline");
+    auto.state.message = "Fetch failed: Could not resolve hostname.";
+    render(App);
+    await waitFor(() => expect(toastState.items.map((t) => t.variant)).toEqual(["offline"]));
+
+    auto.state.kind = "failed";
+    auto.state.message = "Fetch failed: Permission denied (publickey).";
+    await waitFor(() =>
+      expect(toastState.items.map((t) => [t.variant, t.text])).toEqual([
+        ["error", "Fetch failed: Permission denied (publickey)."],
+      ]),
+    );
+    await auto.afterMore(3);
+    expect(toastState.items).toHaveLength(1);
+
+    auto.state.kind = "offline";
+    auto.state.message = "Fetch failed: Could not resolve hostname.";
+    await waitFor(() =>
+      expect(toastState.items.map((t) => [t.variant, t.text])).toEqual([
+        ["offline", "Fetch failed: Could not resolve hostname."],
+      ]),
+    );
+  });
+
+  it("explorer-l-historique CA-47 : un Toast fermé n'est pas remplacé quand la cause change", async () => {
+    const auto = autoFetch("fail", "offline");
+    render(App);
+    await waitFor(() => expect(errorToasts()).toHaveLength(1));
+    await fireEvent.click(screen.getByRole("button", { name: "Close notification" }));
+    await waitFor(() => expect(errorToasts()).toHaveLength(0));
+
+    auto.state.kind = "failed";
+    auto.state.message = "Fetch failed: Permission denied (publickey).";
+    await auto.afterMore(4);
+    expect(toastState.items).toHaveLength(0);
+  });
+
+  it("explorer-l-historique CA-47 : le Toast d'un Fetch All manuel fusionné avec celui du fetch automatique n'est pas retiré quand la cause change", async () => {
+    emit({ variant: "offline", text: "Fetch failed: boom." });
+    const auto = autoFetch("fail", "offline");
+    render(App);
+    await waitFor(() => expect(toastState.items[0].count).toBe(2));
+
+    auto.state.kind = "failed";
+    auto.state.message = "Fetch failed: Permission denied (publickey).";
+    await auto.afterMore(4);
+    expect(toastState.items.map((t) => [t.variant, t.text])).toEqual([
+      ["offline", "Fetch failed: boom."],
+    ]);
   });
 
   it("explorer-l-historique CA-47 : un fetch automatique réussi n'émet aucun Toast", async () => {
@@ -381,7 +436,7 @@ describe("App, résultats de la synchronisation en Toast", () => {
   it("synchroniser CA-5, CA-9 : un refus de Pull est un Toast d'erreur sans « Details »", async () => {
     commandMock.defaults.pullRepository = {
       status: "error",
-      error: "Branch has diverged: 2 local, 3 on origin.",
+      error: { kind: "failed", message: "Branch has diverged: 2 local, 3 on origin." },
     };
     await runPull();
     await screen.findAllByText("Branch has diverged: 2 local, 3 on origin.");
@@ -393,12 +448,70 @@ describe("App, résultats de la synchronisation en Toast", () => {
   it("synchroniser CA-20 : un échec de Git au Pull a une ligne et « Details » avec la sortie brute", async () => {
     commandMock.defaults.pullRepository = {
       status: "error",
-      error: "Permission denied (publickey).\nfatal: Could not read from remote repository.",
+      error: {
+        kind: "failed",
+        message: "Permission denied (publickey).\nfatal: Could not read from remote repository.",
+      },
     };
     await runPull();
     await screen.findAllByText("Permission denied (publickey).");
     expect(toastState.items[0].variant).toBe("error");
     expect(toastState.items[0].details).toBe("fatal: Could not read from remote repository.");
+  });
+
+  const raw = "ssh: Could not resolve hostname github.com";
+  const offlineError = (gesture: string) => ({
+    status: "error" as const,
+    error: { kind: "offline" as const, message: `${gesture} failed: ${raw}\n${raw}` },
+  });
+
+  it("synchroniser CA-20 : un Pull faute de réseau est un Toast hors ligne avec « Details »", async () => {
+    commandMock.defaults.pullRepository = offlineError("Pull");
+    await runPull();
+    await screen.findAllByText(`Pull failed: ${raw}`);
+    expect(toastState.items).toHaveLength(1);
+    expect(toastState.items[0]).toMatchObject({ variant: "offline", details: raw });
+  });
+
+  it("synchroniser CA-20 : un Push faute de réseau est un Toast hors ligne avec « Details »", async () => {
+    commandMock.defaults.pushRepository = offlineError("Push");
+    render(App);
+    await screen.findByRole("button", { name: "Push" });
+    await fireEvent.click(screen.getByRole("button", { name: "Push" }));
+    await screen.findAllByText(`Push failed: ${raw}`);
+    expect(toastState.items[0]).toMatchObject({ variant: "offline", details: raw });
+  });
+
+  it("synchroniser CA-20 : un Push refusé par la clé est un Toast d'erreur", async () => {
+    commandMock.defaults.pushRepository = {
+      status: "error",
+      error: { kind: "failed", message: "Push failed: Permission denied (publickey)." },
+    };
+    render(App);
+    await screen.findByRole("button", { name: "Push" });
+    await fireEvent.click(screen.getByRole("button", { name: "Push" }));
+    await screen.findAllByText("Push failed: Permission denied (publickey).");
+    expect(toastState.items[0].variant).toBe("error");
+  });
+
+  it("synchroniser CA-20 : un Fetch All faute de réseau est un Toast hors ligne avec « Details », un autre échec un Toast d'erreur", async () => {
+    commandMock.defaults.fetchAllRepository = offlineError("Fetch");
+    render(App);
+    await screen.findByRole("button", { name: "Fetch" });
+    await fireEvent.click(fetchAll());
+    await screen.findAllByText(`Fetch failed: ${raw}`);
+    expect(toastState.items[0]).toMatchObject({ variant: "offline", details: raw });
+
+    dismissAll();
+    commandMock.defaults.fetchAllRepository = {
+      status: "error",
+      error: { kind: "failed", message: "Fetch failed: Permission denied (publickey)." },
+    };
+    delete commandMock.fns.fetchAllRepository;
+    await waitFor(() => expect(fetchAll()).toHaveAttribute("aria-busy", "false"));
+    await fireEvent.click(fetchAll());
+    await screen.findAllByText("Fetch failed: Permission denied (publickey).");
+    expect(toastState.items[0].variant).toBe("error");
   });
 
   it("synchroniser CA-13 : un Push réussi émet « Pushed develop to origin. »", async () => {
@@ -410,17 +523,20 @@ describe("App, résultats de la synchronisation en Toast", () => {
   });
 
   it("synchroniser CA-15 : un push refusé (distante en avance) est un Toast d'erreur avec « Details » (sortie brute)", async () => {
-    const raw = "! [rejected] develop -> develop (fetch first)";
+    const rejected = "! [rejected] develop -> develop (fetch first)";
     commandMock.defaults.pushRepository = {
       status: "error",
-      error: `origin has commits you do not have locally.\n${raw}`,
+      error: {
+        kind: "failed",
+        message: `origin has commits you do not have locally.\n${rejected}`,
+      },
     };
     render(App);
     await screen.findByRole("button", { name: "Push" });
     await fireEvent.click(screen.getByRole("button", { name: "Push" }));
     await screen.findAllByText("origin has commits you do not have locally.");
     expect(toastState.items[0].variant).toBe("error");
-    expect(toastState.items[0].details).toBe(raw);
+    expect(toastState.items[0].details).toBe(rejected);
   });
 
   it("synchroniser CA-14 : annuler la liste des remotes n'émet aucun Toast ; le remote choisi émet « Pushed … to backup. »", async () => {

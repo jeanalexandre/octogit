@@ -253,14 +253,23 @@ fn resoudre_les_conflits_ca_16_every_listed_gesture_is_refused_during_an_operati
                     .map(|_| ())
                     .map_err(|e| e.message()),
             ),
-            ("pull", pull_repository(&repo, false).map(|_| ())),
+            (
+                "pull",
+                pull_repository(&repo, false)
+                    .map(|_| ())
+                    .map_err(|e| e.message()),
+            ),
             (
                 "push",
-                push_repository(&sb.store, &sb.home, &repo).map(|_| ()),
+                push_repository(&sb.store, &sb.home, &repo)
+                    .map(|_| ())
+                    .map_err(|e| e.message()),
             ),
             (
                 "force push",
-                force_push_repository(&sb.store, &sb.home, &repo, &head).map(|_| ()),
+                force_push_repository(&sb.store, &sb.home, &repo, &head)
+                    .map(|_| ())
+                    .map_err(|e| e.message()),
             ),
         ];
 

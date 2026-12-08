@@ -269,10 +269,11 @@ export const commands = {
 	fetchAllRepository: (path: string) => typedError<RepositoryView_Serialize | null, FetchFailureView>(__TAURI_INVOKE("fetch_all_repository", { path })),
 	/**
 	 *  Pull de `SyncButton` (`rebase` : Pull (rebase), sinon Pull (fast-forward only)) en tâche de fond, puis
-	 *  relecture du dépôt, et si le Pull (rebase) est resté en cours sur un conflit. L'erreur est un message d'une
-	 *  ligne (divergence, branche non publiée…).
+	 *  relecture du dépôt, et si le Pull (rebase) est resté en cours sur un conflit. L'erreur est un
+	 *  `FetchFailureView` : `kind` `offline` (réseau coupé) ou `failed`, et `message` d'une ligne (divergence, branche
+	 *  non publiée…).
 	 */
-	pullRepository: (path: string, rebase: boolean) => typedError<PullView_Serialize, string>(__TAURI_INVOKE("pull_repository", { path, rebase })),
+	pullRepository: (path: string, rebase: boolean) => typedError<PullView_Serialize, FetchFailureView>(__TAURI_INVOKE("pull_repository", { path, rebase })),
 	/**
 	 *  Checkout d'une branche locale ou d'une `origin/…` (double-clic, sélecteur de `Toolbar`, `RefContextMenu`) en
 	 *  tâche de fond, puis relecture du dépôt. Sans `choice`, une locale de même nom sur un autre commit rend la valeur
@@ -321,20 +322,20 @@ export const commands = {
 	 */
 	tagOnOrigin: (path: string, name: string) => typedError<boolean, string>(__TAURI_INVOKE("tag_on_origin", { path, name })),
 	/**
-	 *  Push tag en tâche de fond (garde d'identité refait ici), puis relecture du dépôt. L'erreur est un message d'une
-	 *  ligne.
+	 *  Push tag en tâche de fond (garde d'identité refait ici), puis relecture du dépôt. L'erreur est un
+	 *  `FetchFailureView` : `kind` `offline` ou `failed`, et `message` d'une ligne.
 	 */
-	pushTagRepository: (path: string, name: string) => typedError<RepositoryView_Serialize, string>(__TAURI_INVOKE("push_tag_repository", { path, name })),
+	pushTagRepository: (path: string, name: string) => typedError<RepositoryView_Serialize, FetchFailureView>(__TAURI_INVOKE("push_tag_repository", { path, name })),
 	/**
 	 *  Delete tag en tâche de fond : sur `origin` s'il y est (garde d'identité refait ici), puis en local, puis
 	 *  relecture du dépôt. L'erreur est un message d'une ligne.
 	 */
 	deleteTagRepository: (path: string, name: string) => typedError<RepositoryView_Serialize, string>(__TAURI_INVOKE("delete_tag_repository", { path, name })),
 	/**
-	 *  Push de `PushButton` en tâche de fond, puis relecture du dépôt. L'erreur est un message d'une ligne
-	 *  (distante en avance, pas d'`origin`…).
+	 *  Push de `PushButton` en tâche de fond, puis relecture du dépôt. L'erreur est un `FetchFailureView` : `kind`
+	 *  `offline` ou `failed`, et `message` d'une ligne (distante en avance, pas d'`origin`…).
 	 */
-	pushRepository: (path: string) => typedError<RepositoryView_Serialize, string>(__TAURI_INVOKE("push_repository", { path })),
+	pushRepository: (path: string) => typedError<RepositoryView_Serialize, FetchFailureView>(__TAURI_INVOKE("push_repository", { path })),
 	/**
 	 *  Remotes proposés par `PushButton` pour une branche « Not published » d'un dépôt sans `origin` et avec au moins
 	 *  un remote ; liste vide sinon (le clic garde le comportement de `push_repository`). Lecture seule.
@@ -344,7 +345,7 @@ export const commands = {
 	 *  Push de `PushButton` vers le remote choisi dans la liste (même nom de branche, devient suivie), en tâche de
 	 *  fond, puis relecture du dépôt. Mêmes gardes d'identité que `push_repository`, calculés pour ce remote.
 	 */
-	pushRepositoryTo: (path: string, remote: string) => typedError<RepositoryView_Serialize, string>(__TAURI_INVOKE("push_repository_to", { path, remote })),
+	pushRepositoryTo: (path: string, remote: string) => typedError<RepositoryView_Serialize, FetchFailureView>(__TAURI_INVOKE("push_repository_to", { path, remote })),
 	/**
 	 *  Réécriture locale de commits déjà poussés sur la branche courante de `path` (`PushButton` « Force push »,
 	 *  liste de `ForcePushDialog`), ou `None`. Relue à chaque appel, rien n'est écrit.
@@ -353,9 +354,9 @@ export const commands = {
 	/**
 	 *  Force push de `ForcePushDialog` en tâche de fond (`--force-with-lease` avec `expected`, le commit de la ref de
 	 *  suivi lu à l'ouverture du dialogue), puis relecture du dépôt. Le refus du bail est la valeur `refused` ; les
-	 *  autres échecs sont un message d'une ligne.
+	 *  autres échecs sont un `FetchFailureView` : `kind` `offline` ou `failed`, et `message` d'une ligne.
 	 */
-	forcePushRepository: (path: string, expected: string) => typedError<ForcePushOutcomeView_Serialize, string>(__TAURI_INVOKE("force_push_repository", { path, expected })),
+	forcePushRepository: (path: string, expected: string) => typedError<ForcePushOutcomeView_Serialize, FetchFailureView>(__TAURI_INVOKE("force_push_repository", { path, expected })),
 	/**
 	 *  « Fix commit identity » de `PushButton` en tâche de fond : réécrit les commits à pousser fautifs (garde de
 	 *  l'identité du dépôt refait ici), puis rend le dépôt relu. Des modifications non commitées donnent la valeur

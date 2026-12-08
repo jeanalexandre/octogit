@@ -6,6 +6,12 @@ import {
   scheduleFetch,
 } from "./fetchScheduler";
 
+const OFFLINE = {
+  kind: "offline",
+  message: "Fetch failed: ssh: Could not resolve hostname x",
+} as const;
+const DENIED = { kind: "failed", message: "Fetch failed: Permission denied (publickey)." } as const;
+
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
@@ -149,7 +155,7 @@ describe("scheduleFetch", () => {
         gate.succeeded();
         return;
       }
-      if (gate.failed()) toasts.push("error");
+      if (gate.failed(OFFLINE) === "emit") toasts.push("error");
     });
     const stop = scheduleFetch({ path: "/p", run, intervalMs: 60_000 });
     await vi.advanceTimersByTimeAsync(3 * 60_000);
@@ -168,12 +174,28 @@ describe("scheduleFetch", () => {
 
   it("explorer-l-historique CA-47: a manual success or another repository re-arms the gate", () => {
     const gate = createFetchFailureGate();
-    expect(gate.failed()).toBe(true);
-    expect(gate.failed()).toBe(false);
+    expect(gate.failed(OFFLINE)).toBe("emit");
+    expect(gate.failed(OFFLINE)).toBe("none");
     gate.succeeded();
-    expect(gate.failed()).toBe(true);
+    expect(gate.failed(OFFLINE)).toBe("emit");
     gate.reset();
-    expect(gate.failed()).toBe(true);
+    expect(gate.failed(OFFLINE)).toBe("emit");
+  });
+
+  it("explorer-l-historique CA-47: a new cause during the series replaces the Toast, the same cause never does", () => {
+    const gate = createFetchFailureGate();
+    expect(gate.failed(OFFLINE)).toBe("emit");
+    expect(gate.failed(OFFLINE)).toBe("none");
+    // Réseau coupé, puis refus de clé : le Toast est remplacé, un seul reste.
+    expect(gate.failed(DENIED)).toBe("replace");
+    expect(gate.failed(DENIED)).toBe("none");
+    // L'inverse aussi.
+    expect(gate.failed(OFFLINE)).toBe("replace");
+    // Même type, autre texte : c'est une autre cause.
+    expect(gate.failed({ kind: "offline", message: "Fetch timed out." })).toBe("replace");
+    // Après un fetch réussi, l'échec suivant réémet.
+    gate.succeeded();
+    expect(gate.failed(DENIED)).toBe("emit");
   });
 
   it("explorer-l-historique CA-46: the schedule keeps running after failures and the first success is seen within one interval", async () => {

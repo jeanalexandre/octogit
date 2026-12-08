@@ -126,8 +126,11 @@ async function call(command: string, args?: unknown): Promise<unknown> {
   const headers: Record<string, string> = {};
   if (dataDir) headers["x-octogit-data-dir"] = dataDir;
   if (sshDir) headers["x-octogit-ssh-dir"] = sshDir;
+  // Lus à chaque appel : un test change le mode du faux `ssh` en cours de route (`history.replaceState`), sans
+  // recharger la page (CA-47 : réseau coupé, puis refus de clé).
+  const current = new URLSearchParams(window.location.search);
   for (const [param, header] of testHeaders) {
-    const value = params.get(param);
+    const value = current.get(param);
     if (value) headers[header] = value;
   }
   const response = await fetch(`/__bridge/${command}`, {

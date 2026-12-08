@@ -22,6 +22,16 @@ Un échec de fetch, pull ou push faute de réseau s'affiche en `Toast` de type h
 ### Fiche (08/12/2026)
 1. Force push et push de tag dans le périmètre hors ligne : option a, oui (décision de l'humain, 08/12/2026) : `force_push_repository` et `push_tag_repository` rendent, comme `push_repository` et `push_repository_to`, le même `kind` `offline` / `failed`
 
+### Après la revue 1
+- Mineur 1 (commentaires d'erreur de `commands.rs`, bindings) : traiter (d'office)
+- Mineur 2 (variables d'environnement du faux `ssh` non rétablies) : traiter (d'office)
+- Mineur 3 (`fetchToastId` fusionné « ×n » avec Fetch All) : traiter (d'office)
+- Pull ff-only hors réseau sur branche divergée rend `offline` : pris en compte (pour information)
+- Force push et Push tag sans Toast hors ligne dans l'interface : pris en compte (pour information), conforme au périmètre de la fiche
+
+### Après la revue 2
+- Validé sans mineur ; les deux points « pour information » de la revue 1 restent inchangés et sont consignés dans `notes-production.md`
+
 ## Outillage
 - Tests ciblés : Vitest `pnpm test:js <fichier> [-t <nom>]` ; Rust `pnpm test:rs -p <crate> [<filtre>]` (`-p octogit-git`, `-p octogit-app` ou le nom du crate de `src-tauri/Cargo.toml`) ; Playwright `pnpm e2e <fichier> [-g <nom>]` (lit `.env.local`)
 - Environnement local : `pnpm dev:web`
@@ -74,7 +84,13 @@ Un échec de fetch, pull ou push faute de réseau s'affiche en `Toast` de type h
 - [ ] Verdict du reviewer : **validé**
 
 ## Journal
-- Référence : `<commit>`
+- Référence : `e44552a`
 
 | # | Agent | Résultat | Verdict |
 |---|---|---|---|
+| 1 | dev | terminé, 24 fichiers, e2e liés 57 verts | — |
+| 2 | reviewer (opus) | `stories/S-103-revue-1.md` : 3 mineurs, 2 pour information | validé |
+| 3 | dev (passage 2, mineurs 1 à 3) | bloqué : `pnpm tauri build` coince à l'étape dmg (`bundle_dmg.sh`, sandbox), dmg de travail resté monté, processus encore actif ; tests, lint, format, e2e liés (57) et `network_robustness` (13) verts. Écart : mineur 3, si le Toast du fetch auto fusionne avec un Toast au texte identique, `fetchToastId` reste `null`, et le Toast fusionné n'est pas remplacé quand la cause change | arrêt |
+| 4 | humain | processus `bundle_dmg.sh` arrêté, dmg démonté, `pnpm tauri build` relancé hors sandbox : vert. Passage 2 de `dev` tenu pour terminé ; l'écart du mineur 3 (`fetchToastId` reste `null` en cas de fusion) est un détail interne sans contrat touché | reprise |
+| 5 | reviewer (défaut) | `stories/S-103-revue-2.md` : 3 mineurs levés, aucun problème, 2 pour information repris | validé |
+| 6 | run de fin | `pnpm e2e` (793 tests) vert ; `pnpm audit:deps` non lancé (aucun fichier de verrouillage changé depuis `e44552a`) | vert |

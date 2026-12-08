@@ -7,7 +7,8 @@ use std::process::Command;
 
 use octogit_app::attach::overwrite_identity;
 use octogit_app::fetch::{
-    fetch_all_repository, fetch_repository, push_remote_choices, push_repository_to,
+    fetch_all_repository, fetch_repository, force_push_repository, pull_repository,
+    push_remote_choices, push_repository, push_repository_to, push_tag_repository,
     FetchFailureView,
 };
 use octogit_app::open::open_repository_in;
@@ -97,9 +98,19 @@ fn git(repo: &Path, args: &[&str]) -> String {
 /// `origin` en URL SSH et un `ssh` qui répond comme une machine hors ligne ; rend le dépôt prêt.
 fn offline_repo(sb: &Sandbox, message: &str) -> PathBuf {
     let repo = sb.repo_from("refs.sh", "");
-    let ssh = sb.root.join("offline-ssh.sh");
-    fs::write(&ssh, format!("#!/bin/sh\necho '{message}' >&2\nexit 255\n")).unwrap();
-    fs::set_permissions(&ssh, fs::Permissions::from_mode(0o755)).unwrap();
+    point_origin_at_ssh(sb, &repo, message);
+    repo
+}
+
+/// Dépôt `ahead` de `push.sh` rattaché à Work et conforme (son `core.sshCommand` reste celui du profil, que le garde
+/// d'identité exige), dont `origin` est une URL SSH : la réponse vient du faux `ssh` de `fake_ssh`.
+fn offline_pushable(sb: &Sandbox) -> PathBuf {
+    let repo = sb.repo_from("push.sh", "ahead");
+    sb.store
+        .set_profiles(&[profile("Alice Martin", "alice@example.com")])
+        .unwrap();
+    open_repository_in(&sb.store, &repo, 1, &sb.home).unwrap();
+    overwrite_identity(&sb.store, &repo, &sb.home).unwrap();
     git(
         &repo,
         &[
@@ -108,8 +119,173 @@ fn offline_repo(sb: &Sandbox, message: &str) -> PathBuf {
             "ssh://git@example.invalid/x.git",
         ],
     );
-    git(&repo, &["config", "core.sshCommand", ssh.to_str().unwrap()]);
     repo
+}
+
+/// Faux `ssh` de `fixtures/fake-ssh` en tête du `PATH`, en `mode` (`offline`, `denied`). Variables d'environnement
+/// du processus : la garde rendue sérialise les tests qui s'en servent et, à sa destruction, rétablit les
+/// variables d'origine (les autres tests n'héritent pas du faux `ssh`).
+struct FakeSsh {
+    saved: [(&'static str, Option<std::ffi::OsString>); 3],
+    _lock: std::sync::MutexGuard<'static, ()>,
+}
+
+impl Drop for FakeSsh {
+    fn drop(&mut self) {
+        for (name, value) in &self.saved {
+            match value {
+                Some(v) => std::env::set_var(name, v),
+                None => std::env::remove_var(name),
+            }
+        }
+    }
+}
+
+fn fake_ssh(sb: &Sandbox, mode: &str) -> FakeSsh {
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let lock = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let saved = ["PATH", "FAKE_SSH_MODE", "FAKE_SSH_LOG"].map(|n| (n, std::env::var_os(n)));
+    let fake = Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures/fake-ssh");
+    let mut paths = vec![fake.clone()];
+    paths.extend(
+        std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).filter(|p| *p != fake),
+    );
+    let guard = FakeSsh { saved, _lock: lock };
+    std::env::set_var("PATH", std::env::join_paths(paths).unwrap());
+    std::env::set_var("FAKE_SSH_MODE", mode);
+    std::env::set_var("FAKE_SSH_LOG", sb.root.join("ssh.log"));
+    guard
+}
+
+fn point_origin_at_ssh(sb: &Sandbox, repo: &Path, message: &str) {
+    let ssh = sb.root.join("offline-ssh.sh");
+    fs::write(&ssh, format!("#!/bin/sh\necho '{message}' >&2\nexit 255\n")).unwrap();
+    fs::set_permissions(&ssh, fs::Permissions::from_mode(0o755)).unwrap();
+    git(
+        repo,
+        &[
+            "config",
+            "remote.origin.url",
+            "ssh://git@example.invalid/x.git",
+        ],
+    );
+    git(repo, &["config", "core.sshCommand", ssh.to_str().unwrap()]);
+}
+
+const NO_HOST: &str =
+    "ssh: Could not resolve hostname example.invalid: nodename nor servname provided, or not known";
+const DENIED: &str = "git@github.com: Permission denied (publickey).";
+
+fn is_offline(view: &FetchFailureView) -> bool {
+    matches!(view, FetchFailureView::Offline { .. })
+}
+
+#[test]
+fn synchroniser_ca_20_a_pull_on_an_unreachable_origin_is_offline_with_its_raw_output_and_changes_nothing(
+) {
+    let sb = Sandbox::new("pull-offline");
+    // `refs.sh` : develop a divergé de origin/develop ; sans réseau, ce n'est pas une divergence mais la coupure.
+    let repo = offline_repo(&sb, NO_HOST);
+    let before = state(&repo);
+
+    for rebase in [false, true] {
+        let error = pull_repository(&repo, rebase).map(|_| ()).unwrap_err();
+        assert!(is_offline(&error), "rebase={rebase}: {error:?}");
+        let message = error.message();
+        let (line, raw) = message.split_once('\n').expect("a raw output follows");
+        assert!(line.starts_with("Pull failed: "), "{line}");
+        assert!(raw.contains("Could not resolve hostname"), "{raw}");
+    }
+
+    assert_eq!(state(&repo), before);
+}
+
+#[test]
+fn synchroniser_ca_20_a_pull_refused_by_the_key_is_a_failure_not_offline() {
+    let sb = Sandbox::new("pull-denied");
+    // `push.sh ahead` : en avance de 2, en retard de 0 (pas de divergence qui masquerait le refus de clé).
+    let repo = sb.repo_from("push.sh", "ahead");
+    point_origin_at_ssh(&sb, &repo, DENIED);
+
+    let error = pull_repository(&repo, false).map(|_| ()).unwrap_err();
+
+    assert!(!is_offline(&error), "{error:?}");
+    assert!(error.message().contains("Permission denied (publickey)."));
+}
+
+#[test]
+fn synchroniser_ca_20_an_octogit_pull_refusal_stays_a_failure_with_its_message() {
+    let sb = Sandbox::new("pull-refusal");
+    let repo = sb.repo_from("push.sh", "diverged");
+    let diverged = pull_repository(&repo, false).map(|_| ()).unwrap_err();
+    assert!(
+        matches!(&diverged, FetchFailureView::Failed { message } if message.starts_with("Branch has diverged")),
+        "{diverged:?}"
+    );
+
+    fs::write(repo.join("file.txt"), "dirty\n").unwrap();
+    git(&repo, &["add", "file.txt"]);
+    let dirty = pull_repository(&repo, false).map(|_| ()).unwrap_err();
+    assert_eq!(
+        dirty,
+        FetchFailureView::Failed {
+            message: "Commit or stash your changes before pulling.".to_string()
+        }
+    );
+}
+
+#[test]
+fn synchroniser_ca_20_push_force_push_and_push_tag_on_an_unreachable_origin_are_offline_and_change_nothing(
+) {
+    let sb = Sandbox::new("push-offline");
+    let repo = offline_pushable(&sb);
+    let _ssh = fake_ssh(&sb, "offline");
+    git(&repo, &["tag", "v9.0.0"]);
+    let expected = git(&repo, &["rev-parse", "refs/remotes/origin/develop"]);
+    let before = state(&repo);
+
+    let push = push_repository(&sb.store, &sb.home, &repo)
+        .map(|_| ())
+        .unwrap_err();
+    assert!(is_offline(&push), "{push:?}");
+    let message = push.message();
+    let (line, raw) = message.split_once('\n').expect("a raw output follows");
+    assert!(line.starts_with("Push failed: "), "{line}");
+    assert!(raw.contains("Could not resolve hostname"), "{raw}");
+
+    let force = force_push_repository(&sb.store, &sb.home, &repo, &expected)
+        .map(|_| ())
+        .unwrap_err();
+    assert!(is_offline(&force), "{force:?}");
+    let tag = push_tag_repository(&sb.store, &sb.home, &repo, "v9.0.0")
+        .map(|_| ())
+        .unwrap_err();
+    assert!(is_offline(&tag), "{tag:?}");
+
+    assert_eq!(state(&repo), before);
+}
+
+#[test]
+fn synchroniser_ca_20_push_force_push_and_push_tag_refused_by_the_key_are_failures_not_offline() {
+    let sb = Sandbox::new("push-denied");
+    let repo = offline_pushable(&sb);
+    let _ssh = fake_ssh(&sb, "denied");
+    git(&repo, &["tag", "v9.0.0"]);
+    let expected = git(&repo, &["rev-parse", "refs/remotes/origin/develop"]);
+
+    let push = push_repository(&sb.store, &sb.home, &repo)
+        .map(|_| ())
+        .unwrap_err();
+    assert!(!is_offline(&push), "{push:?}");
+    assert!(push.message().contains("Permission denied (publickey)."));
+    let force = force_push_repository(&sb.store, &sb.home, &repo, &expected)
+        .map(|_| ())
+        .unwrap_err();
+    assert!(!is_offline(&force), "{force:?}");
+    let tag = push_tag_repository(&sb.store, &sb.home, &repo, "v9.0.0")
+        .map(|_| ())
+        .unwrap_err();
+    assert!(!is_offline(&tag), "{tag:?}");
 }
 
 fn state(repo: &Path) -> (String, String, String, String, Vec<u8>) {
@@ -210,7 +386,9 @@ fn synchroniser_ca_14_a_faulty_commit_refuses_the_push_to_the_chosen_remote_and_
     let config = fs::read(repo.join(".git/config")).unwrap();
     let refs = git(Path::new(&backup), &["for-each-ref"]);
 
-    let error = push_repository_to(&sb.store, &sb.home, &repo, "backup").unwrap_err();
+    let error = push_repository_to(&sb.store, &sb.home, &repo, "backup")
+        .unwrap_err()
+        .message();
 
     assert!(error.contains("Profile Work expects"), "{error}");
     assert!(!refs.contains("local-only"));
@@ -234,7 +412,9 @@ fn synchroniser_ca_14_a_tracked_branch_or_a_repository_with_origin_is_refused_by
     let repo = sb.pushable("Alice Martin", "alice@example.com");
     git(&repo, &["push", "--set-upstream", "backup", "local-only"]);
     let config = fs::read(repo.join(".git/config")).unwrap();
-    let error = push_repository_to(&sb.store, &sb.home, &repo, "backup").unwrap_err();
+    let error = push_repository_to(&sb.store, &sb.home, &repo, "backup")
+        .unwrap_err()
+        .message();
     assert_eq!(error, "This branch is already published.");
     assert_eq!(fs::read(repo.join(".git/config")).unwrap(), config);
 
@@ -244,7 +424,9 @@ fn synchroniser_ca_14_a_tracked_branch_or_a_repository_with_origin_is_refused_by
     let backup = format!("{}-backup.git", repo.display());
     git(&repo, &["remote", "add", "origin", &backup]);
     let config = fs::read(repo.join(".git/config")).unwrap();
-    let error = push_repository_to(&sb.store, &sb.home, &repo, "backup").unwrap_err();
+    let error = push_repository_to(&sb.store, &sb.home, &repo, "backup")
+        .unwrap_err()
+        .message();
     assert_eq!(error, "This repository has an origin remote.");
     assert_eq!(fs::read(repo.join(".git/config")).unwrap(), config);
     assert!(!git(Path::new(&backup), &["for-each-ref"]).contains("local-only"));
@@ -256,7 +438,9 @@ fn synchroniser_ca_14_an_unknown_remote_is_refused_and_writes_nothing() {
     let repo = sb.pushable("Alice Martin", "alice@example.com");
     let config = fs::read(repo.join(".git/config")).unwrap();
 
-    let error = push_repository_to(&sb.store, &sb.home, &repo, "nowhere").unwrap_err();
+    let error = push_repository_to(&sb.store, &sb.home, &repo, "nowhere")
+        .unwrap_err()
+        .message();
 
     assert_eq!(error, "Unknown remote nowhere.");
     assert_eq!(fs::read(repo.join(".git/config")).unwrap(), config);

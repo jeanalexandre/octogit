@@ -43,6 +43,17 @@ pub enum TagError {
     },
 }
 
+impl TagError {
+    /// Échec dû au réseau coupé (mêmes marqueurs que le fetch).
+    pub fn is_offline(&self) -> bool {
+        match self {
+            TagError::TimedOut { .. } => true,
+            TagError::Failed { output } => crate::failure::output_is_offline(output),
+            _ => false,
+        }
+    }
+}
+
 impl fmt::Display for TagError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {

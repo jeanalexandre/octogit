@@ -36,6 +36,17 @@ pub enum PullError {
     },
 }
 
+impl PullError {
+    /// Échec dû au réseau coupé (mêmes marqueurs que le fetch) ; un refus de Git ou d'Octogit n'en est pas un.
+    pub fn is_offline(&self) -> bool {
+        match self {
+            PullError::TimedOut { .. } => true,
+            PullError::Failed { output } => crate::failure::output_is_offline(output),
+            _ => false,
+        }
+    }
+}
+
 impl fmt::Display for PullError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -112,7 +123,8 @@ pub fn pull(path: &Path, mode: PullMode, timeout: Duration) -> Result<String, Pu
                 return Err(PullError::Conflict);
             }
             // Le fetch du pull a mis la ref distante à jour : les nombres sont ceux du moment du refus.
-            if mode == PullMode::FastForwardOnly {
+            // Réseau coupé : le fetch n'a rien mis à jour, le refus n'est pas une divergence mais la coupure.
+            if mode == PullMode::FastForwardOnly && !crate::failure::output_is_offline(&output) {
                 if let Some(now) = current_branch(path)? {
                     if let (Some(upstream), true) = (&now.upstream, now.ahead > 0 && now.behind > 0)
                     {

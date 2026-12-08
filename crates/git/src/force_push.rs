@@ -59,6 +59,17 @@ pub enum ForcePushError {
     },
 }
 
+impl ForcePushError {
+    /// Échec dû au réseau coupé (mêmes marqueurs que le fetch) ; le refus du bail n'en est pas un.
+    pub fn is_offline(&self) -> bool {
+        match self {
+            ForcePushError::TimedOut { .. } => true,
+            ForcePushError::Failed { output } => crate::failure::output_is_offline(output),
+            _ => false,
+        }
+    }
+}
+
 impl fmt::Display for ForcePushError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {

@@ -29,6 +29,17 @@ pub enum PushError {
     },
 }
 
+impl PushError {
+    /// Échec dû au réseau coupé (mêmes marqueurs que le fetch) ; un refus de Git ou d'Octogit n'en est pas un.
+    pub fn is_offline(&self) -> bool {
+        match self {
+            PushError::TimedOut { .. } => true,
+            PushError::Failed { output } => crate::failure::output_is_offline(output),
+            _ => false,
+        }
+    }
+}
+
 impl fmt::Display for PushError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {

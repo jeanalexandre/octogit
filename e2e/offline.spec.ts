@@ -30,9 +30,11 @@ for (const size of [
 
     const indicator = page.locator(".fetch-status");
     await expect(indicator).toHaveText("offline");
-    // Un seul Toast d'erreur d'une ligne, avec « Details » (sortie brute de Git).
+    // Un seul Toast hors ligne d'une ligne (barre `warning`, icône de réseau coupé), avec « Details » (sortie brute).
     const toasts = page.getByRole("list", { name: "Notifications" }).getByRole("listitem");
     await expect(toasts).toHaveCount(1);
+    await expect(toasts.first()).toHaveAttribute("data-type", "offline");
+    await expect(toasts.first().locator(".icon svg")).toHaveClass(/lucide-wifi-off/);
     await expect(toasts.first()).toContainText("Fetch failed:");
     await toasts.first().getByRole("button", { name: "Details" }).click();
     await expect(toasts.first().locator("pre")).toContainText("Could not resolve hostname");
@@ -55,7 +57,7 @@ for (const size of [
   });
 }
 
-test("explorer-l-historique CA-45, CA-47 : le Toast d'erreur est encore là 12 s après, ne part que par son bouton et aucun autre n'apparaît ensuite", async ({
+test("explorer-l-historique CA-45, CA-47 : le Toast hors ligne est encore là 12 s après, ne part que par son bouton et aucun autre n'apparaît ensuite", async ({
   page,
 }) => {
   test.setTimeout(60_000);
@@ -65,6 +67,7 @@ test("explorer-l-historique CA-45, CA-47 : le Toast d'erreur est encore là 12 s
   await page.goto(ws.urlWith({ fake_ssh_mode: "offline", fetch_interval_ms: "1000" }));
   const toasts = page.getByRole("list", { name: "Notifications" }).getByRole("listitem");
   await expect(toasts).toHaveCount(1);
+  await expect(toasts.first()).toHaveAttribute("data-type", "offline");
   // Aucune ligne de message ailleurs que dans le Toast.
   await expect(page.getByRole("alert").filter({ hasNot: page.locator("button") })).toHaveCount(0);
   await page.waitForTimeout(12_000);
@@ -75,6 +78,44 @@ test("explorer-l-historique CA-45, CA-47 : le Toast d'erreur est encore là 12 s
   await expect.poll(() => ws.fakeSshLog().length, { timeout: 10_000 }).toBeGreaterThan(seen + 2);
   await expect(toasts).toHaveCount(0);
   await expect(page.locator(".fetch-status")).toHaveText("offline");
+});
+
+test("explorer-l-historique CA-47, CA-45 : réseau coupé puis refus de clé, le Toast est remplacé par un Toast d'erreur du nouveau texte, un seul reste ; l'inverse aussi ; fermé, aucun autre", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  const repo = ws.repo("refs");
+  ws.rememberRecent([repo]);
+  ws.setOrigin(repo, "git@github.com:org/app.git");
+  await page.goto(ws.urlWith({ fake_ssh_mode: "offline", fetch_interval_ms: "500" }));
+  const toasts = page.getByRole("list", { name: "Notifications" }).getByRole("listitem");
+  await expect(toasts).toHaveCount(1);
+  await expect(toasts.first()).toHaveAttribute("data-type", "offline");
+
+  // Le faux `ssh` change de réponse : le mode se lit dans l'adresse à chaque appel du pont.
+  const setMode = (mode: string) =>
+    page.evaluate((m) => {
+      const url = new URL(window.location.href);
+      url.searchParams.set("fake_ssh_mode", m);
+      window.history.replaceState(null, "", url);
+    }, mode);
+  await setMode("denied");
+  await expect(toasts).toHaveCount(1);
+  await expect(toasts.first()).toHaveAttribute("data-type", "error");
+  await expect(toasts.first()).toContainText("Permission denied (publickey).");
+  await expect(page.getByText("offline", { exact: true })).toHaveCount(0);
+
+  await setMode("offline");
+  await expect(toasts).toHaveCount(1);
+  await expect(toasts.first()).toHaveAttribute("data-type", "offline");
+  await expect(toasts.first()).toContainText("Could not resolve hostname");
+
+  // Fermé : la prochaine cause ne rouvre rien.
+  await toasts.first().getByRole("button", { name: "Close notification" }).click();
+  await setMode("denied");
+  const seen = ws.fakeSshLog().length;
+  await expect.poll(() => ws.fakeSshLog().length, { timeout: 10_000 }).toBeGreaterThan(seen + 2);
+  await expect(toasts).toHaveCount(0);
 });
 
 test("explorer-l-historique CA-46 : un Fetch manuel réussi avant la minute lève « offline » dès sa fin", async ({
@@ -103,6 +144,8 @@ test("explorer-l-historique CA-43 : un refus d'authentification n'est pas une co
   await expect(page.locator('[role="listitem"]:has([data-band])').first()).toBeVisible();
   const toasts = page.getByRole("list", { name: "Notifications" }).getByRole("listitem");
   await expect(toasts).toHaveCount(1);
+  await expect(toasts.first()).toHaveAttribute("data-type", "error");
+  await expect(toasts.first().locator(".icon svg")).toHaveClass(/lucide-circle-x/);
   await expect(toasts.first()).toContainText(
     "Fetch failed: git@github.com: Permission denied (publickey).",
   );

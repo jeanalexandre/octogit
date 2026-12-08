@@ -987,7 +987,7 @@
           emitGitError(result.error);
           return;
         }
-        emit({ variant: "simple", text: `Pushed ${branch} to ${remote}.` });
+        emit({ variant: "success", text: `Pushed ${branch} to ${remote}.` });
         if (screen?.screen !== "history" || screen.repository.path !== path) return;
         screen = {
           screen: "history",
@@ -1052,7 +1052,7 @@
         }
         forceDialog = null;
         emit({
-          variant: "simple",
+          variant: "success",
           text: `Force pushed ${dialog.view.branch} to ${dialog.view.remote}.`,
         });
         if (screen?.screen !== "history" || screen.repository.path !== path) return;
@@ -1131,13 +1131,14 @@
           return;
         }
         if (!result.data.conflict) {
-          emit({
-            variant: "simple",
-            text:
-              before !== null && before.behind === 0
-                ? "Already up to date."
-                : `Pulled ${before?.name ?? ""} from ${before?.remote ?? "origin"}.`,
-          });
+          if (before !== null && before.behind === 0) {
+            emit({ variant: "neutral", text: "Already up to date." });
+          } else {
+            emit({
+              variant: "success",
+              text: `Pulled ${before?.name ?? ""} from ${before?.remote ?? "origin"}.`,
+            });
+          }
         }
         if (screen?.screen !== "history" || screen.repository.path !== path) return;
         screen = {
@@ -1178,7 +1179,7 @@
           }
           return;
         }
-        emit({ variant: "simple", text: "Fetched all remotes." });
+        emit({ variant: "success", text: "Fetched all remotes." });
         if (screen?.screen !== "history" || screen.repository.path !== path) return;
         fetchOffline = false;
         fetchFailureGate.succeeded();
@@ -1283,7 +1284,7 @@
       if (stopped) await syncOperation(path, true);
     } catch (e) {
       const text = typeof e === "string" ? e : "The action failed.";
-      if (text === "Already up to date.") emit({ variant: "simple", text });
+      if (text === "Already up to date.") emit({ variant: "neutral", text });
       else emitGitError(text);
     }
   }

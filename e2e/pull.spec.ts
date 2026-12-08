@@ -137,6 +137,10 @@ for (const action of ["pull_ff_only", "pull_rebase"] as const) {
 
     await expect(toasts(page)).toHaveCount(1);
     await expect(toasts(page).first()).toContainText("Already up to date.");
+    // synchroniser CA-29 : neutre, icône « info », pas de barre.
+    await expect(toasts(page).first()).toHaveAttribute("data-type", "neutral");
+    await expect(toasts(page).first().locator(".icon svg")).toHaveClass(/lucide-info/);
+    await expect(toasts(page).first().locator(".bar")).toHaveCount(0);
     expect(ws.localHeads(repo)).toBe(heads);
     expect(ws.git(repo, "status", "--porcelain=v2")).toBe(status);
   });

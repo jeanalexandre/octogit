@@ -36,6 +36,18 @@ for (const size of sizes) {
 
     await expect(toasts(page)).toHaveCount(1);
     await expect(toasts(page).first()).toContainText("Fetched all remotes.");
+    // synchroniser CA-29 : succès, coche et barre de 4 px de la même couleur que l'icône.
+    await expect(toasts(page).first()).toHaveAttribute("data-type", "success");
+    await expect(toasts(page).first().locator(".icon svg")).toHaveClass(/lucide-circle-check/);
+    const colors = await toasts(page)
+      .first()
+      .evaluate((el) => ({
+        bar: getComputedStyle(el.querySelector(".bar")!).backgroundColor,
+        barWidth: getComputedStyle(el.querySelector(".bar")!).width,
+        icon: getComputedStyle(el.querySelector(".icon")!).color,
+      }));
+    expect(colors.barWidth).toBe("4px");
+    expect(colors.bar).toBe(colors.icon);
     const box = await toasts(page).first().boundingBox();
     expect(box).not.toBeNull();
     expect(Math.round(box!.width)).toBe(360);
@@ -236,7 +248,9 @@ test("synchroniser CA-20, suivre-les-resultats CA-4, CA-6, CA-13, CA-14 : un Fet
     await toast.locator("pre").evaluate((el) => parseFloat(getComputedStyle(el).maxHeight)),
   ).toBe(240);
   // La barre de bord gauche marque l'erreur.
-  expect(await toast.evaluate((el) => getComputedStyle(el).borderLeftWidth)).toBe("4px");
+  await expect(toast).toHaveAttribute("data-type", "error");
+  await expect(toast.locator(".icon svg")).toHaveClass(/lucide-circle-x/);
+  expect(await toast.locator(".bar").evaluate((el) => getComputedStyle(el).width)).toBe("4px");
 
   // Tab pressé pour de bon : les contrôles de l'écran d'abord, puis les boutons du Toast, dans cet ordre.
   const inLayer = () =>

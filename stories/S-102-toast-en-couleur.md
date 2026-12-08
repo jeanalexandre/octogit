@@ -70,8 +70,22 @@ Le composant `Toast` reçoit son type de l'appelant (succès, neutre, refus ou e
 - [ ] Verdict du reviewer : **validé**
 
 ## Journal
-- Référence : `<commit>`   <!-- Noté par /story avant le premier passage. En parallèle, sans objet : l'agent calcule git merge-base dans le worktree. -->
+- Référence : `21b39a6`   <!-- Noté par /story avant le premier passage. En parallèle, sans objet : l'agent calcule git merge-base dans le worktree. -->
 
 <!-- Rempli par l'agent story-runner : une ligne par passage dev ou reviewer. -->
 | # | Agent | Résultat | Verdict |
 |---|---|---|---|
+| 1 | dev | terminé ; format:check rouge sur `notes-production.md` seul (préexistant), formaté par le runner | — |
+| 1 | reviewer | revue 1 : validé, 3 mineurs | validé |
+| 2 | dev | terminé (commentaires), tout vert | — |
+| 2 | reviewer | revue 2 : validé, mineurs levés ou tranchés | validé |
+| fin | runner | `pnpm e2e` : 787 passés, 2 échecs (`e2e/branch-remote-delete.spec.ts:271`, `e2e/identity-gestures.spec.ts:153`) : `/^No profile/` ne correspond plus, le texte du `<li>` a des espaces devant (`"  No profile    "`) depuis l'icône. Cause dans le diff : passage 3 de `dev`. `pnpm audit:deps` non lancé (aucun verrou changé). | — |
+| 3 | dev | terminé : balisage de `Toast.svelte` collé, plus d'espace en tête ; 84 e2e liés verts | — |
+| 3 | reviewer | revue 3 : validé, 1 mineur | validé |
+| fin | runner | `pnpm e2e` (2e run) : 788 passés, 1 échec `e2e/wip-node.spec.ts:169` (1280x720). Relancé seul : échecs variables d'un run à l'autre (112 et 169, 1280x720 et 1500x900), y compris sur la base sans le diff de la story (stash) : test instable préexistant (géométrie de lanes du WIP, S-101), hors Toast. `pnpm audit:deps` non lancé (aucun verrou changé). | — |
+
+## Décisions de l'humain
+### Après la revue 1
+- Mineur 1 (commentaires « simple » / « d'erreur » dans `toasts.svelte.ts`, `ToastLayer.svelte`) : traiter (d'office), passage 2.
+- Mineur 2 (`README.md:110`, « Un `Toast` quatre types ») : traiter (d'office), passage 2.
+- Mineur 3 (ligne vide de `notes-production.md`) : non traité (d'office) : produite par Prettier, requise par `pnpm format:check` (rouge avant, sans rapport avec la story).

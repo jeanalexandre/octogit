@@ -364,7 +364,7 @@ describe("App, résultats de la synchronisation en Toast", () => {
     await runPull();
     await screen.findAllByText("Pulled develop from origin.");
     expect(toastState.items).toHaveLength(1);
-    expect(toastState.items[0].variant).toBe("simple");
+    expect(toastState.items[0].variant).toBe("success");
   });
 
   it("synchroniser CA-28 : un Pull sans retard émet « Already up to date. »", async () => {
@@ -375,7 +375,7 @@ describe("App, résultats de la synchronisation en Toast", () => {
     await runPull();
     await screen.findAllByText("Already up to date.");
     expect(toastState.items).toHaveLength(1);
-    expect(toastState.items[0].variant).toBe("simple");
+    expect(toastState.items[0].variant).toBe("neutral");
   });
 
   it("synchroniser CA-5, CA-9 : un refus de Pull est un Toast d'erreur sans « Details »", async () => {
@@ -406,7 +406,7 @@ describe("App, résultats de la synchronisation en Toast", () => {
     await screen.findByRole("button", { name: "Push" });
     await fireEvent.click(screen.getByRole("button", { name: "Push" }));
     await screen.findAllByText("Pushed develop to origin.");
-    expect(toastState.items[0].variant).toBe("simple");
+    expect(toastState.items[0].variant).toBe("success");
   });
 
   it("synchroniser CA-15 : un push refusé (distante en avance) est un Toast d'erreur avec « Details » (sortie brute)", async () => {
@@ -465,7 +465,7 @@ describe("App, résultats de la synchronisation en Toast", () => {
     await screen.findByRole("heading", { name: "Force push develop to origin?" });
     await fireEvent.click(screen.getByRole("button", { name: "Force push" }));
     await screen.findAllByText("Force pushed develop to origin.");
-    expect(toastState.items[0].variant).toBe("simple");
+    expect(toastState.items[0].variant).toBe("success");
   });
 });
 

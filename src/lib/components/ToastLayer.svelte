@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
   import Toast from "./Toast.svelte";
-  import { DISMISS_ALL_FROM, dismiss, dismissAll, toastState } from "../toasts.svelte";
+  import { DISMISS_ALL_FROM, dismiss, dismissAll, isTransient, toastState } from "../toasts.svelte";
 
   /**
    * Couche des `Toast`, posée une fois à la racine de l'application, au-dessus du contenu et des dialogues : coin bas
@@ -12,11 +12,11 @@
   /** Élément qui avait le focus avant que j'entre dans les `Toast` : le focus y revient à une fermeture au clavier. */
   let before: HTMLElement | null = null;
 
-  const errors = $derived(toastState.items.filter((t) => t.variant === "error"));
-  const simples = $derived(toastState.items.filter((t) => t.variant === "simple"));
+  const errors = $derived(toastState.items.filter((t) => !isTransient(t.variant)));
+  const simples = $derived(toastState.items.filter((t) => isTransient(t.variant)));
 
   onMount(() => {
-    // Fenêtre inactive au montage : la durée d'un `Toast` simple ne commence qu'au retour dans la fenêtre.
+    // Fenêtre inactive au montage : la durée d'un `Toast` de succès ou neutre ne commence qu'au retour dans la fenêtre.
     toastState.windowActive = document.hasFocus();
     const active = () => (toastState.windowActive = true);
     const inactive = () => (toastState.windowActive = false);

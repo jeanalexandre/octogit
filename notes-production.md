@@ -22,6 +22,7 @@
 ## Limites et risques acceptés
 
 <!-- Limites visibles par un utilisateur ou un exploitant, risques acceptés en tri, mineurs conservés qui décrivent une limite. -->
+
 - À 1280 px de fenêtre avec le panneau de droite (340 px) et `BranchSidebar` ouverts, CA-23 prime sur CA-14 : la colonne des refs par défaut mesure environ 151 px au lieu de 180 px (message à 200 px). Décision de l'humain ; la spec `organiser-l-espace.md` reste à préciser par `/ksm:spec` (S-97, question 1)
 
 - Avis GHSA-gcqx-w48m-w2h4 (`deepmerge` ≤ 4.3.1, gravité faible, outil de build seulement, sans correctif) ignoré dans `auditConfig.ignoreGhsas` de `pnpm-workspace.yaml` : accepté par l'humain (2a), exception à retirer dès qu'un correctif sort (S-1, écarts du passage 1)

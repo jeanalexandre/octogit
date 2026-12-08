@@ -141,7 +141,10 @@ describe("WCAG AA contrast of tokens.css", () => {
         check("link (Details) on Toast", c("link"), c("surface-raised"), 4.5);
         check("muted (close icon) on Toast", c("muted"), c("surface-raised"), 3);
         check("border-strong (close frame) on Toast", c("border-strong"), c("surface-raised"), 3);
-        check("danger (error bar) on Toast", c("danger"), c("surface-raised"), 3);
+        check("danger (error bar and icon) on Toast", c("danger"), c("surface-raised"), 3);
+        check("success (bar and icon) on Toast", c("success"), c("surface-raised"), 3);
+        check("warning (offline bar and icon) on Toast", c("warning"), c("surface-raised"), 3);
+        check("muted (neutral info icon) on Toast", c("muted"), c("surface-raised"), 3);
       });
 
       it("choisir-l-apparence CA-26: gives rebase-squash 4.5:1 on surface, surface-raised and selection", () => {

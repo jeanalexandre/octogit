@@ -89,3 +89,6 @@ Le composant `Toast` reçoit son type de l'appelant (succès, neutre, refus ou e
 - Mineur 1 (commentaires « simple » / « d'erreur » dans `toasts.svelte.ts`, `ToastLayer.svelte`) : traiter (d'office), passage 2.
 - Mineur 2 (`README.md:110`, « Un `Toast` quatre types ») : traiter (d'office), passage 2.
 - Mineur 3 (ligne vide de `notes-production.md`) : non traité (d'office) : produite par Prettier, requise par `pnpm format:check` (rouge avant, sans rapport avec la story).
+
+### Après la revue 3
+- Mineur (balisage collé de `Toast.svelte:47-67`, peu lisible, produit par Prettier) : non traité (plafond) ; décision de l'humain du 08/12/2026, option a : conserver tel quel.

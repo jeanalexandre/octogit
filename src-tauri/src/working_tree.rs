@@ -56,7 +56,7 @@ impl From<octogit_git::WorkingTree> for WorkingTreeView {
 
 /// État de l'arbre de travail du dépôt `path` ; l'erreur est un message lisible.
 pub fn working_tree(path: &Path) -> Result<WorkingTreeView, String> {
-    octogit_git::read_working_tree(path)
+    octogit_git::read_working_tree_shown(path)
         .map(Into::into)
         .map_err(|e| e.to_string())
 }

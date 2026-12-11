@@ -149,6 +149,14 @@ fn key(path: &Path) -> PathBuf {
     std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
 }
 
+/// Comme `read_working_tree`, pour l'état montré à l'interface : il est retenu, et un watcher lancé ensuite
+/// rapporte aussitôt un changement survenu entre cette lecture et sa mise en place.
+pub fn read_working_tree_shown(path: &Path) -> Result<WorkingTree, GitError> {
+    let tree = read_working_tree(path)?;
+    remember(path, &tree);
+    Ok(tree)
+}
+
 pub(crate) fn remember(path: &Path, tree: &WorkingTree) {
     if let Ok(mut map) = known().lock() {
         map.insert(key(path), tree.clone());
@@ -366,22 +374,33 @@ impl WorkingTreeWatcher {
         on_change: impl Fn(WorkingTree) + Send + 'static,
         on_config: impl Fn() + Send + 'static,
     ) -> Result<Self, GitError> {
-        let initial = read_working_tree(path)?;
-        remember(path, &initial);
-        let config_file = path.join(".git").join("config");
-        let mut last_config = std::fs::read(&config_file).ok();
+        // Surveillance d'abord, lecture ensuite : un changement fait pendant la mise en place n'est jamais
+        // perdu (inotify, sous Linux, ne rapporte rien d'antérieur à la surveillance).
         let (tx, rx) = mpsc::channel();
         let mut watcher = notify::recommended_watcher(tx).map_err(|e| read_error(&e))?;
         watcher
             .watch(path, RecursiveMode::Recursive)
             .map_err(|e| read_error(&e))?;
+        let initial = read_working_tree(path)?;
+        // L'interface a lu l'état avant la surveillance : s'il a changé depuis, il est rapporté aussitôt.
+        let changed_since_read = known()
+            .lock()
+            .is_ok_and(|map| map.get(&key(path)).is_some_and(|read| read != &initial));
+        remember(path, &initial);
+        let config_file = path.join(".git").join("config");
+        let mut last_config = std::fs::read(&config_file).ok();
+        // Lue avant le fil : une opération commencée juste après `start` est ainsi toujours rapportée.
+        let initial_operation = read_operation(path).ok().flatten();
         let stop = Arc::new(AtomicBool::new(false));
         let thread = {
             let stop = stop.clone();
             let path = path.to_path_buf();
             let git_objects = path.join(".git").join("objects");
             std::thread::spawn(move || {
-                let mut last_operation = read_operation(&path).ok().flatten();
+                let mut last_operation = initial_operation;
+                if changed_since_read {
+                    on_change(initial);
+                }
                 let mut burst: Option<(Instant, Instant)> = None;
                 while !stop.load(Ordering::SeqCst) {
                     match rx.recv_timeout(Duration::from_millis(25)) {

@@ -26,7 +26,12 @@ pub fn opener_plugin<R: Runtime>() -> impl tauri::plugin::Plugin<R> {
 }
 
 /// Dossier du `git` d'Apple : sans Command Line Tools, c'est un shim qui ouvre lui-même la fenêtre d'installation.
-const APPLE_SHIM_DIR: &str = "/usr/bin";
+/// Propre à macOS : ailleurs, `/usr/bin/git` est un vrai git.
+const APPLE_SHIM_DIR: Option<&str> = if cfg!(target_os = "macos") {
+    Some("/usr/bin")
+} else {
+    None
+};
 
 fn is_executable_file(path: &Path) -> bool {
     use std::os::unix::fs::PermissionsExt;
@@ -48,14 +53,14 @@ fn current_path() -> std::ffi::OsString {
 /// Vrai si `git --version` réussit. Ne lance jamais le shim d'Apple quand les Command Line Tools manquent
 /// (il ouvrirait la fenêtre d'installation sans clic) : `xcode-select -p` est consulté avant, et il n'ouvre rien.
 pub fn git_available() -> bool {
-    git_available_in(&current_path(), Path::new(APPLE_SHIM_DIR))
+    git_available_in(&current_path(), APPLE_SHIM_DIR.map(Path::new))
 }
 
-fn git_available_in(path_var: &std::ffi::OsStr, shim_dir: &Path) -> bool {
+fn git_available_in(path_var: &std::ffi::OsStr, shim_dir: Option<&Path>) -> bool {
     let Some(git) = find_in_path("git", path_var) else {
         return false;
     };
-    if git.parent() == Some(shim_dir) {
+    if shim_dir.is_some() && git.parent() == shim_dir {
         let tools_installed = find_in_path("xcode-select", path_var).is_some_and(|tool| {
             std::process::Command::new(tool)
                 .arg("-p")
@@ -290,6 +295,14 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// Sous Linux, un exécutable écrit par un test pendant qu'un autre lance un processus reste ouvert dans
+    /// l'enfant jusqu'à son `exec`, et le lancer échoue alors (`ETXTBSY`). Les tests qui écrivent de faux
+    /// binaires et les lancent passent donc un à un.
+    fn one_at_a_time() -> std::sync::MutexGuard<'static, ()> {
+        static LOCK: Mutex<()> = Mutex::new(());
+        LOCK.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
     /// Dossier de faux binaires : chaque script écrit son nom et ses arguments dans `calls.log`.
     fn fake_bin(name: &str, scripts: &[(&str, &str)]) -> PathBuf {
         use std::os::unix::fs::PermissionsExt;
@@ -322,14 +335,19 @@ mod tests {
 
     #[test]
     fn demarrer_un_depot_ca_20_a_path_without_git_means_git_is_absent_and_nothing_is_launched() {
+        let _one = one_at_a_time();
         let bin = fake_bin("nogit", &[("xcode-select", "exit 0")]);
-        assert!(!git_available_in(bin.as_os_str(), Path::new("/usr/bin")));
+        assert!(!git_available_in(
+            bin.as_os_str(),
+            Some(Path::new("/usr/bin"))
+        ));
         assert!(calls(&bin).is_empty());
         let _ = std::fs::remove_dir_all(&bin);
     }
 
     #[test]
     fn demarrer_un_depot_ca_20_the_apple_shim_without_developer_tools_is_never_launched() {
+        let _one = one_at_a_time();
         let bin = fake_bin(
             "shim",
             &[
@@ -337,13 +355,28 @@ mod tests {
                 ("xcode-select", "[ \"$1\" = \"-p\" ] && exit 2; exit 0"),
             ],
         );
-        assert!(!git_available_in(bin.as_os_str(), &bin));
+        assert!(!git_available_in(bin.as_os_str(), Some(&bin)));
         assert_eq!(calls(&bin), ["xcode-select -p"], "no git, no --install");
         let _ = std::fs::remove_dir_all(&bin);
     }
 
     #[test]
+    fn without_an_apple_shim_dir_git_is_used_without_xcode_select() {
+        let _one = one_at_a_time();
+        let bin = fake_bin("noshim", &[("git", "echo git version 2.47.3; exit 0")]);
+        assert!(git_available_in(bin.as_os_str(), None));
+        assert_eq!(calls(&bin), ["git --version"]);
+        let _ = std::fs::remove_dir_all(&bin);
+    }
+
+    #[test]
+    fn the_apple_shim_dir_is_only_known_on_macos() {
+        assert_eq!(APPLE_SHIM_DIR.is_some(), cfg!(target_os = "macos"));
+    }
+
+    #[test]
     fn demarrer_un_depot_ca_25_git_installed_is_available_whatever_its_version() {
+        let _one = one_at_a_time();
         for version in [
             "git version 1.7.1",
             "git version 2.39.5 (Apple Git-154)",
@@ -357,11 +390,11 @@ mod tests {
                 ],
             );
             assert!(
-                git_available_in(bin.as_os_str(), Path::new("/usr/bin")),
+                git_available_in(bin.as_os_str(), Some(Path::new("/usr/bin"))),
                 "{version}"
             );
             assert!(
-                git_available_in(bin.as_os_str(), &bin),
+                git_available_in(bin.as_os_str(), Some(&bin)),
                 "shim with tools: {version}"
             );
             assert!(
@@ -374,13 +407,18 @@ mod tests {
 
     #[test]
     fn demarrer_un_depot_ca_23_a_git_that_fails_is_not_available() {
+        let _one = one_at_a_time();
         let bin = fake_bin("broken", &[("git", "exit 1")]);
-        assert!(!git_available_in(bin.as_os_str(), Path::new("/usr/bin")));
+        assert!(!git_available_in(
+            bin.as_os_str(),
+            Some(Path::new("/usr/bin"))
+        ));
         let _ = std::fs::remove_dir_all(&bin);
     }
 
     #[test]
     fn demarrer_un_depot_ca_21_the_install_runs_xcode_select_install_each_time() {
+        let _one = one_at_a_time();
         let bin = fake_bin("install", &[("xcode-select", "exit 0")]);
         assert_eq!(open_command_line_tools_install_in(bin.as_os_str()), Ok(()));
         assert_eq!(open_command_line_tools_install_in(bin.as_os_str()), Ok(()));
@@ -393,6 +431,7 @@ mod tests {
 
     #[test]
     fn demarrer_un_depot_ca_21_a_refused_install_reports_the_code_and_the_raw_output() {
+        let _one = one_at_a_time();
         let bin = fake_bin(
             "refused",
             &[("xcode-select", "echo 'already installed' >&2; exit 1")],

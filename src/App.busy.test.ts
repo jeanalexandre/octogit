@@ -847,4 +847,30 @@ describe("App, préparer un commit : refus et erreurs en Toast d'erreur", () => 
     expectErrorToast();
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
+
+  it("preparer-un-commit CA-33, CA-37 : un Discard all refusé ferme le dialogue et émet un Toast d'erreur", async () => {
+    commandMock.defaults.discardAll = refused;
+    render(App);
+    await fireEvent.click(await screen.findByRole("button", { name: "Discard all changes" }));
+    expect(await screen.findByRole("dialog", { name: "Discard all changes?" })).toBeInTheDocument();
+    await fireEvent.click(screen.getByRole("button", { name: "Discard all" }));
+    await waitFor(() => expect(toastState.items).toHaveLength(1));
+    expectErrorToast();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(commandMock.fns.discardAll).toHaveBeenCalledWith("/work/my-repo");
+  });
+
+  it("preparer-un-commit CA-33, CA-38 : un Discard all réussi ferme le dialogue sans Toast et rend l'arbre propre", async () => {
+    commandMock.defaults.discardAll = { status: "ok", data: { unstaged: [], staged: [] } };
+    render(App);
+    await fireEvent.click(await screen.findByRole("button", { name: "Discard all changes" }));
+    await fireEvent.click(await screen.findByRole("button", { name: "Discard all" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(toastState.items).toHaveLength(0);
+    // Arbre propre : la ligne WIP disparaît et son panneau avec elle (le dernier commit est sélectionné).
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Discard all changes" })).toBeNull(),
+    );
+    expect(commandMock.fns.discardAll).toHaveBeenCalledTimes(1);
+  });
 });

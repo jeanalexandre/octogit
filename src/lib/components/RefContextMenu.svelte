@@ -323,7 +323,12 @@
     if (menu.kind === "file") {
       const { group, status } = menu;
       return [
-        { id: "discard", label: "Discard this file", run: () => ondiscard?.(name, group, status) },
+        {
+          id: "discard",
+          label: "Discard this file",
+          run: () => ondiscard?.(name, group, status),
+          tip: operationBlocked ? OPERATION_REASON : undefined,
+        },
       ];
     }
     const checkout: Entry = {

@@ -610,6 +610,14 @@ pub fn discard_file(path: String, file: String, staged: bool) -> Result<WorkingT
     working_tree::discard_file(Path::new(&path), &file, staged)
 }
 
+/// Discard all : index et arbre de travail reviennent à `HEAD`, les fichiers non suivis sont supprimés, les
+/// fichiers ignorés gardés ; rend le nouvel état. L'erreur est la sortie de Git.
+#[tauri::command]
+#[specta::specta]
+pub fn discard_all(path: String) -> Result<WorkingTreeView, String> {
+    working_tree::discard_all(Path::new(&path))
+}
+
 /// Stash : modifications et fichiers non suivis dans un stash (nommé par `message` s'il est saisi) ;
 /// rend l'arbre de travail et le dépôt relus. L'erreur est la sortie de Git.
 #[tauri::command]

@@ -1,6 +1,7 @@
 <script lang="ts">
   import Trash2 from "@lucide/svelte/icons/trash-2";
   import type { ChangeStatusView } from "../bindings";
+  import { discardSentence, type DiscardCounts } from "../discardCount";
   import { restoreFocus } from "../restoreFocus";
   import X from "@lucide/svelte/icons/x";
 
@@ -9,19 +10,22 @@
    * (Échap) ne change rien. Le parent garde l'état et fait l'action.
    */
   let {
-    file,
-    group,
-    status,
+    file = "",
+    group = "unstaged",
+    status = "modified",
+    counts = null,
     busy = false,
     ondiscard,
     oncancel,
   }: {
-    /** Chemin du fichier, dans le dépôt. */
-    file: string;
+    /** Chemin du fichier, dans le dépôt (variante fichier). */
+    file?: string;
     /** Groupe de `WorkingChanges` où le fichier a été cliqué. */
-    group: "unstaged" | "staged";
+    group?: "unstaged" | "staged";
     /** Statut du fichier dans ce groupe : choisit la phrase. */
-    status: ChangeStatusView;
+    status?: ChangeStatusView;
+    /** Variante « tout » (Discard all) : décompte des fichiers perdus ; `file`, `group` et `status` sont ignorés. */
+    counts?: DiscardCounts | null;
     /** L'abandon est en cours : le bouton n'est pas relançable. */
     busy?: boolean;
     ondiscard: () => void;
@@ -33,15 +37,17 @@
   const name = $derived(file.split("/").pop() ?? file);
   /** La phrase qui dit ce que Discard fait de ce fichier. */
   const effect = $derived(
-    group === "unstaged"
-      ? status === "untracked"
-        ? `${name} will be deleted.`
-        : "Unstaged changes will be lost."
-      : status === "added"
-        ? `${name} will be deleted.`
-        : status === "renamed"
-          ? "The rename and its changes will be lost."
-          : "Staged and unstaged changes will be lost.",
+    counts
+      ? discardSentence(counts)
+      : group === "unstaged"
+        ? status === "untracked"
+          ? `${name} will be deleted.`
+          : "Unstaged changes will be lost."
+        : status === "added"
+          ? `${name} will be deleted.`
+          : status === "renamed"
+            ? "The rename and its changes will be lost."
+            : "Staged and unstaged changes will be lost.",
   );
 
   function focusOnMount(node: HTMLElement) {
@@ -80,7 +86,7 @@
     aria-modal="true"
     aria-labelledby="discard-title"
   >
-    <h2 id="discard-title">Discard {name}?</h2>
+    <h2 id="discard-title">{counts ? "Discard all changes?" : `Discard ${name}?`}</h2>
     <p>{effect}</p>
     <p class="muted">This cannot be undone.</p>
     <div class="choices">
@@ -88,7 +94,11 @@
         <X size={16} strokeWidth={1.8} aria-hidden="true" />Cancel
       </button>
       <button type="button" class="danger" aria-disabled={busy} aria-busy={busy} onclick={discard}>
-        <Trash2 size={16} strokeWidth={1.8} aria-hidden="true" />{busy ? "Discarding…" : "Discard"}
+        <Trash2 size={16} strokeWidth={1.8} aria-hidden="true" />{busy
+          ? "Discarding…"
+          : counts
+            ? "Discard all"
+            : "Discard"}
       </button>
     </div>
   </div>

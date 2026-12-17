@@ -119,6 +119,7 @@ pub fn builder() -> Builder<tauri::Wry> {
             commands::move_file,
             commands::move_lines,
             commands::discard_file,
+            commands::discard_all,
             commands::commit,
             commands::stash_changes,
             commands::pop_stash,

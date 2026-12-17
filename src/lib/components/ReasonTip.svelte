@@ -18,12 +18,15 @@
   let {
     reason,
     placement = "above",
+    align = "center",
     children,
   }: {
     /** Raison à lire en infobulle, ou `null`. */
     reason: string | null;
     /** Côté du bouton où s'ouvre l'infobulle (`below` pour un bouton collé au bord haut de la fenêtre). */
     placement?: "above" | "below";
+    /** `end` : l'infobulle s'aligne sur le bord droit du bouton et s'ouvre vers la gauche (bouton collé au bord droit). */
+    align?: "center" | "end";
     children: Snippet<[TipAttributes]>;
   } = $props();
 
@@ -45,8 +48,12 @@
     onblur: () => (focused = false),
   })}
   {#if show}
-    <span role="tooltip" class="tooltip" class:below={placement === "below"} id="reason-tip-{uid}"
-      >{reason}</span
+    <span
+      role="tooltip"
+      class="tooltip"
+      class:below={placement === "below"}
+      class:end={align === "end"}
+      id="reason-tip-{uid}">{reason}</span
     >
   {/if}
 </span>
@@ -70,6 +77,12 @@
     color: var(--ink);
     font-size: 12px;
     white-space: nowrap;
+  }
+
+  .tooltip.end {
+    right: 0;
+    left: auto;
+    transform: none;
   }
 
   .tooltip.below {

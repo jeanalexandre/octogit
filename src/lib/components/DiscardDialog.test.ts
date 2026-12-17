@@ -47,6 +47,30 @@ describe("DiscardDialog", () => {
     expectTexts("Discard gone.txt?", "Staged and unstaged changes will be lost.");
   });
 
+  it("preparer-un-commit CA-37: the all variant counts the files and offers Discard all", async () => {
+    const ondiscard = vi.fn();
+    const oncancel = vi.fn();
+    render(DiscardDialog, {
+      counts: { staged: 2, unstaged: 1, untracked: 1 },
+      ondiscard,
+      oncancel,
+    });
+    expect(screen.getByRole("dialog", { name: "Discard all changes?" })).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "2 staged, 1 unstaged and 1 untracked files will be lost. Untracked files will be deleted.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText("This cannot be undone.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus();
+    expect(screen.queryByRole("button", { name: "Discard" })).toBeNull();
+    await fireEvent.keyDown(window, { key: "Escape" });
+    expect(oncancel).toHaveBeenCalledTimes(1);
+    expect(ondiscard).not.toHaveBeenCalled();
+    await fireEvent.click(screen.getByRole("button", { name: "Discard all" }));
+    expect(ondiscard).toHaveBeenCalledTimes(1);
+  });
+
   it("preparer-un-commit CA-25: Cancel has the focus, Cancel and Escape change nothing, Discard confirms", async () => {
     const { ondiscard, oncancel } = open("unstaged", "modified");
     expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus();

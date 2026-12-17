@@ -139,6 +139,11 @@ export const commands = {
 	 */
 	discardFile: (path: string, file: string, staged: boolean) => typedError<WorkingTreeView_Serialize, string>(__TAURI_INVOKE("discard_file", { path, file, staged })),
 	/**
+	 *  Discard all : index et arbre de travail reviennent à `HEAD`, les fichiers non suivis sont supprimés, les
+	 *  fichiers ignorés gardés ; rend le nouvel état. L'erreur est la sortie de Git.
+	 */
+	discardAll: (path: string) => typedError<WorkingTreeView_Serialize, string>(__TAURI_INVOKE("discard_all", { path })),
+	/**
 	 *  Commit des fichiers indexés (ou amend du dernier commit) avec l'identité du `.git/config` local ;
 	 *  rend l'arbre de travail et le dépôt relus. L'erreur est la sortie de Git.
 	 */

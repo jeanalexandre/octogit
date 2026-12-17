@@ -95,6 +95,7 @@ export class Workspace {
       | "wip-lane-above"
       | "rename"
       | "discard"
+      | "discard-all"
       | "stage",
     name = "my-repo",
   ): string {

@@ -34,4 +34,32 @@ describe("RefContextMenu, file", () => {
       unmount();
     }
   });
+
+  it("preparer-un-commit CA-40, resoudre-les-conflits CA-16: during an operation the entry is dimmed with Operation in progress., click and Enter open nothing", async () => {
+    for (const { group, status, file } of cases) {
+      const ondiscard = vi.fn();
+      const onclose = vi.fn();
+      const { unmount } = render(RefContextMenu, {
+        menu: { name: file, kind: "file", group, status, x: 10, y: 10 },
+        confirm: null,
+        operationBlocked: true,
+        oncheckout: vi.fn(),
+        ondiscard,
+        onclose,
+        onreset: vi.fn(),
+        onasis: vi.fn(),
+        oncancel: vi.fn(),
+      });
+      const item = screen.getByRole("menuitem", { name: "Discard this file" });
+      expect(item).toHaveAttribute("aria-disabled", "true");
+      await fireEvent.focus(item);
+      expect(screen.getByRole("tooltip")).toHaveTextContent("Operation in progress.");
+      expect(item).toHaveTextContent(/^Discard this file$/);
+      await fireEvent.click(item);
+      await fireEvent.keyDown(item, { key: "Enter" });
+      expect(ondiscard).not.toHaveBeenCalled();
+      expect(onclose).not.toHaveBeenCalled();
+      unmount();
+    }
+  });
 });

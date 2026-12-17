@@ -109,6 +109,13 @@ pub fn discard_file(path: &Path, file: &str, staged: bool) -> Result<WorkingTree
         .map_err(|e| e.to_string())
 }
 
+/// Discard all : tout l'arbre revient à `HEAD`, les fichiers non suivis sont supprimés, les ignorés gardés.
+pub fn discard_all(path: &Path) -> Result<WorkingTreeView, String> {
+    octogit_git::discard_all(path)
+        .map(Into::into)
+        .map_err(|e| e.to_string())
+}
+
 /// Résultat d'un commit ou d'un amend : l'arbre de travail, et le dépôt relu (le nouveau commit est
 /// en tête du graphe). Le profil et l'écart du dépôt ne sont pas relus : l'appelant garde les siens.
 #[derive(Debug, Clone, PartialEq, Serialize, Type)]

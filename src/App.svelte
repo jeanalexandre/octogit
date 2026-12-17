@@ -41,6 +41,7 @@
   import { parentCount } from "./lib/graphParents";
   import CloneDialog from "./lib/components/CloneDialog.svelte";
   import DiscardDialog from "./lib/components/DiscardDialog.svelte";
+  import { discardCounts, type DiscardCounts } from "./lib/discardCount";
   import ResetHardDialog from "./lib/components/ResetHardDialog.svelte";
   import DropStashDialog from "./lib/components/DropStashDialog.svelte";
   import ForcePushDialog from "./lib/components/ForcePushDialog.svelte";
@@ -393,9 +394,13 @@
   /** Confirmation de Discard this file d'un fichier de Unstaged ou de Staged, avec le dépôt concerné. */
   let discardDialog: {
     path: string;
+    /** Variante « tout » (Discard all) : `file`, `group` et `status` sont alors sans objet. */
+    all: boolean;
     file: string;
     group: "unstaged" | "staged";
     status: ChangeStatusView;
+    /** Décompte de « Discard all », figé à l'ouverture : l'arbre peut changer sous le dialogue. */
+    counts: DiscardCounts | null;
     busy: boolean;
   } | null = $state(null);
 
@@ -413,11 +418,29 @@
     refMenu = { name: file.path, kind: "file", group, status: file.status, x, y };
   }
 
+  /** « Discard all » : ouvre le dialogue de décompte (jamais pendant une opération, jamais sur un arbre propre). */
+  function askDiscardAll() {
+    if (openPath === null || operationBlocked || !workingTree) return;
+    const counts = discardCounts(workingTree);
+    if (counts.staged + counts.unstaged + counts.untracked === 0) return;
+    discardDialog = {
+      path: openPath,
+      all: true,
+      file: "",
+      group: "unstaged",
+      status: "modified",
+      counts,
+      busy: false,
+    };
+  }
+
   async function discardFile() {
     const asked = discardDialog;
-    if (asked === null || asked.busy) return;
+    if (asked === null || asked.busy || operationBlocked) return;
     discardDialog = { ...asked, busy: true };
-    const result = await commands.discardFile(asked.path, asked.file, asked.group === "staged");
+    const result = asked.all
+      ? await commands.discardAll(asked.path)
+      : await commands.discardFile(asked.path, asked.file, asked.group === "staged");
     // Succès ou refus, le dialogue se ferme ; un refus de Git est un `Toast` d'erreur.
     discardDialog = null;
     if (result.status === "ok") {
@@ -2512,6 +2535,7 @@
       {workingTree}
       onstageall={() => moveAll(commands.stageAll)}
       onunstageall={() => moveAll(commands.unstageAll)}
+      ondiscardall={askDiscardAll}
       oncommit={commit}
       onamendmessage={amendMessage}
       {commitEmail}
@@ -2726,6 +2750,7 @@
     file={discardDialog.file}
     group={discardDialog.group}
     status={discardDialog.status}
+    counts={discardDialog.counts}
     busy={discardDialog.busy}
     ondiscard={discardFile}
     oncancel={() => (discardDialog = null)}
@@ -2803,7 +2828,16 @@
     ontagdeleteconfirm={confirmDeleteTag}
     ontagdeletecancel={() => (tagDeleteConfirm = null)}
     ondiscard={(file, group, status) => {
-      if (openPath !== null) discardDialog = { path: openPath, file, group, status, busy: false };
+      if (openPath !== null && !operationBlocked)
+        discardDialog = {
+          path: openPath,
+          all: false,
+          file,
+          group,
+          status,
+          counts: null,
+          busy: false,
+        };
     }}
     onclose={() => (refMenu = null)}
     onreset={() => resolveCheckout("reset")}

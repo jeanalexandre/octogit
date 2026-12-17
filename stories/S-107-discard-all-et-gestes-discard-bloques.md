@@ -77,8 +77,17 @@ Un bouton « Discard all » en en-tête de `WorkingChanges` ouvre `DiscardDialog
 - [ ] Verdict du reviewer : **validé**
 
 ## Journal
-- Référence : `<commit>`   <!-- Noté par /story avant le premier passage. En parallèle, sans objet : l'agent calcule git merge-base dans le worktree. -->
+- Référence : `d1c7fc5`   <!-- Noté par /story avant le premier passage. En parallèle, sans objet : l'agent calcule git merge-base dans le worktree. -->
 
 <!-- Rempli par l'agent story-runner : une ligne par passage dev ou reviewer. -->
 | # | Agent | Résultat | Verdict |
 |---|---|---|---|
+| 1 | dev | terminé, 22 fichiers, vérifications vertes ; rouge non constaté sur plusieurs tests (jugés probants par le reviewer) | — |
+| 2 | reviewer | revue 1 : infobulle « Discard all changes » tronquée (bloquant), « undefined files » sur arbre vide (mineur) | à corriger |
+| 3 | dev | passage 2 terminé : `ReasonTip` prop `align`, décompte figé à l'ouverture, rouge constaté sur les deux tests ajoutés ; vérifications vertes | — |
+| 4 | reviewer | revue 2 : problèmes 1 et 2 levés, aucun nouveau | validé |
+| 5 | run de fin | `pnpm e2e` : 829 passés ; `pnpm audit:deps` non lancé (aucun fichier de verrouillage changé) | vert |
+
+## Décisions de l'humain
+### Après la revue 2
+- `derived_inert` (Svelte) dans les e2e de conflit : pris en compte (pour information).

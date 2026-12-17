@@ -21,6 +21,7 @@ function props(overrides = {}) {
     branch: "feature/profiles",
     onstageall: vi.fn(),
     onunstageall: vi.fn(),
+    ondiscardall: vi.fn(),
     oncommit: vi.fn(async () => {}),
     onloadlast: vi.fn(async () => "Add keep\n\nThe last body.\n"),
     canAmend: true,
@@ -61,6 +62,66 @@ const rows = (list: HTMLElement) =>
   within(list)
     .getAllByRole("listitem")
     .map((li) => li.textContent?.replace(/\s+/g, " ").trim());
+
+describe("WorkingChanges Discard all", () => {
+  const discardAll = () => screen.getByRole("button", { name: "Discard all changes" });
+
+  it("preparer-un-commit CA-36: the header has a text-less danger button named Discard all changes, with a tooltip", async () => {
+    const p = props();
+    render(WorkingChanges, p);
+    const button = discardAll();
+    expect(button).toHaveTextContent("");
+    expect(button.querySelector("svg")).not.toBeNull();
+    expect(button).toHaveClass("discard-all");
+    expect(button).not.toBe(commitButton());
+    expectActive(button);
+    await fireEvent.focus(button);
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Discard all changes");
+    await fireEvent.blur(button);
+    await fireEvent.mouseEnter(button.parentElement as HTMLElement);
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Discard all changes");
+    await fireEvent.mouseLeave(button.parentElement as HTMLElement);
+    await fireEvent.click(button);
+    expect(p.ondiscardall).toHaveBeenCalledTimes(1);
+  });
+
+  it("preparer-un-commit CA-36: a clean tree dims it with Nothing to discard., no message line, no click effect", async () => {
+    const p = props({ tree: clean });
+    render(WorkingChanges, p);
+    expectInactive(discardAll());
+    await expectTooltip(discardAll(), "Nothing to discard.");
+    await fireEvent.click(discardAll());
+    expect(p.ondiscardall).not.toHaveBeenCalled();
+  });
+
+  it("preparer-un-commit CA-40: an operation in progress dims it with Operation in progress., before Nothing to discard.", async () => {
+    const p = props({ operationBlocked: true });
+    const { unmount } = render(WorkingChanges, p);
+    expectInactive(discardAll());
+    await expectTooltip(discardAll(), "Operation in progress.");
+    await fireEvent.click(discardAll());
+    await fireEvent.keyDown(discardAll(), { key: "Enter" });
+    expect(p.ondiscardall).not.toHaveBeenCalled();
+    unmount();
+    render(WorkingChanges, props({ operationBlocked: true, tree: clean }));
+    await expectTooltip(discardAll(), "Operation in progress.");
+  });
+
+  it("preparer-un-commit CA-41: an identity mismatch or no profile does not dim it", async () => {
+    const blocked = {
+      profileName: "Work",
+      rows: [{ setting: "user.email", profile: "a@b.c", local: "x@y.z", differs: true }],
+    };
+    const p = props({ blocked });
+    const { unmount } = render(WorkingChanges, p);
+    expectActive(discardAll());
+    await fireEvent.click(discardAll());
+    expect(p.ondiscardall).toHaveBeenCalledTimes(1);
+    unmount();
+    render(WorkingChanges, props({ noProfile: true }));
+    expectActive(discardAll());
+  });
+});
 
 describe("WorkingChanges during a merge", () => {
   it("resoudre-les-conflits CA-21: Commit and Amend are disabled with the reason Merge in progress, ⌘↵ creates nothing", async () => {

@@ -89,6 +89,7 @@
     workingTree = null,
     onstageall,
     onunstageall,
+    ondiscardall,
     oncommit,
     onamendmessage,
     commitEmail = null,
@@ -237,6 +238,8 @@
     onstageall?: () => void;
     /** Unstage all de `WorkingChanges`. */
     onunstageall?: () => void;
+    /** « Discard all » de `WorkingChanges` : le parent ouvre `DiscardDialog`. */
+    ondiscardall?: () => void;
     /** Commit ou amend des fichiers indexés (`WorkingChanges`) ; rejette avec le message de Git si refusé. */
     oncommit?: (summary: string, description: string, amend: boolean) => Promise<void>;
     /** Amend du seul message du dernier commit (`CommitDetail`) ; rejette avec le message de Git si refusé. */
@@ -1048,6 +1051,8 @@
             branch={current?.name ?? null}
             onstageall={() => onstageall?.()}
             onunstageall={() => onunstageall?.()}
+            {operationBlocked}
+            ondiscardall={() => ondiscardall?.()}
             onopenfile={(group, start) =>
               onopenworking?.({ group, files: workingTree?.[group] ?? [], start })}
             {onfilecontextmenu}

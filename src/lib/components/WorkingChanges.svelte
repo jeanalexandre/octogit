@@ -2,6 +2,7 @@
   import GitCommitHorizontal from "@lucide/svelte/icons/git-commit-horizontal";
   import Minus from "@lucide/svelte/icons/minus";
   import Plus from "@lucide/svelte/icons/plus";
+  import Trash2 from "@lucide/svelte/icons/trash-2";
   import Wrench from "@lucide/svelte/icons/wrench";
   import { fitDescription } from "../descriptionBox";
   import { isMenuKey, menuEventAt } from "../menuKey";
@@ -23,10 +24,16 @@
     blocked = null,
     noProfile = false,
     merging = false,
+    operationBlocked = false,
+    ondiscardall,
     onfix,
     onopenfile,
     onfilecontextmenu,
   }: {
+    /** Une opération est en cours (merge, rebase, cherry-pick, revert, conflit de Pop ou d'Apply) : « Discard all » est atténué. */
+    operationBlocked?: boolean;
+    /** Clic sur « Discard all » (actif) : le parent ouvre `DiscardDialog`. */
+    ondiscardall?: () => void;
     /** Clic sur un fichier d'un groupe : ouvre `DiffView` (mode travail ou indexé) à son rang dans le groupe. */
     onopenfile?: (group: "unstaged" | "staged", index: number) => void;
     /** Clic droit, touche menu ou Maj+F10 sur un fichier de l'un des deux groupes : son menu (Discard this file). */
@@ -63,6 +70,10 @@
   /** Fichiers modifiés, un fichier présent des deux côtés compté une fois (comme la ligne WIP). */
   const count = $derived(new Set([...tree.unstaged, ...tree.staged].map((f) => f.path)).size);
   const clean = $derived(count === 0);
+  /** Pourquoi « Discard all » est atténué : l'opération en cours passe avant l'arbre propre. Jamais l'identité (CA-41). */
+  const discardOff = $derived(
+    operationBlocked ? "Operation in progress." : clean ? "Nothing to discard." : null,
+  );
 
   let summary = $state("");
   let description = $state("");
@@ -171,7 +182,25 @@
 </script>
 
 <section class="changes" aria-label="Working changes">
-  <h2>Working changes{clean ? "" : ` · ${count} ${count === 1 ? "file" : "files"}`}</h2>
+  <div class="title">
+    <h2>Working changes{clean ? "" : ` · ${count} ${count === 1 ? "file" : "files"}`}</h2>
+    <ReasonTip reason={discardOff ?? "Discard all changes"} placement="below" align="end">
+      {#snippet children(tip)}
+        <button
+          type="button"
+          class="discard-all"
+          aria-label="Discard all changes"
+          aria-disabled={discardOff !== null}
+          {...tip}
+          onclick={() => {
+            if (discardOff === null) ondiscardall?.();
+          }}
+        >
+          <Trash2 size={16} strokeWidth={1.8} aria-hidden="true" />
+        </button>
+      {/snippet}
+    </ReasonTip>
+  </div>
   {#if clean}
     <p class="clean">Working tree clean.</p>
   {:else}
@@ -361,6 +390,36 @@
 
   .all {
     padding: 0 8px;
+  }
+
+  .title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  /* « Discard all » : petit bouton `danger` sans texte ; atténué, il reste focalisable et dit sa raison en infobulle. */
+  .discard-all {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 24px;
+    padding: 0;
+    border-color: var(--danger);
+    color: var(--danger);
+  }
+
+  .discard-all:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  .discard-all[aria-disabled="true"] {
+    border-color: var(--border);
+    color: var(--muted);
+    cursor: default;
   }
 
   .form {

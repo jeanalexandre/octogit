@@ -751,11 +751,12 @@ fn main() {
                 Err(error) => (serde_json::to_string(&error), 3),
             }
         }
-        "get_working_tree" | "stage_all" | "unstage_all" => {
+        "get_working_tree" | "stage_all" | "unstage_all" | "discard_all" => {
             let args: OpenArgs = serde_json::from_str(&input).expect("arguments { path }");
             let result = match command.as_str() {
                 "get_working_tree" => octogit_app::commands::get_working_tree(args.path),
                 "stage_all" => octogit_app::commands::stage_all(args.path),
+                "discard_all" => octogit_app::commands::discard_all(args.path),
                 _ => octogit_app::commands::unstage_all(args.path),
             };
             match result {

@@ -211,6 +211,25 @@ fn disk_mode(file: &Path) -> String {
     if executable { "100755" } else { "100644" }.to_string()
 }
 
+/// Discard all : l'index et l'arbre de travail reviennent à `HEAD`, les fichiers non suivis sont supprimés,
+/// les fichiers ignorés sont gardés (`git clean` sans `-x`). Sans commit, il n'y a pas de `HEAD` : l'index est
+/// vidé puis les fichiers non suivis (ceux qui étaient indexés compris) sont supprimés. Aucun retour en arrière.
+pub fn discard_all(path: &Path) -> Result<WorkingTree, GitError> {
+    gix::open(path).map_err(|_| GitError::NotARepository)?;
+    if git(path, &["rev-parse", "--verify", "--quiet", "HEAD"], None).is_ok() {
+        git(path, &["reset", "--hard", "HEAD"], None)?;
+    } else {
+        let indexed = git(path, &["ls-files", "-z"], None)?;
+        let mut args = vec!["rm", "-r", "--cached", "--quiet", "--"];
+        args.extend(indexed.split('\0').filter(|f| !f.is_empty()));
+        if args.len() > 5 {
+            git(path, &args, None)?;
+        }
+    }
+    git(path, &["clean", "-fd", "--quiet"], None)?;
+    done(path)
+}
+
 /// Discard this file : pour un fichier du groupe Unstaged (`staged` faux), un fichier suivi retrouve son
 /// contenu de l'index (la partie indexée est gardée), un fichier non suivi est supprimé du disque. Pour un
 /// fichier du groupe Staged (`staged` vrai), l'index et l'arbre de travail reviennent à `HEAD` : un fichier

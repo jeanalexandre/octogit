@@ -6,7 +6,7 @@
   import ChevronLeft from "@lucide/svelte/icons/chevron-left";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import Merge from "@lucide/svelte/icons/merge";
-  import { untrack } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import Trash2 from "@lucide/svelte/icons/trash-2";
   import type {
     ConflictContentView,
@@ -21,6 +21,7 @@
     parseBlocks,
     remainingRanks,
     restoreEndings,
+    sideStarts,
     takeAll,
     takeBlock,
     type Side,
@@ -68,6 +69,8 @@
   let current = $state(0);
   let lastRank = $state(1);
   let box: HTMLTextAreaElement | undefined = $state();
+  let oursEl: HTMLElement | undefined = $state();
+  let theirsEl: HTMLElement | undefined = $state();
 
   const blocks = $derived(parseBlocks(text));
   const markers = $derived(hasMarkers(text));
@@ -87,26 +90,77 @@
     return lines.map((line, i) => ({ line, lit: lit.has(i) }));
   }
 
-  function show(i: number) {
+  /** Lignes de contexte au-dessus d'un bloc aligné. */
+  const CONTEXT = 3;
+  /** Défilement que chaque zone a reçu du code (et dont l'événement `scroll` doit être ignoré). */
+  const echo = new WeakMap<HTMLElement, number>();
+  const zones = () => [oursEl, theirsEl, box].filter((z): z is HTMLElement => z !== undefined);
+
+  function setTop(zone: HTMLElement, top: number) {
+    if (zone.scrollTop === top) return;
+    zone.scrollTop = top;
+    echo.set(zone, zone.scrollTop);
+  }
+
+  /** Une zone défile (molette, barre, clavier) : les deux autres la suivent, sans rebond. */
+  function follow(zone: HTMLElement) {
+    if (echo.get(zone) === zone.scrollTop) {
+      echo.delete(zone);
+      return;
+    }
+    echo.delete(zone);
+    for (const other of zones()) if (other !== zone) setTop(other, zone.scrollTop);
+  }
+
+  /** Aligne Ours, Theirs et Result sur le bloc `i` : 3 lignes de contexte au-dessus (ligne 1 au plus haut). */
+  function align(i: number, caret = false) {
     const block = parseBlocks(text)[i];
     if (!block || !box) return;
-    const lines = text.split("\n");
-    const offset = lines.slice(0, block.start).reduce((n, l) => n + l.length + 1, 0);
-    box.setSelectionRange(offset, offset);
-    box.scrollTop = block.start * 18;
+    const height = parseFloat(getComputedStyle(box).lineHeight);
+    if (!Number.isFinite(height)) return;
+    const top = (line: number | null | undefined) => Math.max(0, (line ?? 0) - CONTEXT) * height;
+    const origin = pending[i] ?? i;
+    if (caret) {
+      const offset = text
+        .split("\n")
+        .slice(0, block.start)
+        .reduce((n, l) => n + l.length + 1, 0);
+      box.setSelectionRange(offset, offset);
+    }
+    setTop(box, top(block.start));
+    if (oursEl) setTop(oursEl, top(starts("ours")[origin] ?? block.start));
+    if (theirsEl) setTop(theirsEl, top(starts("theirs")[origin] ?? block.start));
   }
+
+  function starts(side: "ours" | "theirs") {
+    return sideStarts(content[side].replace(/\r\n/g, "\n"), original, side);
+  }
+
+  onMount(() => {
+    if (blocks.length > 0) align(0);
+  });
 
   function go(delta: number) {
     if (blocks.length === 0) return;
     current = (index + delta + blocks.length) % blocks.length;
-    show(current);
+    align(current, true);
   }
+
+  /** Édité au clavier depuis le dernier Take this block (ou l'ouverture) : le Take suivant ne défile pas. */
+  let typed = false;
 
   function take(side: Side) {
     if (blocks.length === 0) return;
     lastRank = rank;
-    text = takeBlock(text, index, side);
-    pending = pending.filter((_, k) => k !== index);
+    const taken = index;
+    text = takeBlock(text, taken, side);
+    pending = pending.filter((_, k) => k !== taken);
+    const left = pending.length;
+    // Premier bloc encore en conflit sous le bloc pris, sinon le premier du fichier.
+    current = taken < left ? taken : 0;
+    const still = typed;
+    typed = false;
+    if (left > 0 && !still) tick().then(() => align(current));
   }
 
   function takeEvery(side: "ours" | "theirs") {
@@ -116,6 +170,7 @@
   }
 
   function edited() {
+    typed = true;
     const count = parseBlocks(text).length;
     if (pending.length > count) {
       const kept = remainingRanks(text, original, pending);
@@ -206,13 +261,20 @@
     <div class="sides">
       <section class="side" aria-label="Ours" data-lane={lane(oursLane)}>
         <h3>Ours · <span class="ref">{ours.name} · {ours.sha}</span></h3>
-        <pre>{#each rows("ours") as row, i (i)}<span class="ln" class:hl={row.lit}>{row.line}</span
+        <pre
+          bind:this={oursEl}
+          onscroll={() => oursEl && follow(oursEl)}>{#each rows("ours") as row, i (i)}<span
+              class="ln"
+              class:hl={row.lit}>{row.line}</span
             >{/each}</pre>
       </section>
       <section class="side" aria-label="Theirs" data-lane={lane(theirsLane)}>
         <h3>Theirs · <span class="ref">{theirs.name} · {theirs.sha}</span></h3>
-        <pre>{#each rows("theirs") as row, i (i)}<span class="ln" class:hl={row.lit}
-              >{row.line}</span
+        <pre
+          bind:this={theirsEl}
+          onscroll={() => theirsEl && follow(theirsEl)}>{#each rows("theirs") as row, i (i)}<span
+              class="ln"
+              class:hl={row.lit}>{row.line}</span
             >{/each}</pre>
       </section>
     </div>
@@ -230,6 +292,7 @@
         spellcheck="false"
         bind:this={box}
         bind:value={text}
+        onscroll={() => box && follow(box)}
         oninput={edited}></textarea>
     </div>
 
@@ -249,6 +312,8 @@
 
 <style>
   .pane {
+    /* Hauteur de ligne commune à Ours, Theirs et Result : l'alignement des blocs la lit ici. */
+    --line: 18px;
     display: flex;
     flex-direction: column;
     gap: 10px;
@@ -302,7 +367,7 @@
 
   .ln {
     display: block;
-    min-height: 18px;
+    min-height: var(--line);
     padding: 0 4px;
     border-left: 2px solid transparent;
     white-space: pre;
@@ -424,7 +489,7 @@
     margin: 0;
     padding: 6px 10px;
     overflow: auto;
-    line-height: 18px;
+    line-height: var(--line);
   }
 
   .result {
@@ -448,7 +513,9 @@
     border-radius: 7px;
     background: var(--surface);
     color: var(--ink);
-    line-height: 18px;
+    line-height: var(--line);
+    white-space: pre;
+    overflow: auto;
     resize: none;
   }
 

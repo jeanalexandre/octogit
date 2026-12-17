@@ -1,5 +1,6 @@
-import { fireEvent, render, screen } from "@testing-library/svelte";
-import { describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
+import { tick } from "svelte";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import ConflictPane from "./ConflictPane.svelte";
 
 const result = [
@@ -260,6 +261,250 @@ describe("resoudre-les-conflits CA-5 : Mark as resolved sends Result", () => {
     await fireEvent.click(screen.getByRole("button", { name: "Mark as resolved" }));
 
     expect(onresolve).toHaveBeenCalledWith("head\na\r\ntail\r\nend");
+  });
+});
+
+/** Fichier de blocs d'une ligne par côté ; `gaps[k]` lignes communes avant le bloc k, puis 20 lignes. */
+function doc(gaps: number[]) {
+  const r: string[] = [];
+  const o: string[] = [];
+  const t: string[] = [];
+  let n = 0;
+  const filler = (count: number) => {
+    for (let i = 0; i < count; i++, n++) {
+      r.push(`f${n}`);
+      o.push(`f${n}`);
+      t.push(`f${n}`);
+    }
+  };
+  gaps.forEach((gap, k) => {
+    filler(gap);
+    r.push("<<<<<<< HEAD", `o${k}`, "=======", `t${k}`, ">>>>>>> develop");
+    o.push(`o${k}`);
+    t.push(`t${k}`);
+  });
+  filler(20);
+  const join = (lines: string[]) => lines.join("\n") + "\n";
+  return { mergeable: true, ours: join(o), theirs: join(t), result: join(r) };
+}
+
+const LINE = 20;
+
+/** jsdom ne fait aucune mise en page : la hauteur de ligne vient d'un `getComputedStyle` simulé. */
+function lineHeight(px: number) {
+  const real = window.getComputedStyle.bind(window);
+  return vi.spyOn(window, "getComputedStyle").mockImplementation((el, pseudo) => {
+    const style = real(el, pseudo);
+    return new Proxy(style, {
+      get: (target, key) => {
+        if (key === "lineHeight") return `${px}px`;
+        const value = Reflect.get(target, key, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+  });
+}
+
+const zones = () => [
+  screen.getByRole("region", { name: "Ours" }).querySelector("pre") as HTMLElement,
+  screen.getByRole("region", { name: "Theirs" }).querySelector("pre") as HTMLElement,
+  resultBox(),
+];
+/** Première ligne visible (depuis 1) de chaque zone. */
+const firstLines = () => zones().map((z) => z.scrollTop / LINE + 1);
+const click = async (name: string) => {
+  await fireEvent.click(screen.getByRole("button", { name }));
+  await tick();
+};
+const scrollAll = async (top: number) => {
+  for (const zone of zones()) zone.scrollTop = top;
+  await fireEvent.scroll(resultBox());
+};
+const type = async () => {
+  await fireEvent.input(resultBox(), { target: { value: resultBox().value } });
+};
+
+describe("resoudre-les-conflits CA-24 : ouverture sur le premier bloc, défilement lié", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("opens each zone 3 lines above the first block (line 120 gives line 117)", () => {
+    lineHeight(LINE);
+    open({ content: doc([119]) });
+
+    expect(firstLines()).toEqual([117, 117, 117]);
+    expect(screen.getByText("Conflict 1 / 1")).toBeTruthy();
+  });
+
+  it("starts at line 1 when the block starts before line 4, line 2 when it starts on line 5", () => {
+    lineHeight(LINE);
+    open({ content: doc([2]) });
+    expect(firstLines()).toEqual([1, 1, 1]);
+    cleanup();
+    open({ content: doc([4]) });
+    expect(firstLines()).toEqual([2, 2, 2]);
+  });
+
+  it("scrolling a zone scrolls the two others by the same height, without bounce", async () => {
+    lineHeight(LINE);
+    open({ content: doc([30]) });
+    const [oursZone, theirsZone, box] = zones();
+
+    oursZone.scrollTop = 400;
+    await fireEvent.scroll(oursZone);
+    expect([theirsZone.scrollTop, box.scrollTop]).toEqual([400, 400]);
+    await fireEvent.scroll(theirsZone);
+    await fireEvent.scroll(box);
+    expect(zones().map((z) => z.scrollTop)).toEqual([400, 400, 400]);
+    box.scrollTop = 80;
+    await fireEvent.scroll(box);
+    expect([oursZone.scrollTop, theirsZone.scrollTop]).toEqual([80, 80]);
+  });
+});
+
+describe("resoudre-les-conflits CA-2 : flèches alignées", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("each arrow aligns the three zones on the block, each at its own line", async () => {
+    lineHeight(LINE);
+    open({ content: doc([10, 10, 10]) });
+    expect(firstLines()).toEqual([8, 8, 8]);
+
+    await click("Next conflict");
+    // Result : bloc 2 à la ligne 25 (depuis 0) ; Ours et Theirs : ligne 21.
+    expect(firstLines()).toEqual([19, 19, 23]);
+    await click("Previous conflict");
+    expect(firstLines()).toEqual([8, 8, 8]);
+  });
+
+  it("aligns Result too after it was edited at the keyboard", async () => {
+    lineHeight(LINE);
+    open({ content: doc([10, 10]) });
+    await fireEvent.input(resultBox(), { target: { value: `x\n${resultBox().value}` } });
+    await scrollAll(60);
+
+    await click("Next conflict");
+
+    // Result décalé d'une ligne par la saisie : bloc 2 à la ligne 26 ; Ours et Theirs : ligne 21.
+    expect(firstLines()).toEqual([19, 19, 24]);
+  });
+});
+
+describe("resoudre-les-conflits CA-25 : Take this block saute au prochain bloc", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("jumps to the next block below, in the three zones", async () => {
+    lineHeight(LINE);
+    open({ content: doc([10, 10, 10]) });
+
+    await click("Take ours");
+
+    expect(screen.getByText("Conflict 2 / 3")).toBeTruthy();
+    // Bloc 2 : Result ligne 10 + 1 + 10 = 21 ; Ours et Theirs ligne 21.
+    expect(firstLines()).toEqual([19, 19, 19]);
+  });
+
+  it("goes back to the first block left above when none is left below", async () => {
+    lineHeight(LINE);
+    open({ content: doc([10, 10, 10]) });
+
+    await click("Next conflict");
+    await click("Take ours");
+    expect(screen.getByText("Conflict 3 / 3")).toBeTruthy();
+    await click("Take theirs");
+
+    expect(screen.getByText("Conflict 1 / 3")).toBeTruthy();
+    expect(firstLines()).toEqual([8, 8, 8]);
+  });
+
+  it("does not move when Result was edited at the keyboard, but shows the next rank", async () => {
+    lineHeight(LINE);
+    open({ content: doc([10, 10, 10]) });
+    await type();
+    await scrollAll(60);
+
+    await click("Take ours");
+
+    expect(firstLines()).toEqual([4, 4, 4]);
+    expect(screen.getByText("Conflict 2 / 3")).toBeTruthy();
+  });
+
+  it("follows the 4 blocks scenario of the spec", async () => {
+    lineHeight(LINE);
+    open({ content: doc([10, 10, 10, 10]) });
+    await type();
+    await scrollAll(60);
+    const still = [4, 4, 4];
+
+    await click("Take ours");
+    expect(firstLines()).toEqual(still);
+    expect(screen.getByText("Conflict 2 / 4")).toBeTruthy();
+
+    await click("Take ours");
+    expect(screen.getByText("Conflict 3 / 4")).toBeTruthy();
+    // Bloc 3 : Result 10 + 1 + 10 + 1 + 10 = 32 ; Ours et Theirs : 32.
+    expect(firstLines()).toEqual([30, 30, 30]);
+
+    await type();
+    await scrollAll(60);
+    await click("Take ours");
+    expect(firstLines()).toEqual(still);
+    expect(screen.getByText("Conflict 4 / 4")).toBeTruthy();
+  });
+
+  it("the Take that follows a Take without typing aligns again", async () => {
+    lineHeight(LINE);
+    open({ content: doc([10, 10, 10]) });
+    await type();
+    await click("Take ours");
+    await scrollAll(60);
+
+    await click("Take ours");
+
+    expect(screen.getByText("Conflict 3 / 3")).toBeTruthy();
+    expect(firstLines()).toEqual([30, 30, 30]);
+  });
+});
+
+describe("resoudre-les-conflits CA-26 : aucun défilement", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("does not move after the Take that leaves no block", async () => {
+    lineHeight(LINE);
+    open({ content: doc([10]) });
+    await scrollAll(60);
+
+    await click("Take both");
+
+    expect(firstLines()).toEqual([4, 4, 4]);
+  });
+
+  it("does not move after Take all ours or Take all theirs", async () => {
+    lineHeight(LINE);
+    open({ content: doc([10, 10]) });
+    await scrollAll(60);
+    await click("Take all ours");
+    expect(firstLines()).toEqual([4, 4, 4]);
+    cleanup();
+
+    open({ content: doc([10, 10]) });
+    await scrollAll(60);
+    await click("Take all theirs");
+    expect(firstLines()).toEqual([4, 4, 4]);
+  });
+
+  it("aligns nothing for a file that is not mergeable", async () => {
+    lineHeight(LINE);
+    const onkeep = vi.fn();
+    open({
+      content: { mergeable: false, ours: "", theirs: "", result: "" },
+      kind: "deletedOnOneSide",
+      onkeep,
+    });
+    for (const name of ["Keep ours", "Keep theirs", "Delete"]) await click(name);
+
+    expect(onkeep).toHaveBeenCalledTimes(3);
+    expect(document.querySelector("pre")).toBeNull();
+    expect(document.querySelector("textarea")).toBeNull();
   });
 });
 

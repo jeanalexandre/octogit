@@ -169,6 +169,45 @@ describe("resoudre-les-conflits CA-5 : Mark as resolved", () => {
     await waitFor(() => expect(loadFile).toHaveBeenLastCalledWith("b.txt"));
   });
 
+  it("opens the next conflicted file aligned on its first block (CA-24)", async () => {
+    const real = window.getComputedStyle.bind(window);
+    vi.spyOn(window, "getComputedStyle").mockImplementation((el, pseudo) => {
+      const style = real(el, pseudo);
+      return new Proxy(style, {
+        get: (target, key) => {
+          if (key === "lineHeight") return "20px";
+          const value = Reflect.get(target, key, target);
+          return typeof value === "function" ? value.bind(target) : value;
+        },
+      });
+    });
+    const filler = Array.from({ length: 119 }, (_, i) => `f${i}`);
+    const longFile = (name: string): ConflictContentView =>
+      name === "a.txt"
+        ? content(name)
+        : {
+            mergeable: true,
+            ours: [...filler, "o"].join("\n") + "\n",
+            theirs: [...filler, "t"].join("\n") + "\n",
+            result:
+              [...filler, "<<<<<<< HEAD", "o", "=======", "t", ">>>>>>> develop"].join("\n") + "\n",
+          };
+    const loadFile = vi.fn(async (file: string) => longFile(file));
+    open(undefined, [], undefined, { loadFile });
+    await screen.findByRole("textbox", { name: "Result" });
+    await fireEvent.click(screen.getByRole("button", { name: "Take all ours" }));
+
+    await fireEvent.click(screen.getByRole("button", { name: "Mark as resolved" }));
+
+    await waitFor(() => expect(loadFile).toHaveBeenLastCalledWith("b.txt"));
+    await waitFor(() =>
+      expect(
+        (screen.getByRole("textbox", { name: "Result" }) as HTMLTextAreaElement).scrollTop,
+      ).toBe(116 * 20),
+    );
+    vi.restoreAllMocks();
+  });
+
   it("shows the all-resolved count when nothing is left in conflict", async () => {
     open(list(["a.txt"], [], ["c.txt"]), [], list([], ["a.txt"], ["c.txt"]));
     await screen.findByRole("textbox", { name: "Result" });

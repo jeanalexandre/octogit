@@ -106,6 +106,31 @@ export function conflictLines(
 }
 
 /**
+ * Ligne (rang depuis 0) où commence, dans Ours ou Theirs, chaque bloc d'origine de `result` (même mise en
+ * correspondance que `conflictLines`). Un bloc sans ligne de ce côté se place là où il s'insérerait ; un bloc
+ * introuvable donne `null`. Les deux textes sont en `\n`.
+ */
+export function sideStarts(
+  side: string,
+  result: string,
+  which: "ours" | "theirs",
+): (number | null)[] {
+  const lines = side.split("\n");
+  let cursor = 0;
+  return parseBlocks(result).map((block) => {
+    const wanted = block[which];
+    if (wanted.length === 0) return cursor;
+    for (let at = cursor; at + wanted.length <= lines.length; at++) {
+      if (wanted.every((line, k) => lines[at + k] === line)) {
+        cursor = at + wanted.length;
+        return at;
+      }
+    }
+    return null;
+  });
+}
+
+/**
  * Après une édition à la main : rangs d'origine des blocs encore présents dans `text`. Chaque bloc restant est associé,
  * dans l'ordre, au bloc d'origine à faire (`pending`) qui a les mêmes lignes Ours et Theirs ; à défaut, au suivant.
  * `original` et `text` sont en `\n`.

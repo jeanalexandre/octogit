@@ -66,8 +66,11 @@
 - [ ] Verdict du reviewer : **validé**
 
 ## Journal
-- Référence : `<commit>`   <!-- Noté par /story avant le premier passage. En parallèle, sans objet : l'agent calcule git merge-base dans le worktree. -->
+- Référence : `9f12e9b`   <!-- Noté par /story avant le premier passage. En parallèle, sans objet : l'agent calcule git merge-base dans le worktree. -->
 
 <!-- Rempli par l'agent story-runner : une ligne par passage dev ou reviewer. -->
 | # | Agent | Résultat | Verdict |
 |---|---|---|---|
+| 1 | dev | terminé : alignement 3 lignes, défilement lié, saut après Take, fixture `conflict-merge-long.sh`, `sideStarts`, README ; vérifications vertes | — |
+| 2 | reviewer | revue 1 (`stories/S-105-revue-1.md`) : aucun bloquant ni mineur | validé |
+| 3 | run de fin | `pnpm e2e` complet vert ; `pnpm audit:deps` non lancé (aucun fichier de verrouillage changé) | — |

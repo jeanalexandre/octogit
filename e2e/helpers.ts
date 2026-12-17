@@ -79,6 +79,7 @@ export class Workspace {
       | "layout"
       | "conflict"
       | "conflict-merge"
+      | "conflict-merge-long"
       | "conflict-stash"
       | "conflict-rebase"
       | "conflict-pick"

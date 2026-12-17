@@ -139,6 +139,82 @@ for (const size of sizes) {
     expect(status).toContain("UU notes.txt");
   });
 
+  test(`resoudre-les-conflits CA-2, CA-24, CA-25, CA-26 : Ours, Theirs et Result s'alignent sur le bloc, 3 lignes au-dessus, et défilent ensemble (${size.width}x${size.height})`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(size);
+    const repo = ws.repo("conflict-merge-long");
+    ws.attachWork(repo, FIXTURE_IDENTITY);
+    ws.rememberRecent([repo]);
+    await page.goto(ws.urlWithFetchInterval(3_600_000));
+    await expect(graphRow(page, "Develop long")).toBeVisible();
+    await section(page, 0).getByRole("button", { name: "develop" }).click({ button: "right" });
+    await page
+      .getByRole("menuitem", { name: "Merge develop into feature/profiles", exact: true })
+      .click();
+    await expect(resolver(page)).toBeVisible();
+
+    /** Première ligne visible (depuis 1) d'Ours, de Theirs puis de Result, d'après le décalage et la hauteur de ligne. */
+    const firstLines = () =>
+      resolver(page).evaluate((root) => {
+        const zones = [
+          root.querySelector('[aria-label="Ours"] pre'),
+          root.querySelector('[aria-label="Theirs"] pre'),
+          root.querySelector('textarea[aria-label="Result"]'),
+        ] as HTMLElement[];
+        return zones.map(
+          (z) => Math.round(z.scrollTop / parseFloat(getComputedStyle(z).lineHeight)) + 1,
+        );
+      });
+
+    // Blocs aux lignes 40, 90 et 120 d'Ours et de Theirs ; Result porte 4 lignes de marqueurs de plus par bloc.
+    await expect(resolver(page).getByText("Conflict 1 / 3")).toBeVisible();
+    await expect.poll(firstLines).toEqual([37, 37, 37]);
+
+    await resolver(page).getByRole("region", { name: "Ours" }).locator("pre").hover();
+    await page.mouse.wheel(0, 300);
+    await expect.poll(async () => (await firstLines())[0]).toBeGreaterThan(37);
+    await expect.poll(async () => new Set(await firstLines()).size).toBe(1);
+
+    await button(page, "Next conflict").click();
+    await expect(resolver(page).getByText("Conflict 2 / 3")).toBeVisible();
+    await expect.poll(firstLines).toEqual([87, 87, 91]);
+
+    await button(page, "Take ours").click();
+    await expect(resolver(page).getByText("Conflict 3 / 3")).toBeVisible();
+    await expect.poll(firstLines).toEqual([117, 117, 121]);
+
+    // Result édité au clavier : le Take suivant ne bouge rien, il passe au bloc 1.
+    await resultBox(page).evaluate((el: HTMLTextAreaElement) => {
+      // En fin de la ligne qui précède le bloc 3, visible : la saisie ne fait pas défiler.
+      const at = el.value.lastIndexOf("<<<<<<<") - 1;
+      el.focus();
+      el.setSelectionRange(at, at);
+    });
+    await page.keyboard.type("x");
+    // Le navigateur peut ramener le curseur dans la vue : attendre que les trois zones se soient recalées.
+    let previous = "";
+    await expect
+      .poll(async () => {
+        const now = JSON.stringify(await firstLines());
+        const settled = now === previous;
+        previous = now;
+        return settled;
+      })
+      .toBe(true);
+    const still = await firstLines();
+    await button(page, "Take theirs").click();
+    await expect(resolver(page).getByText("Conflict 1 / 3")).toBeVisible();
+    expect(await firstLines()).toEqual(still);
+
+    // Le dernier Take (sans édition entre les deux), puis Take all : aucun saut.
+    await button(page, "Take ours").click();
+    await expect(button(page, "Take ours")).toBeDisabled();
+    const last = await firstLines();
+    await button(page, "Take all ours").click();
+    expect(await firstLines()).toEqual(last);
+  });
+
   test(`resoudre-les-conflits CA-3, CA-5 : Take all, Result éditable au clavier, tout résolu (${size.width}x${size.height})`, async ({
     page,
   }) => {

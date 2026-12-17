@@ -897,5 +897,56 @@ fatal: the remote end hung up unexpectedly</div></div>
     </div>
   </div>
 </div>
+
+<h2>12 · Update of 08/12/2026 — Discard all and Discard this file</h2>
+<p class="note">A small red icon-only trash button (no text) sits in the WorkingChanges header, away from Commit; tooltip and accessible name « Discard all changes ». Right-click on any file, staged or not: « Discard this file ». Both open DiscardDialog, Cancel is the default focus, no Undo. Both are dimmed during an operation (reason in a tooltip). No success Toast.</p>
+<div class="row">
+  <div class="state">
+    <div class="label">WorkingChanges header + right-click on a file</div>
+    <div class="card panel" style="width:360px">
+      <div style="display:flex;justify-content:space-between;align-items:center"><b>Working changes</b><span class="btn" style="padding:2px 6px;border:2px solid #333;background:#ddd" aria-label="Discard all changes" title="Discard all changes">🗑</span></div>
+      <div class="muted small">Unstaged · 3</div>
+      <div>✎ profile/inject.rs</div>
+      <div>? lib/ProfileBadge.svelte</div>
+      <div>✎ git/command.rs</div>
+      <div class="muted small">Staged · 2</div>
+      <div>✎ git/command.rs</div>
+      <div>＋ lib/Toast.svelte</div>
+      <div class="card" style="margin-top:6px;width:200px"><div><b>Discard this file</b></div></div>
+    </div>
+  </div>
+  <div class="state">
+    <div class="label">DiscardDialog — all</div>
+    <div class="card panel">
+      <h3>Discard all changes?</h3>
+      <div class="warn small">2 staged, 1 unstaged and 1 untracked files will be lost. Untracked files will be deleted. This cannot be undone.</div>
+      <div style="text-align:right"><span class="btn">Cancel</span> <span class="btn primary">Discard all</span></div>
+    </div>
+  </div>
+  <div class="state">
+    <div class="label">DiscardDialog — staged file</div>
+    <div class="card panel">
+      <h3>Discard git/command.rs?</h3>
+      <div class="warn small">Staged and unstaged changes will be lost. This cannot be undone.</div>
+      <div style="text-align:right"><span class="btn">Cancel</span> <span class="btn primary">Discard</span></div>
+    </div>
+  </div>
+  <div class="state">
+    <div class="label">DiscardDialog — untracked file</div>
+    <div class="card panel">
+      <h3>Discard ProfileBadge.svelte?</h3>
+      <div class="warn small">ProfileBadge.svelte will be deleted. This cannot be undone.</div>
+      <div style="text-align:right"><span class="btn">Cancel</span> <span class="btn primary">Discard</span></div>
+    </div>
+  </div>
+  <div class="state">
+    <div class="label">During an operation</div>
+    <div class="card panel" style="width:360px">
+      <div style="display:flex;justify-content:space-between;align-items:center"><b>Working changes</b><span class="btn disabled" style="padding:2px 6px">🗑</span></div>
+      <span class="tip flow">Operation in progress.</span>
+      <div class="muted small">« Discard this file » is dimmed the same way in the menu.</div>
+    </div>
+  </div>
+</div>
 </body>
 </html>

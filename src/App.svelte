@@ -7,6 +7,7 @@
     type CloneError,
     type CloneProgress,
     type Column,
+    type ChangeStatusView,
     type FileChangeView,
     type ConflictListView,
     type OperationStateView,
@@ -389,16 +390,17 @@
     if (openPath === path) workingTree = result.data;
   }
 
-  /** Confirmation de Discard changes d'un fichier non indexé ou non suivi, avec le dépôt concerné. */
+  /** Confirmation de Discard this file d'un fichier de Unstaged ou de Staged, avec le dépôt concerné. */
   let discardDialog: {
     path: string;
     file: string;
-    untracked: boolean;
+    group: "unstaged" | "staged";
+    status: ChangeStatusView;
     busy: boolean;
   } | null = $state(null);
 
-  /** Menu d'un fichier non indexé ou non suivi de `WorkingChanges` : « Discard changes ». */
-  function openFileMenu(file: FileChangeView, event: MouseEvent) {
+  /** Menu d'un fichier de `WorkingChanges` (Unstaged ou Staged) : « Discard this file ». */
+  function openFileMenu(group: "unstaged" | "staged", file: FileChangeView, event: MouseEvent) {
     event.preventDefault();
     if (screen?.screen !== "history") return;
     let { clientX: x, clientY: y } = event;
@@ -408,14 +410,14 @@
       x = box.left;
       y = box.bottom;
     }
-    refMenu = { name: file.path, kind: "file", untracked: file.status === "untracked", x, y };
+    refMenu = { name: file.path, kind: "file", group, status: file.status, x, y };
   }
 
   async function discardFile() {
     const asked = discardDialog;
     if (asked === null || asked.busy) return;
     discardDialog = { ...asked, busy: true };
-    const result = await commands.discardFile(asked.path, asked.file);
+    const result = await commands.discardFile(asked.path, asked.file, asked.group === "staged");
     // Succès ou refus, le dialogue se ferme ; un refus de Git est un `Toast` d'erreur.
     discardDialog = null;
     if (result.status === "ok") {
@@ -2722,7 +2724,8 @@
 {#if discardDialog && discardDialog.path === openPath}
   <DiscardDialog
     file={discardDialog.file}
-    untracked={discardDialog.untracked}
+    group={discardDialog.group}
+    status={discardDialog.status}
     busy={discardDialog.busy}
     ondiscard={discardFile}
     oncancel={() => (discardDialog = null)}
@@ -2799,8 +2802,8 @@
       : null}
     ontagdeleteconfirm={confirmDeleteTag}
     ontagdeletecancel={() => (tagDeleteConfirm = null)}
-    ondiscard={(file, untracked) => {
-      if (openPath !== null) discardDialog = { path: openPath, file, untracked, busy: false };
+    ondiscard={(file, group, status) => {
+      if (openPath !== null) discardDialog = { path: openPath, file, group, status, busy: false };
     }}
     onclose={() => (refMenu = null)}
     onreset={() => resolveCheckout("reset")}

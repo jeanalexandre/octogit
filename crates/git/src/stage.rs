@@ -1,4 +1,4 @@
-//! Indexation fine (fichier, bloc, lignes) et Discard changes : écritures par le binaire `git`, sans
+//! Indexation fine (fichier, bloc, lignes) et Discard this file :écritures par le binaire `git`, sans
 //! écrire dans `~/.gitconfig`. Les lignes se désignent par leur rang dans le diff de `read_working_diff`.
 
 use std::io::Write;
@@ -189,6 +189,21 @@ fn move_lines(
     done(path)
 }
 
+/// Un fichier absent de `HEAD` : retiré de l'index, puis supprimé du disque (déjà absent : rien à faire).
+fn remove_added(path: &Path, file: &str) -> Result<(), GitError> {
+    git(
+        path,
+        &["rm", "--cached", "--quiet", "--ignore-unmatch", "--", file],
+        None,
+    )?;
+    match std::fs::remove_file(path.join(file)) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+            Err(GitError::Read(format!("cannot delete {file}: {e}")))
+        }
+        _ => Ok(()),
+    }
+}
+
 /// Mode d'un fichier de l'arbre de travail pour l'index : exécutable ou non.
 fn disk_mode(file: &Path) -> String {
     use std::os::unix::fs::PermissionsExt;
@@ -196,12 +211,46 @@ fn disk_mode(file: &Path) -> String {
     if executable { "100755" } else { "100644" }.to_string()
 }
 
-/// Discard changes : un fichier suivi retrouve son contenu de l'index (la partie indexée est gardée), un
-/// fichier non suivi est supprimé du disque. Aucun retour en arrière.
-pub fn discard_file(path: &Path, file: &str) -> Result<WorkingTree, GitError> {
+/// Discard this file : pour un fichier du groupe Unstaged (`staged` faux), un fichier suivi retrouve son
+/// contenu de l'index (la partie indexée est gardée), un fichier non suivi est supprimé du disque. Pour un
+/// fichier du groupe Staged (`staged` vrai), l'index et l'arbre de travail reviennent à `HEAD` : un fichier
+/// ajouté est retiré de l'index et du disque, un renommage indexé est défait sur ses deux chemins. Aucun
+/// retour en arrière.
+pub fn discard_file(path: &Path, file: &str, staged: bool) -> Result<WorkingTree, GitError> {
     check_file(file)?;
     let repo = gix::open(path).map_err(|_| GitError::NotARepository)?;
-    if index_entry(&repo, file)?.is_some() {
+    if staged {
+        if let Some(old) = old_path_of(&staged_renames(path)?, file) {
+            remove_added(path, file)?;
+            git(
+                path,
+                &[
+                    "restore",
+                    "--source=HEAD",
+                    "--staged",
+                    "--worktree",
+                    "--",
+                    &old,
+                ],
+                None,
+            )?;
+        } else if head_content(&repo, file)?.is_some() {
+            git(
+                path,
+                &[
+                    "restore",
+                    "--source=HEAD",
+                    "--staged",
+                    "--worktree",
+                    "--",
+                    file,
+                ],
+                None,
+            )?;
+        } else {
+            remove_added(path, file)?;
+        }
+    } else if index_entry(&repo, file)?.is_some() {
         git(path, &["restore", "--worktree", "--", file], None)?;
     } else {
         git(path, &["clean", "--force", "--quiet", "--", file], None)?;

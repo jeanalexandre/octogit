@@ -102,9 +102,9 @@ pub fn move_lines(
     .map_err(|e| e.to_string())
 }
 
-/// Discard changes d'un fichier non indexé ou non suivi ; rend le nouvel état.
-pub fn discard_file(path: &Path, file: &str) -> Result<WorkingTreeView, String> {
-    octogit_git::discard_file(path, file)
+/// Discard this file d'un fichier de Unstaged (`staged` faux) ou de Staged (retour à `HEAD`) ; rend le nouvel état.
+pub fn discard_file(path: &Path, file: &str, staged: bool) -> Result<WorkingTreeView, String> {
+    octogit_git::discard_file(path, file, staged)
         .map(Into::into)
         .map_err(|e| e.to_string())
 }

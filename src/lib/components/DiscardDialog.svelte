@@ -1,23 +1,27 @@
 <script lang="ts">
   import Trash2 from "@lucide/svelte/icons/trash-2";
+  import type { ChangeStatusView } from "../bindings";
   import { restoreFocus } from "../restoreFocus";
   import X from "@lucide/svelte/icons/x";
 
   /**
-   * Confirmation de Discard changes : nomme le fichier ; un fichier non suivi sera supprimé du disque. Cancel (Échap)
-   * ne change rien. Le parent garde l'état et fait l'action.
+   * Confirmation de Discard this file : nomme le fichier et dit ce qui sera perdu (ou supprimé du disque). Cancel
+   * (Échap) ne change rien. Le parent garde l'état et fait l'action.
    */
   let {
     file,
-    untracked,
+    group,
+    status,
     busy = false,
     ondiscard,
     oncancel,
   }: {
     /** Chemin du fichier, dans le dépôt. */
     file: string;
-    /** Fichier non suivi : « <fichier> will be deleted. ». */
-    untracked: boolean;
+    /** Groupe de `WorkingChanges` où le fichier a été cliqué. */
+    group: "unstaged" | "staged";
+    /** Statut du fichier dans ce groupe : choisit la phrase. */
+    status: ChangeStatusView;
     /** L'abandon est en cours : le bouton n'est pas relançable. */
     busy?: boolean;
     ondiscard: () => void;
@@ -27,6 +31,18 @@
 
   let dialog: HTMLElement | undefined = $state();
   const name = $derived(file.split("/").pop() ?? file);
+  /** La phrase qui dit ce que Discard fait de ce fichier. */
+  const effect = $derived(
+    group === "unstaged"
+      ? status === "untracked"
+        ? `${name} will be deleted.`
+        : "Unstaged changes will be lost."
+      : status === "added"
+        ? `${name} will be deleted.`
+        : status === "renamed"
+          ? "The rename and its changes will be lost."
+          : "Staged and unstaged changes will be lost.",
+  );
 
   function focusOnMount(node: HTMLElement) {
     node.focus();
@@ -64,12 +80,8 @@
     aria-modal="true"
     aria-labelledby="discard-title"
   >
-    <h2 id="discard-title">Discard changes to {name}?</h2>
-    {#if untracked}
-      <p>{name} will be deleted.</p>
-    {:else}
-      <p>The unstaged changes of {file} will be lost.</p>
-    {/if}
+    <h2 id="discard-title">Discard {name}?</h2>
+    <p>{effect}</p>
     <p class="muted">This cannot be undone.</p>
     <div class="choices">
       <button type="button" use:focusOnMount onclick={oncancel}>

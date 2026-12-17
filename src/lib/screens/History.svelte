@@ -149,8 +149,12 @@
       files: FileChangeView[];
       start: number;
     }) => void;
-    /** Clic droit, touche menu ou Maj+F10 sur un fichier non indexé ou non suivi de `WorkingChanges`. */
-    onfilecontextmenu?: (file: FileChangeView, event: MouseEvent) => void;
+    /** Clic droit, touche menu ou Maj+F10 sur un fichier d'un groupe de `WorkingChanges`. */
+    onfilecontextmenu?: (
+      group: "unstaged" | "staged",
+      file: FileChangeView,
+      event: MouseEvent,
+    ) => void;
     /** Identifiants des commits du dépôt affiché dont le message complet (description comprise) contient la saisie, sans casse ; rejette si la lecture échoue. */
     searchMessages?: (query: string) => Promise<string[]>;
     /**

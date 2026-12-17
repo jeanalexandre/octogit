@@ -72,8 +72,19 @@ Un clic droit sur tout fichier de `WorkingChanges`, indexé ou non, propose la s
 - [ ] Verdict du reviewer : **validé**
 
 ## Journal
-- Référence : `<commit>`   <!-- Noté par /story avant le premier passage. En parallèle, sans objet : l'agent calcule git merge-base dans le worktree. -->
+- Référence : `0243ecd`   <!-- Noté par l'agent story-runner (non renseignée par /story) : HEAD avant le premier passage. -->
 
 <!-- Rempli par l'agent story-runner : une ligne par passage dev ou reviewer. -->
 | # | Agent | Résultat | Verdict |
 |---|---|---|---|
+| 1 | dev | terminé : tests, lint, lint:rs, format, build (tauri build relancé hors sandbox, dmg), 74 e2e liés verts ; écarts : fixture `fixtures/discard.sh` au lieu d'étendre `stage.sh`, paramètre `staged` à `discard_file` (permis par la fiche), signatures TS adaptées | — |
+| 1 | reviewer | validé avec 2 mineurs (README.md:85 saut de ligne perdu ; libellés « Discard changes » restants dans commentaires/fixture/README:132), voir `S-106-revue-1.md` | validé |
+
+| 2 | dev | terminé : 2 mineurs corrigés (README, libellés), qualité verte, 55 e2e liés verts | — |
+| 2 | reviewer | validé, mineurs levés ; coquille d'espace dans un commentaire `stage.rs:1`, voir `S-106-revue-2.md` | validé |
+| fin | story-runner | run de fin : `pnpm e2e` vert (sortie 0) ; `pnpm audit:deps` non lancé (aucun fichier de verrouillage changé depuis 0243ecd) | — |
+
+## Décisions de l'humain
+### Après la revue 1
+- Mineur 1 (README saut de ligne) : traiter (d'office).
+- Mineur 2 (libellés « Discard changes » restants, hors `ProfileSettings`) : traiter (d'office).

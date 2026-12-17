@@ -1,5 +1,5 @@
 #!/bin/sh
-# Dépôt pour l'indexation fine de DiffView et Discard changes. Usage : stage.sh <dossier>
+# Dépôt pour l'indexation fine de DiffView et Discard this file. Usage : stage.sh <dossier>
 # Fichiers de 20 lignes « l01 »… « l20 » (« s01 »… pour staged.txt, « b01 »… pour both.txt), commités avec logo.bin (binaire) :
 # - lines.txt : non indexé, lignes 2, 10 et 18 changées (trois blocs, « L02 changed », « L10 changed », « L18 changed ») ;
 # - staged.txt : indexé, lignes 3 et 15 changées (deux blocs, « S03 changed », « S15 changed »), arbre de travail identique à l'index ;

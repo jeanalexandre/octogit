@@ -134,10 +134,10 @@ export const commands = {
 	 */
 	moveLines: (path: string, file: string, lines: number[], stage: boolean) => typedError<WorkingTreeView_Serialize, string>(__TAURI_INVOKE("move_lines", { path, file, lines, stage })),
 	/**
-	 *  Discard changes : un fichier suivi non indexé retrouve l'index, un fichier non suivi est supprimé ;
-	 *  rend le nouvel état.
+	 *  Discard this file : un fichier non indexé retrouve l'index, un fichier non suivi est supprimé ; un fichier
+	 *  du groupe Staged (`staged`) revient à `HEAD` dans l'index et sur le disque ; rend le nouvel état.
 	 */
-	discardFile: (path: string, file: string) => typedError<WorkingTreeView_Serialize, string>(__TAURI_INVOKE("discard_file", { path, file })),
+	discardFile: (path: string, file: string, staged: boolean) => typedError<WorkingTreeView_Serialize, string>(__TAURI_INVOKE("discard_file", { path, file, staged })),
 	/**
 	 *  Commit des fichiers indexés (ou amend du dernier commit) avec l'identité du `.git/config` local ;
 	 *  rend l'arbre de travail et le dépôt relus. L'erreur est la sortie de Git.

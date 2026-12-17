@@ -602,12 +602,12 @@ pub fn move_lines(
     working_tree::move_lines(Path::new(&path), &file, &lines, stage)
 }
 
-/// Discard changes : un fichier suivi non indexé retrouve l'index, un fichier non suivi est supprimé ;
-/// rend le nouvel état.
+/// Discard this file : un fichier non indexé retrouve l'index, un fichier non suivi est supprimé ; un fichier
+/// du groupe Staged (`staged`) revient à `HEAD` dans l'index et sur le disque ; rend le nouvel état.
 #[tauri::command]
 #[specta::specta]
-pub fn discard_file(path: String, file: String) -> Result<WorkingTreeView, String> {
-    working_tree::discard_file(Path::new(&path), &file)
+pub fn discard_file(path: String, file: String, staged: bool) -> Result<WorkingTreeView, String> {
+    working_tree::discard_file(Path::new(&path), &file, staged)
 }
 
 /// Stash : modifications et fichiers non suivis dans un stash (nommé par `message` s'il est saisi) ;

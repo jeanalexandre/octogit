@@ -1,4 +1,4 @@
-//! Indexation fine et Discard changes (`specs/preparer-un-commit.md`, CA-6 à CA-9, CA-24 à CA-26).
+//! Indexation fine et Discard this file (`specs/preparer-un-commit.md`, CA-6 à CA-9, CA-24 à CA-26).
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -236,7 +236,7 @@ fn preparer_un_commit_ca_24_unstaging_every_line_of_a_new_file_removes_it_from_t
 #[test]
 fn preparer_un_commit_ca_25_discard_restores_a_tracked_file_and_keeps_its_staged_part() {
     let fx = Fixture::new();
-    let tree = discard_file(&fx.0, "both.txt").unwrap();
+    let tree = discard_file(&fx.0, "both.txt", false).unwrap();
     assert!(tree.unstaged.iter().all(|f| f.path != "both.txt"));
     assert!(tree.staged.iter().any(|f| f.path == "both.txt"));
     assert!(fx.git(&["diff", "--", "both.txt"]).is_empty());
@@ -251,13 +251,13 @@ fn preparer_un_commit_ca_25_discard_restores_a_tracked_file_and_keeps_its_staged
 #[test]
 fn preparer_un_commit_ca_26_discard_deletes_an_untracked_file_from_the_disk() {
     let fx = Fixture::new();
-    let tree = discard_file(&fx.0, "lib/ProfileBadge.svelte").unwrap();
+    let tree = discard_file(&fx.0, "lib/ProfileBadge.svelte", false).unwrap();
     assert!(!fx.0.join("lib/ProfileBadge.svelte").exists());
     assert!(tree
         .unstaged
         .iter()
         .all(|f| f.path != "lib/ProfileBadge.svelte"));
     // Un chemin qui sort du dépôt est refusé.
-    assert!(discard_file(&fx.0, "../outside.txt").is_err());
-    assert!(discard_file(&fx.0, "/etc/hosts").is_err());
+    assert!(discard_file(&fx.0, "../outside.txt", false).is_err());
+    assert!(discard_file(&fx.0, "/etc/hosts", false).is_err());
 }

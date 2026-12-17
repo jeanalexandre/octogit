@@ -1,28 +1,54 @@
 import { fireEvent, render, screen } from "@testing-library/svelte";
 import { describe, expect, it, vi } from "vitest";
+import type { ChangeStatusView } from "../bindings";
 import DiscardDialog from "./DiscardDialog.svelte";
 
-function open(untracked: boolean, file = "lib/ProfileBadge.svelte") {
+function open(group: "unstaged" | "staged", status: ChangeStatusView, file = "git/command.rs") {
   const ondiscard = vi.fn();
   const oncancel = vi.fn();
-  render(DiscardDialog, { file, untracked, ondiscard, oncancel });
+  render(DiscardDialog, { file, group, status, ondiscard, oncancel });
   return { ondiscard, oncancel };
 }
 
+function expectTexts(title: string, sentence: string) {
+  expect(screen.getByRole("heading", { name: title })).toBeInTheDocument();
+  expect(screen.getByText(sentence)).toBeInTheDocument();
+  expect(screen.getByText("This cannot be undone.")).toBeInTheDocument();
+}
+
 describe("DiscardDialog", () => {
+  it("preparer-un-commit CA-25: a tracked unstaged file says its unstaged changes will be lost", () => {
+    open("unstaged", "modified");
+    expectTexts("Discard command.rs?", "Unstaged changes will be lost.");
+  });
+
   it("preparer-un-commit CA-26: an untracked file says it will be deleted", () => {
-    open(true);
-    expect(screen.getByText("ProfileBadge.svelte will be deleted.")).toBeInTheDocument();
+    open("unstaged", "untracked", "lib/ProfileBadge.svelte");
+    expectTexts("Discard ProfileBadge.svelte?", "ProfileBadge.svelte will be deleted.");
   });
 
-  it("preparer-un-commit CA-25: a tracked file is named in the confirmation", () => {
-    open(false, "file.txt");
-    expect(screen.getByRole("dialog")).toHaveTextContent("file.txt");
-    expect(screen.queryByText(/will be deleted/)).toBeNull();
+  it("preparer-un-commit CA-39: a staged file says staged and unstaged changes will be lost", () => {
+    open("staged", "modified");
+    expectTexts("Discard command.rs?", "Staged and unstaged changes will be lost.");
   });
 
-  it("preparer-un-commit CA-25: Cancel and Escape change nothing, Discard confirms", async () => {
-    const { ondiscard, oncancel } = open(false, "file.txt");
+  it("preparer-un-commit CA-39: a file added to the index says it will be deleted", () => {
+    open("staged", "added", "lib/Toast.svelte");
+    expectTexts("Discard Toast.svelte?", "Toast.svelte will be deleted.");
+  });
+
+  it("preparer-un-commit CA-42: a staged rename says the rename and its changes will be lost", () => {
+    open("staged", "renamed", "src/b.ts");
+    expectTexts("Discard b.ts?", "The rename and its changes will be lost.");
+  });
+
+  it("preparer-un-commit CA-42: a staged deletion says staged and unstaged changes will be lost", () => {
+    open("staged", "deleted", "gone.txt");
+    expectTexts("Discard gone.txt?", "Staged and unstaged changes will be lost.");
+  });
+
+  it("preparer-un-commit CA-25: Cancel has the focus, Cancel and Escape change nothing, Discard confirms", async () => {
+    const { ondiscard, oncancel } = open("unstaged", "modified");
     expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus();
     await fireEvent.keyDown(window, { key: "Escape" });
     expect(oncancel).toHaveBeenCalledTimes(1);

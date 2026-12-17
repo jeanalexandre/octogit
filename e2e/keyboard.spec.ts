@@ -1238,7 +1238,7 @@ test("gerer-les-branches CA-24 : DiscardDialog s'ouvre au clavier depuis un fich
 
   await focusByKeyboard(page, file);
   await page.keyboard.press("Shift+F10");
-  await expect(page.getByRole("menuitem", { name: "Discard changes" })).toBeFocused();
+  await expect(page.getByRole("menuitem", { name: "Discard this file" })).toBeFocused();
   await expectRing(page);
   await page.keyboard.press("Enter");
   await expect(dialog(page)).toBeVisible();

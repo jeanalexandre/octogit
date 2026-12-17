@@ -36,15 +36,18 @@ describe("WorkingChanges, files", () => {
     expect(onopenfile).toHaveBeenLastCalledWith("staged", 0);
   });
 
-  it("preparer-un-commit CA-25 and CA-26: the context menu is offered on unstaged and untracked files only", async () => {
+  it("preparer-un-commit CA-25, CA-26 and CA-39: the context menu is offered on files of both groups, with their group", async () => {
     const { onfilecontextmenu } = open();
     await fireEvent.contextMenu(screen.getByRole("button", { name: /ProfileBadge\.svelte/ }));
     expect(onfilecontextmenu).toHaveBeenCalledTimes(1);
-    expect(onfilecontextmenu.mock.calls[0][0]).toEqual({
+    expect(onfilecontextmenu.mock.calls[0][0]).toBe("unstaged");
+    expect(onfilecontextmenu.mock.calls[0][1]).toEqual({
       path: "lib/ProfileBadge.svelte",
       status: "added",
     });
     await fireEvent.contextMenu(screen.getByRole("button", { name: /keep\.txt/ }));
-    expect(onfilecontextmenu).toHaveBeenCalledTimes(1);
+    expect(onfilecontextmenu).toHaveBeenCalledTimes(2);
+    expect(onfilecontextmenu.mock.calls[1][0]).toBe("staged");
+    expect(onfilecontextmenu.mock.calls[1][1]).toEqual({ path: "keep.txt", status: "modified" });
   });
 });

@@ -735,7 +735,7 @@ fn main() {
                         "move_lines" => octogit_app::commands::move_lines(
                             args.path, args.file, args.lines, args.stage,
                         ),
-                        _ => octogit_app::commands::discard_file(args.path, args.file),
+                        _ => octogit_app::commands::discard_file(args.path, args.file, args.staged),
                     };
                     match result {
                         Ok(view) => (serde_json::to_string(&view), 0),

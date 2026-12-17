@@ -23,7 +23,8 @@ describe("icônes des boutons à libellé", () => {
   it("choisir-l-apparence CA-15: DiscardDialog", () => {
     render(DiscardDialog, {
       file: "a.txt",
-      untracked: false,
+      group: "unstaged",
+      status: "modified",
       ondiscard: vi.fn(),
       oncancel: vi.fn(),
     });

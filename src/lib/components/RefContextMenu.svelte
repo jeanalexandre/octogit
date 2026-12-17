@@ -1,13 +1,20 @@
 <script module lang="ts">
-  import type { LocalCommitView } from "../bindings";
+  import type { ChangeStatusView, LocalCommitView } from "../bindings";
 
   /** Branche (locale ou `origin/…`) dont le menu est ouvert, avec l'endroit du clic droit (ou de la touche menu). */
   export type RefMenuTarget =
     | { name: string; kind: "branch" | "remote"; x: number; y: number }
     /** Clic droit sur un commit du graphe : `name` est son SHA abrégé, `commit` l'identifiant complet. */
     | { name: string; kind: "commit"; commit: string; x: number; y: number }
-    /** Clic droit sur un fichier non indexé ou non suivi de `WorkingChanges` : `name` est son chemin. */
-    | { name: string; kind: "file"; untracked: boolean; x: number; y: number }
+    /** Clic droit sur un fichier de `WorkingChanges` (Unstaged ou Staged) : `name` est son chemin. */
+    | {
+        name: string;
+        kind: "file";
+        group: "unstaged" | "staged";
+        status: ChangeStatusView;
+        x: number;
+        y: number;
+      }
     /** Clic droit sur un stash (`BranchSidebar`, graphe) : `name` est `stash@{n}`. */
     | { name: string; kind: "stash"; x: number; y: number }
     /** Clic droit sur un tag (graphe, `BranchSidebar`) : `name` est le nom du tag. */
@@ -171,8 +178,8 @@
     oncheckout: (name: string) => void;
     /** Entrée « Create branch here » d'un commit : l'identifiant complet du commit. */
     oncreatebranch?: (commit: string) => void;
-    /** Entrée « Discard changes » d'un fichier : son chemin, et s'il est non suivi (il sera supprimé). */
-    ondiscard?: (file: string, untracked: boolean) => void;
+    /** Entrée « Discard this file » d'un fichier : son chemin, son groupe et son statut dans ce groupe. */
+    ondiscard?: (file: string, group: "unstaged" | "staged", status: ChangeStatusView) => void;
     /** Entrées Apply, Pop et Drop d'un stash : son nom (`stash@{n}`). */
     onapplystash?: (name: string) => void;
     onpopstash?: (name: string) => void;
@@ -314,8 +321,10 @@
       ];
     }
     if (menu.kind === "file") {
-      const { untracked } = menu;
-      return [{ id: "discard", label: "Discard changes", run: () => ondiscard?.(name, untracked) }];
+      const { group, status } = menu;
+      return [
+        { id: "discard", label: "Discard this file", run: () => ondiscard?.(name, group, status) },
+      ];
     }
     const checkout: Entry = {
       id: "checkout",

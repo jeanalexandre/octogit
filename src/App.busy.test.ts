@@ -837,11 +837,11 @@ describe("App, préparer un commit : refus et erreurs en Toast d'erreur", () => 
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
-  it("preparer-un-commit CA-33 : un Discard changes refusé ferme le dialogue et émet un Toast d'erreur", async () => {
+  it("preparer-un-commit CA-33 : un Discard this file refusé ferme le dialogue et émet un Toast d'erreur", async () => {
     commandMock.defaults.discardFile = refused;
     render(App);
     await fireEvent.contextMenu(await screen.findByRole("button", { name: /a\.txt/ }));
-    await fireEvent.click(await screen.findByRole("menuitem", { name: "Discard changes" }));
+    await fireEvent.click(await screen.findByRole("menuitem", { name: "Discard this file" }));
     await fireEvent.click(await screen.findByRole("button", { name: "Discard" }));
     await waitFor(() => expect(toastState.items).toHaveLength(1));
     expectErrorToast();

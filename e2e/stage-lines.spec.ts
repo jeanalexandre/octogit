@@ -210,16 +210,21 @@ test("preparer-un-commit CA-24 : un fichier indexé s'ouvre en mode indexé, Uns
 
 async function discardMenu(page: Page, file: RegExp) {
   await fileRow(page, "Unstaged", file).click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Discard changes" }).click();
+  const items = page.getByRole("menuitem");
+  await expect(items).toHaveCount(1);
+  await items.filter({ hasText: "Discard this file" }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
 }
 
-test("preparer-un-commit CA-25 : Discard changes d'un fichier suivi nomme le fichier, annuler ne change rien, confirmer rend l'index", async ({
+test("preparer-un-commit CA-25 : Discard this file d'un fichier suivi nomme le fichier, annuler ne change rien, confirmer rend l'index", async ({
   page,
 }) => {
   const repo = await open(page, "stage");
   await discardMenu(page, /both\.txt/);
-  await expect(page.getByRole("dialog")).toContainText("both.txt");
+  const dialog = page.getByRole("dialog", { name: "Discard both.txt?" });
+  await expect(dialog).toContainText("Unstaged changes will be lost.");
+  await expect(dialog).toContainText("This cannot be undone.");
+  await expect(page.getByRole("button", { name: "Cancel" })).toBeFocused();
   await page.getByRole("button", { name: "Cancel" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(changes(repo, "both.txt", false)).toEqual(["-b18", "+B18 edited"]);
@@ -235,13 +240,16 @@ test("preparer-un-commit CA-25 : Discard changes d'un fichier suivi nomme le fic
   await expect(fileRow(page, "Staged", /both\.txt/)).toBeVisible();
 });
 
-test("preparer-un-commit CA-26 : Discard changes d'un fichier non suivi annonce sa suppression, annuler ne change rien, confirmer le supprime", async ({
+test("preparer-un-commit CA-26 : Discard this file d'un fichier non suivi annonce sa suppression, annuler ne change rien, confirmer le supprime", async ({
   page,
 }) => {
   const repo = await open(page, "stage");
   const file = join(repo, "lib", "ProfileBadge.svelte");
   await discardMenu(page, /ProfileBadge\.svelte/);
-  await expect(page.getByRole("dialog")).toContainText("ProfileBadge.svelte will be deleted.");
+  const dialog = page.getByRole("dialog", { name: "Discard ProfileBadge.svelte?" });
+  await expect(dialog).toContainText("ProfileBadge.svelte will be deleted.");
+  await expect(dialog).toContainText("This cannot be undone.");
+  await expect(page.getByRole("button", { name: "Cancel" })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(existsSync(file)).toBe(true);

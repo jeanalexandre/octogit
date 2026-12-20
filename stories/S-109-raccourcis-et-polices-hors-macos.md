@@ -72,8 +72,16 @@ Périmètre de cette story dans CA-3 (du plan) : les gestes. `ux.md` principe 5 
 - [ ] Verdict du reviewer : **validé**
 
 ## Journal
-- Référence : `<commit>`   <!-- Noté par /story avant le premier passage. En parallèle, sans objet : l'agent calcule git merge-base dans le worktree. -->
+- Référence : `b5e1a9a`   <!-- Noté par /story avant le premier passage. En parallèle, sans objet : l'agent calcule git merge-base dans le worktree. -->
 
 <!-- Rempli par l'agent story-runner : une ligne par passage dev ou reviewer. -->
 | # | Agent | Résultat | Verdict |
 |---|---|---|---|
+| 1 | dev | terminé : tests, lint, lint:rs, format, build, 91 e2e liés verts ; écarts : `src/test-setup.ts` force macOS (jsdom se présente Linux), `commandKey` exige l'absence de la touche de l'autre système | — |
+| 1 | reviewer | `stories/S-109-revue-1.md` : aucun bloquant ni mineur ; contre-épreuve sur les tests sans rouge constaté (15 échecs sous mutation) | validé |
+| fin | story-runner | `pnpm e2e` : 827 passés, 2 échecs `wip-node.spec.ts` CA-39 ; relance du fichier : 1 échec d'un autre viewport, puis 16/16 verts. Instable préexistant (test non modifié, le diff ne touche que la police de `.sha` dans `CommitGraph`). `pnpm audit:deps` non lancé (aucun verrou changé) | — |
+
+## Décisions de l'humain
+
+### Après la revue 1
+- Point « pour information » (vérification manuelle Windows et Ubuntu) : pris en compte (pour information), reporté dans `notes-production.md`.

@@ -1372,7 +1372,7 @@
   }
 
   .sha {
-    font-family: ui-monospace, "SF Mono", monospace;
+    font-family: var(--font-mono);
   }
 
   .menu {

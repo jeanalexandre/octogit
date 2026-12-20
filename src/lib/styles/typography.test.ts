@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
@@ -8,6 +9,25 @@ it("root font is SF Pro 13px", () => {
   const css = read("src/app.css");
   expect(css).toMatch(/font-size:\s*13px/);
   expect(css).toContain("SF Pro");
+});
+
+it("distribuer-et-mettre-a-jour CA-3: --font-ui and --font-mono carry the per-system fallbacks, nothing else hardcodes SF Mono", () => {
+  const css = read("src/app.css");
+  const ui = css.match(/--font-ui:\s*([^;]*);/)?.[1] ?? "";
+  const mono = css.match(/--font-mono:\s*([^;]*);/)?.[1] ?? "";
+  expect(ui).toContain("SF Pro Text");
+  expect(ui).toContain("system-ui");
+  expect(ui).toContain('"Segoe UI"');
+  for (const font of ['"SF Mono"', "Consolas", '"DejaVu Sans Mono"', '"Liberation Mono"']) {
+    expect(mono).toContain(font);
+  }
+  expect(mono).toMatch(/monospace$/);
+  const files = execFileSync("git", ["ls-files", "src"], { encoding: "utf8" })
+    .split("\n")
+    .filter((f) => /\.(svelte|css)$/.test(f) && f !== "src/app.css");
+  expect(files.length).toBeGreaterThan(10);
+  const offenders = files.filter((f) => /SF Mono|SFMono|ui-monospace/.test(read(f)));
+  expect(offenders).toEqual([]);
 });
 
 it("CommitNode: initials are at least 12px, in a 24px circle, filled with white (not on-brand)", () => {

@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/svelte";
 import { describe, expect, it, vi } from "vitest";
 import SearchBox from "./SearchBox.svelte";
+import { setOsForTests } from "../modifier";
 
 const count = () => document.querySelector("[data-search-count]") as HTMLElement;
 const field = () => screen.getByRole("searchbox", { name: "Search history" });
@@ -11,6 +12,22 @@ describe("SearchBox", () => {
     expect(field()).not.toHaveFocus();
     component.focus();
     expect(field()).toHaveFocus();
+  });
+
+  it("distribuer-et-mettre-a-jour CA-3: the shortcut is Meta+F / ⌘F on macOS and Control+F / Ctrl+F elsewhere", () => {
+    try {
+      setOsForTests("macos");
+      const mac = render(SearchBox, { value: "", total: null, position: 0 });
+      expect(field()).toHaveAttribute("aria-keyshortcuts", "Meta+F");
+      expect(document.querySelector("kbd")).toHaveTextContent("⌘F");
+      mac.unmount();
+      setOsForTests("windows");
+      render(SearchBox, { value: "", total: null, position: 0 });
+      expect(field()).toHaveAttribute("aria-keyshortcuts", "Control+F");
+      expect(document.querySelector("kbd")).toHaveTextContent("Ctrl+F");
+    } finally {
+      setOsForTests(null);
+    }
   });
 
   it("explorer-l-historique CA-17: a magnifier icon (decorative, 1.8 px stroke) comes before the field", () => {

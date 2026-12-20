@@ -1,5 +1,6 @@
 <script lang="ts">
   import Search from "@lucide/svelte/icons/search";
+  import { ariaShortcut, shortcutLabel } from "../modifier";
 
   let {
     value = "",
@@ -29,7 +30,7 @@
 
   let field: HTMLInputElement | undefined = $state();
 
-  /** Donne le focus au champ et sélectionne sa saisie (Cmd+F). */
+  /** Donne le focus au champ et sélectionne sa saisie (Cmd+F, Ctrl+F hors macOS). */
   export function focus() {
     field?.focus();
     field?.select();
@@ -47,7 +48,7 @@
       bind:this={field}
       type="search"
       aria-label="Search history"
-      aria-keyshortcuts="Meta+F"
+      aria-keyshortcuts={ariaShortcut("F")}
       placeholder="Message, author, SHA"
       autocomplete="off"
       spellcheck="false"
@@ -60,7 +61,7 @@
         else onnext?.();
       }}
     />
-    {#if value === ""}<kbd aria-hidden="true">⌘F</kbd>{/if}
+    {#if value === ""}<kbd aria-hidden="true">{shortcutLabel("F")}</kbd>{/if}
   </div>
   <!-- Zone vive sans rôle `status` : celui de `FetchStatus` reste le seul de `History`. -->
   <span class="count" aria-live="polite" data-search-count>{status}</span>

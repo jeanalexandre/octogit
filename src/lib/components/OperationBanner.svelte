@@ -179,7 +179,7 @@
 
   kbd {
     color: var(--muted);
-    font-family: ui-monospace, "SF Mono", monospace;
+    font-family: var(--font-mono);
   }
 
   button.primary:not([aria-disabled="true"]) {

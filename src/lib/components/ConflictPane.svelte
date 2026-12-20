@@ -346,7 +346,7 @@
   }
 
   .path {
-    font-family: ui-monospace, "SF Mono", monospace;
+    font-family: var(--font-mono);
     font-size: 12px;
     font-weight: 600;
   }
@@ -480,7 +480,7 @@
   .ref,
   pre,
   textarea {
-    font-family: ui-monospace, "SF Mono", monospace;
+    font-family: var(--font-mono);
     font-size: 12px;
   }
 

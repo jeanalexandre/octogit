@@ -35,6 +35,7 @@
   import type { BranchInput, BranchNameVerdict, TagNameVerdict } from "./lib/branchInput";
   import { createFetchFailureGate, runFetchNow, scheduleFetch } from "./lib/fetchScheduler";
   import { sshApi } from "./lib/sshKeys";
+  import { commandKey } from "./lib/modifier";
   import { splitGitError } from "./lib/gitError";
   import { dismiss, emit, toastState } from "./lib/toasts.svelte";
   import ToastLayer from "./lib/components/ToastLayer.svelte";
@@ -2447,11 +2448,12 @@
   function onkeydown(event: KeyboardEvent) {
     // Git absent : ⌘O, ⌘⇧C et ⌘, sont sans effet (les gestes d'`Welcome` n'y sont pas affichés).
     const gitMissing = screen?.screen === "gitMissing";
-    if (event.metaKey && !event.shiftKey && !event.altKey && event.key === ",") {
+    // Cmd sous macOS, Ctrl sous Windows et Linux.
+    if (commandKey(event) && !event.shiftKey && !event.altKey && event.key === ",") {
       event.preventDefault();
       if (screen !== null && !gitMissing) settingsOpen = true;
     } else if (
-      event.metaKey &&
+      commandKey(event) &&
       !event.shiftKey &&
       !event.altKey &&
       event.key.toLowerCase() === "o"
@@ -2459,7 +2461,7 @@
       event.preventDefault();
       if (!gitMissing) void chooseFolder();
     } else if (
-      event.metaKey &&
+      commandKey(event) &&
       event.shiftKey &&
       !event.altKey &&
       event.key.toLowerCase() === "c"

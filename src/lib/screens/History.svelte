@@ -33,6 +33,7 @@
   import RepoPicker from "../components/RepoPicker.svelte";
   import SearchBox from "../components/SearchBox.svelte";
   import { splitGitError } from "../gitError";
+  import { commandKey } from "../modifier";
   import { searchResults, shaTarget, stepPosition } from "../search";
   import { emit } from "../toasts.svelte";
   import StashButtons from "../components/StashButtons.svelte";
@@ -558,8 +559,8 @@
   }
 
   function onkeydown(event: KeyboardEvent) {
-    // Cmd+F : le focus va à `SearchBox`, sa saisie est sélectionnée.
-    if (event.metaKey && !event.ctrlKey && !event.altKey && event.key.toLowerCase() === "f") {
+    // Cmd+F (Ctrl+F hors macOS) : le focus va à `SearchBox`, sa saisie est sélectionnée.
+    if (commandKey(event) && !event.altKey && event.key.toLowerCase() === "f") {
       event.preventDefault();
       searchBox?.focus();
       return;

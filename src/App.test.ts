@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setOsForTests } from "./lib/modifier";
 
 const commandMock = vi.hoisted(() => {
   const fns: Record<string, ReturnType<typeof vi.fn>> = {};
@@ -43,6 +44,8 @@ vi.mock("./lib/theme", () => ({
 }));
 
 import App from "./App.svelte";
+
+afterEach(() => setOsForTests(null));
 
 beforeEach(() => {
   vi.stubGlobal("matchMedia", () => ({
@@ -129,6 +132,52 @@ describe("App, Git absent", () => {
     expect(screen.getByRole("heading", { name: "Git not found" })).toBeInTheDocument();
     expect(screen.queryByText(/Choose|Profiles|Clone/)).toBeNull();
     expect(commandMock.commands.installCommandLineTools).not.toHaveBeenCalled();
+  });
+
+  it.each(["windows", "linux"] as const)(
+    "demarrer-un-depot CA-20 distribuer-et-mettre-a-jour CA-3 : Ctrl+O, Ctrl+Shift+C and Ctrl+, do nothing while Git is missing (%s)",
+    async (os) => {
+      setOsForTests(os);
+      render(App);
+      await screen.findByRole("heading", { name: "Git not found" });
+      await fireEvent.keyDown(window, { key: "o", ctrlKey: true });
+      await fireEvent.keyDown(window, { key: "C", ctrlKey: true, shiftKey: true });
+      await fireEvent.keyDown(window, { key: ",", ctrlKey: true });
+      expect(commandMock.commands.chooseFolder).not.toHaveBeenCalled();
+      expect(screen.queryByText(/Choose|Profiles|Clone/)).toBeNull();
+    },
+  );
+
+  it.each(["windows", "linux"] as const)(
+    "distribuer-et-mettre-a-jour CA-3 : on %s Ctrl+O, Ctrl+Shift+C and Ctrl+, act from Welcome, Cmd alone does nothing",
+    async (os) => {
+      setOsForTests(os);
+      commandMock.defaults.getLaunchState = { screen: "welcome" };
+      render(App);
+      await screen.findByRole("heading", { name: "Welcome to Octogit" });
+      expect(screen.getByRole("button", { name: /Open folder…/ })).toHaveTextContent("Ctrl+O");
+      expect(screen.getByRole("button", { name: /Clone…/ })).toHaveTextContent("Ctrl+Shift+C");
+      expect(screen.getByRole("button", { name: /Profiles/ })).toHaveTextContent("Ctrl+,");
+      expect(document.body.textContent).not.toContain("⌘");
+      await fireEvent.keyDown(window, { key: "o", metaKey: true });
+      expect(commandMock.commands.chooseFolder).not.toHaveBeenCalled();
+      await fireEvent.keyDown(window, { key: "o", ctrlKey: true });
+      expect(commandMock.commands.chooseFolder).toHaveBeenCalledOnce();
+      await fireEvent.keyDown(window, { key: "C", ctrlKey: true, shiftKey: true });
+      expect(await screen.findByRole("dialog")).toBeInTheDocument();
+      await fireEvent.keyDown(window, { key: "Escape" });
+      await fireEvent.keyDown(window, { key: ",", metaKey: true });
+      expect(screen.queryByRole("heading", { name: "Profiles" })).toBeNull();
+    },
+  );
+
+  it("distribuer-et-mettre-a-jour CA-3 : on macOS Ctrl+O alone does nothing", async () => {
+    setOsForTests("macos");
+    commandMock.defaults.getLaunchState = { screen: "welcome" };
+    render(App);
+    await screen.findByRole("heading", { name: "Welcome to Octogit" });
+    await fireEvent.keyDown(window, { key: "o", ctrlKey: true });
+    expect(commandMock.commands.chooseFolder).not.toHaveBeenCalled();
   });
 
   it("demarrer-un-depot CA-21 and CA-22 : each click installs, the waiting state stays", async () => {

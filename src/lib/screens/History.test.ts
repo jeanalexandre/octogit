@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/svelte";
 import { describe, expect, it, vi } from "vitest";
 import History from "./History.svelte";
+import { setOsForTests } from "../modifier";
 import { resetToasts, toastState } from "../toasts.svelte";
 import type {
   CommitDetailView,
@@ -1395,6 +1396,34 @@ describe("History", () => {
       expect(box()).not.toHaveFocus();
       await fireEvent.keyDown(document.body, { key: "f", metaKey: true });
       expect(box()).toHaveFocus();
+    });
+
+    it.each(["windows", "linux"] as const)(
+      "distribuer-et-mettre-a-jour CA-3: on %s Ctrl+F gives the focus to SearchBox, Cmd+F does not",
+      async (os) => {
+        setOsForTests(os);
+        try {
+          render(History, props());
+          expect(document.querySelector("kbd")).toHaveTextContent("Ctrl+F");
+          await fireEvent.keyDown(document.body, { key: "f", metaKey: true });
+          expect(box()).not.toHaveFocus();
+          await fireEvent.keyDown(document.body, { key: "f", ctrlKey: true });
+          expect(box()).toHaveFocus();
+        } finally {
+          setOsForTests(null);
+        }
+      },
+    );
+
+    it("distribuer-et-mettre-a-jour CA-3: on macOS Ctrl+F alone does not take the focus", async () => {
+      setOsForTests("macos");
+      try {
+        render(History, props());
+        await fireEvent.keyDown(document.body, { key: "f", ctrlKey: true });
+        expect(box()).not.toHaveFocus();
+      } finally {
+        setOsForTests(null);
+      }
     });
 
     it("explorer-l-historique CA-17: a plain F does not take the focus", async () => {

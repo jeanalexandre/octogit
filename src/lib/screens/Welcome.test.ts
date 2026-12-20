@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/svelte";
 import { describe, expect, it, vi } from "vitest";
 import Welcome from "./Welcome.svelte";
+import { setOsForTests } from "../modifier";
 import type { RecentView } from "../bindings";
 
 const recent: RecentView[] = [
@@ -128,6 +129,22 @@ describe("Welcome", () => {
     await fireEvent.click(clone);
     expect(onclone).toHaveBeenCalledOnce();
   });
+
+  it.each(["windows", "linux"] as const)(
+    "distribuer-et-mettre-a-jour CA-3 : on %s the shortcuts read Ctrl, never ⌘",
+    (os) => {
+      setOsForTests(os);
+      try {
+        render(Welcome, props({ onclone: vi.fn(), onprofiles: vi.fn() }));
+        expect(screen.getByRole("button", { name: /Open folder…/ })).toHaveTextContent("Ctrl+O");
+        expect(screen.getByRole("button", { name: /Profiles/ })).toHaveTextContent("Ctrl+,");
+        expect(screen.getByRole("button", { name: /Clone…/ })).toHaveTextContent("Ctrl+Shift+C");
+        expect(document.body.textContent).not.toContain("⌘");
+      } finally {
+        setOsForTests(null);
+      }
+    },
+  );
 
   it("demarrer-un-depot CA-1 : each of the three buttons has an icon before its label", () => {
     render(Welcome, props({ onclone: vi.fn(), onprofiles: vi.fn() }));

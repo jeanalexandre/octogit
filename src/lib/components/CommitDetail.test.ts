@@ -1,6 +1,9 @@
 import { fireEvent, render, screen, within } from "@testing-library/svelte";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { setOsForTests } from "../modifier";
 import { resetToasts, toastState } from "../toasts.svelte";
+
+afterEach(() => setOsForTests(null));
 import CommitDetail from "./CommitDetail.svelte";
 import type { CommitDetailView, RefView } from "../bindings";
 
@@ -478,6 +481,36 @@ describe("CommitDetail amend of the last commit message", () => {
     await fireEvent.keyDown(summary, { key: "Enter", metaKey: true });
     await fireEvent.keyDown(screen.getByLabelText("Description"), { key: "Enter", metaKey: true });
     expect(onamend).toHaveBeenCalledTimes(3);
+  });
+
+  it.each(["windows", "linux"] as const)(
+    "distribuer-et-mettre-a-jour CA-3: on %s Ctrl+Enter amends from Summary and Description, Cmd+Enter does nothing, the kbd reads Ctrl+↵",
+    async (os) => {
+      setOsForTests(os);
+      const onamend = vi.fn(async () => {});
+      form({ onamend });
+      expect(amendButton().querySelector("kbd")).toHaveTextContent("Ctrl+↵");
+      expect(document.body.textContent).not.toContain("⌘");
+      const summary = screen.getByLabelText("Summary");
+      await fireEvent.input(summary, { target: { value: "Reworded" } });
+      await fireEvent.keyDown(summary, { key: "Enter", metaKey: true });
+      expect(onamend).not.toHaveBeenCalled();
+      await fireEvent.keyDown(summary, { key: "Enter", ctrlKey: true });
+      await fireEvent.keyDown(screen.getByLabelText("Description"), {
+        key: "Enter",
+        ctrlKey: true,
+      });
+      expect(onamend).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it("distribuer-et-mettre-a-jour CA-3: on macOS Ctrl+Enter alone does not amend", async () => {
+    setOsForTests("macos");
+    const onamend = vi.fn(async () => {});
+    form({ onamend });
+    await fireEvent.input(screen.getByLabelText("Summary"), { target: { value: "Reworded" } });
+    await fireEvent.keyDown(screen.getByLabelText("Summary"), { key: "Enter", ctrlKey: true });
+    expect(onamend).not.toHaveBeenCalled();
   });
 
   it("preparer-un-commit CA-28: Cmd+Enter does nothing while Amend is disabled", async () => {

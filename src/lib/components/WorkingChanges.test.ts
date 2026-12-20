@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { setOsForTests } from "../modifier";
 import { resetToasts, toastState } from "../toasts.svelte";
 import WorkingChanges from "./WorkingChanges.svelte";
 import type { WorkingTreeView } from "../bindings";
@@ -14,6 +15,8 @@ const tree: WorkingTreeView = {
 };
 
 const clean: WorkingTreeView = { unstaged: [], staged: [] };
+
+afterEach(() => setOsForTests(null));
 
 function props(overrides = {}) {
   return {
@@ -351,6 +354,35 @@ describe("WorkingChanges", () => {
     await fireEvent.keyDown(description(), { key: "Enter", metaKey: true });
     expect(p.oncommit).toHaveBeenCalledTimes(2);
     expect(p.oncommit).toHaveBeenLastCalledWith("from description", "body", false);
+  });
+
+  it.each(["windows", "linux"] as const)(
+    "distribuer-et-mettre-a-jour CA-3: on %s Ctrl+Enter commits from Summary and Description, Cmd+Enter does nothing, the kbd reads Ctrl+↵",
+    async (os) => {
+      setOsForTests(os);
+      const p = props();
+      render(WorkingChanges, p);
+      expect(commitButton().querySelector("kbd")).toHaveTextContent("Ctrl+↵");
+      expect(document.body.textContent).not.toContain("⌘");
+      await fireEvent.input(summary(), { target: { value: "from summary" } });
+      await fireEvent.keyDown(summary(), { key: "Enter", metaKey: true });
+      expect(p.oncommit).not.toHaveBeenCalled();
+      await fireEvent.keyDown(summary(), { key: "Enter", ctrlKey: true });
+      expect(p.oncommit).toHaveBeenCalledTimes(1);
+      await waitFor(() => expect(summary().value).toBe(""));
+      await fireEvent.input(summary(), { target: { value: "again" } });
+      await fireEvent.keyDown(description(), { key: "Enter", ctrlKey: true });
+      expect(p.oncommit).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it("distribuer-et-mettre-a-jour CA-3: on macOS Ctrl+Enter alone does not commit", async () => {
+    setOsForTests("macos");
+    const p = props();
+    render(WorkingChanges, p);
+    await fireEvent.input(summary(), { target: { value: "x" } });
+    await fireEvent.keyDown(summary(), { key: "Enter", ctrlKey: true });
+    expect(p.oncommit).not.toHaveBeenCalled();
   });
 
   it("preparer-un-commit CA-13: Enter alone does not commit, and Cmd+Enter does nothing while Commit is disabled", async () => {

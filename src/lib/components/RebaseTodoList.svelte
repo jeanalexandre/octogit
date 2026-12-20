@@ -327,7 +327,7 @@
   .sha {
     flex: none;
     color: var(--muted);
-    font-family: ui-monospace, "SF Mono", monospace;
+    font-family: var(--font-mono);
     font-size: 12px;
   }
 

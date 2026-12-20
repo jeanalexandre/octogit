@@ -163,7 +163,7 @@
     list-style: none;
     max-height: 160px;
     overflow-y: auto;
-    font-family: ui-monospace, "SF Mono", monospace;
+    font-family: var(--font-mono);
     font-size: 12px;
   }
 

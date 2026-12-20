@@ -8,6 +8,7 @@
   import type { RecentView } from "../bindings";
   import ProfileBadge from "../components/ProfileBadge.svelte";
   import RepoPicker from "../components/RepoPicker.svelte";
+  import { shortcutLabel } from "../modifier";
   import { formatRelative } from "../relativeTime";
 
   let {
@@ -193,7 +194,8 @@
     {/if}
 
     <button type="button" class="open-folder" onclick={onchoose}>
-      <Folder size={16} strokeWidth={1.8} aria-hidden="true" /> Open folder… <kbd>⌘O</kbd>
+      <Folder size={16} strokeWidth={1.8} aria-hidden="true" /> Open folder…
+      <kbd>{shortcutLabel("O")}</kbd>
     </button>
     {#if emptyProfile?.id !== null}
       <button
@@ -201,11 +203,13 @@
         class="open-folder"
         onclick={() => (emptyProfile ? onclone?.(emptyProfile.id!) : onclone?.())}
       >
-        <Copy size={16} strokeWidth={1.8} aria-hidden="true" /> Clone… <kbd>⌘⇧C</kbd>
+        <Copy size={16} strokeWidth={1.8} aria-hidden="true" /> Clone…
+        <kbd>{shortcutLabel("C", true)}</kbd>
       </button>
     {/if}
     <button type="button" class="open-folder" onclick={() => onprofiles?.()}>
-      <User size={16} strokeWidth={1.8} aria-hidden="true" /> Profiles <kbd>⌘,</kbd>
+      <User size={16} strokeWidth={1.8} aria-hidden="true" /> Profiles
+      <kbd>{shortcutLabel(",")}</kbd>
     </button>
   {/if}
 </main>
@@ -256,7 +260,7 @@
   .error .raw {
     display: block;
     margin-top: 4px;
-    font-family: ui-monospace, "SF Mono", monospace;
+    font-family: var(--font-mono);
     white-space: pre-wrap;
   }
 
@@ -271,7 +275,7 @@
     border: 1px solid var(--border-strong);
     border-radius: 7px;
     background: var(--surface-raised);
-    font-family: ui-monospace, "SF Mono", monospace;
+    font-family: var(--font-mono);
   }
 
   .actions {
@@ -343,7 +347,7 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     color: var(--muted);
-    font-family: ui-monospace, "SF Mono", monospace;
+    font-family: var(--font-mono);
     font-size: 12px;
   }
 

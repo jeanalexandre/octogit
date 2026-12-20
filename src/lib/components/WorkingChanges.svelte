@@ -6,6 +6,7 @@
   import Wrench from "@lucide/svelte/icons/wrench";
   import { fitDescription } from "../descriptionBox";
   import { isMenuKey, menuEventAt } from "../menuKey";
+  import { commandKey, submitLabel } from "../modifier";
   import type { FileChangeView, MismatchView, WorkingTreeView } from "../bindings";
   import { splitGitError } from "../gitError";
   import { emit } from "../toasts.svelte";
@@ -169,7 +170,7 @@
   }
 
   function keydown(event: KeyboardEvent) {
-    if (event.metaKey && event.key === "Enter") {
+    if (commandKey(event) && event.key === "Enter") {
       event.preventDefault();
       // Refus par l'identité : `Toast` d'erreur sans « Details », le message saisi reste. Les autres raisons restent muettes.
       if (reason !== null && (reason === identityReason || reason === "No profile")) {
@@ -266,7 +267,7 @@
         >
           <GitCommitHorizontal size={16} strokeWidth={1.8} aria-hidden="true" />
           {branch ? `Commit to ${branch}` : "Commit"}
-          <kbd aria-hidden="true">⌘↵</kbd>
+          <kbd aria-hidden="true">{submitLabel()}</kbd>
         </button>
       {/snippet}
     </ReasonTip>
@@ -574,7 +575,7 @@
   }
 
   .path {
-    font-family: ui-monospace, "SF Mono", monospace;
+    font-family: var(--font-mono);
     font-size: 12px;
     overflow-wrap: anywhere;
   }

@@ -182,7 +182,7 @@
     border-radius: 4px;
     background: var(--surface);
     color: var(--ink);
-    font-family: ui-monospace, "SF Mono", monospace;
+    font-family: var(--font-mono);
     font-size: 12px;
     white-space: pre-wrap;
     overflow-wrap: anywhere;

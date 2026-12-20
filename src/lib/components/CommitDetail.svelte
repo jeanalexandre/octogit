@@ -5,6 +5,7 @@
   import Pencil from "@lucide/svelte/icons/pencil";
   import Undo2 from "@lucide/svelte/icons/undo-2";
   import Wrench from "@lucide/svelte/icons/wrench";
+  import { commandKey, submitLabel } from "../modifier";
   import type { CommitDetailView, MismatchView, RefView } from "../bindings";
   import { DESCRIPTION_MAX_HEIGHT, fitDescription } from "../descriptionBox";
   import { splitGitError } from "../gitError";
@@ -201,7 +202,7 @@
   }
 
   function keydown(event: KeyboardEvent) {
-    if (event.metaKey && event.key === "Enter") {
+    if (commandKey(event) && event.key === "Enter") {
       event.preventDefault();
       // Refus par l'identité : `Toast` d'erreur sans « Details », le message saisi reste.
       if (blocked || noProfile) {
@@ -328,7 +329,7 @@
           <button type="button" class="amend" aria-disabled={disabled} {...tip} onclick={amend}>
             <Pencil size={16} strokeWidth={1.8} aria-hidden="true" />
             Amend {detail.id.slice(0, 7)}
-            <kbd aria-hidden="true">⌘↵</kbd>
+            <kbd aria-hidden="true">{submitLabel()}</kbd>
           </button>
         {/snippet}
       </ReasonTip>
@@ -480,7 +481,7 @@
 
   .sha,
   .path {
-    font-family: ui-monospace, "SF Mono", monospace;
+    font-family: var(--font-mono);
     font-size: 12px;
     overflow-wrap: anywhere;
   }

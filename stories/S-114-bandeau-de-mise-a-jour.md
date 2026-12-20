@@ -34,8 +34,8 @@ Détail de `ux/ecrans/communs.md` (`UpdateBanner`, 18/12/2026) à respecter : ba
 
 ### Après la revue 1
 4. Mineur 4 (décalage `UpdateBanner` suivant `merging` sans `operation`) : traiter (d'office), passage 2.
-5. « À décider » `ux.md` place `UpdateBanner` « sous la Toolbar » alors qu'`OperationBanner` est au-dessus : le code suit `OperationBanner`. Ne change pas le code de la story : en attente de l'humain, option proposée : corriger `ux.md` par `/ksm:ux` (« au-dessus de la Toolbar »).
-6. « À décider » retrait d'une release pendant la session : le bandeau reste jusqu'au lancement suivant (la minuterie n'émet que « trouvé », jamais « plus rien »). Option proposée : conserver pour S-114 (fiche : « rien à faire de plus ») et trancher le comportement pour S-115 via `/ksm:plan`. En attente de l'humain.
+5. « À décider » `ux.md` place `UpdateBanner` « sous la Toolbar » alors qu'`OperationBanner` est au-dessus : le code suit `OperationBanner`. Ne change pas le code de la story : en attente de l'humain, option a (20/12/2026) : corriger `ux.md` par `/ksm:ux` (« au-dessus de la Toolbar »), à la charge de l'humain après le lot.
+6. « À décider » retrait d'une release pendant la session : le bandeau reste jusqu'au lancement suivant (la minuterie n'émet que « trouvé », jamais « plus rien »). Option proposée : conserver pour S-114 (fiche : « rien à faire de plus ») et trancher le comportement pour S-115 via `/ksm:plan`. Option a (20/12/2026) : comportement conservé pour S-114 ; le cas d'une release retirée en cours de session est à trancher pour S-115 par `/ksm:plan`.
 7. Pour information : `check_update` et la minuterie de l'application ne sont pas exercés par un test automatique (seul le pont l'est) : à vérifier à la main dans `pnpm tauri dev` ; `aws-lc` (C) compilé par `rustls` : le premier build Windows/Ubuntu de la release le dira. Pris en compte (pour information).
 
 ## Outillage

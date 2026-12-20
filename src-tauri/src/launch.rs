@@ -124,6 +124,22 @@ pub enum LaunchState {
     GitMissing,
 }
 
+/// L'ouverture de la page de Git a été refusée (Windows, Linux) : message brut du système et adresse de la page.
+#[derive(Debug, Clone, PartialEq, Serialize, Type)]
+pub struct GitInstallRefusal {
+    pub output: String,
+    pub address: String,
+}
+
+impl From<octogit_platform::GitPageRefused> for GitInstallRefusal {
+    fn from(refused: octogit_platform::GitPageRefused) -> Self {
+        GitInstallRefusal {
+            output: refused.output,
+            address: refused.address,
+        }
+    }
+}
+
 /// Lit le dépôt `path` pour `History` ; `None` si ce n'est pas un dépôt Git lisible.
 pub fn repository_view(path: &Path) -> Option<RepositoryView> {
     repository_view_with_limit(path, COMMIT_LIMIT)

@@ -14,4 +14,6 @@ it("pnpm gen:bindings leaves the committed src/lib/bindings.ts unchanged, on eve
   expect(committed).toContain("getLaunchState");
   expect(committed).toContain("installCommandLineTools");
   expect(committed).toContain("recheckGit");
+  expect(committed).toContain("openGitInstallPage");
+  expect(committed).toContain("copyGitInstallAddress");
 }, 120_000);

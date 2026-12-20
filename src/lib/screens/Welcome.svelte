@@ -8,7 +8,7 @@
   import type { RecentView } from "../bindings";
   import ProfileBadge from "../components/ProfileBadge.svelte";
   import RepoPicker from "../components/RepoPicker.svelte";
-  import { shortcutLabel } from "../modifier";
+  import { currentOs, shortcutLabel } from "../modifier";
   import { formatRelative } from "../relativeTime";
 
   let {
@@ -21,6 +21,7 @@
     noProfile = false,
     gitState = null,
     installOutput = null,
+    installAddress = null,
     oncopycommand,
     oninstall,
     oncheck,
@@ -54,9 +55,17 @@
     gitState?: "missing" | "waiting" | "refused" | null;
     /** Message brut renvoyé par le système quand l'installation est refusée (`gitState` `refused`). */
     installOutput?: string | null;
-    /** « Copy » : place `xcode-select --install` dans le presse-papiers (texte fixe côté Rust). */
+    /** Adresse de la page de Git ouverte par le bouton (Windows, Linux), affichée quand l'ouverture est refusée. */
+    installAddress?: string | null;
+    /**
+     * « Copy » : place `xcode-select --install` (macOS) ou l'adresse de la page de Git (Windows, Linux) dans le
+     * presse-papiers (texte fixe côté Rust).
+     */
     oncopycommand?: () => void;
-    /** « Install Command Line Tools » : ouvre l'installation d'Apple (rappelable). */
+    /**
+     * Bouton d'installation du système : « Install Command Line Tools » (installation d'Apple), « Download Git for
+     * Windows » ou « Open Git for Linux instructions » (page de Git dans le navigateur) ; rappelable.
+     */
     oninstall?: () => void;
     /** « Check again » et revérification automatique (toutes les 2 s tant que Git est absent). */
     oncheck?: () => void;
@@ -73,6 +82,14 @@
     onchoose: () => void;
   } = $props();
 
+  const mac = currentOs() === "macos";
+  /** Bouton d'installation propre au système : Apple (macOS), page de Git pour Windows ou pour Linux. */
+  const installLabel = mac
+    ? "Install Command Line Tools"
+    : currentOs() === "windows"
+      ? "Download Git for Windows"
+      : "Open Git for Linux instructions";
+
   /** Marge sous les 5 s de la reprise (CA-23). */
   const RECHECK_MS = 2000;
 
@@ -86,21 +103,29 @@
 <main class="welcome">
   {#if gitState !== null}
     <h1>Git not found</h1>
-    <p class="muted">Git is required. It is not installed on this Mac.</p>
+    <p class="muted">
+      Git is required. It is not installed on {mac ? "this Mac" : "this system"}.
+    </p>
     {#if gitState === "waiting"}
-      <p class="muted" role="status">Waiting for the Command Line Tools installation…</p>
+      <p class="muted" role="status">
+        Waiting for the {mac ? "Command Line Tools" : "Git"} installation…
+      </p>
       <button type="button" class="open-folder" onclick={() => oncheck?.()}>
         <RefreshCw size={16} strokeWidth={1.8} aria-hidden="true" /> Check again
       </button>
     {:else if gitState === "refused"}
-      <!-- Installation impossible : le message brut du système, puis la commande à lancer au terminal. -->
+      <!-- Installation impossible : le message brut du système, puis la commande (macOS) ou l'adresse à copier. -->
       <p class="error" role="alert">
-        <span>The installation could not be started:</span>
+        <span
+          >{mac ? "The installation could not be started:" : "The page could not be opened:"}</span
+        >
         <span class="raw">{installOutput}</span>
       </p>
-      <p class="muted">Run this command in Terminal instead:</p>
+      <p class="muted">
+        {mac ? "Run this command in Terminal instead:" : "Open this address in a browser instead:"}
+      </p>
       <div class="command">
-        <code>xcode-select --install</code>
+        <code>{mac ? "xcode-select --install" : installAddress}</code>
         <button type="button" class="open-folder" onclick={() => oncopycommand?.()}>
           <Copy size={16} strokeWidth={1.8} aria-hidden="true" /> Copy
         </button>
@@ -110,7 +135,8 @@
       </button>
     {/if}
     <button type="button" class="open-folder" onclick={() => oninstall?.()}>
-      <Download size={16} strokeWidth={1.8} aria-hidden="true" /> Install Command Line Tools
+      <Download size={16} strokeWidth={1.8} aria-hidden="true" />
+      {installLabel}
     </button>
   {:else}
     <h1>Welcome to Octogit</h1>

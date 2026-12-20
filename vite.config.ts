@@ -79,6 +79,10 @@ function bridge(): Plugin {
             ["x-octogit-fake-ssh-delay", "FAKE_SSH_DELAY"],
             // `PATH` du pont (Git absent, faux `xcode-select`) : les dossiers de l'en-tête remplacent le `PATH` du serveur.
             ["x-octogit-test-path", "PATH"],
+            // Système simulé (`windows`, `linux`) et faux ouvreur de la page de Git (journal, échec simulé).
+            ["x-octogit-test-os", "OCTOGIT_TEST_OS"],
+            ["x-octogit-fake-open-log", "OCTOGIT_FAKE_OPEN_LOG"],
+            ["x-octogit-fake-open-fail", "OCTOGIT_FAKE_OPEN_FAIL"],
           ] as const) {
             const value = req.headers[name];
             if (typeof value === "string" && value) env[variable] = value;

@@ -13,6 +13,13 @@ export const commands = {
 	installCommandLineTools: () => typedError<null, string>(__TAURI_INVOKE("install_command_line_tools")),
 	/**  Copie `xcode-select --install` dans le presse-papiers (« Copy » de l'état « installation impossible »). */
 	copyInstallCommand: () => typedError<null, string>(__TAURI_INVOKE("copy_install_command")),
+	/**
+	 *  Ouvre dans le navigateur par défaut la page de Git du système (Windows : téléchargement ; Linux :
+	 *  instructions). Erreur : message brut du système et adresse de la page (affichés avec Copy).
+	 */
+	openGitInstallPage: () => typedError<null, GitInstallRefusal>(__TAURI_INVOKE("open_git_install_page")),
+	/**  Copie l'adresse de la page de Git du système (la même que celle ouverte par le bouton) dans le presse-papiers. */
+	copyGitInstallAddress: () => typedError<null, string>(__TAURI_INVOKE("copy_git_install_address")),
 	/**  Ouvre le menu d'édition natif (Cut, Copy, Paste, Select All) sous le pointeur, dans un champ de saisie. */
 	openEditMenu: () => typedError<null, string>(__TAURI_INVOKE("open_edit_menu")),
 	/**
@@ -848,6 +855,12 @@ export type ForcePushView = {
 	remote: string,
 	expected: string,
 	commits: OverwrittenCommitView[],
+};
+
+/**  L'ouverture de la page de Git a été refusée (Windows, Linux) : message brut du système et adresse de la page. */
+export type GitInstallRefusal = {
+	output: string,
+	address: string,
 };
 
 /**  Choix sur un fichier non fusionnable entier. */

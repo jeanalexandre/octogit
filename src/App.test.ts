@@ -238,6 +238,71 @@ describe("App, Git absent", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  describe.each([
+    {
+      os: "windows" as const,
+      button: "Download Git for Windows",
+      address: "https://git-scm.com/download/win",
+    },
+    {
+      os: "linux" as const,
+      button: "Open Git for Linux instructions",
+      address: "https://git-scm.com/download/linux",
+    },
+  ])("on $os", ({ os, button, address }) => {
+    beforeEach(() => {
+      setOsForTests(os);
+      commandMock.defaults.openGitInstallPage = { status: "ok", data: null };
+    });
+    afterEach(() => delete commandMock.defaults.openGitInstallPage);
+
+    it("demarrer-un-depot CA-27 CA-28 : nothing opens at render, each click opens the page, the waiting state stays", async () => {
+      render(App);
+      const install = await screen.findByRole("button", { name: button });
+      expect(commandMock.commands.openGitInstallPage).not.toHaveBeenCalled();
+      expect(commandMock.commands.installCommandLineTools).not.toHaveBeenCalled();
+      await fireEvent.click(install);
+      await screen.findByRole("status");
+      expect(screen.getByRole("status")).toHaveTextContent("Waiting for the Git installation…");
+      await fireEvent.click(screen.getByRole("button", { name: button }));
+      await waitFor(() => expect(commandMock.commands.openGitInstallPage).toHaveBeenCalledTimes(2));
+      expect(screen.getByRole("status")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Check again" })).toBeInTheDocument();
+      expect(commandMock.commands.installCommandLineTools).not.toHaveBeenCalled();
+    });
+
+    it("demarrer-un-depot CA-29 : Check again with Git absent keeps the wait, with Git present the launch resumes", async () => {
+      render(App);
+      await fireEvent.click(await screen.findByRole("button", { name: button }));
+      await fireEvent.click(await screen.findByRole("button", { name: "Check again" }));
+      await waitFor(() => expect(commandMock.commands.recheckGit).toHaveBeenCalledTimes(1));
+      expect(screen.getByRole("status")).toBeInTheDocument();
+      commandMock.defaults.recheckGit = { screen: "welcome" };
+      await fireEvent.click(screen.getByRole("button", { name: "Check again" }));
+      await screen.findByRole("heading", { name: "Welcome to Octogit" });
+      expect(screen.queryByRole("status")).toBeNull();
+    });
+
+    it("demarrer-un-depot CA-30 : a refused opening shows the message and the address, Copy copies the address, and the wait resumes when the page opens", async () => {
+      commandMock.defaults.openGitInstallPage = {
+        status: "error",
+        error: { output: "No default browser found", address },
+      };
+      render(App);
+      await fireEvent.click(await screen.findByRole("button", { name: button }));
+      expect(await screen.findByRole("alert")).toHaveTextContent("No default browser found");
+      expect(screen.getByText(address)).toBeInTheDocument();
+      await fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+      expect(commandMock.commands.copyGitInstallAddress).toHaveBeenCalledOnce();
+      expect(commandMock.commands.copyInstallCommand).not.toHaveBeenCalled();
+      expect(screen.getByRole("button", { name: "Check again" })).toBeInTheDocument();
+      commandMock.defaults.openGitInstallPage = { status: "ok", data: null };
+      await fireEvent.click(screen.getByRole("button", { name: button }));
+      await screen.findByRole("status");
+      expect(screen.queryByRole("alert")).toBeNull();
+    });
+  });
+
   it("demarrer-un-depot CA-25 : with Git installed, no Git state shows", async () => {
     commandMock.defaults.getLaunchState = { screen: "welcome" };
     render(App);

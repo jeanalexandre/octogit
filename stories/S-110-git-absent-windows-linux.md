@@ -57,6 +57,14 @@ Textes exacts (`ux/ecrans/welcome.md`, « Git absent sous Windows et Linux », 1
 ### Fiche (19/12/2026)
 1. Lecture du `PATH` dans le registre Windows : a) sous-processus `reg query` sur `HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment` et `HKCU\Environment`, aucune dépendance nouvelle (décision de l'humain, S-110.1, 19/12/2026)
 
+### Après la revue 1
+- Point « à décider » du reviewer (`PATH` relu dans le registre Windows seulement pour la détection ; les lancements de `git` après la reprise utilisent le `PATH` du processus) : touche le périmètre (stack.md ne prévoit la relecture que pour la détection) et change le code. Question posée à l'humain (a : relayer le `PATH` relu à tous les lancements de `git` sous Windows ; b : accepter la relance d'Octogit après l'installation, à noter dans `notes-production.md`). Option proposée : a. Réponse : a) relayer le `PATH` relu à tous les lancements de `git` sous Windows (décision de l'humain, S-110.2, 20/12/2026).
+- « Failed to launch xdg-open… » : pris en compte (pour information), message réel vu au test manuel.
+
+### Après la revue 2
+- `PATH` du processus réordonné sous Windows (registre d'abord) : pris en compte (pour information), reporté dans `notes-production.md`.
+- Relais Windows et message réel de `opener` non exercés par un test automatique : pris en compte (pour information), vérification manuelle listée dans `notes-production.md`.
+
 ## Hors périmètre
 - Comportement macOS (S-49, S-55) : textes, `xcode-select`, shim d'Apple, inchangés. Aucun e2e de ce fichier à modifier.
 - Raccourcis Ctrl et polices en général (S-109) : ici seulement leur effet nul dans l'état Git absent. Portage du contrôle `git --version` hors macOS (S-108). Installateurs et release (S-111), « About Octogit » (S-112).
@@ -77,8 +85,13 @@ Textes exacts (`ux/ecrans/welcome.md`, « Git absent sous Windows et Linux », 1
 - [ ] Verdict du reviewer : **validé**
 
 ## Journal
-- Référence : `<commit>`   <!-- Noté par /story avant le premier passage. En parallèle, sans objet : l'agent calcule git merge-base dans le worktree. -->
+- Référence : `4b4015c`   <!-- Noté par /story avant le premier passage. En parallèle, sans objet : l'agent calcule git merge-base dans le worktree. -->
 
 <!-- Rempli par l'agent story-runner : une ligne par passage dev ou reviewer. -->
 | # | Agent | Résultat | Verdict |
 |---|---|---|---|
+| 1 | dev | terminé : tests, lint, lint:rs, build, format et 18 e2e liés verts ; écarts : 2 commandes nouvelles, paramètres de test `test_os`, `fake_open_log`, `fake_open_fail` | — |
+| 1 | reviewer | `stories/S-110-revue-1.md` : aucun bloquant ni mineur, 1 point à décider (`PATH` registre pour les lancements de git après reprise) | validé |
+| 2 | dev | terminé : `PATH` du registre relayé au processus par `set_var` dans `git_available()` sous Windows (S-110.2) ; tests, lint, lint:rs, build, format et 18 e2e liés verts | — |
+| 2 | reviewer | `stories/S-110-revue-2.md` : aucun bloquant ni mineur ; 2 points pour information | validé |
+| fin | run de fin | `pnpm e2e` : 837 passés ; `pnpm audit:deps` non lancé (aucun fichier de verrouillage changé depuis `4b4015c`) | — |

@@ -12,6 +12,8 @@
  * `copy_install_command` (`xcode-select --install`) ;
  * `open_file_in_default_app` range le chemin complet demandé dans `window.__octogitOpened` (aucune application ne s'ouvre).
  */
+import { setOsForTests } from "./lib/modifier";
+
 const params = new URLSearchParams(window.location.search);
 const dataDir = params.get("data_dir");
 const sshDir = params.get("ssh_dir");
@@ -34,7 +36,17 @@ const testHeaders = [
   ["fake_ssh_delay", "x-octogit-fake-ssh-delay"],
   // `PATH` du pont (liste de dossiers) : simule Git absent et fournit un faux `xcode-select`.
   ["test_path", "x-octogit-test-path"],
+  // Système simulé côté pont (`?test_os=windows|linux`, voir aussi `setOsForTests` ci-dessous) ; faux ouvreur de la
+  // page de Git : `?fake_open_log=<fichier>` journalise l'adresse, `?fake_open_fail=<message>` simule un refus.
+  ["test_os", "x-octogit-test-os"],
+  ["fake_open_log", "x-octogit-fake-open-log"],
+  ["fake_open_fail", "x-octogit-fake-open-fail"],
 ] as const;
+
+// `?test_os=windows|linux` : l'interface choisit ses textes et ses raccourcis pour ce système (le pont, lui, le
+// reçoit par l'en-tête `x-octogit-test-os`).
+const testOs = params.get("test_os");
+if (testOs === "windows" || testOs === "linux" || testOs === "macos") setOsForTests(testOs);
 
 declare global {
   interface Window {
@@ -174,6 +186,10 @@ async function call(command: string, args?: unknown): Promise<unknown> {
     }
     if (command === "copy_install_command") {
       window.__octogitClipboard = (await call("read_install_command")) as string;
+      return null;
+    }
+    if (command === "copy_git_install_address") {
+      window.__octogitClipboard = (await call("read_git_install_address")) as string;
       return null;
     }
     // Pas de menu natif dans Chromium : no-op.

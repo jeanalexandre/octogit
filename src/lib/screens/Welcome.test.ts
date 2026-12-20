@@ -174,7 +174,8 @@ describe("Welcome", () => {
     function gitProps(overrides: Record<string, unknown> = {}) {
       return {
         ...props(),
-        gitState: "missing" as "missing" | "waiting",
+        gitState: "missing" as "missing" | "waiting" | "refused",
+        oncopycommand: vi.fn(),
         oninstall: vi.fn(),
         oncheck: vi.fn(),
         onclone: vi.fn(),
@@ -297,6 +298,84 @@ describe("Welcome", () => {
       } finally {
         vi.useRealTimers();
       }
+    });
+
+    describe.each([
+      {
+        os: "windows" as const,
+        button: "Download Git for Windows",
+        address: "https://git-scm.com/download/win",
+        other: /Linux/i,
+      },
+      {
+        os: "linux" as const,
+        button: "Open Git for Linux instructions",
+        address: "https://git-scm.com/download/linux",
+        other: /Windows/i,
+      },
+    ])("on $os", ({ os, button, address, other }) => {
+      const foreign = /Mac|Apple|Command Line Tools|xcode-select/i;
+      const screenText = () => document.body.textContent ?? "";
+      function expectNoForeignWord() {
+        expect(screenText()).not.toMatch(foreign);
+        expect(screenText()).not.toMatch(other);
+      }
+      function systemProps(overrides: Record<string, unknown> = {}) {
+        setOsForTests(os);
+        return gitProps(overrides);
+      }
+
+      it("demarrer-un-depot CA-27 : « Git not found » with the message and the single button of the system", async () => {
+        const p = systemProps();
+        render(Welcome, p);
+        expect(screen.getByRole("heading", { name: "Git not found" })).toBeInTheDocument();
+        expect(
+          screen.getByText("Git is required. It is not installed on this system."),
+        ).toBeVisible();
+        const install = screen.getByRole("button", { name: button });
+        expect(install.firstElementChild?.tagName.toLowerCase()).toBe("svg");
+        expect(screen.getAllByRole("button")).toHaveLength(1);
+        for (const name of [/Open folder/, /Clone/, /Profiles/, /Check again/]) {
+          expect(screen.queryByRole("button", { name })).toBeNull();
+        }
+        expect(screen.queryByText("Recent")).toBeNull();
+        expectNoForeignWord();
+        expect(p.oninstall).not.toHaveBeenCalled();
+        await fireEvent.click(install);
+        expect(p.oninstall).toHaveBeenCalledOnce();
+      });
+
+      it("demarrer-un-depot CA-28 : the waiting state names Git, keeps Check again and the install button", async () => {
+        const p = systemProps({ gitState: "waiting" });
+        render(Welcome, p);
+        expect(screen.getByRole("status")).toHaveTextContent("Waiting for the Git installation…");
+        expect(screen.getByRole("button", { name: "Check again" })).toBeInTheDocument();
+        const install = screen.getByRole("button", { name: button });
+        await fireEvent.click(install);
+        await fireEvent.click(install);
+        expect(p.oninstall).toHaveBeenCalledTimes(2);
+        expectNoForeignWord();
+      });
+
+      it("demarrer-un-depot CA-30 : a refused opening shows the raw message, the address and Copy, and keeps Check again", async () => {
+        const p = systemProps({
+          gitState: "refused",
+          installOutput: "No default browser found",
+          installAddress: address,
+        });
+        render(Welcome, p);
+        expect(screen.getByRole("alert")).toHaveTextContent("No default browser found");
+        expect(screen.getByText(address)).toBeVisible();
+        expect(screen.queryByText(/xcode-select/)).toBeNull();
+        const copy = screen.getByRole("button", { name: "Copy" });
+        expect(copy.firstElementChild?.tagName.toLowerCase()).toBe("svg");
+        await fireEvent.click(copy);
+        expect(p.oncopycommand).toHaveBeenCalledOnce();
+        await fireEvent.click(screen.getByRole("button", { name: "Check again" }));
+        expect(p.oncheck).toHaveBeenCalledOnce();
+        expect(screen.getByRole("button", { name: button })).toBeEnabled();
+        expectNoForeignWord();
+      });
     });
 
     it("demarrer-un-depot CA-25 : with Git there is no automatic check and no Git state", () => {

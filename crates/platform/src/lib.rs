@@ -229,7 +229,199 @@ fn current_path() -> std::ffi::OsString {
 /// manquent (il ouvrirait la fenêtre d'installation sans clic) : `xcode-select -p` est consulté avant, et il
 /// n'ouvre rien. Ailleurs, seul `git --version` est lancé.
 pub fn git_available() -> bool {
-    git_available_in(Os::current(), &current_path(), Path::new(APPLE_SHIM_DIR))
+    let os = Os::current();
+    let registry_path = if os == Os::Windows {
+        registry_path_in(&read_registry_path_key, &process_env)
+    } else {
+        None
+    };
+    // Les enfants héritent du `PATH` du processus : le relayer ici donne `git` à tous les lancements suivants.
+    if let Some(relayed) = relayed_path_for(os, &current_path(), registry_path.clone()) {
+        std::env::set_var("PATH", relayed);
+    }
+    let path = git_search_path_for(os, current_path(), &|| registry_path.clone());
+    git_available_in(os, &path, Path::new(APPLE_SHIM_DIR))
+}
+
+/// Clé du `PATH` machine dans le registre Windows.
+const WINDOWS_MACHINE_ENV_KEY: &str =
+    r"HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment";
+/// Clé du `PATH` utilisateur dans le registre Windows.
+const WINDOWS_USER_ENV_KEY: &str = r"HKCU\Environment";
+
+/// `PATH` où chercher `git` : sous Windows, celui relu dans le registre à chaque appel (un processus déjà lancé ne
+/// voit pas le `PATH` mis à jour par l'installateur de Git), le `PATH` du processus si le registre est illisible ;
+/// ailleurs, le `PATH` du processus.
+fn git_search_path_for(
+    os: Os,
+    process_path: std::ffi::OsString,
+    registry_path: &dyn Fn() -> Option<std::ffi::OsString>,
+) -> std::ffi::OsString {
+    if os == Os::Windows {
+        registry_path().unwrap_or(process_path)
+    } else {
+        process_path
+    }
+}
+
+/// `PATH` à donner au processus pour que tous ses lancements de `git` (fetch, commit, stage…) voient Git installé
+/// après son démarrage : sous Windows, les dossiers du registre, puis ceux du processus que le registre n'a pas.
+/// `None` si rien ne change (autre système, registre illisible, même `PATH`).
+fn relayed_path_for(
+    os: Os,
+    process_path: &std::ffi::OsStr,
+    registry_path: Option<std::ffi::OsString>,
+) -> Option<std::ffi::OsString> {
+    if os != Os::Windows {
+        return None;
+    }
+    let registry_path = registry_path?;
+    let mut folders: Vec<PathBuf> = Vec::new();
+    for folder in std::env::split_paths(&registry_path).chain(std::env::split_paths(process_path)) {
+        if !folders.contains(&folder) {
+            folders.push(folder);
+        }
+    }
+    let merged = std::env::join_paths(&folders).ok()?;
+    (merged != process_path).then_some(merged)
+}
+
+/// Valeur de `Path` dans la sortie de `reg query <clé> /v Path` (ligne `    Path    REG_EXPAND_SZ    <valeur>`).
+fn parse_reg_path_value(output: &str) -> Option<String> {
+    output.lines().find_map(|line| {
+        let line = line.trim_start();
+        let (name, rest) = line.split_once(char::is_whitespace)?;
+        if !name.eq_ignore_ascii_case("Path") {
+            return None;
+        }
+        let rest = rest.trim_start();
+        let (kind, value) = rest.split_once(char::is_whitespace)?;
+        if kind != "REG_SZ" && kind != "REG_EXPAND_SZ" {
+            return None;
+        }
+        let value = value.trim();
+        (!value.is_empty()).then(|| value.to_string())
+    })
+}
+
+/// Développe les `%NOM%` d'une valeur du registre ; un nom inconnu reste tel quel.
+fn expand_percent_vars(value: &str, env: Env) -> String {
+    let mut out = String::new();
+    let mut rest = value;
+    while let Some(start) = rest.find('%') {
+        out.push_str(&rest[..start]);
+        let after = &rest[start + 1..];
+        match after.find('%') {
+            Some(end) if end > 0 => {
+                let name = &after[..end];
+                match env(name) {
+                    Some(found) => out.push_str(&found.to_string_lossy()),
+                    None => {
+                        out.push('%');
+                        out.push_str(name);
+                        out.push('%');
+                    }
+                }
+                rest = &after[end + 1..];
+            }
+            _ => {
+                out.push('%');
+                rest = after;
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// `PATH` effectif : `Path` machine puis utilisateur, `%…%` développés. `read_key` rend la sortie de
+/// `reg query <clé> /v Path` (injectée pour les tests) ; `None` si aucune des deux clés ne donne de `Path`.
+fn registry_path_in(
+    read_key: &dyn Fn(&str) -> Option<String>,
+    env: Env,
+) -> Option<std::ffi::OsString> {
+    let folders: Vec<PathBuf> = [WINDOWS_MACHINE_ENV_KEY, WINDOWS_USER_ENV_KEY]
+        .iter()
+        .filter_map(|key| read_key(key))
+        .filter_map(|output| parse_reg_path_value(&output))
+        .flat_map(|value| {
+            expand_percent_vars(&value, env)
+                .split(';')
+                .filter(|folder| !folder.is_empty())
+                .map(PathBuf::from)
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    if folders.is_empty() {
+        return None;
+    }
+    std::env::join_paths(&folders).ok()
+}
+
+/// `reg query <clé> /v Path` (sous-processus) ; `None` si la commande échoue.
+fn read_registry_path_key(key: &str) -> Option<String> {
+    let mut command = std::process::Command::new("reg");
+    command
+        .args(["query", key, "/v", "Path"])
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        // CREATE_NO_WINDOW : aucune console ne clignote.
+        command.creation_flags(0x0800_0000);
+    }
+    let output = command.output().ok()?;
+    output
+        .status
+        .success()
+        .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+const GIT_DOWNLOAD_WINDOWS: &str = "https://git-scm.com/download/win";
+const GIT_DOWNLOAD_LINUX: &str = "https://git-scm.com/download/linux";
+
+/// Page d'installation de Git du système (`None` sous macOS : l'installation passe par Apple).
+pub fn git_install_address(os: Os) -> Option<&'static str> {
+    match os {
+        Os::Macos => None,
+        Os::Windows => Some(GIT_DOWNLOAD_WINDOWS),
+        Os::Linux => Some(GIT_DOWNLOAD_LINUX),
+    }
+}
+
+/// L'ouverture de la page de Git a été refusée : message brut du système et adresse de la page.
+#[derive(Debug, Clone, PartialEq)]
+pub struct GitPageRefused {
+    pub output: String,
+    pub address: String,
+}
+
+/// Ouvre la page de Git de `os` par `open` (lanceur injecté pour les tests) : rien d'autre n'est lancé. Appelé à
+/// chaque clic.
+pub fn open_git_install_page_in(
+    os: Os,
+    open: &dyn Fn(&str) -> Result<(), String>,
+) -> Result<(), GitPageRefused> {
+    let Some(address) = git_install_address(os) else {
+        return Err(GitPageRefused {
+            output: "This system installs Git through the Command Line Tools.".to_string(),
+            address: String::new(),
+        });
+    };
+    open(address).map_err(|output| GitPageRefused {
+        output,
+        address: address.to_string(),
+    })
+}
+
+/// Ouvre la page de Git du système dans le navigateur par défaut (plugin `opener`).
+pub fn open_git_install_page<R: Runtime>(app: &AppHandle<R>) -> Result<(), GitPageRefused> {
+    open_git_install_page_in(Os::current(), &|address| {
+        app.opener()
+            .open_url(address, None::<&str>)
+            .map_err(|e| e.to_string())
+    })
 }
 
 fn git_available_in(os: Os, path_var: &std::ffi::OsStr, shim_dir: &Path) -> bool {
@@ -825,6 +1017,205 @@ mod tests {
                 output: "already installed".to_string()
             })
         );
+        let _ = std::fs::remove_dir_all(&bin);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn demarrer_un_depot_ca_27_without_git_nothing_is_available_on_windows_and_linux_and_no_xcode_select_runs(
+    ) {
+        let bin = fake_bin("s110-nogit", &[("xcode-select", "exit 0")]);
+        assert!(!git_available_in(Os::Windows, bin.as_os_str(), &bin));
+        assert!(!git_available_in(Os::Linux, bin.as_os_str(), &bin));
+        assert!(
+            calls(&bin).is_empty(),
+            "no xcode-select outside macOS: {:?}",
+            calls(&bin)
+        );
+        let _ = std::fs::remove_dir_all(&bin);
+    }
+
+    #[test]
+    fn demarrer_un_depot_ca_27_macos_has_no_git_page_and_the_others_have_their_own() {
+        assert_eq!(git_install_address(Os::Macos), None);
+        assert_eq!(
+            git_install_address(Os::Windows),
+            Some("https://git-scm.com/download/win")
+        );
+        assert_eq!(
+            git_install_address(Os::Linux),
+            Some("https://git-scm.com/download/linux")
+        );
+    }
+
+    #[test]
+    fn demarrer_un_depot_ca_28_each_call_opens_the_page_of_the_system_and_nothing_else() {
+        for (os, address) in [
+            (Os::Windows, "https://git-scm.com/download/win"),
+            (Os::Linux, "https://git-scm.com/download/linux"),
+        ] {
+            let opened = std::cell::RefCell::new(Vec::<String>::new());
+            let open = |url: &str| {
+                opened.borrow_mut().push(url.to_string());
+                Ok(())
+            };
+            assert_eq!(open_git_install_page_in(os, &open), Ok(()));
+            assert_eq!(open_git_install_page_in(os, &open), Ok(()));
+            assert_eq!(*opened.borrow(), [address, address]);
+        }
+    }
+
+    #[test]
+    fn demarrer_un_depot_ca_28_macos_opens_no_page() {
+        let opened = std::cell::Cell::new(false);
+        let open = |_: &str| {
+            opened.set(true);
+            Ok(())
+        };
+        assert!(open_git_install_page_in(Os::Macos, &open).is_err());
+        assert!(!opened.get());
+    }
+
+    #[test]
+    fn demarrer_un_depot_ca_30_a_refused_opening_reports_the_raw_message_and_the_address() {
+        let refuse = |_: &str| Err("No default browser found".to_string());
+        assert_eq!(
+            open_git_install_page_in(Os::Windows, &refuse),
+            Err(GitPageRefused {
+                output: "No default browser found".to_string(),
+                address: "https://git-scm.com/download/win".to_string()
+            })
+        );
+        assert_eq!(
+            open_git_install_page_in(Os::Linux, &refuse),
+            Err(GitPageRefused {
+                output: "No default browser found".to_string(),
+                address: "https://git-scm.com/download/linux".to_string()
+            })
+        );
+    }
+
+    #[test]
+    fn demarrer_un_depot_ca_29_the_registry_path_is_machine_then_user_with_variables_expanded() {
+        let read = |key: &str| {
+            Some(if key.starts_with("HKLM") {
+                "\r\nHKEY_LOCAL_MACHINE\\SYSTEM\r\n    Path    REG_EXPAND_SZ    %ROOT%/system32;/opt/machine bin\r\n\r\n"
+                    .to_string()
+            } else {
+                "HKEY_CURRENT_USER\\Environment\r\n    Path    REG_SZ    /opt/user/bin;%UNKNOWN%\r\n"
+                    .to_string()
+            })
+        };
+        let env = |name: &str| (name == "ROOT").then(|| std::ffi::OsString::from("/win"));
+        let path = registry_path_in(&read, &env).unwrap();
+        let folders: Vec<PathBuf> = std::env::split_paths(&path).collect();
+        assert_eq!(
+            folders,
+            [
+                PathBuf::from("/win/system32"),
+                PathBuf::from("/opt/machine bin"),
+                PathBuf::from("/opt/user/bin"),
+                PathBuf::from("%UNKNOWN%"),
+            ]
+        );
+    }
+
+    #[test]
+    fn demarrer_un_depot_ca_29_an_unreadable_registry_gives_no_path() {
+        let env = |_: &str| None;
+        assert_eq!(registry_path_in(&|_| None, &env), None);
+        assert_eq!(
+            registry_path_in(&|_| Some("ERROR: not found\r\n".to_string()), &env),
+            None
+        );
+    }
+
+    #[test]
+    fn demarrer_un_depot_ca_29_windows_searches_the_registry_path_the_others_the_process_path() {
+        let process = std::ffi::OsString::from("/process");
+        let registry = || Some(std::ffi::OsString::from("/registry"));
+        assert_eq!(
+            git_search_path_for(Os::Windows, process.clone(), &registry),
+            std::ffi::OsString::from("/registry")
+        );
+        assert_eq!(
+            git_search_path_for(Os::Windows, process.clone(), &|| None),
+            process
+        );
+        assert_eq!(
+            git_search_path_for(Os::Linux, process.clone(), &registry),
+            process
+        );
+        assert_eq!(
+            git_search_path_for(Os::Macos, process.clone(), &registry),
+            process
+        );
+    }
+
+    #[test]
+    fn demarrer_un_depot_ca_29_windows_relays_the_registry_path_to_every_launch_of_git() {
+        let registry = std::env::join_paths(["/registry", "/shared"]).unwrap();
+        let process = std::env::join_paths(["/process-only", "/shared"]).unwrap();
+        let relayed = relayed_path_for(Os::Windows, &process, Some(registry.clone())).unwrap();
+        let folders: Vec<PathBuf> = std::env::split_paths(&relayed).collect();
+        assert_eq!(
+            folders,
+            [
+                PathBuf::from("/registry"),
+                PathBuf::from("/shared"),
+                PathBuf::from("/process-only"),
+            ],
+            "registry folders first, then the process ones the registry lacks, no duplicate"
+        );
+    }
+
+    #[test]
+    fn demarrer_un_depot_ca_29_nothing_is_relayed_outside_windows_or_without_a_registry_path() {
+        let process = std::ffi::OsString::from("/process");
+        let registry = Some(std::ffi::OsString::from("/registry"));
+        assert_eq!(
+            relayed_path_for(Os::Linux, &process, registry.clone()),
+            None
+        );
+        assert_eq!(relayed_path_for(Os::Macos, &process, registry), None);
+        assert_eq!(relayed_path_for(Os::Windows, &process, None), None);
+        let same = Some(process.clone());
+        assert_eq!(relayed_path_for(Os::Windows, &process, same), None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn demarrer_un_depot_ca_29_a_git_that_appeared_in_the_new_path_is_found_at_each_check() {
+        let empty = fake_bin("s110-empty", &[]);
+        let installed = fake_bin("s110-installed", &[("git", "exit 0")]);
+        let registry_dir = std::cell::RefCell::new(empty.clone());
+        let registry = || Some(registry_dir.borrow().as_os_str().to_os_string());
+        let check = || {
+            let path =
+                git_search_path_for(Os::Windows, empty.as_os_str().to_os_string(), &registry);
+            git_available_in(Os::Windows, &path, &empty)
+        };
+        assert!(!check());
+        *registry_dir.borrow_mut() = installed.clone();
+        assert!(check(), "the process PATH has no git, the registry one has");
+        let _ = std::fs::remove_dir_all(&empty);
+        let _ = std::fs::remove_dir_all(&installed);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn demarrer_un_depot_ca_31_with_git_installed_only_git_version_runs() {
+        let bin = fake_bin(
+            "s110-git",
+            &[
+                ("git", "echo 'git version 2.47.0'"),
+                ("xcode-select", "exit 0"),
+            ],
+        );
+        for os in [Os::Windows, Os::Linux] {
+            assert!(git_available_in(os, bin.as_os_str(), &bin));
+        }
+        assert_eq!(calls(&bin), ["git --version", "git --version"]);
         let _ = std::fs::remove_dir_all(&bin);
     }
 

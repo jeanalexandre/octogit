@@ -683,6 +683,30 @@ export class Workspace {
     }
   }
 
+  /**
+   * Simule un Windows ou un Linux sans Git : `PATH` du pont réduit à `fakeBin` (sans `git`, sans `xcode-select`),
+   * système simulé, faux ouvreur de la page de Git qui journalise l'adresse (`openedPages`) ou, avec `openFails`,
+   * refuse avec ce message. Aucun navigateur ne s'ouvre. Rend l'adresse de l'interface.
+   */
+  urlWithoutGitOn(os: "windows" | "linux", { openFails }: { openFails?: string } = {}): string {
+    mkdirSync(this.fakeBin, { recursive: true });
+    return this.urlWith({
+      test_path: this.fakeBin,
+      test_os: os,
+      fake_open_log: join(this.root, "opened-pages.log"),
+      ...(openFails ? { fake_open_fail: openFails } : {}),
+    });
+  }
+
+  /** Adresses ouvertes par le faux ouvreur (une par clic réussi). */
+  openedPages(): string[] {
+    try {
+      return readFileSync(join(this.root, "opened-pages.log"), "utf8").split("\n").filter(Boolean);
+    } catch {
+      return [];
+    }
+  }
+
   /** « L'installation d'Apple se termine » : un `git` apparaît dans `fakeBin` (il passe la main au vrai `git`). */
   installFakeGit(): void {
     const real = execFileSync("which", ["git"], { encoding: "utf8" }).trim();

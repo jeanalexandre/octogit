@@ -12,7 +12,7 @@ use crate::conflict::{self, ConflictContentView, ConflictListView};
 use crate::data_dir;
 use crate::detail::{self, CommitDetailView};
 use crate::fetch;
-use crate::launch::{self, LaunchState, RepositoryView};
+use crate::launch::{self, GitInstallRefusal, LaunchState, RepositoryView};
 use crate::open::{self, OpenError, RecentView};
 use crate::preferences::{
     self, Column, ColumnWidth, Palette, SectionLayoutView, SyncAction, Theme,
@@ -47,6 +47,23 @@ pub const INSTALL_COMMAND: &str = "xcode-select --install";
 #[specta::specta]
 pub fn copy_install_command(app: tauri::AppHandle) -> Result<(), String> {
     octogit_platform::write_clipboard(&app, INSTALL_COMMAND)
+}
+
+/// Ouvre dans le navigateur par défaut la page de Git du système (Windows : téléchargement ; Linux :
+/// instructions). Erreur : message brut du système et adresse de la page (affichés avec Copy).
+#[tauri::command]
+#[specta::specta]
+pub fn open_git_install_page(app: tauri::AppHandle) -> Result<(), GitInstallRefusal> {
+    octogit_platform::open_git_install_page(&app).map_err(GitInstallRefusal::from)
+}
+
+/// Copie l'adresse de la page de Git du système (la même que celle ouverte par le bouton) dans le presse-papiers.
+#[tauri::command]
+#[specta::specta]
+pub fn copy_git_install_address(app: tauri::AppHandle) -> Result<(), String> {
+    let address = octogit_platform::git_install_address(octogit_platform::Os::current())
+        .ok_or_else(|| "This system has no Git page to copy.".to_string())?;
+    octogit_platform::write_clipboard(&app, address)
 }
 
 /// Ouvre le menu d'édition natif (Cut, Copy, Paste, Select All) sous le pointeur, dans un champ de saisie.

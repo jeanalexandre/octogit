@@ -64,6 +64,8 @@ pub fn builder() -> Builder<tauri::Wry> {
             commands::get_launch_state,
             commands::install_command_line_tools,
             commands::copy_install_command,
+            commands::open_git_install_page,
+            commands::copy_git_install_address,
             commands::open_edit_menu,
             commands::recheck_git,
             commands::list_recent_repositories,

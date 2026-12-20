@@ -35,7 +35,7 @@
   import type { BranchInput, BranchNameVerdict, TagNameVerdict } from "./lib/branchInput";
   import { createFetchFailureGate, runFetchNow, scheduleFetch } from "./lib/fetchScheduler";
   import { sshApi } from "./lib/sshKeys";
-  import { commandKey } from "./lib/modifier";
+  import { commandKey, currentOs } from "./lib/modifier";
   import { splitGitError } from "./lib/gitError";
   import { dismiss, emit, toastState } from "./lib/toasts.svelte";
   import ToastLayer from "./lib/components/ToastLayer.svelte";
@@ -2416,16 +2416,42 @@
   /** Message brut du système quand il refuse d'ouvrir l'installation d'Apple, ou `null` (état « installation impossible »). */
   let installRefusal: string | null = $state(null);
 
-  /** Chaque clic relance la commande : un succès passe à l'attente, un refus affiche le message brut et la commande. */
-  async function installCommandLineTools() {
-    const result = await commands.installCommandLineTools();
+  /** Adresse de la page de Git quand son ouverture est refusée (Windows, Linux), ou `null`. */
+  let installAddress: string | null = $state(null);
+
+  /**
+   * Chaque clic relance la commande du système (installation d'Apple sous macOS, ouverture de la page de Git
+   * ailleurs) : un succès passe à l'attente, un refus affiche le message brut et la commande ou l'adresse.
+   */
+  async function installGit() {
+    if (currentOs() === "macos") {
+      const result = await commands.installCommandLineTools();
+      if (result.status === "ok") {
+        installRefusal = null;
+        gitWaiting = true;
+      } else {
+        gitWaiting = false;
+        installRefusal = result.error;
+      }
+      return;
+    }
+    const result = await commands.openGitInstallPage();
     if (result.status === "ok") {
       installRefusal = null;
+      installAddress = null;
       gitWaiting = true;
     } else {
       gitWaiting = false;
-      installRefusal = result.error;
+      installRefusal = result.error.output;
+      installAddress = result.error.address;
     }
+  }
+
+  /** « Copy » de l'état refusé : la commande d'Apple (macOS) ou l'adresse de la page de Git. */
+  function copyInstallText() {
+    void (currentOs() === "macos"
+      ? commands.copyInstallCommand()
+      : commands.copyGitInstallAddress());
   }
 
   let rechecking = false;
@@ -2438,6 +2464,7 @@
       if (next.screen !== "gitMissing" && screen?.screen === "gitMissing") {
         gitWaiting = false;
         installRefusal = null;
+        installAddress = null;
         screen = next;
       }
     } finally {
@@ -2685,8 +2712,9 @@
     onchoose={chooseFolder}
     gitState={installRefusal !== null ? "refused" : gitWaiting ? "waiting" : "missing"}
     installOutput={installRefusal}
-    oncopycommand={() => void commands.copyInstallCommand()}
-    oninstall={installCommandLineTools}
+    {installAddress}
+    oncopycommand={copyInstallText}
+    oninstall={installGit}
     oncheck={recheckGit}
   />
 {:else if screen?.screen === "welcome" || screen?.screen === "repositoryNotFound"}

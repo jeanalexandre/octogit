@@ -425,6 +425,16 @@ fn watch_working_tree(path: &str) -> ! {
     }
 }
 
+/// Système simulé par `?test_os=windows|linux` (`OCTOGIT_TEST_OS`) ; le système réel sinon.
+fn test_os() -> octogit_platform::Os {
+    match std::env::var("OCTOGIT_TEST_OS").as_deref() {
+        Ok("windows") => octogit_platform::Os::Windows,
+        Ok("linux") => octogit_platform::Os::Linux,
+        Ok("macos") => octogit_platform::Os::Macos,
+        _ => octogit_platform::Os::current(),
+    }
+}
+
 fn main() {
     put_fake_ssh_first();
     let command = std::env::args().nth(1).unwrap_or_default();
@@ -446,6 +456,36 @@ fn main() {
             Ok(()) => (serde_json::to_string(&()), 0),
             Err(error) => (serde_json::to_string(&error), 3),
         },
+        // Pas de navigateur dans le pont : un faux ouvreur journalise l'adresse (`OCTOGIT_FAKE_OPEN_LOG`) ou
+        // échoue avec le message de `OCTOGIT_FAKE_OPEN_FAIL`. Le système simulé vient de `OCTOGIT_TEST_OS`.
+        "open_git_install_page" => {
+            let result = octogit_platform::open_git_install_page_in(test_os(), &|address| {
+                if let Some(message) = std::env::var_os("OCTOGIT_FAKE_OPEN_FAIL") {
+                    return Err(message.to_string_lossy().into_owned());
+                }
+                if let Some(log) = std::env::var_os("OCTOGIT_FAKE_OPEN_LOG") {
+                    use std::io::Write;
+                    let mut file = std::fs::OpenOptions::new()
+                        .create(true)
+                        .append(true)
+                        .open(log)
+                        .map_err(|e| e.to_string())?;
+                    writeln!(file, "{address}").map_err(|e| e.to_string())?;
+                }
+                Ok(())
+            });
+            match result {
+                Ok(()) => (serde_json::to_string(&()), 0),
+                Err(refused) => (
+                    serde_json::to_string(&octogit_app::launch::GitInstallRefusal::from(refused)),
+                    3,
+                ),
+            }
+        }
+        "read_git_install_address" => (
+            serde_json::to_string(&octogit_platform::git_install_address(test_os())),
+            0,
+        ),
         "list_recent_repositories" => (
             serde_json::to_string(&octogit_app::commands::list_recent_repositories()),
             0,

@@ -29,6 +29,15 @@ Détail de `ux/ecrans/communs.md` (`UpdateBanner`, 18/12/2026) à respecter : ba
 1. Fermé, le bandeau revient-il pour une version encore plus récente publiée pendant la session : option a (20/12/2026). Non, il reste fermé jusqu'au lancement suivant, quelle que soit la version (lecture littérale de CA-11).
 2. Cadence des 24 h : minuterie de l'interface ou de Rust : option b (20/12/2026). Minuterie dans Rust, qui émet un événement vers l'interface, conformément à `stack.md` ; les e2e étendent le flux SSE du pont de test.
 
+### Arrêt de dev (20/12/2026)
+3. `pnpm tauri build` bloqué à l'étape `bundle_dmg.sh` dans le sandbox : option b (20/12/2026). Pour cette vérification seule, `pnpm tauri build --bundles app` est autorisé. La compilation release et `Octogit.app` sont vérifiées ; le `.dmg` ne l'est pas, le build complet reste à la charge de l'humain à la main (à noter dans « Pour toi »). L'humain démonte l'image et tue `bundle_dmg.sh` avant la reprise.
+
+### Après la revue 1
+4. Mineur 4 (décalage `UpdateBanner` suivant `merging` sans `operation`) : traiter (d'office), passage 2.
+5. « À décider » `ux.md` place `UpdateBanner` « sous la Toolbar » alors qu'`OperationBanner` est au-dessus : le code suit `OperationBanner`. Ne change pas le code de la story : en attente de l'humain, option proposée : corriger `ux.md` par `/ksm:ux` (« au-dessus de la Toolbar »).
+6. « À décider » retrait d'une release pendant la session : le bandeau reste jusqu'au lancement suivant (la minuterie n'émet que « trouvé », jamais « plus rien »). Option proposée : conserver pour S-114 (fiche : « rien à faire de plus ») et trancher le comportement pour S-115 via `/ksm:plan`. En attente de l'humain.
+7. Pour information : `check_update` et la minuterie de l'application ne sont pas exercés par un test automatique (seul le pont l'est) : à vérifier à la main dans `pnpm tauri dev` ; `aws-lc` (C) compilé par `rustls` : le premier build Windows/Ubuntu de la release le dira. Pris en compte (pour information).
+
 ## Outillage
 - Tests ciblés : Vitest `pnpm test:js <fichier> [-t <nom>]` (= `vitest run --reporter=dot`) ; Rust `pnpm test:rs -p <crate> [<filtre>]` (= `cargo test -q`) ; Playwright `pnpm e2e <fichier> [-g <nom>]` (lit `.env.local`)
 - Environnement local : `pnpm dev:web` (interface sur `http://localhost:1420`, pont de test) ; `pnpm tauri dev` seulement pour l'ouverture réelle du navigateur (port 1420, non isolé)
@@ -81,8 +90,15 @@ Sources : `stack.md` (« Architecture » découpage, « Intégrations » service
 - [ ] Verdict du reviewer : **validé**
 
 ## Journal
-- Référence : `<commit>`   <!-- Noté par /story avant le premier passage. En parallèle, sans objet : l'agent calcule git merge-base dans le worktree. -->
+- Référence : `1d3c496`   <!-- Noté par /story avant le premier passage. En parallèle, sans objet : l'agent calcule git merge-base dans le worktree. -->
 
 <!-- Rempli par l'agent story-runner : une ligne par passage dev ou reviewer. -->
 | # | Agent | Résultat | Verdict |
 |---|---|---|---|
+| fin | run de fin | `pnpm e2e` : 851 passés, 1 échec `e2e/panel.spec.ts:144` (CA-10, 1280x720, écart de position de 23 px) ; relancé seul puis le fichier entier : vert. Test non modifié par la story, sans bandeau le diff de `App.svelte` ne change pas la mise en page : instable préexistant, pour information. `pnpm audit:deps` (Cargo.lock changé) : aucune vulnérabilité, avertissements déjà connus. | — |
+| 3 | reviewer | validé, aucun problème. Détail : `stories/S-114-revue-3.md`. | validé |
+| 3 | dev | terminé : test de la garde du pont refait (proxy témoin, rouge constaté en retirant la garde), 12 e2e verts. | — |
+| 2 | dev | terminé : problèmes 1 à 4 corrigés ; build par `pnpm tauri build --bundles app` ; e2e liés 11 verts. Rouge non constaté sur les 3 tests ajoutés. | — |
+| 2 | reviewer | à corriger : 1 bloquant (le test e2e « sans releases_url » passe `releases_url: ""` et ne peut pas échouer si la garde du pont est retirée) ; problèmes 2, 3, 4 levés. Détail : `stories/S-114-revue-2.md`. | à corriger |
+| 1 | reviewer | à corriger : 3 bloquants (pont de test appelle la vraie API GitHub sans `releases_url` ; `open_release_page` contournable par `%2e%2e` et `\`; `Welcome` déborde de la hauteur du bandeau), 1 mineur (décalage `OperationBanner`). Détail : `stories/S-114-revue-1.md`. Écarts de dev jugés avant la revue, aucun ne touche un contrat : `watch_updates` est un argument du pont de test (pas une commande Tauri), le flux SSE est celui décidé en fiche (décision 2) ; `OCTOGIT_UPDATE_INTERVAL_MS` est une variable de test, comme `OCTOGIT_RELEASES_URL` ; tags `vX.Y.Z-pre` écartés conforme à « tag non conforme `vX.Y.Z` ignoré » ; échec d'`open_release_page` en `Toast` d'erreur conforme au patron d'erreur de l'application. | à corriger |
+| 1 | dev | bloqué (environnement) : code, tests (Rust, Vitest, 9 e2e liés), lint et format verts ; `pnpm tauri build` compile et produit `Octogit.app` mais `bundle_dmg.sh` ne se termine pas dans le sandbox (image `rw.*.dmg` restée montée). Écarts à examiner : commande `watch_updates` et flux SSE du pont de test, variable `OCTOGIT_UPDATE_INTERVAL_MS`, tags `vX.Y.Z-pre` écartés, refus de `open_release_page` en Toast d'erreur. Rien commité. | — |

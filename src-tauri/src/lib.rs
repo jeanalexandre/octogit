@@ -15,6 +15,7 @@ pub mod profiles;
 pub mod propagate;
 pub mod rebase_plan;
 pub mod ssh_keys;
+pub mod update;
 pub mod working_tree;
 
 use std::path::PathBuf;
@@ -59,6 +60,7 @@ pub fn builder() -> Builder<tauri::Wry> {
         .events(collect_events![
             working_tree::WorkingTreeChanged,
             about::AboutRequested,
+            update::UpdateAvailable,
             working_tree::RepoConfigChanged,
             clone::CloneProgress
         ])
@@ -67,6 +69,8 @@ pub fn builder() -> Builder<tauri::Wry> {
             commands::install_command_line_tools,
             commands::copy_install_command,
             commands::open_git_install_page,
+            commands::check_update,
+            commands::open_release_page,
             commands::copy_git_install_address,
             commands::open_edit_menu,
             commands::recheck_git,
@@ -198,6 +202,14 @@ pub fn run() {
             octogit_platform::init_data_dir(app.handle())?;
             events.mount_events(app);
             octogit_platform::install_app_menu(app.handle())?;
+            let handle = app.handle().clone();
+            update::spawn_timer(
+                app.package_info().version.to_string(),
+                octogit_update::interval(),
+                move |update| {
+                    let _ = tauri_specta::Event::emit(&update::UpdateAvailable(update), &handle);
+                },
+            );
             Ok(())
         })
         .on_menu_event(|app, event| {

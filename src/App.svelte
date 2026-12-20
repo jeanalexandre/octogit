@@ -28,6 +28,7 @@
     type Palette,
     type SyncAction,
     type Theme,
+    type UpdateView,
     type WorkingTreeView,
   } from "./lib/bindings";
   import { widthsFromList, widthsToList, type ColumnWidths } from "./lib/columnWidths";
@@ -64,6 +65,7 @@
   import ConflictResolver from "./lib/screens/ConflictResolver.svelte";
   import InteractiveRebase from "./lib/screens/InteractiveRebase.svelte";
   import OperationBanner from "./lib/components/OperationBanner.svelte";
+  import UpdateBanner from "./lib/components/UpdateBanner.svelte";
   import { isStashOperation, type OperationKind } from "./lib/operation";
   import type { RebaseEnd, TodoEntry } from "./lib/rebasePlan";
   import AbortMergeDialog from "./lib/components/AbortMergeDialog.svelte";
@@ -542,6 +544,44 @@
     };
   });
 
+  /**
+   * Release stable plus récente (`UpdateBanner`, sur tous les écrans) : trouvée au lancement par `checkUpdate`, puis
+   * par la minuterie de Rust (toutes les 24 h, événement `UpdateAvailable`). Un échec de vérification ne montre rien.
+   * Fermé, le bandeau ne revient pas pendant la session (état en mémoire, jamais écrit : il revient au lancement).
+   */
+  let update: UpdateView | null = $state(null);
+  let updateDismissed = $state(false);
+  $effect(() => {
+    let stale = false;
+    let unlisten: (() => void) | undefined;
+    const offer = (found: UpdateView | null) => {
+      if (!stale && found !== null && !updateDismissed) update = found;
+    };
+    void commands
+      .checkUpdate()
+      .then(offer)
+      .catch(() => undefined);
+    void events.updateAvailable
+      .listen((event) => offer(event.payload))
+      .then((off) => {
+        if (stale) off();
+        else unlisten = off;
+      });
+    return () => {
+      stale = true;
+      unlisten?.();
+    };
+  });
+  function dismissUpdate() {
+    updateDismissed = true;
+    update = null;
+  }
+  async function openReleasePage() {
+    if (update === null) return;
+    const result = await commands.openReleasePage(update.url);
+    if (result.status !== "ok") emit({ variant: "error", text: result.error });
+  }
+
   /** Fichiers non indexés et indexés du dépôt ouvert : lus à l'ouverture, puis tenus à jour par la surveillance. */
   let workingTree: WorkingTreeView | null = $state(null);
   $effect(() => {
@@ -653,10 +693,17 @@
   /** `ConflictResolver` est l'écran visible (ni `DiffView` ni `ProfileSettings` par-dessus). */
   const resolverShown = $derived(merging && resolverOpen && !settingsOpen);
 
-  // La hauteur du bandeau est retirée de celle des écrans (variable lue par chacun).
+  /** Hauteur mesurée d'`UpdateBanner`. */
+  let updateBannerHeight = $state(0);
+  /** Hauteur d'`OperationBanner` quand elle est affichée : `UpdateBanner` s'empile dessous. */
+  const operationBannerOffset = $derived(merging && operation !== null ? bannerHeight || 40 : 0);
+  const updateBannerShown = $derived(update !== null && !updateDismissed);
+
+  // La hauteur des bandeaux (opération, puis mise à jour dessous) est retirée de celle des écrans (variable lue par chacun).
   $effect(() => {
     const root = document.documentElement;
-    if (merging) root.style.setProperty("--banner-h", `${bannerHeight || 40}px`);
+    const total = operationBannerOffset + (updateBannerShown ? updateBannerHeight || 36 : 0);
+    if (total > 0) root.style.setProperty("--banner-h", `${total}px`);
     else root.style.removeProperty("--banner-h");
     return () => root.style.removeProperty("--banner-h");
   });
@@ -2535,6 +2582,16 @@
     onback={resolverShown && diff === null ? backToGraph : undefined}
     oncontinue={continueOperation}
     onabort={abortOperation}
+  />
+{/if}
+
+{#if update !== null && !updateDismissed}
+  <UpdateBanner
+    version={update.version}
+    top={operationBannerOffset}
+    bind:height={updateBannerHeight}
+    onopen={openReleasePage}
+    onclose={dismissUpdate}
   />
 {/if}
 

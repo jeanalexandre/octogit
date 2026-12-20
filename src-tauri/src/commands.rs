@@ -57,6 +57,26 @@ pub fn open_git_install_page(app: tauri::AppHandle) -> Result<(), GitInstallRefu
     octogit_platform::open_git_install_page(&app).map_err(GitInstallRefusal::from)
 }
 
+/// Vérifie les releases publiées (lecture seule) : la plus récente stable strictement supérieure à la version
+/// installée, ou `None` (aucune, hors ligne, GitHub injoignable : jamais d'erreur remontée).
+#[tauri::command]
+#[specta::specta]
+pub async fn check_update(app: tauri::AppHandle) -> Option<crate::update::UpdateView> {
+    let installed = app.package_info().version.to_string();
+    tauri::async_runtime::spawn_blocking(move || crate::update::check_update(&installed))
+        .await
+        .ok()
+        .flatten()
+}
+
+/// Ouvre la page d'une release d'Octogit (`https://github.com/jeanalexandre/octogit/releases/…` seulement) dans le
+/// navigateur par défaut. Erreur : message d'une ligne.
+#[tauri::command]
+#[specta::specta]
+pub fn open_release_page(app: tauri::AppHandle, url: String) -> Result<(), String> {
+    octogit_platform::open_release_page(&app, &url)
+}
+
 /// Copie l'adresse de la page de Git du système (la même que celle ouverte par le bouton) dans le presse-papiers.
 #[tauri::command]
 #[specta::specta]

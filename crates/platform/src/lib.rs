@@ -424,6 +424,38 @@ pub fn open_git_install_page<R: Runtime>(app: &AppHandle<R>) -> Result<(), GitPa
     })
 }
 
+const RELEASE_PAGE_PREFIX: &str = "https://github.com/jeanalexandre/octogit/releases/";
+
+/// Ouvre la page d'une release d'Octogit par `open` (lanceur injecté pour les tests). Refuse toute autre adresse
+/// (`https://github.com/jeanalexandre/octogit/releases/…` seulement) sans rien lancer.
+pub fn open_release_page_in(
+    address: &str,
+    open: &dyn Fn(&str) -> Result<(), String>,
+) -> Result<(), String> {
+    let path = address.strip_prefix(RELEASE_PAGE_PREFIX).unwrap_or("");
+    // Seulement des caractères sûrs (pas de `%`, `\`, `?`, `#`, `@`) et aucun segment vide, `.` ou `..`.
+    let plain = !path.is_empty()
+        && path
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "-._+/".contains(c))
+        && !path
+            .split('/')
+            .any(|part| part.is_empty() || part == ".." || part == ".");
+    if !plain {
+        return Err("Only a release page of Octogit can be opened.".to_string());
+    }
+    open(address)
+}
+
+/// Ouvre la page d'une release d'Octogit dans le navigateur par défaut (plugin `opener`).
+pub fn open_release_page<R: Runtime>(app: &AppHandle<R>, address: &str) -> Result<(), String> {
+    open_release_page_in(address, &|address| {
+        app.opener()
+            .open_url(address, None::<&str>)
+            .map_err(|e| e.to_string())
+    })
+}
+
 fn git_available_in(os: Os, path_var: &std::ffi::OsStr, shim_dir: &Path) -> bool {
     let Some(git) = find_in_path("git", path_var) else {
         return false;
@@ -1144,6 +1176,48 @@ mod tests {
         };
         assert!(open_git_install_page_in(Os::Macos, &open).is_err());
         assert!(!opened.get());
+    }
+
+    #[test]
+    fn distribuer_ca_11_only_a_release_page_of_octogit_is_opened() {
+        let opened = std::cell::RefCell::new(Vec::<String>::new());
+        let open = |url: &str| {
+            opened.borrow_mut().push(url.to_string());
+            Ok(())
+        };
+        let good = "https://github.com/jeanalexandre/octogit/releases/tag/v1.3.0";
+        assert_eq!(open_release_page_in(good, &open), Ok(()));
+        for refused in [
+            "https://example.com/",
+            "http://github.com/jeanalexandre/octogit/releases/tag/v1.3.0",
+            "https://github.com/jeanalexandre/octogit/releases",
+            "https://github.com/jeanalexandre/octogit/releases/../../other/repo",
+            "https://github.com/jeanalexandre/octogit/releases/%2e%2e/%2e%2e/evil/repo",
+            "https://github.com/jeanalexandre/octogit/releases/%2E%2E/%2E%2E/evil/repo",
+            "https://github.com/jeanalexandre/octogit/releases/..\\..\\..\\evil\\repo",
+            "https://github.com/jeanalexandre/octogit/releases/tag/v1?x=1",
+            "https://github.com/jeanalexandre/octogit/releases/tag/v1#x",
+            "https://github.com/jeanalexandre/octogit/releases/tag//v1",
+            "https://github.com/jeanalexandre/octogit/releases/@evil",
+            "https://github.com/jeanalexandre/octogit-evil/releases/tag/v1",
+            "file:///etc/passwd",
+            "",
+        ] {
+            assert!(open_release_page_in(refused, &open).is_err(), "{refused}");
+        }
+        assert_eq!(*opened.borrow(), [good]);
+    }
+
+    #[test]
+    fn distribuer_ca_11_a_refused_opening_of_the_release_page_reports_the_raw_message() {
+        let refuse = |_: &str| Err("No default browser found".to_string());
+        assert_eq!(
+            open_release_page_in(
+                "https://github.com/jeanalexandre/octogit/releases/tag/v1.3.0",
+                &refuse
+            ),
+            Err("No default browser found".to_string())
+        );
     }
 
     #[test]

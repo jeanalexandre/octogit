@@ -14,6 +14,10 @@
  * `?app_version=<version>` fixe la version rendue par `getVersion` (plugin `app` ; `0.0.0` par défaut, comme un build
  * local sans tag) ; il n'y a pas de menu natif dans le navigateur : `window.__octogitOpenAbout()` émet l'événement
  * `about-requested` que l'entrée « About Octogit » du menu émet dans l'application.
+ * Bandeau de mise à jour : `?releases_url=<adresse>` remplace l'API des releases de GitHub (serveur d'exemple du test ;
+ * jamais d'appel réel) et `?update_interval_ms=<ms>` raccourcit la cadence de 24 h de la minuterie de Rust. La
+ * minuterie vit dans un processus du pont (`octogit-bridge watch_updates`) dont le flux SSE donne l'événement
+ * `update-available`, ouvert à la première écoute de cet événement.
  */
 import { setOsForTests } from "./lib/modifier";
 
@@ -23,6 +27,9 @@ const sshDir = params.get("ssh_dir");
 
 /** Intervalle du fetch automatique, injectable en test par `?fetch_interval_ms=<ms>` (défaut : 60 s). */
 const fetchInterval = Number(params.get("fetch_interval_ms"));
+
+/** Cadence des vérifications de version, injectable en test par `?update_interval_ms=<ms>` (défaut : 24 h). */
+const updateInterval = Number(params.get("update_interval_ms"));
 
 /**
  * Réglages du faux `ssh` du pont, par l'adresse : `?fake_ssh_mode=ok|denied|silent|offline` (`offline` : réseau
@@ -44,6 +51,9 @@ const testHeaders = [
   ["test_os", "x-octogit-test-os"],
   ["fake_open_log", "x-octogit-fake-open-log"],
   ["fake_open_fail", "x-octogit-fake-open-fail"],
+  // Bandeau de mise à jour : adresse de l'API des releases (serveur d'exemple) et version installée simulée.
+  ["releases_url", "x-octogit-releases-url"],
+  ["app_version", "x-octogit-app-version"],
 ] as const;
 
 // `?test_os=windows|linux` : l'interface choisit ses textes et ses raccourcis pour ce système (le pont, lui, le
@@ -54,6 +64,7 @@ if (testOs === "windows" || testOs === "linux" || testOs === "macos") setOsForTe
 declare global {
   interface Window {
     __octogitFetchIntervalMs?: number;
+    __octogitUpdateIntervalMs?: number;
     __octogitChosenFolder?: string | null;
     __octogitChosenFile?: string | null;
     __octogitClipboard?: string;
@@ -65,6 +76,7 @@ declare global {
 window.__octogitOpenAbout = () => emit("about-requested", null);
 
 if (fetchInterval > 0) window.__octogitFetchIntervalMs = fetchInterval;
+if (updateInterval > 0) window.__octogitUpdateIntervalMs = updateInterval;
 
 type Internals = {
   invoke: (command: string, args?: unknown) => Promise<unknown>;
@@ -82,6 +94,25 @@ const callbacks = new Map<number, (event: unknown) => void>();
 /** événement → (identifiant d'écoute → identifiant de rappel) */
 const listeners = new Map<string, Map<number, number>>();
 let watching: EventSource | null = null;
+let watchingUpdates: EventSource | null = null;
+
+/** Flux SSE de la minuterie des vérifications de version (un par page), ouvert à la première écoute. */
+function watchUpdates() {
+  if (watchingUpdates) return;
+  const query = new URLSearchParams();
+  for (const [param, name] of [
+    ["releases_url", "releases_url"],
+    ["app_version", "app_version"],
+  ] as const) {
+    const value = params.get(param);
+    if (value) query.set(name, value);
+  }
+  if (window.__octogitUpdateIntervalMs)
+    query.set("interval_ms", String(window.__octogitUpdateIntervalMs));
+  watchingUpdates = new EventSource(`/__bridge-events/update-available?${query}`);
+  watchingUpdates.onmessage = (message) =>
+    emit("update-available", JSON.parse(message.data) as unknown);
+}
 
 function emit(event: string, payload: unknown) {
   for (const [id, callback] of listeners.get(event) ?? [])
@@ -175,6 +206,7 @@ async function call(command: string, args?: unknown): Promise<unknown> {
       const { event, handler } = args as { event: string; handler: number };
       const id = nextId++;
       listeners.set(event, (listeners.get(event) ?? new Map()).set(id, handler));
+      if (event === "update-available") watchUpdates();
       return id;
     }
     if (command === "plugin:event|unlisten") {

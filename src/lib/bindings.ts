@@ -18,6 +18,16 @@ export const commands = {
 	 *  instructions). Erreur : message brut du système et adresse de la page (affichés avec Copy).
 	 */
 	openGitInstallPage: () => typedError<null, GitInstallRefusal>(__TAURI_INVOKE("open_git_install_page")),
+	/**
+	 *  Vérifie les releases publiées (lecture seule) : la plus récente stable strictement supérieure à la version
+	 *  installée, ou `None` (aucune, hors ligne, GitHub injoignable : jamais d'erreur remontée).
+	 */
+	checkUpdate: () => __TAURI_INVOKE<UpdateView | null>("check_update"),
+	/**
+	 *  Ouvre la page d'une release d'Octogit (`https://github.com/jeanalexandre/octogit/releases/…` seulement) dans le
+	 *  navigateur par défaut. Erreur : message d'une ligne.
+	 */
+	openReleasePage: (url: string) => typedError<null, string>(__TAURI_INVOKE("open_release_page", { url })),
 	/**  Copie l'adresse de la page de Git du système (la même que celle ouverte par le bouton) dans le presse-papiers. */
 	copyGitInstallAddress: () => typedError<null, string>(__TAURI_INVOKE("copy_git_install_address")),
 	/**  Ouvre le menu d'édition natif (Cut, Copy, Paste, Select All) sous le pointeur, dans un champ de saisie. */
@@ -425,6 +435,7 @@ export const events = {
 	aboutRequested: makeEvent<AboutRequested, AboutRequested>("about-requested"),
 	cloneProgress: makeEvent<CloneProgress, CloneProgress>("clone-progress"),
 	repoConfigChanged: makeEvent<RepoConfigChanged, RepoConfigChanged>("repo-config-changed"),
+	updateAvailable: makeEvent<UpdateAvailable, UpdateAvailable>("update-available"),
 	workingTreeChanged: makeEvent<WorkingTreeChanged_Serialize, WorkingTreeChanged_Deserialize>("working-tree-changed"),
 };
 
@@ -1392,6 +1403,15 @@ export type TodoEntryView_Serialize = {
 	action: TodoActionView,
 	/**  Message final du commit produit que cette ligne ouvre (pick ou reword), ou `None` : message d'origine. */
 	message: string | null,
+};
+
+/**  Événement `update-available` (typé par tauri-specta) : la vérification périodique a trouvé une release. */
+export type UpdateAvailable = UpdateView;
+
+/**  Release stable plus récente que la version installée : sa version et l'adresse de sa page. */
+export type UpdateView = {
+	version: string,
+	url: string,
 };
 
 /**  Événement `working-tree-changed` (typé par tauri-specta) : le dépôt surveillé et son nouvel état. */

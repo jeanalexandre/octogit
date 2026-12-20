@@ -21,20 +21,36 @@ function bridge(): Plugin {
       server.middlewares.use("/__bridge-events/", (req, res) => {
         const url = new URL(req.url ?? "", "http://localhost");
         const path = url.searchParams.get("path");
-        if (!path) {
+        // `update-available` : la minuterie de Rust (`octogit-bridge watch_updates`), réglée par l'adresse de
+        // l'API (`releases_url`), la version simulée (`app_version`) et la cadence (`interval_ms`).
+        const updates = url.pathname === "/update-available";
+        if (!updates && !path) {
           res.statusCode = 400;
           res.end();
           return;
+        }
+        const childEnv = { ...process.env };
+        for (const [param, variable] of [
+          ["releases_url", "OCTOGIT_RELEASES_URL"],
+          ["app_version", "OCTOGIT_APP_VERSION"],
+          ["interval_ms", "OCTOGIT_UPDATE_INTERVAL_MS"],
+        ] as const) {
+          const value = url.searchParams.get(param);
+          if (updates && value) childEnv[variable] = value;
         }
         res.writeHead(200, {
           "content-type": "text/event-stream",
           "cache-control": "no-cache",
           connection: "keep-alive",
         });
-        const child = spawn(binary, ["watch_working_tree", path], {
-          env: process.env,
-          stdio: ["pipe", "pipe", "ignore"],
-        });
+        const child = spawn(
+          binary,
+          updates ? ["watch_updates"] : ["watch_working_tree", path ?? ""],
+          {
+            env: childEnv,
+            stdio: ["pipe", "pipe", "ignore"],
+          },
+        );
         let pending = "";
         child.stdout.on("data", (chunk: Buffer) => {
           pending += chunk;
@@ -83,6 +99,9 @@ function bridge(): Plugin {
             ["x-octogit-test-os", "OCTOGIT_TEST_OS"],
             ["x-octogit-fake-open-log", "OCTOGIT_FAKE_OPEN_LOG"],
             ["x-octogit-fake-open-fail", "OCTOGIT_FAKE_OPEN_FAIL"],
+            // Vérification des releases : adresse de l'API (serveur d'exemple) et version installée simulée.
+            ["x-octogit-releases-url", "OCTOGIT_RELEASES_URL"],
+            ["x-octogit-app-version", "OCTOGIT_APP_VERSION"],
           ] as const) {
             const value = req.headers[name];
             if (typeof value === "string" && value) env[variable] = value;

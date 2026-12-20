@@ -20,6 +20,11 @@ struct WidthsArgs {
 }
 
 #[derive(Deserialize)]
+struct UrlArgs {
+    url: String,
+}
+
+#[derive(Deserialize)]
 struct OpenArgs {
     path: String,
 }
@@ -425,6 +430,65 @@ fn watch_working_tree(path: &str) -> ! {
     }
 }
 
+/// Faux ouvreur de pages : échoue avec le message de `OCTOGIT_FAKE_OPEN_FAIL`, sinon journalise l'adresse dans
+/// `OCTOGIT_FAKE_OPEN_LOG` (aucun navigateur ne s'ouvre).
+fn fake_open(address: &str) -> Result<(), String> {
+    if let Some(message) = std::env::var_os("OCTOGIT_FAKE_OPEN_FAIL") {
+        return Err(message.to_string_lossy().into_owned());
+    }
+    if let Some(log) = std::env::var_os("OCTOGIT_FAKE_OPEN_LOG") {
+        use std::io::Write;
+        let mut file = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(log)
+            .map_err(|e| e.to_string())?;
+        writeln!(file, "{address}").map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+/// Version installée simulée (`?app_version=` → `OCTOGIT_APP_VERSION`) ; `0.0.0` comme un build local sans tag.
+fn installed_version() -> String {
+    std::env::var("OCTOGIT_APP_VERSION")
+        .ok()
+        .filter(|version| !version.is_empty())
+        .unwrap_or_else(|| "0.0.0".to_string())
+}
+
+/// Le pont de test ne vérifie les releases que si `OCTOGIT_RELEASES_URL` est fixée : sans elle, il ne ferait
+/// qu'appeler la vraie API GitHub (jamais dans les tests). L'application livrée garde son défaut.
+fn releases_url_set() -> bool {
+    std::env::var("OCTOGIT_RELEASES_URL").is_ok_and(|url| !url.is_empty())
+}
+
+/// `octogit-bridge watch_updates` : la minuterie de Rust (`OCTOGIT_UPDATE_INTERVAL_MS`) comme dans l'application.
+/// Une ligne `{"ready":true}`, puis une ligne JSON (`version`, `url`) par release trouvée, jusqu'à la fermeture de
+/// l'entrée standard.
+fn watch_updates() -> ! {
+    use std::io::Write;
+    if releases_url_set() {
+        octogit_app::update::spawn_timer(
+            installed_version(),
+            octogit_update::interval(),
+            |update| {
+                let mut out = std::io::stdout().lock();
+                let _ = writeln!(
+                    out,
+                    "{}",
+                    serde_json::to_string(&update).expect("serializable")
+                );
+                let _ = out.flush();
+            },
+        );
+    }
+    println!("{{\"ready\":true}}");
+    let _ = std::io::stdout().flush();
+    let mut sink = Vec::new();
+    std::io::stdin().read_to_end(&mut sink).ok();
+    std::process::exit(0);
+}
+
 /// Système simulé par `?test_os=windows|linux` (`OCTOGIT_TEST_OS`) ; le système réel sinon.
 fn test_os() -> octogit_platform::Os {
     match std::env::var("OCTOGIT_TEST_OS").as_deref() {
@@ -440,6 +504,9 @@ fn main() {
     let command = std::env::args().nth(1).unwrap_or_default();
     if command == "watch_working_tree" {
         watch_working_tree(&std::env::args().nth(2).unwrap_or_default());
+    }
+    if command == "watch_updates" {
+        watch_updates();
     }
     let mut input = String::new();
     std::io::stdin().read_to_string(&mut input).ok();
@@ -459,27 +526,31 @@ fn main() {
         // Pas de navigateur dans le pont : un faux ouvreur journalise l'adresse (`OCTOGIT_FAKE_OPEN_LOG`) ou
         // échoue avec le message de `OCTOGIT_FAKE_OPEN_FAIL`. Le système simulé vient de `OCTOGIT_TEST_OS`.
         "open_git_install_page" => {
-            let result = octogit_platform::open_git_install_page_in(test_os(), &|address| {
-                if let Some(message) = std::env::var_os("OCTOGIT_FAKE_OPEN_FAIL") {
-                    return Err(message.to_string_lossy().into_owned());
-                }
-                if let Some(log) = std::env::var_os("OCTOGIT_FAKE_OPEN_LOG") {
-                    use std::io::Write;
-                    let mut file = std::fs::OpenOptions::new()
-                        .create(true)
-                        .append(true)
-                        .open(log)
-                        .map_err(|e| e.to_string())?;
-                    writeln!(file, "{address}").map_err(|e| e.to_string())?;
-                }
-                Ok(())
-            });
+            let result = octogit_platform::open_git_install_page_in(test_os(), &fake_open);
             match result {
                 Ok(()) => (serde_json::to_string(&()), 0),
                 Err(refused) => (
                     serde_json::to_string(&octogit_app::launch::GitInstallRefusal::from(refused)),
                     3,
                 ),
+            }
+        }
+        // Vérification des releases : l'adresse de l'API vient de `OCTOGIT_RELEASES_URL`, la version installée de
+        // `OCTOGIT_APP_VERSION` (`0.0.0` par défaut) ; l'ouverture de la page passe par le même faux ouvreur.
+        // Sans `OCTOGIT_RELEASES_URL` : rien, sans accès réseau.
+        "check_update" => (
+            serde_json::to_string(
+                &releases_url_set()
+                    .then(|| octogit_app::update::check_update(&installed_version()))
+                    .flatten(),
+            ),
+            0,
+        ),
+        "open_release_page" => {
+            let args: UrlArgs = serde_json::from_str(&input).expect("arguments { url }");
+            match octogit_platform::open_release_page_in(&args.url, &fake_open) {
+                Ok(()) => (serde_json::to_string(&()), 0),
+                Err(message) => (serde_json::to_string(&message), 3),
             }
         }
         "read_git_install_address" => (

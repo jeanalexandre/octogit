@@ -246,7 +246,7 @@
     flex-direction: column;
     align-items: center;
     gap: 16px;
-    min-height: 100vh;
+    min-height: calc(100vh - var(--banner-h, 0px));
     padding: 48px 16px;
     box-sizing: border-box;
     background: var(--surface);

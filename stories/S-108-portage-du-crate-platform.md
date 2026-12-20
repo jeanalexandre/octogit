@@ -105,5 +105,9 @@ Option proposée par dev : a. Réponse : a) autoriser `windows-sys` dans `crates
 - Pour information : passphrase non ASCII (`café`) entre `ssh-keygen` (`echo` dans un `.cmd`, page de code console) et le tube (UTF-8) : pris en compte (pour information), à vérifier au test manuel Windows.
 - Vérification manuelle Windows à ajouter (askpass tube nommé) : Test connection sur clé à passphrase enregistrée (OpenSSH 8.1, `SSH_ASKPASS_REQUIRE` absent) affiche « authenticated as @… » ; aucune fenêtre console visible ; `%TEMP%` avec espace et utilisateur à accents ; tube `\\.\pipe\octogit-askpass-*` refusé à un autre compte puis disparu, dossier `%TEMP%\octogit-ssh-pipe-*` disparu ; `core.sshCommand` sans chemin absolu exécuté correctement par Git.
 
+### Bilan du lot (valeur 28)
+- S-108.3 : a) installer les cibles Rust `x86_64-pc-windows-msvc` et `x86_64-unknown-linux-gnu`, puis `cargo check -p octogit-identity --target x86_64-pc-windows-msvc` avant le test manuel Windows (décision de l'humain, 20/12/2026).
+- S-108.4 : a) monter `serde_json` (correctif à partir de 1.0.157, RUSTSEC-2026-0650, -0649, -0659) dans un commit ou une story à part (décision de l'humain, 20/12/2026).
+
 ### Après la revue 1 (suite, pour information)
 - Pour information : OpenSSH 8.1 sur Windows 10 22H2 (`SSH_ASKPASS_REQUIRE` absent), fenêtres console, espace dans `%TEMP%` : pris en compte, à vérifier au test manuel Windows.

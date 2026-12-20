@@ -24,6 +24,10 @@ Vérification de CA-2 et CA-3 : à la main par les collègues sur une pré-versi
 1. État de la release créée par le workflow : a) toujours en pré-version, promue en stable à la main après la vérification des collègues, à documenter dans le README (décision de l'humain, S-111.1, 20/12/2026)
 2. Origine du changelog : a) `CHANGELOG.md` versionné, dont le workflow extrait la section de la version et échoue si elle manque. Précision de l'humain : les agents (`dev`) documentent leurs changements dans ce `CHANGELOG.md` à chaque story (décision de l'humain, S-111.2, 20/12/2026)
 3. Actions tierces dans le workflow : a) aucune, seulement `actions/*`, shell et `gh` (décision de l'humain, S-111.3, 20/12/2026)
+### Bilan du lot (valeur 29)
+- S-111.4 : b) monter `serde_json` à 1.0.157 ou plus (RUSTSEC-2026-0650, -0649, -0659) par une story ajoutée au plan avec `/ksm:plan` (décision de l'humain, 20/12/2026).
+- S-111.5 : a) ajouter la consigne « `dev` documente ses changements dans `CHANGELOG.md` à chaque story » à `stack.md` par un amendement `/ksm:stack`, avant la tranche suivante (décision de l'humain, 20/12/2026).
+
 ### Après la revue 1
 1. Mineur 6 (message d'échec « seulement Unreleased » non vérifié) : traiter, passage 2 (d'office)
 

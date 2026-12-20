@@ -422,12 +422,16 @@ export const commands = {
 
 /** Events */
 export const events = {
+	aboutRequested: makeEvent<AboutRequested, AboutRequested>("about-requested"),
 	cloneProgress: makeEvent<CloneProgress, CloneProgress>("clone-progress"),
 	repoConfigChanged: makeEvent<RepoConfigChanged, RepoConfigChanged>("repo-config-changed"),
 	workingTreeChanged: makeEvent<WorkingTreeChanged_Serialize, WorkingTreeChanged_Deserialize>("working-tree-changed"),
 };
 
 /* Types */
+/**  Événement `about-requested` (typé par tauri-specta) : l'utilisateur a choisi « About Octogit ». */
+export type AboutRequested = null;
+
 /**  Rattachement d'un dépôt après un choix dans le menu de `ProfileBadge`. */
 export type AttachmentView = AttachmentView_Serialize | AttachmentView_Deserialize;
 

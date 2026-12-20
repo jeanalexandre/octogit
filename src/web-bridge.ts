@@ -11,6 +11,9 @@
  * `copy_public_key` range la clé publique dans `window.__octogitClipboard` au lieu du presse-papiers, comme
  * `copy_install_command` (`xcode-select --install`) ;
  * `open_file_in_default_app` range le chemin complet demandé dans `window.__octogitOpened` (aucune application ne s'ouvre).
+ * `?app_version=<version>` fixe la version rendue par `getVersion` (plugin `app` ; `0.0.0` par défaut, comme un build
+ * local sans tag) ; il n'y a pas de menu natif dans le navigateur : `window.__octogitOpenAbout()` émet l'événement
+ * `about-requested` que l'entrée « About Octogit » du menu émet dans l'application.
  */
 import { setOsForTests } from "./lib/modifier";
 
@@ -55,8 +58,11 @@ declare global {
     __octogitChosenFile?: string | null;
     __octogitClipboard?: string;
     __octogitOpened?: string[];
+    __octogitOpenAbout?: () => void;
   }
 }
+
+window.__octogitOpenAbout = () => emit("about-requested", null);
 
 if (fetchInterval > 0) window.__octogitFetchIntervalMs = fetchInterval;
 
@@ -176,6 +182,7 @@ async function call(command: string, args?: unknown): Promise<unknown> {
       listeners.get(event)?.delete(eventId);
       return null;
     }
+    if (command === "plugin:app|version") return params.get("app_version") || "0.0.0";
     if (command === "watch_working_tree") return watchWorkingTree((args as { path: string }).path);
     if (command === "clone_repository") return cloneWithProgress(args);
     if (command === "choose_folder") return window.__octogitChosenFolder ?? null;

@@ -1,6 +1,7 @@
 //! Crate `app` : commandes et événements Tauri seulement ; la logique vit dans les autres crates
 //! ou dans des modules testables sans runtime (`launch`).
 
+pub mod about;
 pub mod attach;
 pub mod clone;
 pub mod commands;
@@ -57,6 +58,7 @@ pub fn builder() -> Builder<tauri::Wry> {
     Builder::<tauri::Wry>::new()
         .events(collect_events![
             working_tree::WorkingTreeChanged,
+            about::AboutRequested,
             working_tree::RepoConfigChanged,
             clone::CloneProgress
         ])
@@ -195,7 +197,13 @@ pub fn run() {
         .setup(move |app| {
             octogit_platform::init_data_dir(app.handle())?;
             events.mount_events(app);
+            octogit_platform::install_app_menu(app.handle())?;
             Ok(())
+        })
+        .on_menu_event(|app, event| {
+            if octogit_platform::is_about_menu_id(event.id().as_ref()) {
+                let _ = tauri_specta::Event::emit(&about::AboutRequested, app);
+            }
         })
         .plugin(octogit_platform::dialog_plugin())
         .plugin(octogit_platform::clipboard_plugin())

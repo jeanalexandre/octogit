@@ -568,6 +568,67 @@ pub fn popup_edit_menu<R: Runtime>(window: &tauri::Window<R>) -> Result<(), Stri
     menu.popup(window.clone()).map_err(fail)
 }
 
+/// Identifiant de l'entrée « About Octogit » du menu de l'application.
+pub const ABOUT_MENU_ID: &str = "about-octogit";
+
+/// Vrai pour l'identifiant de l'entrée « About Octogit », faux pour tout autre.
+pub fn is_about_menu_id(id: &str) -> bool {
+    id == ABOUT_MENU_ID
+}
+
+/// Pose le menu de l'application. macOS : menu Octogit (avec « About Octogit ») et menu Edit prédéfini (sans lui,
+/// Cmd+C, Cmd+V et Cmd+A cessent dans les champs). Windows et Linux : menu « Help » avec « About Octogit ».
+/// Le choix de l'entrée se lit par `is_about_menu_id` dans `on_menu_event`. Non couvert par les tests
+/// automatiques (menu natif : test manuel).
+pub fn install_app_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
+    use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
+    let about = MenuItem::with_id(app, ABOUT_MENU_ID, "About Octogit", true, None::<&str>)?;
+    let menu = match Os::current() {
+        Os::Macos => {
+            let separator = PredefinedMenuItem::separator(app)?;
+            let hide = PredefinedMenuItem::hide(app, None)?;
+            let hide_others = PredefinedMenuItem::hide_others(app, None)?;
+            let show_all = PredefinedMenuItem::show_all(app, None)?;
+            let quit = PredefinedMenuItem::quit(app, None)?;
+            let octogit = Submenu::with_items(
+                app,
+                "Octogit",
+                true,
+                &[
+                    &about,
+                    &separator,
+                    &hide,
+                    &hide_others,
+                    &show_all,
+                    &PredefinedMenuItem::separator(app)?,
+                    &quit,
+                ],
+            )?;
+            let edit = Submenu::with_items(
+                app,
+                "Edit",
+                true,
+                &[
+                    &PredefinedMenuItem::undo(app, None)?,
+                    &PredefinedMenuItem::redo(app, None)?,
+                    &PredefinedMenuItem::separator(app)?,
+                    &PredefinedMenuItem::cut(app, None)?,
+                    &PredefinedMenuItem::copy(app, None)?,
+                    &PredefinedMenuItem::paste(app, None)?,
+                    &PredefinedMenuItem::select_all(app, None)?,
+                ],
+            )?;
+            Menu::with_items(app, &[&octogit, &edit])?
+        }
+        Os::Windows | Os::Linux => {
+            let help = Submenu::with_items(app, "Help", true, &[&about])?;
+            Menu::with_items(app, &[&help])?
+        }
+    };
+    app.set_menu(menu)?;
+    Ok(())
+}
+
 /// Passphrases de clés SSH, indexées par le chemin de la clé privée. Jamais écrites dans un fichier
 /// d'Octogit : en production le trousseau du système (`KeychainStore`) ; en test `MemoryPassphraseStore`.
 pub trait PassphraseStore: Send + Sync {
@@ -638,6 +699,15 @@ impl PassphraseStore for MemoryPassphraseStore {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_about_entry_id_is_recognised() {
+        assert!(is_about_menu_id(ABOUT_MENU_ID));
+        assert!(is_about_menu_id("about-octogit"));
+        for other in ["", "about", "About Octogit", "quit", "about-octogit "] {
+            assert!(!is_about_menu_id(other), "{other:?}");
+        }
+    }
 
     fn scratch(name: &str) -> PathBuf {
         let dir =

@@ -23,6 +23,7 @@ pnpm install
 
 - `pnpm tauri dev` : l'application dans sa fenêtre ; régénère `src/lib/bindings.ts`.
 - `pnpm dev:web` : l'interface seule sur `http://localhost:1420` (ou `OCTOGIT_PORT` de `.env.local`) dans le navigateur, avec un pont local qui exécute les vraies commandes Rust (utilisé par Playwright et les captures de revue).
+- « About Octogit » (macOS : menu Octogit ; Windows et Linux : menu Help) affiche la version installée (`0.0.0` pour un build local sans tag). Pas de menu natif dans `pnpm dev:web` : les tests ouvrent le dialogue par `window.__octogitOpenAbout()`, avec la version de `?app_version=`.
 
 ## Ouvrir un dépôt
 

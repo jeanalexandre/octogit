@@ -67,6 +67,7 @@
   import { isStashOperation, type OperationKind } from "./lib/operation";
   import type { RebaseEnd, TodoEntry } from "./lib/rebasePlan";
   import AbortMergeDialog from "./lib/components/AbortMergeDialog.svelte";
+  import AboutDialog from "./lib/components/AboutDialog.svelte";
   import DiffView from "./lib/screens/DiffView.svelte";
   import History from "./lib/screens/History.svelte";
   import ProfileSettings from "./lib/screens/ProfileSettings.svelte";
@@ -520,6 +521,25 @@
         lastFetched = Date.now() / 1000;
       },
     });
+  });
+
+  /** `AboutDialog` ouvert (« About Octogit » du menu natif, événement `AboutRequested`), sur tous les écrans. */
+  let aboutOpen = $state(false);
+  $effect(() => {
+    let stale = false;
+    let unlisten: (() => void) | undefined;
+    void events.aboutRequested
+      .listen(() => {
+        aboutOpen = true;
+      })
+      .then((off) => {
+        if (stale) off();
+        else unlisten = off;
+      });
+    return () => {
+      stale = true;
+      unlisten?.();
+    };
   });
 
   /** Fichiers non indexés et indexés du dépôt ouvert : lus à l'ouverture, puis tenus à jour par la surveillance. */
@@ -2808,6 +2828,10 @@
     ondrop={dropStash}
     oncancel={() => (dropDialog = null)}
   />
+{/if}
+
+{#if aboutOpen}
+  <AboutDialog onclose={() => (aboutOpen = false)} />
 {/if}
 
 {#if screen?.screen === "history"}

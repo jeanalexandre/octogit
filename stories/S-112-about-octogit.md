@@ -65,8 +65,11 @@ Sources : `stack.md` (« Architecture », « Livraison », « Numéro de version
 - [ ] Verdict du reviewer : **validé**
 
 ## Journal
-- Référence : `<commit>`
+- Référence : `9b08b12`
 
 <!-- Rempli par l'agent story-runner : une ligne par passage dev ou reviewer. -->
 | # | Agent | Résultat | Verdict |
 |---|---|---|---|
+| 1 | dev | terminé : 13 fichiers, tests, lint, build, e2e `about.spec.ts` verts ; écarts : menu macOS avec Hide/Show All/Quit en plus, menu Help seul sous Windows/Linux, événement `AboutRequested` dans `src-tauri/src/about.rs` ; menu natif non testé | |
+| 1 | reviewer | CA-14 couvert, aucun problème ; menu natif à vérifier à la main (`stories/S-112-revue-1.md`) | validé |
+| 1 | run de fin | `pnpm e2e` (840 tests) vert ; `pnpm audit:deps` non lancé (`pnpm-lock.yaml` et `Cargo.lock` inchangés depuis la référence) | |

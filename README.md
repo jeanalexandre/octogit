@@ -223,6 +223,14 @@ Le workflow `.github/workflows/release.yml` fait le travail ; seuls le tag et la
 
 Consigne de projet : à chaque story, `dev` ajoute ses changements visibles par l'utilisateur sous « Unreleased » de `CHANGELOG.md`.
 
+### Conservation des releases
+
+Le workflow `.github/workflows/conservation.yml` se déclenche à la promotion en stable (événement `release` de type `released`, ou `published` pour une release publiée directement en stable ; les runs se suivent, jamais en parallèle) : il garde les installateurs de la release promue et des 3 précédentes (4 au total, versions stables rangées par numéro de version) et supprime ceux des releases stables plus anciennes. Seuls les installateurs (assets) sont supprimés : la page, le changelog et le tag de chaque release restent. Les pré-versions, brouillons et releases retirées ne sont ni comptés ni touchés. La purge ne part qu'à la promotion en stable : tant que la release reste en pré-version, rien n'est supprimé. Le calcul est fait par `scripts/conservation-releases.mjs` ; au moindre doute (liste vide, release promue introuvable parmi les stables) il ne supprime rien et le job échoue sans défaire la release.
+
+### Retirer une version défectueuse
+
+Sur `jeanalexandre/octogit` : Releases › la release › **Delete** (la release disparaît), ou Edit › cocher « Set as a pre-release » (elle reste visible mais Octogit l'ignore). Le tag peut rester. La release retirée n'est plus comptée : à la prochaine promotion, une release stable plus ancienne entre dans les 4 gardées. Une purge déjà faite est définitive : les installateurs supprimés ne reviennent pas. Pour revenir à un build plus ancien encore gardé, installer l'installateur de sa release.
+
 Liste de vérification manuelle (CA-2 et CA-3 de `distribuer-et-mettre-a-jour`), sur macOS (puces Apple), Windows x64 et Ubuntu x64 :
 
 - [ ] la page de la pré-version, ouverte sans être connecté à GitHub, propose exactement trois installateurs (`.dmg`, `.exe`, `.deb`), le changelog et les étapes de premier lancement des trois systèmes ;
@@ -242,8 +250,8 @@ Octogit écrit ses fichiers JSON dans `OCTOGIT_DATA_DIR`. En développement et e
 - `crates/platform` (`octogit-platform`) : intégrations propres à chaque système (macOS, Windows x64, Linux x64, choisies à la compilation) : données, trousseau, OpenSSH, contrôle de Git, plugins Tauri
 - `src-tauri/` (crate `octogit-app`) : commandes et événements Tauri, sans logique
 - `src/lib/screens/`, `src/lib/components/` : écrans et composants Svelte ; `src/lib/styles/tokens.css` : tokens de couleur ; `src/lib/bindings.ts` : généré
-- `.github/workflows/` : `release.yml`, workflow de release déclenché par un tag `vX.Y.Z`
-- `scripts/` : `check-bundle.sh` (macOS), `set-version.mjs` (écrit la version du tag), `changelog-section.mjs` (extrait la section de la version de `CHANGELOG.md`), `release-notes.mjs` (corps de la release)
+- `.github/workflows/` : `release.yml`, workflow de release déclenché par un tag `vX.Y.Z` ; `conservation.yml`, purge des installateurs anciens à la promotion en stable
+- `scripts/` : `check-bundle.sh` (macOS), `set-version.mjs` (écrit la version du tag), `changelog-section.mjs` (extrait la section de la version de `CHANGELOG.md`), `release-notes.mjs` (corps de la release), `conservation-releases.mjs` (assets à supprimer)
 - `CHANGELOG.md` : changements par version, section `## Unreleased` en tête ; chaque story y ajoute les siens
 - `assets/icons/` : icônes fournies, source de `src-tauri/icons/` (`octogit.icns` copié tel quel en `icon.icns`, `octogit.ico` copié tel quel en `icon.ico`). Régénérer les PNG : `pnpm tauri icon assets/icons/octogit-original-1024.png --output <dossier temporaire>`, ne garder que `32x32.png`, `128x128.png`, `128x128@2x.png` et `icon.png` dans `src-tauri/icons/`
 - `e2e/` : tests Playwright ; `fixtures/` : scripts qui fabriquent les dépôts d'exemple et le faux `ssh` de test

@@ -1,0 +1,45 @@
+name: conservation
+
+# La promotion d'une release en stable supprime les installateurs des releases stables
+# au-delà de la promue et de ses 3 précédentes. Pages, changelogs et tags restent.
+# Aucune action tierce : seulement actions/*, du shell et gh.
+# `released` couvre la promotion d'une pré-version (case « Set as a pre-release » décochée),
+# `published` la publication directe en stable. Les deux runs éventuels se suivent.
+on:
+  release:
+    types: [published, released]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: conservation
+  cancel-in-progress: false
+
+jobs:
+  purge:
+    # Une pré-version ou un brouillon ne purge rien.
+    if: ${{ !github.event.release.prerelease && !github.event.release.draft }}
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: Liste des releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" > releases.json
+      - name: Assets à supprimer
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: node scripts/conservation-releases.mjs "$TAG" < releases.json > to-delete.json
+      - name: Suppression des assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          for id in $(jq -r '.[].id' to-delete.json); do
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$id"
+          done

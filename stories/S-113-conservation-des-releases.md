@@ -21,6 +21,9 @@ Un second workflow, déclenché quand l'humain promeut une release en stable, su
 ### Fiche (20/12/2026)
 1. Ordre des versions stables (dernière, précédentes) : a) par numéro de version semver (décision de l'humain, S-113.1, 20/12/2026)
 2. Moment de la purge : b) à la promotion par l'humain, par un second workflow déclenché par `release: published` (fichier propre, pas la fin du workflow de S-111) ; la release promue compte comme la plus récente. S-111.1 a été tranchée a (release toujours créée en pré-version, promue à la main), S-111.3 a (aucune action tierce) (décision de l'humain, S-113.2, 20/12/2026)
+### Après la revue 1
+- Point « à décider » (`published` et `released` ensemble : deux runs sur une publication directe en stable) : traiter (d'office) : la fiche prévoit déjà d'ajouter `released` aux `types` ; on garde les deux types et on sérialise par `concurrency` (`cancel-in-progress: false`), comme le reviewer le propose. Pas de nouvelle décision de périmètre.
+- Pour information (workflow lu dans le commit du tag) : pris en compte (pour information) ; reporté dans les notes de production.
 
 ## Outillage
 - Tests ciblés : Vitest `pnpm test:js <fichier> [-t <nom>]` (= `vitest run --reporter=dot`) ; Rust `pnpm test:rs -p <crate> [<filtre>]` (= `cargo test -q`) ; Playwright `pnpm e2e <fichier> [-g <nom>]` (lit `.env.local`)
@@ -72,8 +75,13 @@ Sources : `stack.md` (« Livraison », « Distribution et mise à jour », « CI
 - [ ] Verdict du reviewer : **validé**
 
 ## Journal
-- Référence : `<commit>`
+- Référence : `89b8dbd`
 
 <!-- Rempli par l'agent story-runner : une ligne par passage dev ou reviewer. -->
 | # | Agent | Résultat | Verdict |
 |---|---|---|---|
+| 1 | dev | terminé (rouge non constaté : code écrit avant les tests ; 1251 tests, lint, build verts) | — |
+| 1 | reviewer (opus) | 2 bloquants : `released` absent des déclencheurs (la promotion ne lance pas la purge), test d'ordre semver non discriminant | à corriger (`stories/S-113-revue-1.md`) |
+| 2 | dev | terminé (rouges constatés pour l'ordre semver, les types `published`/`released`, la sérialisation ; 1252 tests, lint, build verts) | — |
+| 2 | reviewer (opus) | bloquants 1 et 2 levés, aucun problème | validé (`stories/S-113-revue-2.md`) |
+| fin | run de fin | `pnpm e2e` vert (840 tests) ; `pnpm audit:deps` non lancé (aucun fichier de verrouillage modifié depuis `89b8dbd`) | — |

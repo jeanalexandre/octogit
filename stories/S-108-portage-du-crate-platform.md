@@ -72,8 +72,38 @@ Périmètre de cette story dans CA-3 (du plan) : profils, clés SSH, trousseau, 
 - [ ] Verdict du reviewer : **validé**
 
 ## Journal
-- Référence : `<commit>`   <!-- Noté par /story avant le premier passage. En parallèle, sans objet : l'agent calcule git merge-base dans le worktree. -->
+- Référence : `a1a8949`   <!-- Noté par /story avant le premier passage. En parallèle, sans objet : l'agent calcule git merge-base dans le worktree. -->
 
 <!-- Rempli par l'agent story-runner : une ligne par passage dev ou reviewer. -->
 | # | Agent | Résultat | Verdict |
 |---|---|---|---|
+| 1 | dev | terminé après reprise : `pnpm format:check` échouait sur `adr/0001-…md` (préexistant), formaté d'office par story-runner (pas par l'humain) ; tests, lint, build, e2e liés verts | |
+| 1 | reviewer (opus) | 4 bloquants (test Windows sans mutation probante, askpass Windows refusé, données hors API Tauri, prérequis README), 6 mineurs | à corriger (`stories/S-108-revue-1.md`) |
+| 2 | dev | bloqué sur une question (askpass Windows) ; bloquants 1, 3, 4 et mineurs 5, 6, 7, 8, 10 corrigés, qualité verte (instable connu `detection_writes_nothing_in_a_repository` relancé vert) ; reviewer non lancé | |
+| 2 (reprise) | dev | askpass Windows porté (tube nommé, `windows-sys` 0.61, DACL), refus retiré, README ; qualité verte, e2e liés verts (50) ; code Windows non compilé ici (cible absente) | |
+| 3 | dev | import `OpenProcessToken` corrigé, imports `windows_sys` revérifiés par lecture, README ; qualité verte (instable `working_tree.rs:284` relancé vert), e2e liés verts | |
+| 3 | reviewer | aucun problème (module `win_pipe` jugé par lecture, non compilé : cible Windows absente) | validé (`stories/S-108-revue-3.md`) |
+| fin | run de fin | `pnpm e2e` : 828/829, `panel.spec.ts` CA-10 (1280x720) échoué puis vert seul (7/7), fichier hors diff, instable préexistant. `pnpm audit:deps` (Cargo.lock changé) : 3 avis `serde_json` 1.0.154 (préexistants, hors diff) + avertissements « unmaintained » de `zbus`/`zvariant` via `keyring` | à décider |
+| 2 | reviewer (opus) | 1 bloquant (`OpenProcessToken` importé du mauvais module `windows-sys`, `identity` ne compile pas sous Windows), 1 mineur README | à corriger (`stories/S-108-revue-2.md`) |
+
+## Décisions de l'humain
+
+### Question en attente (passage 2) : askpass Windows (bloquant 2 de la revue 1)
+Porter le tube nommé exige `windows-sys` (dépendance, `Cargo.lock`, audit). Options :
+- a) autoriser `windows-sys` dans `crates/identity` pour le tube nommé (+ vérification manuelle sous Windows) ;
+- b) garder le refus actuel (Test connection échoue sous Windows pour une clé à passphrase) et l'accepter comme limite de CA-3 ;
+- c) déplacer l'askpass dans `platform` (déjà dépendant de Tauri), fonction injectée à `identity` ; `Cargo.lock` peut changer quand même.
+Option proposée par dev : a. Réponse : a) autoriser `windows-sys` dans `crates/identity` pour le tube nommé de l'askpass Windows (décision de l'humain, S-108.1, 20/12/2026). Vérification manuelle sous Windows à ajouter aux notes. S-108.2 : a) `core.sshCommand` laissé sans chemin absolu, à vérifier au test manuel Windows (décision de l'humain, 20/12/2026).
+
+### Après la revue 1
+- Mineurs 5, 6, 7, 8, 10 : traiter (d'office), passage 2.
+- Mineur 9 (ADR reformaté) : traiter (d'office) : conserver le formatage requis par `format:check`, le signaler dans le message de commit.
+- « À décider » `core.sshCommand` sans chemin absolu sous Windows : va dans « À décider » de la réponse, la story continue sans lui (touche le contrat de conformité des `.git/config`, ressort de l'humain).
+### Après la revue 2
+- Mineur 2 (README, puce collée) : traiter (d'office), passage 3.
+- « À décider » : installer les cibles Rust `x86_64-pc-windows-msvc` et `x86_64-unknown-linux-gnu` sur le poste (configuration de l'environnement de l'humain) : va dans « À décider » de la réponse, la story continue sans lui.
+- Pour information : passphrase non ASCII (`café`) entre `ssh-keygen` (`echo` dans un `.cmd`, page de code console) et le tube (UTF-8) : pris en compte (pour information), à vérifier au test manuel Windows.
+- Vérification manuelle Windows à ajouter (askpass tube nommé) : Test connection sur clé à passphrase enregistrée (OpenSSH 8.1, `SSH_ASKPASS_REQUIRE` absent) affiche « authenticated as @… » ; aucune fenêtre console visible ; `%TEMP%` avec espace et utilisateur à accents ; tube `\\.\pipe\octogit-askpass-*` refusé à un autre compte puis disparu, dossier `%TEMP%\octogit-ssh-pipe-*` disparu ; `core.sshCommand` sans chemin absolu exécuté correctement par Git.
+
+### Après la revue 1 (suite, pour information)
+- Pour information : OpenSSH 8.1 sur Windows 10 22H2 (`SSH_ASKPASS_REQUIRE` absent), fenêtres console, espace dans `%TEMP%` : pris en compte, à vérifier au test manuel Windows.

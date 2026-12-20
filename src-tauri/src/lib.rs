@@ -23,7 +23,8 @@ use octogit_platform::{KeychainStore, PassphraseStore};
 use tauri_specta::{collect_commands, collect_events, Builder};
 
 /// Dossier de données : `OCTOGIT_DATA_DIR`, sinon `.dev-data/` du repo en développement,
-/// sinon `~/Library/Application Support/Octogit/` dans l'application livrée.
+/// sinon le dossier `Octogit` de l'espace de données du système dans l'application livrée
+/// (voir `octogit_platform::data_dir`).
 pub fn data_dir() -> PathBuf {
     if let Some(dir) = std::env::var_os("OCTOGIT_DATA_DIR") {
         return PathBuf::from(dir);
@@ -31,31 +32,20 @@ pub fn data_dir() -> PathBuf {
     if cfg!(debug_assertions) {
         return PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../.dev-data");
     }
-    let home = std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_default();
-    home.join("Library/Application Support/Octogit")
+    octogit_platform::data_dir()
 }
 
-/// Dossier personnel (`HOME`) : `~` des règles Path et des clés SSH des profils.
+/// Dossier personnel (`HOME`, `USERPROFILE` sous Windows) : `~` des règles Path et des clés SSH des profils.
 pub fn home_dir() -> PathBuf {
-    std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_default()
+    octogit_platform::home_dir()
 }
 
-/// Dossier SSH : `OCTOGIT_SSH_DIR` (tests et pont de test), sinon `~/.ssh`.
+/// Dossier SSH : `OCTOGIT_SSH_DIR` (tests et pont de test), sinon `.ssh` du dossier personnel.
 pub fn ssh_dir() -> PathBuf {
-    if let Some(dir) = std::env::var_os("OCTOGIT_SSH_DIR") {
-        return PathBuf::from(dir);
-    }
-    std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_default()
-        .join(".ssh")
+    octogit_platform::ssh_dir()
 }
 
-/// Trousseau des passphrases SSH de l'application : toujours le trousseau macOS. Aucune variable
+/// Trousseau des passphrases SSH de l'application : toujours le trousseau du système. Aucune variable
 /// ni option ne le remplace ; le faux trousseau du pont de test vit dans l'exemple `octogit-bridge`,
 /// qui appelle `ssh_keys` avec son propre trousseau et n'est pas livré.
 pub fn passphrase_store() -> Box<dyn PassphraseStore> {
@@ -201,6 +191,7 @@ pub fn run() {
         .manage(commands::WatchState::default())
         .manage(commands::CloneState::default())
         .setup(move |app| {
+            octogit_platform::init_data_dir(app.handle())?;
             events.mount_events(app);
             Ok(())
         })
@@ -217,8 +208,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_application_always_uses_the_macos_keychain() {
+    fn the_application_always_uses_the_keychain_of_its_system() {
         let name = |store: &dyn PassphraseStore| store.kind();
+        assert_eq!(
+            name(&*passphrase_store()),
+            octogit_platform::keychain_kind(octogit_platform::Os::current())
+        );
+        #[cfg(target_os = "macos")]
         assert_eq!(name(&*passphrase_store()), "macos-keychain");
     }
 

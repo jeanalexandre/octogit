@@ -1,7 +1,7 @@
 //! Clés SSH des profils vues par l'interface. Aucune dépendance au runtime Tauri : le trousseau et le
 //! dossier SSH sont fournis par l'appelant. Une passphrase entre ici, va au trousseau, et n'en sort jamais.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use octogit_identity::ssh::{self, DeriveError};
 use octogit_platform::PassphraseStore;
@@ -26,11 +26,16 @@ pub fn propose(ssh_dir: &Path, name: &str) -> String {
         .into_owned()
 }
 
+/// `ssh-keygen` du système, résolu à chaque usage : client absent = erreur lisible à ce moment-là.
+fn keygen() -> Result<PathBuf, String> {
+    octogit_platform::ssh_keygen_program()
+}
+
 fn view(key: &Path, needs_passphrase: bool) -> Result<SshKeyView, String> {
     Ok(SshKeyView {
         path: key.to_string_lossy().into_owned(),
         public_path: ssh::public_key_path(key).to_string_lossy().into_owned(),
-        fingerprint: Some(ssh::fingerprint(key)?),
+        fingerprint: Some(ssh::fingerprint(&keygen()?, key)?),
         needs_passphrase,
     })
 }
@@ -40,7 +45,7 @@ fn view(key: &Path, needs_passphrase: bool) -> Result<SshKeyView, String> {
 pub fn inspect(path: &str, store: &dyn PassphraseStore) -> Result<SshKeyView, String> {
     let key = Path::new(path);
     // Empreinte d'abord : elle échoue si la clé n'existe pas.
-    ssh::fingerprint(key)?;
+    ssh::fingerprint(&keygen()?, key)?;
     let needs = if ssh::public_key_path(key).is_file() {
         false
     } else {
@@ -55,8 +60,9 @@ fn rebuild_public_key(key: &Path, path: &str, store: &dyn PassphraseStore) -> Re
     if let Some(stored) = store.get(path)? {
         attempts.push(stored);
     }
+    let keygen = keygen()?;
     for passphrase in attempts {
-        match ssh::derive_public_key(key, &passphrase) {
+        match ssh::derive_public_key(&keygen, key, &passphrase) {
             Ok(line) => {
                 ssh::write_public_key(key, &line)?;
                 return Ok(true);
@@ -76,7 +82,7 @@ pub fn unlock(
     store: &dyn PassphraseStore,
 ) -> Result<SshKeyView, String> {
     let key = Path::new(path);
-    let line = match ssh::derive_public_key(key, passphrase) {
+    let line = match ssh::derive_public_key(&keygen()?, key, passphrase) {
         Ok(line) => line,
         Err(DeriveError::WrongPassphrase) => return Err("Wrong passphrase.".into()),
         Err(DeriveError::Other(message)) => return Err(message),
@@ -102,7 +108,7 @@ pub fn generate(
     } else {
         name.trim()
     };
-    ssh::generate_ed25519(&key, comment, passphrase)?;
+    ssh::generate_ed25519(&keygen()?, &key, comment, passphrase)?;
     if !passphrase.is_empty() {
         store.set(&key.to_string_lossy(), passphrase)?;
     }
@@ -128,7 +134,7 @@ pub struct ConnectionTestView {
 
 /// Teste la connexion à github.com avec la seule clé `path` (`ssh -T`), interrompu après `timeout`.
 /// La passphrase vient du trousseau ; elle n'est jamais rendue. `program` : l'application livrée passe
-/// toujours `/usr/bin/ssh` ; seul le pont de test en désigne un autre (le faux `ssh`). Le délai se compte
+/// toujours l'`ssh` d'OpenSSH du système (`octogit_platform::ssh_program`) ; seul le pont de test en désigne un autre (le faux `ssh`). Le délai se compte
 /// depuis l'entrée dans cette fonction (le clic), trousseau compris.
 pub fn test_connection(
     program: &std::ffi::OsStr,

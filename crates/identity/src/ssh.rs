@@ -1,18 +1,17 @@
 //! Clés SSH des profils : génération ed25519, empreinte, clé publique, passphrase.
-//! Tout passe par l'OpenSSH du système (`/usr/bin/ssh-keygen`, `/usr/bin/ssh`) en sous-processus. Une
+//! Tout passe par l'OpenSSH du système en sous-processus ; l'appelant donne le chemin de l'outil (résolu par
+//! le crate `platform`, que ce crate n'importe pas). Une
 //! passphrase n'est jamais sur la ligne de commande ni dans un fichier d'Octogit, et aucune saisie n'est
 //! jamais attendue : `ssh-keygen` la reçoit par `SSH_ASKPASS` (programme d'appoint qui la lit dans
 //! l'environnement du seul sous-processus) ; le test de connexion (`ssh`) la reçoit par un `SSH_ASKPASS`
 //! qui lit un tube nommé, jamais par l'environnement.
 
 use std::ffi::OsStr;
+#[cfg(unix)]
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
-
-pub const SSH_KEYGEN: &str = "/usr/bin/ssh-keygen";
-pub const SSH: &str = "/usr/bin/ssh";
 
 /// Programme d'appoint de `SSH_ASKPASS` : rend la passphrase placée dans l'environnement du seul
 /// sous-processus. Supprimé à la fin de son usage.
@@ -21,22 +20,25 @@ struct AskPass(PathBuf);
 impl AskPass {
     fn new() -> Result<Self, String> {
         static COUNTER: AtomicU64 = AtomicU64::new(0);
+        let fail = |e: std::io::Error| format!("The SSH helper could not be prepared: {e}");
+        let extension = if cfg!(windows) { ".cmd" } else { "" };
         let path = std::env::temp_dir().join(format!(
-            "octogit-askpass-{}-{}",
+            "octogit-askpass-{}-{}{extension}",
             std::process::id(),
             COUNTER.fetch_add(1, Ordering::Relaxed)
         ));
-        let mut file = std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o700)
-            .open(&path)
-            .map_err(|e| format!("The SSH helper could not be prepared: {e}"))?;
-        std::io::Write::write_all(
-            &mut file,
-            b"#!/bin/sh\nprintf '%s\\n' \"$OCTOGIT_ASKPASS_VALUE\"\n",
-        )
-        .map_err(|e| format!("The SSH helper could not be prepared: {e}"))?;
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        options.mode(0o700);
+        let mut file = options.open(&path).map_err(fail)?;
+        // Windows : script batch ; `!var!` (expansion différée) rend la valeur sans l'interpréter.
+        let script: &[u8] = if cfg!(windows) {
+            b"@echo off\r\nsetlocal EnableDelayedExpansion\r\necho(!OCTOGIT_ASKPASS_VALUE!\r\n"
+        } else {
+            b"#!/bin/sh\nprintf '%s\\n' \"$OCTOGIT_ASKPASS_VALUE\"\n"
+        };
+        std::io::Write::write_all(&mut file, script).map_err(fail)?;
         Ok(AskPass(path))
     }
 }
@@ -49,9 +51,13 @@ impl Drop for AskPass {
 
 /// Lance `ssh-keygen` sans jamais attendre une saisie : entrée fermée, passphrase fournie (ou vide)
 /// par le programme d'appoint, jamais sur la ligne de commande.
-fn run_keygen<S: AsRef<OsStr>>(args: &[S], passphrase: &str) -> Result<Output, String> {
+fn run_keygen<S: AsRef<OsStr>>(
+    keygen: &Path,
+    args: &[S],
+    passphrase: &str,
+) -> Result<Output, String> {
     let askpass = AskPass::new()?;
-    Command::new(SSH_KEYGEN)
+    Command::new(keygen)
         .args(args)
         .env("SSH_ASKPASS", &askpass.0)
         .env("SSH_ASKPASS_REQUIRE", "force")
@@ -89,11 +95,11 @@ pub fn public_key_path(key: &Path) -> PathBuf {
 
 /// Empreinte `SHA256:…` donnée par `ssh-keygen -lf` ; jamais de saisie attendue (la partie publique
 /// d'une clé OpenSSH est lisible sans passphrase).
-pub fn fingerprint(key: &Path) -> Result<String, String> {
+pub fn fingerprint(keygen: &Path, key: &Path) -> Result<String, String> {
     if !key.is_file() {
         return Err(format!("{} does not exist.", key.display()));
     }
-    let out = run_keygen(&[OsStr::new("-lf"), key.as_os_str()], "")?;
+    let out = run_keygen(keygen, &[OsStr::new("-lf"), key.as_os_str()], "")?;
     if !out.status.success() {
         return Err(format!(
             "The fingerprint of {} could not be read: {}",
@@ -130,7 +136,11 @@ pub enum DeriveError {
 }
 
 /// Dérive la clé publique d'une clé privée (`ssh-keygen -y`) ; `passphrase` vide pour une clé sans passphrase.
-pub fn derive_public_key(key: &Path, passphrase: &str) -> Result<String, DeriveError> {
+pub fn derive_public_key(
+    keygen: &Path,
+    key: &Path,
+    passphrase: &str,
+) -> Result<String, DeriveError> {
     if !key.is_file() {
         return Err(DeriveError::Other(format!(
             "{} does not exist.",
@@ -138,6 +148,7 @@ pub fn derive_public_key(key: &Path, passphrase: &str) -> Result<String, DeriveE
         )));
     }
     let out = run_keygen(
+        keygen,
         &[OsStr::new("-y"), OsStr::new("-f"), key.as_os_str()],
         passphrase,
     )
@@ -166,7 +177,12 @@ pub fn write_public_key(key: &Path, line: &str) -> Result<PathBuf, String> {
 
 /// Génère une clé ed25519 (privée en 600, et son `.pub`). Si `key` ou son `.pub` existe, rien n'est écrit
 /// et l'erreur nomme le fichier. `passphrase` vide : clé sans passphrase.
-pub fn generate_ed25519(key: &Path, comment: &str, passphrase: &str) -> Result<(), String> {
+pub fn generate_ed25519(
+    keygen: &Path,
+    key: &Path,
+    comment: &str,
+    passphrase: &str,
+) -> Result<(), String> {
     for file in [key.to_path_buf(), public_key_path(key)] {
         if file.exists() {
             return Err(format!(
@@ -176,9 +192,11 @@ pub fn generate_ed25519(key: &Path, comment: &str, passphrase: &str) -> Result<(
         }
     }
     if let Some(dir) = key.parent().filter(|d| !d.exists()) {
-        std::fs::DirBuilder::new()
-            .recursive(true)
-            .mode(0o700)
+        let mut builder = std::fs::DirBuilder::new();
+        builder.recursive(true);
+        #[cfg(unix)]
+        builder.mode(0o700);
+        builder
             .create(dir)
             .map_err(|e| format!("{} could not be created: {e}", dir.display()))?;
     }
@@ -189,7 +207,7 @@ pub fn generate_ed25519(key: &Path, comment: &str, passphrase: &str) -> Result<(
     }
     args.push(OsStr::new("-f"));
     args.push(key.as_os_str());
-    let out = run_keygen(&args, passphrase)?;
+    let out = run_keygen(keygen, &args, passphrase)?;
     if out.status.success() {
         Ok(())
     } else {
@@ -230,14 +248,213 @@ impl ConnectionOutcome {
 #[cfg(test)]
 static WRITER_DELAY_MS: AtomicU64 = AtomicU64::new(0);
 
+/// Nom du tube nommé de l'askpass Windows (sans le préfixe `\\.\pipe\`) : processus, compteur et valeur
+/// imprévisible (l'heure) le rendent unique ; que des caractères sûrs pour un script batch.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn askpass_pipe_name(pid: u32, counter: u64, nonce: u128) -> String {
+    format!("octogit-askpass-{pid}-{counter}-{nonce:x}")
+}
+
+/// Script batch de l'askpass Windows : recopie le tube nommé sur sa sortie. Il ne contient que le nom du
+/// tube, jamais la passphrase.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn pipe_askpass_script(pipe_name: &str) -> String {
+    format!("@echo off\r\ntype \\\\.\\pipe\\{pipe_name}\r\n")
+}
+
+/// Tube nommé Windows de l'askpass : une seule instance (`FILE_FLAG_FIRST_PIPE_INSTANCE`), sortant,
+/// refusant les clients distants, accessible au seul utilisateur courant (DACL protégée). Lu une seule
+/// fois : la connexion d'un client, l'écriture, puis la déconnexion.
+#[cfg(windows)]
+mod win_pipe {
+    use std::ffi::c_void;
+    use std::ptr::null_mut;
+    use windows_sys::Win32::Foundation::{
+        CloseHandle, GetLastError, LocalFree, ERROR_PIPE_CONNECTED, HANDLE, INVALID_HANDLE_VALUE,
+    };
+    use windows_sys::Win32::Security::Authorization::{
+        ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW,
+        SDDL_REVISION_1,
+    };
+    use windows_sys::Win32::Security::{
+        GetTokenInformation, TokenUser, SECURITY_ATTRIBUTES, TOKEN_QUERY, TOKEN_USER,
+    };
+    use windows_sys::Win32::Storage::FileSystem::{
+        FlushFileBuffers, WriteFile, FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_ACCESS_OUTBOUND,
+    };
+    use windows_sys::Win32::System::Pipes::{
+        ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, PIPE_REJECT_REMOTE_CLIENTS,
+        PIPE_TYPE_BYTE, PIPE_WAIT,
+    };
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+
+    pub struct Pipe(HANDLE);
+
+    // Le descripteur n'est utilisé que par le fil qui sert le tube.
+    unsafe impl Send for Pipe {}
+
+    fn wide(text: &str) -> Vec<u16> {
+        text.encode_utf16().chain(std::iter::once(0)).collect()
+    }
+
+    fn last_error(what: &str) -> String {
+        format!("{what} failed (error {})", unsafe { GetLastError() })
+    }
+
+    /// SID de l'utilisateur courant, en texte (`S-1-5-21-…`).
+    fn current_user_sid() -> Result<String, String> {
+        unsafe {
+            let mut token: HANDLE = null_mut();
+            if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 {
+                return Err(last_error("OpenProcessToken"));
+            }
+            let mut size = 0u32;
+            GetTokenInformation(token, TokenUser, null_mut(), 0, &mut size);
+            // `u64` : alignement suffisant pour `TOKEN_USER`.
+            let mut buffer = vec![0u64; (size as usize).div_ceil(8).max(1)];
+            let got = GetTokenInformation(
+                token,
+                TokenUser,
+                buffer.as_mut_ptr().cast::<c_void>(),
+                size,
+                &mut size,
+            );
+            if got == 0 {
+                let error = last_error("GetTokenInformation");
+                CloseHandle(token);
+                return Err(error);
+            }
+            CloseHandle(token);
+            let user = &*buffer.as_ptr().cast::<TOKEN_USER>();
+            let mut text: *mut u16 = null_mut();
+            if ConvertSidToStringSidW(user.User.Sid, &mut text) == 0 {
+                return Err(last_error("ConvertSidToStringSid"));
+            }
+            let mut length = 0;
+            while *text.add(length) != 0 {
+                length += 1;
+            }
+            let sid = String::from_utf16_lossy(std::slice::from_raw_parts(text, length));
+            LocalFree(text.cast::<c_void>());
+            Ok(sid)
+        }
+    }
+
+    impl Pipe {
+        /// Crée le tube `\\.\pipe\<name>` ; il existe dès le retour, avant le lancement de `ssh`.
+        pub fn create(name: &str) -> Result<Pipe, String> {
+            // DACL protégée : accès total au seul utilisateur courant, rien pour les autres comptes.
+            let sddl = wide(&format!("D:P(A;;GA;;;{})", current_user_sid()?));
+            unsafe {
+                let mut descriptor: *mut c_void = null_mut();
+                if ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                    sddl.as_ptr(),
+                    SDDL_REVISION_1,
+                    &mut descriptor,
+                    null_mut(),
+                ) == 0
+                {
+                    return Err(last_error("ConvertStringSecurityDescriptor"));
+                }
+                let attributes = SECURITY_ATTRIBUTES {
+                    nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
+                    lpSecurityDescriptor: descriptor,
+                    bInheritHandle: 0,
+                };
+                let handle = CreateNamedPipeW(
+                    wide(&format!(r"\\.\pipe\{name}")).as_ptr(),
+                    PIPE_ACCESS_OUTBOUND | FILE_FLAG_FIRST_PIPE_INSTANCE,
+                    PIPE_TYPE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
+                    1,
+                    512,
+                    512,
+                    0,
+                    &attributes,
+                );
+                let error = (handle == INVALID_HANDLE_VALUE).then(|| last_error("CreateNamedPipe"));
+                LocalFree(descriptor);
+                match error {
+                    Some(error) => Err(error),
+                    None => Ok(Pipe(handle)),
+                }
+            }
+        }
+
+        /// Attend un client, lui écrit `data` une seule fois, puis ferme le tube.
+        pub fn serve(self, data: &[u8]) {
+            unsafe {
+                let connected = ConnectNamedPipe(self.0, null_mut()) != 0
+                    || GetLastError() == ERROR_PIPE_CONNECTED;
+                if connected {
+                    let mut written = 0u32;
+                    WriteFile(
+                        self.0,
+                        data.as_ptr(),
+                        data.len() as u32,
+                        &mut written,
+                        null_mut(),
+                    );
+                    // Rend la main quand le client a tout lu (ou s'est fermé).
+                    FlushFileBuffers(self.0);
+                    DisconnectNamedPipe(self.0);
+                }
+            }
+        }
+    }
+
+    impl Drop for Pipe {
+        fn drop(&mut self) {
+            unsafe {
+                CloseHandle(self.0);
+            }
+        }
+    }
+}
+
 struct PipedAskPass {
     dir: PathBuf,
     program: PathBuf,
-    fifo: PathBuf,
+    /// Tube nommé (FIFO sous Unix, `\\.\pipe\…` sous Windows) lu une seule fois par le programme d'appoint.
+    channel: PathBuf,
     writer: Option<std::thread::JoinHandle<()>>,
 }
 
 impl PipedAskPass {
+    /// Windows : tube nommé (créé ici, avant `ssh`, réservé à l'utilisateur courant) lu par un script
+    /// batch ; la passphrase n'est écrite que dans le tube, jamais dans l'environnement ni un fichier.
+    #[cfg(windows)]
+    fn new(passphrase: &str) -> Result<Self, String> {
+        static COUNTER: AtomicU64 = AtomicU64::new(0);
+        let fail = |e: &dyn std::fmt::Display| format!("The SSH helper could not be prepared: {e}");
+        let counter = COUNTER.fetch_add(1, Ordering::Relaxed);
+        let dir =
+            std::env::temp_dir().join(format!("octogit-ssh-pipe-{}-{counter}", std::process::id()));
+        std::fs::create_dir(&dir).map_err(|e| fail(&e))?;
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos());
+        let name = askpass_pipe_name(std::process::id(), counter, nonce);
+        // Dès ici, `Drop` supprime le dossier si une étape échoue.
+        let mut askpass = PipedAskPass {
+            program: dir.join("askpass.cmd"),
+            channel: PathBuf::from(format!(r"\\.\pipe\{name}")),
+            dir,
+            writer: None,
+        };
+        std::fs::write(&askpass.program, pipe_askpass_script(&name)).map_err(|e| fail(&e))?;
+        let pipe = win_pipe::Pipe::create(&name).map_err(|e| fail(&e))?;
+        let line = format!("{passphrase}\n").into_bytes();
+        askpass.writer = Some(std::thread::spawn(move || {
+            #[cfg(test)]
+            std::thread::sleep(std::time::Duration::from_millis(
+                WRITER_DELAY_MS.load(Ordering::Relaxed),
+            ));
+            pipe.serve(&line);
+        }));
+        Ok(askpass)
+    }
+
+    #[cfg(unix)]
     fn new(passphrase: &str) -> Result<Self, String> {
         static COUNTER: AtomicU64 = AtomicU64::new(0);
         let fail = |e: &dyn std::fmt::Display| format!("The SSH helper could not be prepared: {e}");
@@ -252,19 +469,19 @@ impl PipedAskPass {
             .map_err(|e| fail(&e))?;
         let mut askpass = PipedAskPass {
             program: dir.join("askpass"),
-            fifo: dir.join("pipe"),
+            channel: dir.join("pipe"),
             dir,
             writer: None,
         };
         let made = Command::new("/usr/bin/mkfifo")
             .args(["-m", "600"])
-            .arg(&askpass.fifo)
+            .arg(&askpass.channel)
             .status()
             .map_err(|e| fail(&e))?;
         if !made.success() {
             return Err(fail(&"mkfifo failed"));
         }
-        let quoted = askpass.fifo.to_string_lossy().replace('\'', "'\\''");
+        let quoted = askpass.channel.to_string_lossy().replace('\'', "'\\''");
         let mut file = std::fs::OpenOptions::new()
             .write(true)
             .create_new(true)
@@ -277,7 +494,7 @@ impl PipedAskPass {
         )
         .map_err(|e| fail(&e))?;
         drop(file);
-        let fifo = askpass.fifo.clone();
+        let fifo = askpass.channel.clone();
         let line = format!("{passphrase}\n");
         askpass.writer = Some(std::thread::spawn(move || {
             #[cfg(test)]
@@ -299,11 +516,19 @@ impl Drop for PipedAskPass {
             // `ssh` n'a peut-être jamais demandé la passphrase : ce descripteur, ouvert en lecture et
             // écriture et gardé jusqu'à la fin du fil, laisse l'ouverture du fil réussir quel que
             // soit son moment, puis son écriture tenir dans le tube.
+            #[cfg(unix)]
             let reader = std::fs::OpenOptions::new()
                 .read(true)
                 .write(true)
-                .open(&self.fifo);
-            if reader.is_ok() {
+                .open(&self.channel);
+            // Windows : un client qui se connecte puis se ferme libère le fil resté en attente du tube
+            // (fermé avant la jonction : le fil attendrait sinon que ce client lise).
+            #[cfg(windows)]
+            let reader = std::fs::OpenOptions::new().read(true).open(&self.channel);
+            let released = reader.is_ok();
+            #[cfg(windows)]
+            drop(reader);
+            if released || writer.is_finished() {
                 let _ = writer.join();
             }
         }
@@ -421,22 +646,55 @@ pub fn test_connection_with(
     }
 }
 
-/// Test d'authentification avec l'`ssh` du système (`/usr/bin/ssh`, jamais cherché dans le `PATH`),
-/// interrompu 10 s après l'appel.
-pub fn test_connection(key: &Path, passphrase: Option<&str>) -> ConnectionOutcome {
-    test_connection_with(
-        OsStr::new(SSH),
-        key,
-        passphrase,
-        std::time::Instant::now() + TEST_TIMEOUT,
-        &[],
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
     use std::os::unix::fs::PermissionsExt;
+
+    /// `ssh-keygen` des tests : celui de macOS, sinon celui du `PATH` (la résolution par système vit dans `platform`).
+    const SSH_KEYGEN: &str = if cfg!(target_os = "macos") {
+        "/usr/bin/ssh-keygen"
+    } else {
+        "ssh-keygen"
+    };
+
+    fn keygen() -> &'static Path {
+        Path::new(SSH_KEYGEN)
+    }
+
+    fn fingerprint(key: &Path) -> Result<String, String> {
+        super::fingerprint(keygen(), key)
+    }
+
+    fn generate_ed25519(key: &Path, comment: &str, passphrase: &str) -> Result<(), String> {
+        super::generate_ed25519(keygen(), key, comment, passphrase)
+    }
+
+    fn derive_public_key(key: &Path, passphrase: &str) -> Result<String, DeriveError> {
+        super::derive_public_key(keygen(), key, passphrase)
+    }
+
+    #[test]
+    fn the_windows_pipe_name_is_unique_and_made_of_safe_characters() {
+        let a = askpass_pipe_name(10, 0, 0xabc);
+        assert_eq!(a, "octogit-askpass-10-0-abc");
+        assert_ne!(a, askpass_pipe_name(10, 1, 0xabc));
+        assert_ne!(a, askpass_pipe_name(11, 0, 0xabc));
+        assert_ne!(a, askpass_pipe_name(10, 0, 0xabd));
+        assert!(a.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'));
+    }
+
+    #[test]
+    fn the_windows_pipe_script_only_reads_the_named_pipe() {
+        let script = pipe_askpass_script("octogit-askpass-10-0-abc");
+        assert_eq!(
+            script,
+            "@echo off\r\ntype \\\\.\\pipe\\octogit-askpass-10-0-abc\r\n"
+        );
+        // Le script ne contient que le nom du canal : aucune valeur secrète n'y a de place.
+        assert!(!script.contains("OCTOGIT_ASKPASS_VALUE"));
+    }
 
     fn temp_dir(name: &str) -> PathBuf {
         let dir =
@@ -486,17 +744,17 @@ mod tests {
     fn the_fingerprint_is_the_one_ssh_keygen_gives() {
         let dir = temp_dir("fingerprint");
         let key = raw_key(&dir, "id_test", "");
-        let fingerprint = fingerprint(&key).unwrap();
-        assert!(fingerprint.starts_with("SHA256:"));
-        assert_eq!(fingerprint, reference_fingerprint(&key));
+        let shown = fingerprint(&key).unwrap();
+        assert!(shown.starts_with("SHA256:"));
+        assert_eq!(shown, reference_fingerprint(&key));
         // Protégée par une passphrase et sans .pub : l'empreinte se lit sans aucune saisie.
         let locked = raw_key(&dir, "id_locked", "secret");
         std::fs::remove_file(public_key_path(&locked)).unwrap();
         assert_eq!(
-            super::fingerprint(&locked).unwrap(),
+            fingerprint(&locked).unwrap(),
             reference_fingerprint(&locked)
         );
-        assert!(super::fingerprint(&dir.join("missing")).is_err());
+        assert!(fingerprint(&dir.join("missing")).is_err());
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -511,6 +769,7 @@ mod tests {
         assert_eq!(propose_key_path(dir, ""), dir.join("id_ed25519_profile"));
     }
 
+    #[cfg(unix)]
     #[test]
     fn generating_writes_a_private_key_in_600_and_its_public_key() {
         let dir = temp_dir("generate");

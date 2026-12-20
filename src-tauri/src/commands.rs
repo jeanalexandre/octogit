@@ -1473,13 +1473,17 @@ pub fn generate_ssh_key(name: String, passphrase: String) -> Result<SshKeyView, 
 #[tauri::command]
 #[specta::specta]
 pub async fn test_ssh_connection(path: String) -> Result<ConnectionTestView, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        ssh_keys::test_connection(
-            std::ffi::OsStr::new(octogit_identity::ssh::SSH),
+    tauri::async_runtime::spawn_blocking(move || match octogit_platform::ssh_program() {
+        Ok(ssh) => ssh_keys::test_connection(
+            ssh.as_os_str(),
             &path,
             &*crate::passphrase_store(),
             octogit_identity::ssh::TEST_TIMEOUT,
-        )
+        ),
+        Err(message) => ConnectionTestView {
+            status: ssh_keys::ConnectionStatus::Failed,
+            message: format!("Test failed: {message}"),
+        },
     })
     .await
     .map_err(|_| "The connection test was interrupted.".to_string())

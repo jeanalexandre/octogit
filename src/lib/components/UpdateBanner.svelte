@@ -1,16 +1,18 @@
 <script lang="ts">
   /**
-   * Bandeau d'une version plus récente (S-114) : « Octogit 1.3.0 is available. », `Open release page` (navigateur
-   * par défaut) et fermeture ×. État durable, jamais un `Toast`. Rien n'est téléchargé ni installé : aucun bouton
+   * Bandeau d'une version plus récente (S-114) : « Octogit 1.3.0 is available. », « What's new » (S-115, ouvre
+   * `ChangelogDialog`), `Open release page` (navigateur par défaut) et fermeture ×. État durable, jamais un `Toast`. Rien n'est téléchargé ni installé : aucun bouton
    * d'installation ni de réglage. Le parent garde l'état (fermé pour la session) et fait les actions.
    */
   import ExternalLink from "@lucide/svelte/icons/external-link";
+  import Sparkles from "@lucide/svelte/icons/sparkles";
   import X from "@lucide/svelte/icons/x";
 
   let {
     version,
     top = 0,
     height = $bindable(0),
+    onwhatsnew,
     onopen,
     onclose,
   }: {
@@ -20,6 +22,8 @@
     top?: number;
     /** Hauteur du bandeau : le parent en retire autant de celle des écrans (`--banner-h`). */
     height?: number;
+    /** « What's new » : ouvre `ChangelogDialog`. */
+    onwhatsnew: () => void;
     onopen: () => void;
     onclose: () => void;
   } = $props();
@@ -38,6 +42,9 @@
   <div class="banner" role="region" aria-label="Update available">
     <span class="text">Octogit {version} is available.</span>
     <span class="grow"></span>
+    <button type="button" onclick={onwhatsnew}>
+      <Sparkles size={16} strokeWidth={1.8} aria-hidden="true" />What's new
+    </button>
     <button type="button" onclick={onopen}>
       <ExternalLink size={16} strokeWidth={1.8} aria-hidden="true" />Open release page
     </button>

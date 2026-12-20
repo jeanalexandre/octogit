@@ -28,6 +28,11 @@ export const commands = {
 	 *  navigateur par défaut. Erreur : message d'une ligne.
 	 */
 	openReleasePage: (url: string) => typedError<null, string>(__TAURI_INVOKE("open_release_page", { url })),
+	/**
+	 *  Ouvre un lien du changelog (`https://` seulement) dans le navigateur par défaut, jamais dans la webview.
+	 *  Erreur : message d'une ligne.
+	 */
+	openChangelogLink: (url: string) => typedError<null, string>(__TAURI_INVOKE("open_changelog_link", { url })),
 	/**  Copie l'adresse de la page de Git du système (la même que celle ouverte par le bouton) dans le presse-papiers. */
 	copyGitInstallAddress: () => typedError<null, string>(__TAURI_INVOKE("copy_git_install_address")),
 	/**  Ouvre le menu d'édition natif (Cut, Copy, Paste, Select All) sous le pointeur, dans un champ de saisie. */
@@ -1215,6 +1220,16 @@ export type RefView_Serialize = {
 };
 
 /**
+ *  Une release stable publiée depuis la version installée : sa version, l'adresse de sa page et son changelog
+ *  (Markdown du corps de la release, sans retouche ; vide si elle n'en a pas).
+ */
+export type ReleaseView = {
+	version: string,
+	url: string,
+	notes: string,
+};
+
+/**
  *  Événement `repo-config-changed` (typé par tauri-specta) : le `.git/config` du dépôt surveillé a changé
  *  (l'identité est à relire).
  */
@@ -1408,10 +1423,14 @@ export type TodoEntryView_Serialize = {
 /**  Événement `update-available` (typé par tauri-specta) : la vérification périodique a trouvé une release. */
 export type UpdateAvailable = UpdateView;
 
-/**  Release stable plus récente que la version installée : sa version et l'adresse de sa page. */
+/**
+ *  Release stable plus récente que la version installée : sa version et l'adresse de sa page, puis toutes les
+ *  releases stables publiées depuis l'installée (la plus récente d'abord) pour `ChangelogDialog`.
+ */
 export type UpdateView = {
 	version: string,
 	url: string,
+	releases: ReleaseView[],
 };
 
 /**  Événement `working-tree-changed` (typé par tauri-specta) : le dépôt surveillé et son nouvel état. */

@@ -447,6 +447,32 @@ pub fn open_release_page_in(
     open(address)
 }
 
+/// Ouvre un lien du changelog par `open` (lanceur injecté pour les tests). `https://` seulement, avec un hôte, sans
+/// caractère de contrôle ni espace ; tout autre schéma (`javascript:`, `file:`, `data:`, `http:`…) est refusé sans
+/// rien lancer.
+pub fn open_changelog_link_in(
+    address: &str,
+    open: &dyn Fn(&str) -> Result<(), String>,
+) -> Result<(), String> {
+    let rest = address.strip_prefix("https://").unwrap_or("");
+    let valid = !rest.is_empty()
+        && !rest.starts_with('/')
+        && !address.chars().any(|c| c.is_control() || c.is_whitespace());
+    if !valid {
+        return Err("Only an https:// link can be opened.".to_string());
+    }
+    open(address)
+}
+
+/// Ouvre un lien du changelog dans le navigateur par défaut (plugin `opener`), jamais dans la webview.
+pub fn open_changelog_link<R: Runtime>(app: &AppHandle<R>, address: &str) -> Result<(), String> {
+    open_changelog_link_in(address, &|address| {
+        app.opener()
+            .open_url(address, None::<&str>)
+            .map_err(|e| e.to_string())
+    })
+}
+
 /// Ouvre la page d'une release d'Octogit dans le navigateur par défaut (plugin `opener`).
 pub fn open_release_page<R: Runtime>(app: &AppHandle<R>, address: &str) -> Result<(), String> {
     open_release_page_in(address, &|address| {
@@ -1206,6 +1232,55 @@ mod tests {
             assert!(open_release_page_in(refused, &open).is_err(), "{refused}");
         }
         assert_eq!(*opened.borrow(), [good]);
+    }
+
+    #[test]
+    fn distribuer_ca_4_only_an_https_link_of_the_changelog_is_opened() {
+        let opened = std::cell::RefCell::new(Vec::<String>::new());
+        let open = |url: &str| {
+            opened.borrow_mut().push(url.to_string());
+            Ok(())
+        };
+        let good = [
+            "https://example.com/docs?a=1#top",
+            "https://github.com/jeanalexandre/octogit/pull/12",
+        ];
+        for address in good {
+            assert_eq!(open_changelog_link_in(address, &open), Ok(()), "{address}");
+        }
+        for refused in [
+            "javascript:alert(1)",
+            "JavaScript:alert(1)",
+            " https://example.com/",
+            "file:///etc/passwd",
+            "data:text/html,<script>alert(1)</script>",
+            "http://example.com/",
+            "mailto:a@example.com",
+            "ftp://example.com/",
+            "https:",
+            "https://",
+            "",
+            "https://example.com/\u{0}",
+            "https://example.com/\nx",
+            "https://example.com/\u{7f}",
+            "https://exa mple.com/",
+            "//example.com/",
+        ] {
+            assert!(
+                open_changelog_link_in(refused, &open).is_err(),
+                "{refused:?}"
+            );
+        }
+        assert_eq!(*opened.borrow(), good);
+    }
+
+    #[test]
+    fn distribuer_ca_4_a_refused_opening_of_a_changelog_link_reports_the_raw_message() {
+        let refuse = |_: &str| Err("No default browser found".to_string());
+        assert_eq!(
+            open_changelog_link_in("https://example.com/", &refuse),
+            Err("No default browser found".to_string())
+        );
     }
 
     #[test]

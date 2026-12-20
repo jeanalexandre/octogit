@@ -77,6 +77,14 @@ pub fn open_release_page(app: tauri::AppHandle, url: String) -> Result<(), Strin
     octogit_platform::open_release_page(&app, &url)
 }
 
+/// Ouvre un lien du changelog (`https://` seulement) dans le navigateur par défaut, jamais dans la webview.
+/// Erreur : message d'une ligne.
+#[tauri::command]
+#[specta::specta]
+pub fn open_changelog_link(app: tauri::AppHandle, url: String) -> Result<(), String> {
+    octogit_platform::open_changelog_link(&app, &url)
+}
+
 /// Copie l'adresse de la page de Git du système (la même que celle ouverte par le bouton) dans le presse-papiers.
 #[tauri::command]
 #[specta::specta]

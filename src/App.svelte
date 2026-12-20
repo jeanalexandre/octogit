@@ -70,6 +70,7 @@
   import type { RebaseEnd, TodoEntry } from "./lib/rebasePlan";
   import AbortMergeDialog from "./lib/components/AbortMergeDialog.svelte";
   import AboutDialog from "./lib/components/AboutDialog.svelte";
+  import ChangelogDialog from "./lib/components/ChangelogDialog.svelte";
   import DiffView from "./lib/screens/DiffView.svelte";
   import History from "./lib/screens/History.svelte";
   import ProfileSettings from "./lib/screens/ProfileSettings.svelte";
@@ -551,11 +552,20 @@
    */
   let update: UpdateView | null = $state(null);
   let updateDismissed = $state(false);
+  /**
+   * Résultat de la dernière vérification (S-115) : `ChangelogDialog` en montre les versions, même si le bandeau est
+   * fermé ou si le dialogue est déjà ouvert. Une release retirée en cours de session ne se voit qu'à la vérification
+   * suivante qui en trouve encore une (limite connue : une vérification qui ne trouve rien ne change rien).
+   */
+  let latestUpdate: UpdateView | null = $state(null);
+  let changelogOpen = $state(false);
   $effect(() => {
     let stale = false;
     let unlisten: (() => void) | undefined;
     const offer = (found: UpdateView | null) => {
-      if (!stale && found !== null && !updateDismissed) update = found;
+      if (stale || found === null) return;
+      latestUpdate = found;
+      if (!updateDismissed) update = found;
     };
     void commands
       .checkUpdate()
@@ -577,8 +587,9 @@
     update = null;
   }
   async function openReleasePage() {
-    if (update === null) return;
-    const result = await commands.openReleasePage(update.url);
+    const shown = update ?? latestUpdate;
+    if (shown === null) return;
+    const result = await commands.openReleasePage(shown.url);
     if (result.status !== "ok") emit({ variant: "error", text: result.error });
   }
 
@@ -2590,6 +2601,7 @@
     version={update.version}
     top={operationBannerOffset}
     bind:height={updateBannerHeight}
+    onwhatsnew={() => (changelogOpen = true)}
     onopen={openReleasePage}
     onclose={dismissUpdate}
   />
@@ -2889,6 +2901,15 @@
 
 {#if aboutOpen}
   <AboutDialog onclose={() => (aboutOpen = false)} />
+{/if}
+
+{#if changelogOpen && latestUpdate !== null}
+  <ChangelogDialog
+    releases={latestUpdate.releases}
+    onopen={openReleasePage}
+    onclose={() => (changelogOpen = false)}
+    onlinkerror={(text) => emit({ variant: "error", text })}
+  />
 {/if}
 
 {#if screen?.screen === "history"}

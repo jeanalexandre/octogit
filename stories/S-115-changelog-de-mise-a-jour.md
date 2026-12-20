@@ -27,6 +27,9 @@ Détail de `ux/ecrans/dialogues.md` (`ChangelogDialog`, 18/12/2026, sans maquett
 2. Types de `markdown-it` : option a (20/12/2026). Déclaration locale de module (`.d.ts`) limitée aux appels utilisés ; ni `@types/markdown-it`, ni amendement de `stack.md`.
 3. Adresses de lien acceptées à l'ouverture : option a (20/12/2026). `https://` seulement ; tout autre schéma (`http://`, `mailto:`, `javascript:`…) est refusé par `open_changelog_link`.
 
+### Après la revue 1
+- Mineur « `src/markdown-it.d.ts` déclare `linkify`, `breaks` et `html?: boolean` » : traiter, réduire `Options` à `html?: false` (d'office).
+
 ## Outillage
 - Tests ciblés : Vitest `pnpm test:js <fichier> [-t <nom>]` (= `vitest run --reporter=dot`) ; Rust `pnpm test:rs -p <crate> [<filtre>]` (= `cargo test -q`) ; Playwright `pnpm e2e <fichier> [-g <nom>]` (lit `.env.local`)
 - Environnement local : `pnpm dev:web` (interface sur `http://localhost:1420`, pont de test) ; `pnpm tauri dev` seulement pour l'ouverture réelle du navigateur (port 1420, non isolé)
@@ -77,8 +80,13 @@ Sources : `stories/S-114-bandeau-de-mise-a-jour.md` (crate `update`, `UpdateBann
 - [ ] Verdict du reviewer : **validé**
 
 ## Journal
-- Référence : `<commit>`   <!-- Noté par /story avant le premier passage. En parallèle, sans objet : l'agent calcule git merge-base dans le worktree. -->
+- Référence : `b78ac20`   <!-- Noté par /story avant le premier passage. En parallèle, sans objet : l'agent calcule git merge-base dans le worktree. -->
 
 <!-- Rempli par l'agent story-runner : une ligne par passage dev ou reviewer. -->
 | # | Agent | Résultat | Verdict |
 |---|---|---|---|
+| 1 | dev | terminé : tests, lint, build (`--bundles app`, `.dmg` à vérifier à la main), e2e liés verts ; écarts : `onlinkerror` (toast d'erreur), `latestUpdate` distinct du bandeau, Tab cycle aussi sur la zone défilante, `releases` ajouté à `Update`/`UpdateView` | — |
+| 1 | reviewer | `stories/S-115-revue-1.md` : 1 mineur (`src/markdown-it.d.ts` trop large) | validé |
+| 2 | dev | terminé : `Options` réduit à `html?: false`, qualité et e2e liés verts (build `--bundles app`) | — |
+| 2 | reviewer | `stories/S-115-revue-2.md` : mineur levé, aucun problème | validé |
+| fin | run de fin | `pnpm e2e` : 862 passés, 1 échec `e2e/panel.spec.ts:144` CA-10 (1280x720), passe seul à la relance, test non modifié, rien de commun avec le diff (instable préexistant, pour information) ; `pnpm audit:deps` : vert (`cargo audit` avertissements préexistants, `pnpm audit` sans faille) | — |

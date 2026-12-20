@@ -5,7 +5,7 @@ use std::net::TcpListener;
 use std::sync::{Arc, Mutex};
 use std::thread;
 
-use octogit_update::{check_at, newest_update, Update};
+use octogit_update::{check_at, newest_update, ReleaseNotes, Update};
 
 fn release(tag: &str, draft: bool, prerelease: bool) -> String {
     format!(
@@ -13,15 +13,123 @@ fn release(tag: &str, draft: bool, prerelease: bool) -> String {
     )
 }
 
+/// Release dont le corps est `body` (`None` : champ `null`), échappé en JSON.
+fn release_with_body(tag: &str, body: Option<&str>) -> String {
+    serde_json::json!({
+        "tag_name": tag,
+        "draft": false,
+        "prerelease": false,
+        "html_url": format!("https://github.com/jeanalexandre/octogit/releases/tag/{tag}"),
+        "body": body,
+    })
+    .to_string()
+}
+
 fn list(items: &[String]) -> String {
     format!("[{}]", items.join(","))
 }
 
+fn notes(version: &str, text: &str) -> ReleaseNotes {
+    ReleaseNotes {
+        version: version.to_string(),
+        url: format!("https://github.com/jeanalexandre/octogit/releases/tag/v{version}"),
+        notes: text.to_string(),
+    }
+}
+
+/// Mise à jour attendue pour une seule release plus récente que l'installée (corps `notes`).
 fn update(version: &str) -> Option<Update> {
     Some(Update {
         version: version.to_string(),
         url: format!("https://github.com/jeanalexandre/octogit/releases/tag/v{version}"),
+        releases: vec![notes(version, "notes")],
     })
+}
+
+#[test]
+fn distribuer_ca_12_every_stable_release_since_the_installed_one_is_listed_newest_first() {
+    let json = list(&[
+        release_with_body("v1.2.0", Some("installed")),
+        release_with_body("v1.2.1", Some("# 1.2.1\n\n- fix <b>raw</b> & \"quotes\"\n")),
+        release_with_body(
+            "v1.3.0",
+            Some("## 1.3.0\r\n\r\n**new** [link](https://example.com/)"),
+        ),
+        release_with_body("v1.1.0", Some("older")),
+    ]);
+    let found = newest_update(&json, "1.2.0").unwrap();
+    assert_eq!(found.version, "1.3.0");
+    assert_eq!(
+        found.releases,
+        vec![
+            notes(
+                "1.3.0",
+                "## 1.3.0\r\n\r\n**new** [link](https://example.com/)"
+            ),
+            notes("1.2.1", "# 1.2.1\n\n- fix <b>raw</b> & \"quotes\"\n"),
+        ]
+    );
+}
+
+#[test]
+fn distribuer_ca_12_drafts_and_prereleases_are_not_listed() {
+    let json = list(&[
+        release("v1.2.1", false, false),
+        release("v1.2.5", true, false),
+        release("v1.3.0-rc.1", false, true),
+        release("v1.3.0", false, true),
+    ]);
+    let found = newest_update(&json, "1.2.0").unwrap();
+    assert_eq!(found.releases, vec![notes("1.2.1", "notes")]);
+}
+
+#[test]
+fn distribuer_ca_15_a_removed_release_has_no_entry_in_the_list() {
+    let both = list(&[
+        release("v1.2.1", false, false),
+        release("v1.3.0", false, false),
+    ]);
+    let versions = |json: &str| -> Vec<String> {
+        newest_update(json, "1.2.0")
+            .unwrap()
+            .releases
+            .into_iter()
+            .map(|r| r.version)
+            .collect()
+    };
+    assert_eq!(versions(&both), ["1.3.0", "1.2.1"]);
+    assert_eq!(
+        versions(&list(&[release("v1.2.1", false, false)])),
+        ["1.2.1"]
+    );
+}
+
+#[test]
+fn distribuer_ca_4_a_missing_or_null_body_is_an_empty_text() {
+    let missing = r#"[{"tag_name":"v1.3.0","html_url":"https://github.com/jeanalexandre/octogit/releases/tag/v1.3.0"}]"#;
+    assert_eq!(
+        newest_update(missing, "1.2.0").unwrap().releases,
+        vec![notes("1.3.0", "")]
+    );
+    let null = list(&[release_with_body("v1.3.0", None)]);
+    assert_eq!(
+        newest_update(&null, "1.2.0").unwrap().releases,
+        vec![notes("1.3.0", "")]
+    );
+}
+
+#[test]
+fn distribuer_ca_12_an_equal_installed_version_gives_an_empty_list_and_no_update() {
+    let json = list(&[release("v1.2.0", false, false)]);
+    assert_eq!(newest_update(&json, "1.2.0"), None);
+}
+
+#[test]
+fn distribuer_ca_4_the_body_reaches_the_caller_unchanged_through_check_at() {
+    let body = "# Title\n\n<script>alert(1)</script>\n\n    code\n\u{e9}\u{1f419}";
+    let server = serve(200, &list(&[release_with_body("v1.3.0", Some(body))]));
+    let found = check_at(&server.url, "1.2.0").unwrap();
+    assert_eq!(found.releases, vec![notes("1.3.0", body)]);
 }
 
 /// Serveur d'exemple : répond `status` et `body` à chaque requête, note la première ligne de chacune.
@@ -80,7 +188,9 @@ fn distribuer_ca_4_the_newest_of_several_stable_releases_wins() {
         release("v1.4.0", false, false),
         release("v1.3.0", false, false),
     ]);
-    assert_eq!(newest_update(&json, "1.2.0"), update("1.4.0"));
+    let found = newest_update(&json, "1.2.0").unwrap();
+    let expected = update("1.4.0").unwrap();
+    assert_eq!((found.version, found.url), (expected.version, expected.url));
 }
 
 #[test]

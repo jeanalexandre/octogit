@@ -16,13 +16,26 @@ pub const DEFAULT_INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
 /// Délai maximal d'une vérification (réseau lent ou coupé : « rien », sans bruit).
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// Une release stable plus récente que la version installée.
+/// Une release stable plus récente que la version installée, avec son changelog.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Update {
+pub struct ReleaseNotes {
     /// Version sans le `v` du tag (`1.3.0`).
     pub version: String,
     /// Adresse de la page de la release.
     pub url: String,
+    /// Corps de la release (Markdown de l'API), transmis sans retouche ; vide si absent ou `null`.
+    pub notes: String,
+}
+
+/// La release stable la plus récente plus récente que la version installée, et toutes celles publiées depuis.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Update {
+    /// Version sans le `v` du tag (`1.3.0`) de la plus récente.
+    pub version: String,
+    /// Adresse de la page de la plus récente.
+    pub url: String,
+    /// Toutes les releases stables strictement supérieures à l'installée, de la plus récente à la plus ancienne.
+    pub releases: Vec<ReleaseNotes>,
 }
 
 #[derive(Deserialize)]
@@ -33,30 +46,40 @@ struct Release {
     #[serde(default)]
     prerelease: bool,
     html_url: String,
+    #[serde(default)]
+    body: Option<String>,
 }
 
-/// La release stable la plus récente de `json` (liste de l'API) strictement supérieure à `installed`, ou rien.
-/// Brouillons, pré-versions et tags qui ne sont pas `vX.Y.Z` sont écartés ; une release retirée n'est plus dans la
-/// liste. Fonction pure : aucun accès réseau.
+/// Les releases stables de `json` (liste de l'API) strictement supérieures à `installed`, de la plus récente à la
+/// plus ancienne ; rien si aucune. Brouillons, pré-versions et tags qui ne sont pas `vX.Y.Z` sont écartés ; une
+/// release retirée n'est plus dans la liste. Fonction pure : aucun accès réseau.
 pub fn newest_update(json: &str, installed: &str) -> Option<Update> {
     let installed = Version::parse(installed).ok()?;
     let releases: Vec<Release> = serde_json::from_str(json).ok()?;
-    releases
+    let mut newer: Vec<(Version, ReleaseNotes)> = releases
         .into_iter()
         .filter(|release| !release.draft && !release.prerelease)
         .filter_map(|release| {
             let version = Version::parse(release.tag_name.strip_prefix('v')?).ok()?;
-            version
-                .pre
-                .is_empty()
-                .then_some((version, release.html_url))
+            if !version.pre.is_empty() || version <= installed {
+                return None;
+            }
+            let notes = ReleaseNotes {
+                version: version.to_string(),
+                url: release.html_url,
+                notes: release.body.unwrap_or_default(),
+            };
+            Some((version, notes))
         })
-        .filter(|(version, _)| *version > installed)
-        .max_by(|(a, _), (b, _)| a.cmp(b))
-        .map(|(version, url)| Update {
-            version: version.to_string(),
-            url,
-        })
+        .collect();
+    newer.sort_by(|(a, _), (b, _)| b.cmp(a));
+    let releases: Vec<ReleaseNotes> = newer.into_iter().map(|(_, notes)| notes).collect();
+    let newest = releases.first()?;
+    Some(Update {
+        version: newest.version.clone(),
+        url: newest.url.clone(),
+        releases,
+    })
 }
 
 /// Lit la liste des releases à `url` et rend la mise à jour disponible. Toute erreur (réseau, statut, JSON) rend `None`.

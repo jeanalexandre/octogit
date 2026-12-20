@@ -553,6 +553,13 @@ fn main() {
                 Err(message) => (serde_json::to_string(&message), 3),
             }
         }
+        "open_changelog_link" => {
+            let args: UrlArgs = serde_json::from_str(&input).expect("arguments { url }");
+            match octogit_platform::open_changelog_link_in(&args.url, &fake_open) {
+                Ok(()) => (serde_json::to_string(&()), 0),
+                Err(message) => (serde_json::to_string(&message), 3),
+            }
+        }
         "read_git_install_address" => (
             serde_json::to_string(&octogit_platform::git_install_address(test_os())),
             0,

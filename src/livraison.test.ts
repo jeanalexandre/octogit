@@ -103,6 +103,13 @@ describe("livraison : icône d'application (ux.md Direction visuelle)", () => {
     expect(embarquee.equals(fournie)).toBe(true);
   });
 
+  it("src-tauri/icons/icon.ico est identique à assets/icons/octogit.ico et listé dans bundle.icon", () => {
+    const fournie = readFileSync(join(root, "assets/icons/octogit.ico"));
+    const embarquee = readFileSync(join(root, "src-tauri/icons/icon.ico"));
+    expect(embarquee.equals(fournie)).toBe(true);
+    expect(conf.bundle.icon).toContain("icons/icon.ico");
+  });
+
   it("les PNG de bundle.icon ont les dimensions de leur nom", () => {
     const attendu: Record<string, number> = {
       "icons/32x32.png": 32,

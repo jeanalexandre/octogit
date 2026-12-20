@@ -3739,7 +3739,7 @@ dependencies = [
 
 [[package]]
 name = "octogit-app"
-version = "0.1.0"
+version = "0.0.0"
 dependencies = [
  "octogit-git",
  "octogit-identity",
@@ -3756,7 +3756,7 @@ dependencies = [
 
 [[package]]
 name = "octogit-git"
-version = "0.1.0"
+version = "0.0.0"
 dependencies = [
  "gix",
  "notify",
@@ -3764,7 +3764,7 @@ dependencies = [
 
 [[package]]
 name = "octogit-identity"
-version = "0.1.0"
+version = "0.0.0"
 dependencies = [
  "serde",
  "windows-sys 0.61.2",
@@ -3772,7 +3772,7 @@ dependencies = [
 
 [[package]]
 name = "octogit-platform"
-version = "0.1.0"
+version = "0.0.0"
 dependencies = [
  "keyring",
  "tauri",
@@ -3783,7 +3783,7 @@ dependencies = [
 
 [[package]]
 name = "octogit-store"
-version = "0.1.0"
+version = "0.0.0"
 dependencies = [
  "octogit-identity",
  "serde",

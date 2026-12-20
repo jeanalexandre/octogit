@@ -1,0 +1,137 @@
+name: release
+
+# Un tag vX.Y.Z construit les trois installateurs et crée la release (toujours en pré-version).
+# Aucune action tierce : seulement actions/*, du shell et gh.
+on:
+  push:
+    tags: ["v*.*.*"]
+
+# Lecture seule partout : seul le job publish reçoit le droit d'écrire (la release).
+permissions:
+  contents: read
+
+jobs:
+  changelog:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: La section de la version existe dans CHANGELOG.md
+        shell: bash
+        run: node scripts/changelog-section.mjs "$GITHUB_REF_NAME"
+
+  build-macos:
+    needs: changelog
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: pnpm
+        run: npm i -g pnpm@12
+      - name: Rust
+        run: rustup toolchain install
+      - run: pnpm install
+      - name: Version du tag
+        run: node scripts/set-version.mjs "$GITHUB_REF_NAME"
+      - name: Installateur
+        run: pnpm tauri build --bundles dmg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-macos
+          path: target/release/bundle/dmg/*.dmg
+          if-no-files-found: error
+
+  build-windows:
+    needs: changelog
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: pnpm
+        run: npm i -g pnpm@12
+      - name: Rust
+        run: rustup toolchain install
+      - run: pnpm install
+      - name: Version du tag
+        run: node scripts/set-version.mjs "$GITHUB_REF_NAME"
+      - name: Installateur
+        run: pnpm tauri build --bundles nsis
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-windows
+          path: target/release/bundle/nsis/*.exe
+          if-no-files-found: error
+
+  build-linux:
+    needs: changelog
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: Prérequis système de Tauri
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev pkg-config
+      - name: pnpm
+        run: npm i -g pnpm@12
+      - name: Rust
+        run: rustup toolchain install
+      - run: pnpm install
+      - name: Version du tag
+        run: node scripts/set-version.mjs "$GITHUB_REF_NAME"
+      - name: Installateur
+        run: pnpm tauri build --bundles deb
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-linux
+          path: target/release/bundle/deb/*.deb
+          if-no-files-found: error
+
+  publish:
+    needs: [build-macos, build-windows, build-linux]
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Notes de la release
+        run: |
+          node scripts/changelog-section.mjs "$GITHUB_REF_NAME" > changelog-section.md
+          node scripts/release-notes.mjs --changelog changelog-section.md > release-notes.md
+      - name: Release en pré-version, les trois installateurs d'un coup
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/*.dmg dist/*.exe dist/*.deb \
+            --title "Octogit $GITHUB_REF_NAME" \
+            --notes-file release-notes.md \
+            --verify-tag \
+            --prerelease

@@ -179,36 +179,55 @@ pnpm install
 
 ## Livraison
 
-Octogit est livré en `.dmg` pour puces Apple, signé ad hoc (sans compte Apple Developer ni notarisation). Pas de mise à jour intégrée : on met à jour en téléchargeant la nouvelle version.
+Octogit est livré en trois installateurs non signés : `.dmg` pour macOS sur puces Apple (signature ad hoc, sans compte Apple Developer ni notarisation), `.exe` NSIS pour Windows x64 et `.deb` pour Ubuntu x64 (22.04 et plus récent). Pas de mise à jour intégrée : on met à jour en téléchargeant la nouvelle version.
 
 ### Construire
 
+Chaque système construit son seul format (`pnpm tauri build` sans option construit les formats de `bundle.targets`, utile sous macOS) :
+
 ```sh
-pnpm tauri build
-scripts/check-bundle.sh   # monte le .dmg (lecture seule) et vérifie Octogit.app : signature ad hoc, arm64, macOS 13 minimum, icône fournie
+pnpm tauri build --bundles dmg    # macOS
+pnpm tauri build --bundles nsis   # Windows x64
+pnpm tauri build --bundles deb    # Ubuntu x64
+scripts/check-bundle.sh           # macOS seulement : monte le .dmg (lecture seule) et vérifie Octogit.app : signature ad hoc, arm64, macOS 13 minimum, icône fournie
 ```
 
-Le `.dmg` est dans `target/release/bundle/dmg/` (`Octogit_<version>_aarch64.dmg`), l'application dans `target/release/bundle/macos/Octogit.app`.
+Les installateurs sont sous `target/release/bundle/` : `dmg/Octogit_<version>_aarch64.dmg`, `nsis/Octogit_<version>_x64-setup.exe`, `deb/Octogit_<version>_amd64.deb`. L'application macOS est dans `target/release/bundle/macos/Octogit.app`. Un build local sans tag garde la version `0.0.0`.
 
 ### Installer
 
-Ouvrir le `.dmg`, glisser `Octogit.app` dans `Applications`.
+- macOS : ouvrir le `.dmg`, glisser `Octogit.app` dans `Applications`.
+- Windows : lancer le `.exe`.
+- Ubuntu : `sudo apt install ./<fichier>.deb`, ou double-clic dans le gestionnaire de logiciels.
 
 ### Premier lancement (version téléchargée)
 
-macOS bloque une application non notarisée téléchargée. Une seule fois :
+Ces installateurs ne sont pas signés. Une seule fois :
 
-- macOS 15 et plus récent (dont macOS 26) : Réglages Système › Confidentialité et sécurité › **Ouvrir quand même** (après une première tentative de lancement). Le clic droit › Ouvrir ne contourne plus Gatekeeper ;
-- macOS 13 et 14 seulement : clic droit sur `Octogit.app` › **Ouvrir**, puis confirmer (la voie des Réglages Système marche aussi).
+- macOS (Gatekeeper bloque une application non notarisée) :
+  - macOS 15 et plus récent (dont macOS 26) : Réglages Système › Confidentialité et sécurité › **Ouvrir quand même** (après une première tentative de lancement). Le clic droit › Ouvrir ne contourne plus Gatekeeper ;
+  - macOS 13 et 14 seulement : clic droit sur `Octogit.app` › **Ouvrir**, puis confirmer (la voie des Réglages Système marche aussi) ;
+- Windows : SmartScreen demande une confirmation : **Plus d'infos**, puis **Exécuter quand même** ;
+- Ubuntu : aucune confirmation, l'installation par `apt` ou le gestionnaire de logiciels suffit.
 
-### Publier une release (manuel, sur `jeanalexandre/octogit`)
+### Publier une release (sur `jeanalexandre/octogit`)
 
-1. Monter la version dans `package.json`, `src-tauri/tauri.conf.json` et le `Cargo.toml` racine (`[workspace.package]`, dont `src-tauri/Cargo.toml` hérite), puis lancer `pnpm tauri build` et `scripts/check-bundle.sh`.
-2. Créer un tag `v<version>` et le pousser sur `jeanalexandre/octogit`.
-3. Sur GitHub : Releases › Draft a new release, choisir le tag, rédiger les notes.
-4. Attacher `target/release/bundle/dmg/Octogit_<version>_aarch64.dmg`, puis publier.
+Le workflow `.github/workflows/release.yml` fait le travail ; seuls le tag et la promotion sont manuels. La version vient du tag (`vX.Y.Z`), il n'y a plus de montée manuelle dans `tauri.conf.json` ni `Cargo.toml` (ils valent `0.0.0` dans le repo ; `package.json` n'est pas concerné).
 
-Aucune automatisation ni CI de release.
+1. Dans `CHANGELOG.md`, renommer la section `## Unreleased` en `## X.Y.Z`, puis en rouvrir une `## Unreleased` vide en tête. Commiter.
+2. Poser le tag `vX.Y.Z` et le pousser. Le workflow échoue tôt si la section `## X.Y.Z` manque ou est vide.
+3. Le workflow construit les trois installateurs, puis crée la release d'un coup, **toujours en pré-version**, avec le changelog de la version et les étapes de premier lancement de chaque système.
+4. Faire jouer la liste de vérification ci-dessous par les collègues sur la pré-version.
+5. Une fois la vérification passée, promouvoir à la main : page de la release › Edit › décocher « Set as a pre-release » (ou cocher « Set as the latest release »), puis Update release.
+
+Consigne de projet : à chaque story, `dev` ajoute ses changements visibles par l'utilisateur sous « Unreleased » de `CHANGELOG.md`.
+
+Liste de vérification manuelle (CA-2 et CA-3 de `distribuer-et-mettre-a-jour`), sur macOS (puces Apple), Windows x64 et Ubuntu x64 :
+
+- [ ] la page de la pré-version, ouverte sans être connecté à GitHub, propose exactement trois installateurs (`.dmg`, `.exe`, `.deb`), le changelog et les étapes de premier lancement des trois systèmes ;
+- [ ] sur une machine sans Octogit ni outil de compilation, installer l'installateur pris dans la release en suivant seulement ces étapes ;
+- [ ] Octogit se lance et affiche `Welcome` (macOS : CA-1 ou CA-20 de `specs/demarrer-un-depot.md` ; Windows et Linux : CA-1 et CA-31 si Git est installé, CA-27 sinon) ;
+- [ ] les parcours de bout en bout des autres specs passent, aux écarts propres à chaque système près.
 
 ## Données
 
@@ -222,6 +241,9 @@ Octogit écrit ses fichiers JSON dans `OCTOGIT_DATA_DIR`. En développement et e
 - `crates/platform` (`octogit-platform`) : intégrations propres à chaque système (macOS, Windows x64, Linux x64, choisies à la compilation) : données, trousseau, OpenSSH, contrôle de Git, plugins Tauri
 - `src-tauri/` (crate `octogit-app`) : commandes et événements Tauri, sans logique
 - `src/lib/screens/`, `src/lib/components/` : écrans et composants Svelte ; `src/lib/styles/tokens.css` : tokens de couleur ; `src/lib/bindings.ts` : généré
-- `assets/icons/` : icônes fournies, source de `src-tauri/icons/` (`octogit.icns` copié tel quel en `icon.icns` ; `octogit.ico` n'est pas embarqué, macOS seul). Régénérer les PNG : `pnpm tauri icon assets/icons/octogit-original-1024.png --output <dossier temporaire>`, ne garder que `32x32.png`, `128x128.png`, `128x128@2x.png` et `icon.png` dans `src-tauri/icons/`
+- `.github/workflows/` : `release.yml`, workflow de release déclenché par un tag `vX.Y.Z`
+- `scripts/` : `check-bundle.sh` (macOS), `set-version.mjs` (écrit la version du tag), `changelog-section.mjs` (extrait la section de la version de `CHANGELOG.md`), `release-notes.mjs` (corps de la release)
+- `CHANGELOG.md` : changements par version, section `## Unreleased` en tête ; chaque story y ajoute les siens
+- `assets/icons/` : icônes fournies, source de `src-tauri/icons/` (`octogit.icns` copié tel quel en `icon.icns`, `octogit.ico` copié tel quel en `icon.ico`). Régénérer les PNG : `pnpm tauri icon assets/icons/octogit-original-1024.png --output <dossier temporaire>`, ne garder que `32x32.png`, `128x128.png`, `128x128@2x.png` et `icon.png` dans `src-tauri/icons/`
 - `e2e/` : tests Playwright ; `fixtures/` : scripts qui fabriquent les dépôts d'exemple et le faux `ssh` de test
 - `brief.md`, `ux.md`, `stack.md`, `specs/`, `ux/`, `plan.md`, `stories/` : livrables de méthode

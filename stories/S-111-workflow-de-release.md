@@ -24,6 +24,8 @@ Vérification de CA-2 et CA-3 : à la main par les collègues sur une pré-versi
 1. État de la release créée par le workflow : a) toujours en pré-version, promue en stable à la main après la vérification des collègues, à documenter dans le README (décision de l'humain, S-111.1, 20/12/2026)
 2. Origine du changelog : a) `CHANGELOG.md` versionné, dont le workflow extrait la section de la version et échoue si elle manque. Précision de l'humain : les agents (`dev`) documentent leurs changements dans ce `CHANGELOG.md` à chaque story (décision de l'humain, S-111.2, 20/12/2026)
 3. Actions tierces dans le workflow : a) aucune, seulement `actions/*`, shell et `gh` (décision de l'humain, S-111.3, 20/12/2026)
+### Après la revue 1
+1. Mineur 6 (message d'échec « seulement Unreleased » non vérifié) : traiter, passage 2 (d'office)
 
 ## Outillage
 - Tests ciblés : Vitest `pnpm test:js <fichier> [-t <nom>]` (= `vitest run --reporter=dot`) ; Rust `pnpm test:rs -p <crate> [<filtre>]` (= `cargo test -q`) ; Playwright `pnpm e2e <fichier> [-g <nom>]` (lit `.env.local`)
@@ -80,8 +82,13 @@ Source : `stack.md` (« Livraison », « Numéro de version », « CI », « Ex�
 - [ ] Verdict du reviewer : **validé**
 
 ## Journal
-- Référence : `<commit>`
+- Référence : `0f28134`
 
 <!-- Rempli par l'agent story-runner : une ligne par passage dev ou reviewer. -->
 | # | Agent | Résultat | Verdict |
 |---|---|---|---|
+| 1 | dev | terminé : 12 fichiers, release.yml, 3 scripts, icône .ico, README, CHANGELOG ; vérifications vertes ; rouge constaté au niveau du fichier seulement pour `src/release.test.ts` | |
+| 1 | reviewer (opus) | 5 bloquants (tests du workflow trop faibles : needs, runner Linux, notes, permissions ; `contents: write` trop large + `persist-credentials`), 1 mineur | à corriger (`stories/S-111-revue-1.md`) |
+| 2 | dev | terminé : release.yml (droits `contents: read` au workflow, `write` sur `publish`, `persist-credentials: false`) et `src/release.test.ts` (tests renforcés, 9 tests de mutation) ; vérifications vertes ; rouge non constaté sur les tests de règles de forme et de mutation | |
+| 2 | reviewer (opus) | 9 mutations du vrai workflow détectées, problèmes 1 à 5 levés, aucun problème | validé (`stories/S-111-revue-2.md`) |
+| fin | run de fin | `pnpm e2e` : 837 passés. `pnpm audit:deps` (lancé : `Cargo.lock` a changé) : rouge, `serde_json` 1.0.154 (RUSTSEC-2026-0650, -0649, -0659), préexistant et hors diff (`Cargo.lock` : seules les cinq versions du workspace changent) ; reporté dans « À décider », ne bloque pas | |

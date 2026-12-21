@@ -23,6 +23,11 @@ Détail de `ux/ecrans/dialogues.md` (`DataVersionError`, 18/12/2026, sans maquet
 1. « Version qui a écrit les données » : a (décision de l'humain, 21/12/2026) : afficher le numéro de format des données et celui que la version installée sait lire ; aucun champ ajouté aux fichiers.
 2. Une copie `<nom>.v<n>.bak` existe déjà : a (décision de l'humain, 21/12/2026) : remplacer la copie par l'état qui va être migré.
 
+### Après la revue 1
+- Mineur 1 (nom du test `one_newer_file_is_enough…` plus large que sa vérification) : traiter (d'office).
+- Mineur 2 (commentaire de l'e2e « second pont » : relecture à format égal, pas une version plus ancienne) : traiter (d'office).
+- Format ancien non protégé (versions publiées avant S-116 écrasent un format plus récent) : pris en compte (pour information) ; reporté dans `notes-production.md`.
+
 ## Outillage
 - Tests ciblés : Vitest `pnpm test:js <fichier> [-t <nom>]` (= `vitest run --reporter=dot`) ; Rust `pnpm test:rs -p <crate> [<filtre>]` (= `cargo test -q`) ; Playwright `pnpm e2e <fichier> [-g <nom>]` (lit `.env.local`)
 - Environnement local : `pnpm dev:web` (interface sur `http://localhost:1420`, pont de test, données dans un dossier temporaire) ; `pnpm tauri dev` seulement pour la fenêtre réelle et Quit (port 1420, non isolé ; données dans `OCTOGIT_DATA_DIR`, jamais dans le dossier de l'application livrée)
@@ -77,7 +82,12 @@ Sources : `stack.md` (« Données » : évolution du schéma, emplacement ; « A
 - [ ] Verdict du reviewer : **validé**
 
 ## Journal
-- Référence : `<commit>`   <!-- Noté par /story avant le premier passage. En parallèle, sans objet : l'agent calcule git merge-base dans le worktree. -->
+- Référence : `3efd2f6`   <!-- Noté par /story avant le premier passage. En parallèle, sans objet : l'agent calcule git merge-base dans le worktree. -->
 
 | # | Agent | Résultat | Verdict |
 |---|---|---|---|
+| 1 | dev | terminé ; 18 fichiers ; vérifications vertes ; rouge non constaté sur Rust et e2e | — |
+| 1 | reviewer (opus) | 2 mineurs, 1 pour information | validé |
+| 2 | dev | terminé ; 2 fichiers (renommage du test, commentaire e2e) ; vérifications vertes | — |
+| 2 | reviewer (opus) | mineurs levés, aucun problème | validé |
+| fin | run de fin | `pnpm e2e` (867 tests) vert ; audit non lancé (aucun verrou modifié) | — |

@@ -10,6 +10,7 @@
  * `choose_ssh_key` rend le fichier posé dans `window.__octogitChosenFile`.
  * `copy_public_key` range la clé publique dans `window.__octogitClipboard` au lieu du presse-papiers, comme
  * `copy_install_command` (`xcode-select --install`) ;
+ * `quit_app` (Quit de `DataVersionError`) incrémente `window.__octogitQuitCount` au lieu de fermer une fenêtre ;
  * `open_file_in_default_app` range le chemin complet demandé dans `window.__octogitOpened` (aucune application ne s'ouvre).
  * `?app_version=<version>` fixe la version rendue par `getVersion` (plugin `app` ; `0.0.0` par défaut, comme un build
  * local sans tag) ; il n'y a pas de menu natif dans le navigateur : `window.__octogitOpenAbout()` émet l'événement
@@ -70,6 +71,7 @@ declare global {
     __octogitClipboard?: string;
     __octogitOpened?: string[];
     __octogitOpenAbout?: () => void;
+    __octogitQuitCount?: number;
   }
 }
 
@@ -229,6 +231,11 @@ async function call(command: string, args?: unknown): Promise<unknown> {
     }
     if (command === "copy_git_install_address") {
       window.__octogitClipboard = (await call("read_git_install_address")) as string;
+      return null;
+    }
+    // Pas de fenêtre à fermer dans Chromium : Quit est rangé, le test le vérifie.
+    if (command === "quit_app") {
+      window.__octogitQuitCount = (window.__octogitQuitCount ?? 0) + 1;
       return null;
     }
     // Pas de menu natif dans Chromium : no-op.

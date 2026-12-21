@@ -6,6 +6,7 @@ pub mod attach;
 pub mod clone;
 pub mod commands;
 pub mod conflict;
+pub mod data_check;
 pub mod detail;
 pub mod fetch;
 pub mod launch;
@@ -65,6 +66,8 @@ pub fn builder() -> Builder<tauri::Wry> {
             clone::CloneProgress
         ])
         .commands(collect_commands![
+            commands::check_data_version,
+            commands::quit_app,
             commands::get_launch_state,
             commands::install_command_line_tools,
             commands::copy_install_command,

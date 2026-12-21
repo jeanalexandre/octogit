@@ -25,6 +25,26 @@ use crate::working_tree::{
     self, CommittedView, OperationOutcomeView, OperationStateView, WorkingTreeView,
 };
 
+/// Contrôle des données au lancement, avant toute autre commande : `None` si les fichiers se lisent, sinon
+/// l'erreur de `DataVersionError` (données écrites par une version plus récente). N'écrit rien.
+#[tauri::command]
+#[specta::specta]
+pub fn check_data_version(
+    app: tauri::AppHandle,
+) -> Option<crate::data_check::DataVersionErrorView> {
+    crate::data_check::check(
+        &Store::new(data_dir()),
+        &app.package_info().version.to_string(),
+    )
+}
+
+/// Quitte l'application (Quit de `DataVersionError`).
+#[tauri::command]
+#[specta::specta]
+pub fn quit_app(app: tauri::AppHandle) {
+    app.exit(0);
+}
+
 #[tauri::command]
 #[specta::specta]
 pub fn get_launch_state() -> LaunchState {

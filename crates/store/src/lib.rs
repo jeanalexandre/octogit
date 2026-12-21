@@ -17,6 +17,46 @@ pub const PREFERENCES_VERSION: u32 = 7;
 pub const PROFILES_FILE: &str = "profiles.json";
 pub const PROFILES_VERSION: u32 = 2;
 
+/// Nombre de copies `<nom>.v<n>.bak` gardées par fichier (les `n` les plus grands).
+pub const BACKUPS_KEPT: usize = 4;
+
+/// Un fichier de données a un `version` supérieur à celui que cette version d'Octogit connaît : rien n'est lu
+/// comme valide ni écrit. Dans un `io::Error` (écritures), retrouvée par `DataTooNew::from_io`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DataTooNew {
+    /// Nom du fichier (`profiles.json`…).
+    pub file: &'static str,
+    /// `version` lue dans le fichier.
+    pub found: u32,
+    /// Plus grand `version` connu pour ce fichier.
+    pub known: u32,
+}
+
+impl DataTooNew {
+    /// L'erreur d'une écriture refusée, si c'en est une.
+    pub fn from_io(error: &io::Error) -> Option<&DataTooNew> {
+        error.get_ref()?.downcast_ref::<DataTooNew>()
+    }
+}
+
+impl std::fmt::Display for DataTooNew {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "{} was written by a newer version (format {}, this version reads up to {}).",
+            self.file, self.found, self.known
+        )
+    }
+}
+
+impl std::error::Error for DataTooNew {}
+
+impl From<DataTooNew> for io::Error {
+    fn from(error: DataTooNew) -> Self {
+        io::Error::new(io::ErrorKind::InvalidData, error)
+    }
+}
+
 /// Profils dans l'ordre de `ProfileSettings`, chacun avec ses règles de rattachement. La version 1
 /// n'a pas de règles : elle est lue avec des règles vides et passe en version 2 à la prochaine écriture.
 #[derive(Debug, Serialize, Deserialize)]
@@ -180,7 +220,7 @@ impl Store {
     fn write_repositories(&self, mut file: RepositoriesFile) -> io::Result<()> {
         file.version = REPOSITORIES_VERSION;
         let json = serde_json::to_string_pretty(&file).map_err(io::Error::other)?;
-        self.write_atomically(REPOSITORIES_FILE, json.as_bytes())
+        self.write_atomically(REPOSITORIES_FILE, REPOSITORIES_VERSION, json.as_bytes())
     }
 
     /// Dépôts récents, du plus récent au plus ancien. Fichier absent, illisible ou d'une version
@@ -352,7 +392,7 @@ impl Store {
     fn write_preferences(&self, mut file: PreferencesFile) -> io::Result<()> {
         file.version = PREFERENCES_VERSION;
         let json = serde_json::to_string_pretty(&file).map_err(io::Error::other)?;
-        self.write_atomically(PREFERENCES_FILE, json.as_bytes())
+        self.write_atomically(PREFERENCES_FILE, PREFERENCES_VERSION, json.as_bytes())
     }
 
     /// Colonnes masquées du graphe. Fichier absent, illisible ou d'une version inconnue : aucune.
@@ -492,12 +532,77 @@ impl Store {
             profiles: profiles.to_vec(),
         };
         let json = serde_json::to_string_pretty(&file).map_err(io::Error::other)?;
-        self.write_atomically(PROFILES_FILE, json.as_bytes())
+        self.write_atomically(PROFILES_FILE, PROFILES_VERSION, json.as_bytes())
     }
 
-    /// Écrit dans un fichier temporaire du même dossier, puis le renomme.
-    fn write_atomically(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
+    /// Champ `version` du fichier `name` ; `None` si le fichier est absent, illisible ou sans `version`
+    /// (comportement « vide » inchangé).
+    fn file_version(&self, name: &str) -> Option<u64> {
+        let content = fs::read_to_string(self.dir.join(name)).ok()?;
+        let value = serde_json::from_str::<serde_json::Value>(&content).ok()?;
+        value.get("version")?.as_u64()
+    }
+
+    /// Refuse un fichier dont le `version` dépasse `known`.
+    fn guard(&self, name: &'static str, known: u32) -> Result<(), DataTooNew> {
+        match self.file_version(name) {
+            Some(found) if found > u64::from(known) => Err(DataTooNew {
+                file: name,
+                found: u32::try_from(found).unwrap_or(u32::MAX),
+                known,
+            }),
+            _ => Ok(()),
+        }
+    }
+
+    /// Examine les trois fichiers de données sans rien écrire : `DataTooNew` si l'un d'eux a un `version`
+    /// supérieur à celui que cette version connaît.
+    pub fn check_compatibility(&self) -> Result<(), DataTooNew> {
+        self.guard(REPOSITORIES_FILE, REPOSITORIES_VERSION)?;
+        self.guard(PREFERENCES_FILE, PREFERENCES_VERSION)?;
+        self.guard(PROFILES_FILE, PROFILES_VERSION)
+    }
+
+    /// Avant de remplacer un fichier de version `n` inférieure à la courante : copie `<nom>.v<n>.bak` (une copie
+    /// déjà présente est remplacée), puis ne garde que les `BACKUPS_KEPT` copies de plus grand `n`.
+    fn back_up_before_migration(&self, name: &str, current: u32) -> io::Result<()> {
+        let Some(found) = self.file_version(name) else {
+            return Ok(());
+        };
+        if found >= u64::from(current) {
+            return Ok(());
+        }
+        let stem = name.strip_suffix(".json").unwrap_or(name);
+        fs::copy(
+            self.dir.join(name),
+            self.dir.join(format!("{stem}.v{found}.bak")),
+        )?;
+        let prefix = format!("{stem}.v");
+        let mut copies: Vec<(u64, PathBuf)> = fs::read_dir(&self.dir)?
+            .filter_map(Result::ok)
+            .filter_map(|entry| {
+                let file_name = entry.file_name().to_string_lossy().into_owned();
+                let number = file_name
+                    .strip_prefix(&prefix)?
+                    .strip_suffix(".bak")?
+                    .parse::<u64>()
+                    .ok()?;
+                Some((number, entry.path()))
+            })
+            .collect();
+        copies.sort_by_key(|(number, _)| std::cmp::Reverse(*number));
+        for (_, path) in copies.into_iter().skip(BACKUPS_KEPT) {
+            let _ = fs::remove_file(path);
+        }
+        Ok(())
+    }
+
+    /// Écrit dans un fichier temporaire du même dossier, puis le renomme. Refuse (`DataTooNew`, rien d'écrit)
+    /// un fichier de version supérieure ; copie l'ancien format en `.bak` avant de le remplacer.
+    fn write_atomically(&self, name: &'static str, version: u32, bytes: &[u8]) -> io::Result<()> {
+        self.guard(name, version)?;
         fs::create_dir_all(&self.dir)?;
+        self.back_up_before_migration(name, version)?;
         let temporary = self.dir.join(format!(".{name}.tmp"));
         let result =
             fs::write(&temporary, bytes).and_then(|()| fs::rename(&temporary, self.dir.join(name)));
@@ -1440,5 +1545,315 @@ mod tests {
             vec!["data".to_string(), "neighbour".to_string()]
         );
         assert!(names(&tmp.0.join("neighbour")).is_empty());
+    }
+
+    // --- S-116 : données trop récentes, copies `.bak`, relecture à format égal ---
+
+    const TOO_NEW: [(&str, u32, &str); 3] = [
+        (
+            REPOSITORIES_FILE,
+            REPOSITORIES_VERSION,
+            r#"{"version": 99, "recent": [{"path": "/a", "last_opened": 1}], "future": true}"#,
+        ),
+        (
+            PREFERENCES_FILE,
+            PREFERENCES_VERSION,
+            r#"{"version": 99, "hidden_columns": ["author"], "future": 1}"#,
+        ),
+        (
+            PROFILES_FILE,
+            PROFILES_VERSION,
+            r#"{"version": 99, "profiles": [], "future": []}"#,
+        ),
+    ];
+
+    fn snapshot(dir: &Path) -> Vec<(String, Vec<u8>)> {
+        names(dir)
+            .into_iter()
+            .map(|name| {
+                let bytes = fs::read(dir.join(&name)).unwrap();
+                (name, bytes)
+            })
+            .collect()
+    }
+
+    fn profile(id: &str) -> Profile {
+        Profile {
+            id: id.to_string(),
+            name: "Pro".to_string(),
+            color: 1,
+            user_name: "Jean".to_string(),
+            user_email: "jean@example.org".to_string(),
+            sign_commits: false,
+            ssh_key_path: "~/.ssh/id".to_string(),
+            rules: Vec::new(),
+        }
+    }
+
+    /// Chaque écriture publique de `Store` qui vise le fichier `name`.
+    fn writes_to(store: &Store, name: &str) -> Vec<io::Result<()>> {
+        match name {
+            REPOSITORIES_FILE => vec![
+                store.record_opened(Path::new("/x"), 1),
+                store.remove_recent(Path::new("/x")),
+                store.set_last_clone_parent(Path::new("/x")),
+                store.relocate_repository(Path::new("/a"), Path::new("/b")),
+            ],
+            PREFERENCES_FILE => vec![
+                store.set_hidden_columns(&["author".to_string()]),
+                store.set_theme("dark"),
+                store.set_palette("kraken"),
+                store.set_halo(false),
+            ],
+            _ => vec![store.set_profiles(&[profile("p")])],
+        }
+    }
+
+    #[test]
+    fn donnees_trop_recentes_ca_16_the_check_names_the_file_the_version_read_and_the_version_known()
+    {
+        for (name, known, content) in TOO_NEW {
+            let tmp = TempDir::new();
+            fs::write(tmp.0.join(name), content).unwrap();
+            assert_eq!(
+                Store::new(&tmp.0).check_compatibility(),
+                Err(DataTooNew {
+                    file: name,
+                    found: 99,
+                    known
+                }),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn donnees_trop_recentes_ca_16_a_refused_write_changes_no_byte_and_adds_no_file() {
+        for (name, known, content) in TOO_NEW {
+            let tmp = TempDir::new();
+            let store = Store::new(&tmp.0);
+            fs::write(tmp.0.join(name), content).unwrap();
+            for result in writes_to(&store, name) {
+                let error = result.expect_err("write refused");
+                assert_eq!(
+                    DataTooNew::from_io(&error),
+                    Some(&DataTooNew {
+                        file: name,
+                        found: 99,
+                        known
+                    }),
+                    "{name}"
+                );
+            }
+            assert_eq!(
+                snapshot(&tmp.0),
+                [(name.to_string(), content.as_bytes().to_vec())],
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn donnees_trop_recentes_ca_16_one_newer_file_is_enough_and_names_that_file() {
+        let tmp = TempDir::new();
+        let store = Store::new(&tmp.0);
+        store.set_profiles(&[profile("p")]).unwrap();
+        fs::write(tmp.0.join(PREFERENCES_FILE), TOO_NEW[1].2).unwrap();
+        assert_eq!(
+            store.check_compatibility().unwrap_err().file,
+            PREFERENCES_FILE
+        );
+    }
+
+    #[test]
+    fn donnees_trop_recentes_ca_16_current_older_absent_or_unreadable_files_are_no_error() {
+        let tmp = TempDir::new();
+        let store = Store::new(&tmp.0);
+        assert_eq!(store.check_compatibility(), Ok(()));
+        fs::write(tmp.0.join(REPOSITORIES_FILE), "{ not json").unwrap();
+        fs::write(tmp.0.join(PREFERENCES_FILE), r#"{"hidden_columns": []}"#).unwrap();
+        fs::write(
+            tmp.0.join(PROFILES_FILE),
+            include_str!("../tests-data/profiles-v1.json"),
+        )
+        .unwrap();
+        assert_eq!(store.check_compatibility(), Ok(()));
+        store.set_profiles(&[profile("p")]).unwrap();
+        store.set_theme("dark").unwrap();
+        store.record_opened(Path::new("/x"), 1).unwrap();
+        assert_eq!(store.check_compatibility(), Ok(()));
+    }
+
+    fn json_of(dir: &Path, name: &str) -> serde_json::Value {
+        serde_json::from_str(&fs::read_to_string(dir.join(name)).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn distribuer_et_mettre_a_jour_ca_9_current_format_files_are_read_back_unchanged_after_a_write()
+    {
+        let tmp = TempDir::new();
+        let store = Store::new(&tmp.0);
+        let profiles_before: serde_json::Value =
+            serde_json::from_str(include_str!("../tests-data/profiles-v2.json")).unwrap();
+        let repositories_before: serde_json::Value =
+            serde_json::from_str(include_str!("../tests-data/repositories-v6.json")).unwrap();
+        fs::write(
+            tmp.0.join(PROFILES_FILE),
+            include_str!("../tests-data/profiles-v2.json"),
+        )
+        .unwrap();
+        fs::write(
+            tmp.0.join(REPOSITORIES_FILE),
+            include_str!("../tests-data/repositories-v6.json"),
+        )
+        .unwrap();
+        store.set_profiles(&store.profiles()).unwrap();
+        store
+            .set_last_clone_parent(Path::new("/Users/me/Dev/Pro"))
+            .unwrap();
+        assert_eq!(json_of(&tmp.0, PROFILES_FILE), profiles_before);
+        assert_eq!(json_of(&tmp.0, REPOSITORIES_FILE), repositories_before);
+
+        store.set_theme("light").unwrap();
+        store.set_halo(false).unwrap();
+        let preferences = json_of(&tmp.0, PREFERENCES_FILE);
+        store.set_theme("light").unwrap();
+        assert_eq!(json_of(&tmp.0, PREFERENCES_FILE), preferences);
+        assert_eq!(preferences["version"], PREFERENCES_VERSION);
+        assert_eq!(
+            names(&tmp.0),
+            [PREFERENCES_FILE, PROFILES_FILE, REPOSITORIES_FILE]
+        );
+    }
+
+    #[test]
+    fn distribuer_et_mettre_a_jour_ca_9_older_example_files_are_migrated_forward_without_losing_a_known_field(
+    ) {
+        let tmp = TempDir::new();
+        let store = Store::new(&tmp.0);
+        fs::write(
+            tmp.0.join(PROFILES_FILE),
+            include_str!("../tests-data/profiles-v1.json"),
+        )
+        .unwrap();
+        let before = store.profiles();
+        store.set_profiles(&before).unwrap();
+        assert_eq!(store.profiles(), before);
+        fs::write(
+            tmp.0.join(REPOSITORIES_FILE),
+            include_str!("../tests-data/repositories-v5.json"),
+        )
+        .unwrap();
+        let recent = store.recent_repositories();
+        store.set_last_clone_parent(Path::new("/p")).unwrap();
+        assert_eq!(store.recent_repositories(), recent);
+    }
+
+    #[test]
+    fn distribuer_et_mettre_a_jour_ca_9_a_migration_keeps_an_identical_copy_of_the_old_file() {
+        let tmp = TempDir::new();
+        let store = Store::new(&tmp.0);
+        let old = include_str!("../tests-data/profiles-v1.json");
+        fs::write(tmp.0.join(PROFILES_FILE), old).unwrap();
+        store.set_profiles(&store.profiles()).unwrap();
+        assert_eq!(
+            fs::read(tmp.0.join("profiles.v1.bak")).unwrap(),
+            old.as_bytes()
+        );
+        assert_eq!(json_of(&tmp.0, PROFILES_FILE)["version"], PROFILES_VERSION);
+
+        let old = include_str!("../tests-data/repositories-v3.json");
+        fs::write(tmp.0.join(REPOSITORIES_FILE), old).unwrap();
+        store.remove_recent(Path::new("/none")).unwrap();
+        assert_eq!(
+            fs::read(tmp.0.join("repositories.v3.bak")).unwrap(),
+            old.as_bytes()
+        );
+        let old = include_str!("../tests-data/preferences-v2.json");
+        fs::write(tmp.0.join(PREFERENCES_FILE), old).unwrap();
+        store.set_halo(true).unwrap();
+        assert_eq!(
+            fs::read(tmp.0.join("preferences.v2.bak")).unwrap(),
+            old.as_bytes()
+        );
+    }
+
+    #[test]
+    fn distribuer_et_mettre_a_jour_ca_9_a_file_already_current_is_not_copied() {
+        let tmp = TempDir::new();
+        let store = Store::new(&tmp.0);
+        store.set_profiles(&[profile("p")]).unwrap();
+        store.set_profiles(&[profile("q")]).unwrap();
+        store.set_theme("dark").unwrap();
+        store.set_theme("light").unwrap();
+        store.record_opened(Path::new("/a"), 1).unwrap();
+        store.record_opened(Path::new("/b"), 2).unwrap();
+        assert!(names(&tmp.0).iter().all(|n| !n.ends_with(".bak")));
+    }
+
+    #[test]
+    fn distribuer_et_mettre_a_jour_ca_9_only_the_four_newest_copies_are_kept_and_other_files_are_not_touched(
+    ) {
+        let tmp = TempDir::new();
+        let store = Store::new(&tmp.0);
+        for n in 1..=4 {
+            fs::write(
+                tmp.0.join(format!("repositories.v{n}.bak")),
+                format!("copy {n}"),
+            )
+            .unwrap();
+        }
+        fs::write(tmp.0.join("profiles.v1.bak"), "other").unwrap();
+        fs::write(tmp.0.join("repositories.v1.json.bak"), "stranger").unwrap();
+        fs::write(
+            tmp.0.join(REPOSITORIES_FILE),
+            include_str!("../tests-data/repositories-v5.json"),
+        )
+        .unwrap();
+        store.record_opened(Path::new("/new"), 9).unwrap();
+        assert_eq!(
+            names(&tmp.0),
+            [
+                "profiles.v1.bak",
+                "repositories.json",
+                "repositories.v1.json.bak",
+                "repositories.v2.bak",
+                "repositories.v3.bak",
+                "repositories.v4.bak",
+                "repositories.v5.bak",
+            ]
+        );
+        assert_eq!(
+            fs::read(tmp.0.join("repositories.v2.bak")).unwrap(),
+            b"copy 2"
+        );
+        assert_eq!(fs::read(tmp.0.join("profiles.v1.bak")).unwrap(), b"other");
+    }
+
+    #[test]
+    fn distribuer_et_mettre_a_jour_ca_9_an_existing_copy_is_replaced_by_the_state_being_migrated() {
+        let tmp = TempDir::new();
+        let store = Store::new(&tmp.0);
+        fs::write(tmp.0.join("profiles.v1.bak"), "stale").unwrap();
+        let old = include_str!("../tests-data/profiles-v1.json");
+        fs::write(tmp.0.join(PROFILES_FILE), old).unwrap();
+        store.set_profiles(&store.profiles()).unwrap();
+        assert_eq!(
+            fs::read(tmp.0.join("profiles.v1.bak")).unwrap(),
+            old.as_bytes()
+        );
+    }
+
+    #[test]
+    fn distribuer_et_mettre_a_jour_ca_9_a_failed_copy_leaves_the_original_file_intact() {
+        let tmp = TempDir::new();
+        let store = Store::new(&tmp.0);
+        let old = include_str!("../tests-data/profiles-v1.json");
+        fs::write(tmp.0.join(PROFILES_FILE), old).unwrap();
+        // Un dossier à la place de la copie : `fs::copy` échoue.
+        fs::create_dir(tmp.0.join("profiles.v1.bak")).unwrap();
+        assert!(store.set_profiles(&[profile("p")]).is_err());
+        assert_eq!(fs::read(tmp.0.join(PROFILES_FILE)).unwrap(), old.as_bytes());
+        assert!(!names(&tmp.0).iter().any(|n| n.ends_with(".tmp")));
     }
 }

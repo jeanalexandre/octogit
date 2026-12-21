@@ -981,6 +981,13 @@ mod tests {
     }
 
     #[test]
+    fn distribuer_et_mettre_a_jour_ca_9_the_keychain_service_name_is_the_one_older_versions_use() {
+        // Service `Octogit SSH passphrase`, compte = chemin de la clé privée : une version plus ancienne
+        // relit la passphrase enregistrée seulement si ce nom ne change jamais.
+        assert_eq!(KEYCHAIN_SERVICE, "Octogit SSH passphrase");
+    }
+
+    #[test]
     fn distribuer_et_mettre_a_jour_ca_3_each_system_has_its_own_keychain_kind() {
         assert_eq!(keychain_kind(Os::Macos), "macos-keychain");
         assert_eq!(keychain_kind(Os::Windows), "windows-credential-manager");

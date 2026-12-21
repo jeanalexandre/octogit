@@ -28,6 +28,7 @@
     type Palette,
     type SyncAction,
     type Theme,
+    type DataVersionErrorView,
     type UpdateView,
     type WorkingTreeView,
   } from "./lib/bindings";
@@ -70,6 +71,7 @@
   import type { RebaseEnd, TodoEntry } from "./lib/rebasePlan";
   import AbortMergeDialog from "./lib/components/AbortMergeDialog.svelte";
   import AboutDialog from "./lib/components/AboutDialog.svelte";
+  import DataVersionError from "./lib/components/DataVersionError.svelte";
   import ChangelogDialog from "./lib/components/ChangelogDialog.svelte";
   import DiffView from "./lib/screens/DiffView.svelte";
   import History from "./lib/screens/History.svelte";
@@ -553,6 +555,12 @@
   let update: UpdateView | null = $state(null);
   let updateDismissed = $state(false);
   /**
+   * Contrôle des données, premier appel du lancement : tant qu'il n'a pas répondu (`dataChecked`), aucune autre
+   * commande ne part ; s'il rend une erreur (`dataError`), `DataVersionError` s'affiche seul et plus rien ne part.
+   */
+  let dataChecked = $state(false);
+  let dataError: DataVersionErrorView | null = $state(null);
+  /**
    * Résultat de la dernière vérification (S-115) : `ChangelogDialog` en montre les versions, même si le bandeau est
    * fermé ou si le dialogue est déjà ouvert. Une release retirée en cours de session ne se voit qu'à la vérification
    * suivante qui en trouve encore une (limite connue : une vérification qui ne trouve rien ne change rien).
@@ -560,6 +568,7 @@
   let latestUpdate: UpdateView | null = $state(null);
   let changelogOpen = $state(false);
   $effect(() => {
+    if (!dataChecked || dataError !== null) return;
     let stale = false;
     let unlisten: (() => void) | undefined;
     const offer = (found: UpdateView | null) => {
@@ -598,9 +607,11 @@
   $effect(() => {
     const path = openPath;
     workingTree = null;
+    const dataReady = dataChecked && dataError === null;
     if (path === null) {
-      // Plus de dépôt ouvert : la surveillance du dernier s'arrête (chemin vide).
-      void commands.watchWorkingTree("");
+      // Plus de dépôt ouvert : la surveillance du dernier s'arrête (chemin vide). Rien ne part avant le contrôle
+      // des données, ni après une erreur.
+      if (dataReady) void commands.watchWorkingTree("");
       return;
     }
     let stale = false;
@@ -2115,6 +2126,10 @@
   }
 
   onMount(async () => {
+    const found = await commands.checkDataVersion();
+    dataError = found;
+    dataChecked = true;
+    if (found !== null) return;
     theme = await commands.getTheme();
     await applyWindowTheme(theme);
     systemDark = await systemIsDark();
@@ -2551,6 +2566,8 @@
   }
 
   function onkeydown(event: KeyboardEvent) {
+    // `DataVersionError` : aucun raccourci de l'application (ouvrir, cloner, réglages) n'a d'effet.
+    if (dataError !== null) return;
     // Git absent : ⌘O, ⌘⇧C et ⌘, sont sans effet (les gestes d'`Welcome` n'y sont pas affichés).
     const gitMissing = screen?.screen === "gitMissing";
     // Cmd sous macOS, Ctrl sous Windows et Linux.
@@ -2607,7 +2624,9 @@
   />
 {/if}
 
-{#if settingsOpen}
+{#if dataError !== null}
+  <DataVersionError error={dataError} />
+{:else if settingsOpen}
   <ProfileSettings
     {profiles}
     origin={screen?.screen === "history" ? "History" : "Welcome"}
@@ -2899,7 +2918,7 @@
   />
 {/if}
 
-{#if aboutOpen}
+{#if aboutOpen && dataError === null}
   <AboutDialog onclose={() => (aboutOpen = false)} />
 {/if}
 

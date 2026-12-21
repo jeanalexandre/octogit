@@ -5,6 +5,13 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 
 /** Commands */
 export const commands = {
+	/**
+	 *  Contrôle des données au lancement, avant toute autre commande : `None` si les fichiers se lisent, sinon
+	 *  l'erreur de `DataVersionError` (données écrites par une version plus récente). N'écrit rien.
+	 */
+	checkDataVersion: () => __TAURI_INVOKE<DataVersionErrorView | null>("check_data_version"),
+	/**  Quitte l'application (Quit de `DataVersionError`). */
+	quitApp: () => __TAURI_INVOKE<void>("quit_app"),
 	getLaunchState: () => __TAURI_INVOKE<LaunchState_Serialize>("get_launch_state"),
 	/**
 	 *  Ouvre l'installation des Command Line Tools d'Apple (`xcode-select --install`). Erreur : sortie brute du
@@ -686,6 +693,17 @@ export type ConnectionStatus = "authenticated" | "failed" | "timedOut";
 export type ConnectionTestView = {
 	status: ConnectionStatus,
 	message: string,
+};
+
+/**
+ *  Pourquoi Octogit ne s'ouvre pas : la version installée, le fichier concerné, le format que ses données
+ *  ont (écrit par une version plus récente) et celui que la version installée sait lire.
+ */
+export type DataVersionErrorView = {
+	installedVersion: string,
+	file: string,
+	dataFormat: number,
+	knownFormat: number,
 };
 
 /**

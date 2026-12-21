@@ -511,6 +511,13 @@ fn main() {
     let mut input = String::new();
     std::io::stdin().read_to_string(&mut input).ok();
     let (json, code) = match command.as_str() {
+        "check_data_version" => (
+            serde_json::to_string(&octogit_app::data_check::check(
+                &octogit_store::Store::new(octogit_app::data_dir()),
+                &installed_version(),
+            )),
+            0,
+        ),
         "get_launch_state" => (
             serde_json::to_string(&octogit_app::commands::get_launch_state()),
             0,

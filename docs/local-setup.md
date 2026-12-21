@@ -38,16 +38,16 @@ pnpm install
 
 ## Quality commands
 
-| Command             | Role                                                                          |
-| ------------------- | ----------------------------------------------------------------------------- |
-| `pnpm lint:rs`      | `cargo clippy` (warnings as errors)                                           |
-| `pnpm lint`         | ESLint                                                                        |
-| `pnpm format:check` | `cargo fmt --check` then Prettier (`pnpm format` writes)                      |
-| `pnpm test`         | `cargo test --workspace` then Vitest                                          |
-| `pnpm e2e`          | Playwright on the interface served by `pnpm dev:web`                          |
-| `pnpm audit:deps`   | `cargo audit` and `pnpm audit`                                                |
-| `pnpm gen:bindings` | generates `src/lib/bindings.ts` from the Rust contract (`tauri-specta`)       |
-| `pnpm tauri build`  | application build (also runs `pnpm check`)                                    |
+| Command             | Role                                                                    |
+| ------------------- | ----------------------------------------------------------------------- |
+| `pnpm lint:rs`      | `cargo clippy` (warnings as errors)                                     |
+| `pnpm lint`         | ESLint                                                                  |
+| `pnpm format:check` | `cargo fmt --check` then Prettier (`pnpm format` writes)                |
+| `pnpm test`         | `cargo test --workspace` then Vitest                                    |
+| `pnpm e2e`          | Playwright on the interface served by `pnpm dev:web`                    |
+| `pnpm audit:deps`   | `cargo audit` and `pnpm audit`                                          |
+| `pnpm gen:bindings` | generates `src/lib/bindings.ts` from the Rust contract (`tauri-specta`) |
+| `pnpm tauri build`  | application build (also runs `pnpm check`)                              |
 
 ## Data
 

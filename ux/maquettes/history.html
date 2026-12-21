@@ -79,7 +79,7 @@
   .r { font-size: 11px; font-weight: 600; padding: 0 6px; border-radius: 3px; white-space: nowrap; display: inline-flex; gap: 3px; align-items: center; }
   .r.full { background: #555; color: #fff; }
   .r.ahead { box-shadow: 0 0 0 2px #fff, 0 0 0 3.5px #555; }
-  .r.remote { border: 1.5px dashed #555; }
+  .r.remote { border: 1.5px solid rgba(85,85,85,.5); color: #777; background: transparent; }
   .r.tag { border: 1px solid #999; background: #fff; }
   .hint { border-top: 1px solid #bbb; padding: 8px 12px; color: #666; font-size: 12px; }
   .grip { height: 5px; margin: 4px 0; border-bottom: 3px double #aaa; cursor: row-resize; }
@@ -136,7 +136,7 @@
   .g10.r.hov .tint { background: rgba(0,0,0,.20); }
   .g10.r > * { position: relative; z-index: 1; }
   .g10.r.sel::after { content: ""; position: absolute; left: 150px; right: 0; top: 1px; bottom: 1px; outline: 2px solid #555; outline-offset: -2px; }
-  .r.ghost { border: 1.5px solid rgba(85,85,85,.5); color: #777; background: transparent; }
+  .r.ghost { border: 1.5px solid rgba(85,85,85,.25); color: #777; background: transparent; }
   .g10svg { position: absolute; left: 150px; top: 26px; z-index: 2; pointer-events: none; }
   .descbox { max-height: 160px; overflow-y: scroll; border: 1px solid #ccc; padding: 6px 8px; background: #fff; line-height: 20px; }
   .toasts .dismiss { align-self: flex-start; border: 1px solid #aaa; background: #555; color: #fff; border-radius: 4px; padding: 1px 8px; font-size: 11px; }

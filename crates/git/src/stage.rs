@@ -206,9 +206,19 @@ fn remove_added(path: &Path, file: &str) -> Result<(), GitError> {
 
 /// Mode d'un fichier de l'arbre de travail pour l'index : exécutable ou non.
 fn disk_mode(file: &Path) -> String {
+    if is_executable(file) { "100755" } else { "100644" }.to_string()
+}
+
+#[cfg(unix)]
+fn is_executable(file: &Path) -> bool {
     use std::os::unix::fs::PermissionsExt;
-    let executable = std::fs::metadata(file).is_ok_and(|m| m.permissions().mode() & 0o111 != 0);
-    if executable { "100755" } else { "100644" }.to_string()
+    std::fs::metadata(file).is_ok_and(|m| m.permissions().mode() & 0o111 != 0)
+}
+
+/// Windows n'a pas de bit exécutable : le mode d'index est toujours 100644.
+#[cfg(not(unix))]
+fn is_executable(_file: &Path) -> bool {
+    false
 }
 
 /// Discard all : l'index et l'arbre de travail reviennent à `HEAD`, les fichiers non suivis sont supprimés,

@@ -1,0 +1,52 @@
+# Appearance and keyboard
+
+## Theme
+
+- `ThemeSwitch`, in row 1 of the `History` `Toolbar`, chooses the theme in one click through three icons with no label: sun (Light), moon (Dark) and screen (System).
+  - The theme name appears as a tooltip (`role="tooltip"`, on hover and keyboard focus) and serves as the accessible name. The icon of the active theme is the only one on a solid `brand` background.
+  - The setting is global (all screens, dialogs and repositories) and applied without reloading. With System, Octogit follows the macOS appearance live.
+  - It is kept in `preferences.json` (field `theme`: `dark`, `light` or `system`; absent: System).
+  - The colors come from `src/lib/styles/tokens.css`, selected by the `data-theme` attribute of the document root (the effective theme: System becomes Dark or Light) and by `data-palette` (Neon, Kraken).
+- The arrow of `ThemeSwitch` opens a menu: Theme (Dark, Light, System), Palette (Neon, Kraken) and a "Halo (dark theme only)" checkbox. Esc or a click elsewhere closes it without changing anything.
+  - Palette and Halo are global, applied live (`data-palette` and `data-halo` attributes of the root: the graph keeps its selection and scroll) and kept in `preferences.json`: `palette` (`neon` or `kraken`; absent: Neon) and `halo` (boolean; absent: checked).
+  - Halo adds an outer glow, in the color of the element and tinting nothing underneath, to the graph elements (see "Graph of `History`" in [history-graph.md](history-graph.md)), to solid labels, to the `brand` and `danger` action buttons and to the focus. It applies only with the dark effective theme: in light, the checkbox stays editable but has no effect, and the glow comes back with the dark theme if the box is checked.
+- Every action button with a label carries a Lucide icon (16 px, 1.8 px stroke, no fill, color of the button's text) before its label, on all screens and dialogs.
+
+## Keyboard and contrast
+
+- **On Windows and Linux, Ctrl replaces Cmd everywhere** (S-109):
+  - In the documentation, every "Cmd" (Cmd+F, Cmd+Enter, Cmd+O, Cmd+Shift+C, Cmd+,) reads as Ctrl on these systems, and the `kbd` labels, `aria-keyshortcuts` and gestures follow (`⌘F` becomes `Ctrl+F`, `⌘⇧C` becomes `Ctrl+Shift+C`).
+  - The system is read from `navigator` by `src/lib/modifier.ts` (`commandKey`, `shortcutLabel`); macOS keeps Cmd.
+  - Cmd alone has no effect outside macOS, Ctrl alone has no effect on macOS.
+  - Alt+↑ / Alt+↓, Esc, Enter, Tab and the arrows are the same everywhere.
+- Fonts: the interface reads `--font-ui` and `--font-mono` (`src/app.css`). macOS keeps SF Pro and SF Mono; Windows and Linux take the system interface font (`system-ui`, Segoe UI) and a system monospace font (Consolas, DejaVu Sans Mono, Liberation Mono), at the same sizes, with no font file shipped.
+- Right click (S-100):
+  - The native menu of the web view (Reload, Inspect Element…) appears nowhere (a root `contextmenu` listener, `src/lib/contextMenu.ts`).
+  - In an input field (text `input`, `textarea`, `contenteditable`), a native edit menu opens: Cut, Copy, Paste, Select All (command `open_edit_menu`, crate `platform`), with inapplicable entries disabled.
+  - Elsewhere, no menu. The intended menus (`RefContextMenu`, column header) are unchanged.
+  - Verified by hand in `pnpm tauri dev` only (native menu not covered by the end-to-end tests). Test: `src/lib/contextMenu.test.ts`.
+- Everything can be done with the keyboard (S-56).
+  - A context menu (`RefContextMenu`) opens with the menu key or Shift+F10 from a branch (sidebar), a commit (summary button), a tag, a stash or an unstaged file of `WorkingChanges`.
+  - ↑ ↓ move through its entries (a disabled entry stays reachable and shows its reason, Enter does not run it), → opens the Reset submenu, ← closes it, Enter runs, Esc closes.
+  - Merge and Rebase are launched from the source branch that has the focus; Enter on a branch of the sidebar checks it out.
+- These work with the keyboard alone:
+  - the toolbar branch picker (Enter, keyboard filter, ↑ ↓, Enter, Esc);
+  - the branch choice menu of `CommitDetail`;
+  - inline name entry (Enter confirms, Enter has no effect while an error is displayed, Esc cancels);
+  - `InteractiveRebase` (↑ ↓, p r s f d, Alt+↑ ↓, buttons, Reset, Cancel, Start rebase);
+  - `ConflictResolver` (files, Take this block, Conflict i / n, Keep ours / Keep theirs / Delete, Mark as resolved, Continue or Done, Abort, Esc or Back to graph);
+  - `ThemeSwitch` (icons, arrow, menu, Halo checkbox).
+- Dialogs (`ResetHardDialog`, `ForcePushDialog`, `DropStashDialog`, `DiscardDialog`, `AbortMergeDialog`, `CloneDialog`, `IdentityMismatch` and the confirmations of Delete local, Delete from origin, Delete tag) place the focus on opening, trap Tab, close on Esc (= Cancel) and give the focus back to the element they were opened from (`src/lib/restoreFocus.ts`), menu included.
+- In the `History` graph, ↑ / ↓ change the selected row (WIP first, no wrap-around) as long as the focus is not in a field, a menu, a dialog or `BranchSidebar` (S-73).
+- Deselection (S-96):
+  - A single isolated click on the selected row (commit, stash or WIP) deselects it, once the double-click window (500 ms) has elapsed: no more frame, right panel hidden, graph and refs, author, date, SHA columns unchanged, message column widened by the width of the panel.
+  - A double-click (row, node, `RefLabel`, checkout included), a click followed by a click on a `RefLabel` and Enter / Space on the row never deselect it, not even for an instant.
+  - Reselection by click, by search or by ↑ / ↓ (the first key, whichever its direction, takes the same row back; if it has disappeared, ↓ takes the first row and ↑ does nothing): the panel returns to its fixed width of 340 px. No gesture adjusts this width.
+- Keyboard focus is always visible: a 2 px outline of the `--focus` color (`src/app.css`).
+  - In dark theme with Halo, the focus glow adds to that of the solid buttons (`.primary`, `button.danger`, Commit of `WorkingChanges`, `Welcome` buttons) instead of replacing it.
+  - The glow of the `brand` and `danger` action buttons and that of the focus is an outer light of 8 px, at 60 % opacity at the edge, which follows the outline and tints nothing underneath: two `box-shadow` layers with 8 px blur, no spread and no `inset` (one solid layer and one at 40 %), tokens `--halo-brand`, `--halo-danger`, `--halo-focus` of `tokens.css`.
+  - Measurement: `e2e/keyboard.spec.ts` (CA-17), Neon and Kraken. CA-25 is checked by eye, with Halo checked then unchecked.
+- WCAG AA contrast of the four combinations Neon / Kraken × dark / light is verified without dependencies:
+  - `src/lib/styles/contrast.test.ts` computes, from `tokens.css`, 4.5:1 for texts (derived tints included, and `rebase-squash` on `surface`, `surface-raised` and `selection`) and 3:1 for lanes, control borders and focus.
+  - `e2e/contrast.spec.ts` measures the computed colors of real elements (date, labels, lane, field, focus, selector of a squash row of `InteractiveRebase`) in the four combinations, Halo checked and unchecked.
+  - `e2e/keyboard.spec.ts` covers the keyboard paths.

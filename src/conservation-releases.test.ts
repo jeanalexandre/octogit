@@ -1,4 +1,4 @@
-// S-113 : conservation des releases (script, workflow conservation.yml, README).
+// S-113 : conservation des releases (script, workflow conservation.yml, docs/release.md).
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -192,15 +192,15 @@ describe("conservation : workflow", () => {
   });
 });
 
-describe("conservation : README", () => {
-  const readme = read("README.md");
+describe("conservation : docs/release.md", () => {
+  const readme = read("docs/release.md");
 
   it("procédure de retrait, règle de conservation, purge à la promotion", () => {
-    expect(readme).toMatch(/Retirer une version défectueuse/);
+    expect(readme).toMatch(/Withdrawing a faulty release/);
     expect(readme).toMatch(/Delete/);
     expect(readme).toMatch(/Set as a pre-release/);
-    expect(readme).toMatch(/3 précédentes/);
-    expect(readme).toMatch(/à la promotion en stable/);
+    expect(readme).toMatch(/3 previous/);
+    expect(readme).toMatch(/on promotion to stable/);
     expect(readme).toMatch(/conservation\.yml/);
     expect(readme).toMatch(/conservation-releases\.mjs/);
   });

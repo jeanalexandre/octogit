@@ -139,7 +139,7 @@ test("explorer-l-historique CA-7 : le nom du stash reste lisible en entier dans 
   expect(scroll).toBeLessThanOrEqual(client);
 });
 
-test("explorer-l-historique CA-8 : pleine, anneau, pointillés et tag se distinguent à l'écran", async ({
+test("explorer-l-historique CA-8 : pleine, anneau, distante seule et tag se distinguent à l'écran", async ({
   page,
 }) => {
   await openRefs(page);
@@ -163,13 +163,50 @@ test("explorer-l-historique CA-8 : pleine, anneau, pointillés et tag se disting
   expect(synced.shadow).toBe("none");
   expect(ahead.shadow).not.toBe("none");
   expect(ahead.text).toBe("develop");
-  expect(remote.border).toBe("dashed");
-  expect(synced.border).not.toBe("dashed");
+  expect(remote.border).toBe("solid");
+  expect(remote.bg).toBe("rgba(0, 0, 0, 0)");
+  for (const other of [synced, ahead, tag, stash]) expect(other.border).not.toBe("dashed");
   expect(tag.border).toBe("solid");
   expect(tag.bg).not.toBe(synced.bg);
   expect(stash.border).toBe("solid");
-  expect(stash.border).not.toBe(remote.border);
+  expect(stash.borderColor).not.toBe(remote.borderColor);
+  expect(stash.bg).not.toBe(remote.bg);
   expect(stash.borderColor).not.toBe(tag.borderColor);
+});
+
+test("explorer-l-historique CA-8 : la distante seule a un contour plein à 50 % de sa lane, sans remplissage, nom en muted, sans lueur en sombre Halo coché", async ({
+  page,
+}) => {
+  ws.rememberAppearance({ theme: "dark", palette: "neon", halo: true });
+  await openRefs(page);
+  await expect.poll(() => page.evaluate(() => document.documentElement.dataset.halo)).toBe("on");
+  const remote = page.locator("[data-variant=remote]").first();
+  const look = await remote.evaluate((el) => {
+    const probe = (css: string, property: "color" | "backgroundColor") => {
+      const span = document.createElement("span");
+      span.style[property] = css;
+      el.append(span);
+      const value = getComputedStyle(span)[property];
+      span.remove();
+      return value;
+    };
+    const s = getComputedStyle(el);
+    const sides = [s.borderTopStyle, s.borderRightStyle, s.borderBottomStyle, s.borderLeftStyle];
+    return {
+      sides,
+      border: s.borderTopColor,
+      expectedBorder: probe("color-mix(in srgb, var(--lane) 50%, transparent)", "backgroundColor"),
+      bg: s.backgroundColor,
+      ink: s.color,
+      expectedInk: probe("var(--muted)", "color"),
+      shadow: s.boxShadow,
+    };
+  });
+  expect(look.sides).toEqual(["solid", "solid", "solid", "solid"]);
+  expect(look.border).toBe(look.expectedBorder);
+  expect(look.bg).toBe("rgba(0, 0, 0, 0)");
+  expect(look.ink).toBe(look.expectedInk);
+  expect(look.shadow).toBe("none");
 });
 
 test("explorer-l-historique CA-10 : l'avance 2 et le retard 3 sont lisibles sans survol ni clic", async ({

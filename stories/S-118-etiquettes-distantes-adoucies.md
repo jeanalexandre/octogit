@@ -62,8 +62,22 @@ Adoucir la `RefLabel` distante seule (contour plein à 50 % de la lane, sans rem
 - [ ] Verdict du reviewer : **validé**
 
 ## Journal
-- Référence : `<commit>`   <!-- Noté par /story avant le premier passage. En parallèle, sans objet : l'agent calcule git merge-base dans le worktree. -->
+- Référence : `f17f0de`   <!-- Noté par /story avant le premier passage. En parallèle, sans objet : l'agent calcule git merge-base dans le worktree. -->
 
 <!-- Rempli par l'agent story-runner : une ligne par passage dev ou reviewer. -->
 | # | Agent | Résultat | Verdict |
 |---|---|---|---|
+| 1 | dev | bloqué sur question : code et e2e liés verts (116 + 23), docs faites ; `pnpm test` rouge (3 échecs `src/release.test.ts`, runner macOS-15, commit 3b126e5), `pnpm format:check` rouge (`crates/git/src/stage.rs:206`, commit 1cb97c2), `pnpm tauri build` non conclu (dmg) | — |
+| 1b | dev | reprise après réponses : tests, lint, format, `pnpm tauri build` (app + dmg) verts, e2e liés 116 passés | — |
+| 1 | reviewer | revue 1 : 1 mineur (commentaire obsolète) | validé |
+| 2 | dev | commentaire du stash corrigé ; tests, lint, format, `pnpm tauri build`, e2e liés verts | — |
+| 2 | reviewer | revue 2 : aucun problème, mineur de la revue 1 levé | validé |
+| fin | run de fin | `pnpm e2e` complet (868 tests) vert ; `pnpm audit:deps` non lancé (aucun fichier de verrouillage changé) | — |
+
+## Décisions de l'humain
+### Après la revue 1
+- Mineur 1 (commentaire du stash obsolète, `RefLabel.svelte:333`) : traiter (d'office), passage 2.
+
+### Questions en attente (passage 1)
+1. Échecs préexistants hors story (`src/release.test.ts` x3, `cargo fmt` sur `crates/git/src/stage.rs`) : réponse de l'humain : a) les corriger dans un commit à part avant S-118. Pas de correction dans S-118.
+2. `pnpm tauri build` : réponse de l'humain : oui, relancer et constater en entier au prochain passage.

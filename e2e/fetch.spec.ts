@@ -18,7 +18,7 @@ const labelOf = (page: Page, name: string) =>
   page.locator("[data-ref]").filter({ hasText: new RegExp(`^\\s*${name}\\s*$`) });
 
 for (const size of sizes) {
-  test(`explorer-l-historique CA-3 : une branche poussée par un autre clone apparaît en RefLabel pointillés à l'ouverture, sans geste (${size.width}x${size.height})`, async ({
+  test(`explorer-l-historique CA-3 : une branche poussée par un autre clone apparaît en RefLabel distante seule (contour plein) à l'ouverture, sans geste (${size.width}x${size.height})`, async ({
     page,
   }) => {
     await page.setViewportSize(size);
@@ -31,7 +31,7 @@ for (const size of sizes) {
     const label = labelOf(page, "origin/fresh");
     await expect(label).toHaveCount(1);
     await expect(label).toHaveAttribute("data-variant", "remote");
-    await expect(label).toHaveCSS("border-top-style", "dashed");
+    await expect(label).toHaveCSS("border-top-style", "solid");
     await expect(page.getByRole("navigation", { name: "Branches" })).toContainText("fresh");
     await expect(page.getByRole("status")).toHaveText(/^fetched just now$/);
   });

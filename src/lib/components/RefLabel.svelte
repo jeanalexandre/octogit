@@ -9,8 +9,8 @@
 
   /**
    * Étiquette d'une ref. Le nom est toujours en texte ; la variante se lit aussi à sa forme et à son icône :
-   * pleine avec ordinateur (branche locale synchronisée), pleine avec anneau (en avance), pointillés avec nuage
-   * (distante), contour fin avec étiquette (tag), contour plein discret avec archive (stash).
+   * pleine avec ordinateur (branche locale synchronisée), pleine avec anneau (en avance), contour plein adouci avec nuage
+   * (distante seule : lane à 50 %, sans remplissage ni lueur), contour fin avec étiquette (tag), contour plein discret avec archive (stash).
    * Une locale dont la distante suivie est sur le même commit porte aussi le nuage (`published`).
    */
   let {
@@ -309,11 +309,12 @@
       0 0 var(--halo-blur) color-mix(in srgb, var(--lane) var(--halo-soft), transparent);
   }
 
+  /* Distante seule : contour plein de la lane à 50 %, sans remplissage ni lueur, nom en `muted`. */
   .remote {
-    border-style: dashed;
-    border-color: var(--lane);
-    background: color-mix(in srgb, var(--lane) 14%, var(--surface));
-    color: var(--ink);
+    border-style: solid;
+    border-color: color-mix(in srgb, var(--lane) 50%, transparent);
+    background: transparent;
+    color: var(--muted);
   }
 
   .tag {
@@ -322,14 +323,14 @@
     color: var(--ink);
   }
 
-  /* Rappel de la branche : contour de la lane à 50 %, sans remplissage, nom en `muted` (contraste tenu sur le fond de la ligne). */
+  /* Rappel de la branche : contour de la lane à 25 %, sans remplissage ni lueur, nom en `muted` (contraste tenu sur le fond de la ligne). */
   .recall {
-    border: 1.5px solid color-mix(in srgb, var(--lane) 50%, transparent);
+    border: 1.5px solid color-mix(in srgb, var(--lane) 25%, transparent);
     background: transparent;
     color: var(--muted);
   }
 
-  /* Contour plein et discret : ni les pointillés de la distante, ni le trait marqué du tag. */
+  /* Contour plein et discret : ni le contour adouci de la distante, ni le trait marqué du tag. */
   .stash {
     border: 1px solid var(--border);
     background: var(--surface-raised);

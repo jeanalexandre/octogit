@@ -260,7 +260,9 @@ test("explorer-l-historique CA-51 : survol puis focus clavier d'une ligne sans Ã
   page,
 }) => {
   await page.setViewportSize({ width: 1500, height: 900 });
+  ws.rememberAppearance({ theme: "dark", palette: "neon", halo: true });
   await openRecall(page);
+  await expect.poll(() => page.evaluate(() => document.documentElement.dataset.halo)).toBe("on");
   const target = row(page, "Add profiles");
   await expect(recall(page)).toHaveCount(0);
 
@@ -280,7 +282,8 @@ test("explorer-l-historique CA-51 : survol puis focus clavier d'une ligne sans Ã
     return {
       background: style.backgroundColor,
       border: style.borderTopColor,
-      expectedBorder: probe("color-mix(in srgb, var(--lane) 50%, transparent)", "backgroundColor"),
+      expectedBorder: probe("color-mix(in srgb, var(--lane) 25%, transparent)", "backgroundColor"),
+      shadow: style.boxShadow,
       ink: style.color,
       expectedInk: probe("var(--muted)", "color"),
       width: style.borderTopWidth,
@@ -290,6 +293,7 @@ test("explorer-l-historique CA-51 : survol puis focus clavier d'une ligne sans Ã
   expect(look.border).toBe(look.expectedBorder);
   expect(look.ink).toBe(look.expectedInk);
   expect(look.width).not.toBe("0px");
+  expect(look.shadow).toBe("none");
 
   await page.mouse.move(2, 2);
   await expect(recall(page)).toHaveCount(0);

@@ -206,7 +206,12 @@ fn remove_added(path: &Path, file: &str) -> Result<(), GitError> {
 
 /// Mode d'un fichier de l'arbre de travail pour l'index : exécutable ou non.
 fn disk_mode(file: &Path) -> String {
-    if is_executable(file) { "100755" } else { "100644" }.to_string()
+    if is_executable(file) {
+        "100755"
+    } else {
+        "100644"
+    }
+    .to_string()
 }
 
 #[cfg(unix)]

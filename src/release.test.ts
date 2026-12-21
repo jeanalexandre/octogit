@@ -204,7 +204,7 @@ function permissionsIn(text: string): { inline: string; entries: Record<string, 
 }
 
 const BUILDS: Record<string, [string, string]> = {
-  "build-macos": ["macos-14", "dmg"],
+  "build-macos": ["macos-15", "dmg"],
   "build-windows": ["windows-latest", "nsis"],
   "build-linux": ["ubuntu-22.04", "deb"],
 };
@@ -312,7 +312,7 @@ describe("release : .github/workflows/release.yml", () => {
     });
 
     it("(a') build-macos sur macos-13 et build-windows sur windows-2019", () => {
-      expect(mutate("runs-on: macos-14", "runs-on: macos-13")).toContain("runner-build-macos");
+      expect(mutate("runs-on: macos-15", "runs-on: macos-13")).toContain("runner-build-macos");
       expect(mutate("runs-on: windows-latest", "runs-on: windows-2019")).toContain(
         "runner-build-windows",
       );
@@ -349,8 +349,8 @@ describe("release : .github/workflows/release.yml", () => {
       );
       expect(
         mutate(
-          "    runs-on: macos-14\n",
-          "    runs-on: macos-14\n    permissions:\n      contents: write\n",
+          "    runs-on: macos-15\n",
+          "    runs-on: macos-15\n    permissions:\n      contents: write\n",
         ),
       ).toContain("permissions-build-macos");
       expect(

@@ -4,6 +4,8 @@ Chaque story ajoute ses changements visibles par l'utilisateur sous « Unrelease
 
 ## Unreleased
 
+- Le texte de l'interface n'est plus surligné quand on redimensionne les colonnes, glisse d'une ligne à l'autre, double-clique ou tape Cmd+A ; le double clic garde son action (checkout). Les champs de saisie, le message d'un commit dans `CommitDetail`, le texte des diffs, Ours et Theirs restent sélectionnables et copiables.
+
 - Les étiquettes de branche distante seule (`origin/…` sans branche locale sur le commit) sont plus discrètes : contour plein de la couleur de la lane à 50 %, sans remplissage ni pointillés, nom en gris atténué, sans lueur Halo. Le rappel de branche au survol passe à un contour à 25 %, sans lueur.
 
 ## 0.1.0

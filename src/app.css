@@ -20,6 +20,25 @@ body {
   font-size: 13px;
 }
 
+/*
+ * Aucun texte de l'interface n'est sélectionnable (principe d'interaction 6 de `ux.md`). Exceptions : les champs de
+ * saisie ci-dessous, et, posés par leur composant, le message affiché de `CommitDetail`, le texte des diffs et Ours
+ * et Theirs de `ConflictPane`. Un `text` posé plus bas lève le `none` d'un ancêtre. `-webkit-` pour WebKit (Tauri
+ * macOS), où `none` sur un champ le rendrait aussi non éditable : d'où `text` explicite.
+ */
+html,
+body {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+input,
+textarea,
+[contenteditable] {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
 :focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;

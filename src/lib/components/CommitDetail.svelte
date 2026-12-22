@@ -509,6 +509,13 @@
     margin: 0;
   }
 
+  /* Exception à la règle globale (`app.css`) : le message affiché reste sélectionnable et copiable. */
+  h2,
+  .body {
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
   h2 {
     font-size: 14px;
     overflow-wrap: anywhere;

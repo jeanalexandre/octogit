@@ -24,6 +24,10 @@
   - The native menu of the web view (Reload, Inspect Element…) appears nowhere (a root `contextmenu` listener, `src/lib/contextMenu.ts`).
   - In an input field (text `input`, `textarea`, `contenteditable`), a native edit menu opens: Cut, Copy, Paste, Select All (command `open_edit_menu`, crate `platform`), with inapplicable entries disabled.
   - Elsewhere, no menu. The intended menus (`RefContextMenu`, column header) are unchanged.
+- No text of the interface can be selected (S-119): no highlight when dragging a column edge, a separator or from one row to another, on double or triple click, or with Cmd+A. The double click keeps its action (checkout).
+  - The rule is `user-select: none` on `html, body` in `src/app.css` (with the `-webkit-` prefix for WebKit); no mouse event is cancelled.
+  - Exceptions, set to `user-select: text`: input fields (`input`, `textarea`, `contenteditable`, so Summary, Description, `SearchBox`, the `ProfileSettings` fields and Result), the commit message shown in `CommitDetail` (summary and description), the text of the diffs (`DiffView`), and Ours and Theirs of `ConflictPane`. Their text can be highlighted and copied with Cmd+C.
+  - Test: `e2e/no-text-selection.spec.ts`.
   - Verified by hand in `pnpm tauri dev` only (native menu not covered by the end-to-end tests). Test: `src/lib/contextMenu.test.ts`.
 - Everything can be done with the keyboard (S-56).
   - A context menu (`RefContextMenu`) opens with the menu key or Shift+F10 from a branch (sidebar), a commit (summary button), a tag, a stash or an unstaged file of `WorkingChanges`.

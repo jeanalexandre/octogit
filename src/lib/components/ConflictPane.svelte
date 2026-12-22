@@ -484,7 +484,10 @@
     font-size: 12px;
   }
 
+  /* Exception à la règle globale (`app.css`) : Ours et Theirs restent sélectionnables et copiables. */
   pre {
+    user-select: text;
+    -webkit-user-select: text;
     flex: 1;
     margin: 0;
     padding: 6px 10px;

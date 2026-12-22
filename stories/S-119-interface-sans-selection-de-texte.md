@@ -63,8 +63,16 @@ Aucun texte de l'interface n'est sélectionnable (glisser, double ou triple clic
 - [ ] Verdict du reviewer : **validé**
 
 ## Journal
-- Référence : `<commit>`   <!-- Noté par /story avant le premier passage. En parallèle, sans objet : l'agent calcule git merge-base dans le worktree. -->
+- Référence : `d0a58ff`   <!-- Noté par /story avant le premier passage. En parallèle, sans objet : l'agent calcule git merge-base dans le worktree. -->
 
 <!-- Rempli par l'agent story-runner : une ligne par passage dev ou reviewer. -->
 | # | Agent | Résultat | Verdict |
 |---|---|---|---|
+| 1 | dev | terminé : 14 tests e2e, qualité et e2e liés verts ; rouge probant manquant sur CA-24 colonnes/lignes et CA-26 champs, diff, Ours/Theirs (sélectionnables par défaut) | — |
+| 1 | reviewer | `stories/S-119-revue-1.md` : 1 mineur (exception des champs non prouvée sous WebKit, vérification manuelle) ; mutations : tests rouges sans la règle | validé |
+| fin | story-runner | `pnpm e2e` complet vert ; `pnpm audit:deps` non lancé (aucun fichier de verrouillage changé) | — |
+
+## Décisions de l'humain
+
+### Après la revue 1
+- Mineur 1 (vérification manuelle sous WebKit des champs, du checkout et de Cmd+C) : action hors code, aucun test e2e ne peut l'exercer ; reportée dans `notes-production.md` « À faire par l'humain » (d'office).

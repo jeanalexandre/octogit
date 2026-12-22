@@ -706,6 +706,12 @@
     text-align: center;
   }
 
+  /* Exception à la règle globale (`app.css`) : le texte du diff reste sélectionnable et copiable. */
+  .t {
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
   .ln[data-kind="added"] {
     background: color-mix(in srgb, var(--success) 18%, transparent);
   }

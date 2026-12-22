@@ -732,6 +732,81 @@ describe("CommitGraph branch recall", () => {
   });
 });
 
+describe("CommitGraph node tooltip", () => {
+  const TEXT = "Valérie Olivier <v.olivier@pro-company.fr>";
+  const edges = [
+    { kind: "out" as const, from: 0, to: 0, color: 0 },
+    { kind: "out" as const, from: 0, to: 1, color: 1 },
+  ];
+  const draw = (merge: boolean, hiddenColumns: ("author" | "date" | "sha")[] = []) =>
+    render(CommitGraph, {
+      commits: [
+        {
+          id: "v".repeat(40),
+          summary: "Single sign-on",
+          author: "Valérie Olivier",
+          authorEmail: "v.olivier@pro-company.fr",
+          merge,
+          timestamp: TIMESTAMP,
+          lane: 0,
+          color: 0,
+          edges: merge ? edges : [],
+        },
+      ],
+      refs: [],
+      selected: null,
+      hiddenColumns,
+      onselect: vi.fn(),
+      onhidecolumns: vi.fn(),
+    });
+
+  for (const merge of [false, true]) {
+    it(`explorer-l-historique CA-56: the ${merge ? "merge dot" : "circle"} shows the author tooltip on hover and on focus, same text as the Author column`, async () => {
+      draw(merge);
+      const node = document.querySelector("[data-node]")!.closest("[tabindex]") as HTMLElement;
+      expect(node).not.toBeNull();
+      expect(screen.queryByRole("tooltip")).toBeNull();
+
+      await fireEvent.mouseEnter(node);
+      const tip = screen.getByRole("tooltip");
+      expect(tip.textContent).toBe(TEXT);
+      expect(node.getAttribute("aria-describedby")).toBe(tip.id);
+      await fireEvent.mouseLeave(node);
+      expect(screen.queryByRole("tooltip")).toBeNull();
+      expect(node.getAttribute("aria-describedby")).toBeNull();
+
+      await fireEvent.focus(node);
+      expect(screen.getByRole("tooltip").textContent).toBe(TEXT);
+      await fireEvent.blur(node);
+      expect(screen.queryByRole("tooltip")).toBeNull();
+
+      // Même texte que l'infobulle de la colonne Auteur.
+      await fireEvent.mouseEnter(document.querySelector(".author")!);
+      expect(screen.getByRole("tooltip").textContent).toBe(TEXT);
+    });
+  }
+
+  it("explorer-l-historique CA-56: the node keeps its tooltip when the Author column is hidden", async () => {
+    draw(false, ["author"]);
+    const node = document.querySelector("[data-node]")!.closest("[tabindex]") as HTMLElement;
+    await fireEvent.focus(node);
+    expect(screen.getByRole("tooltip").textContent).toBe(TEXT);
+  });
+
+  it("explorer-l-historique CA-56: the WIP node and a stash node have no tooltip and no focus stop", async () => {
+    renderFramed(null);
+    const nodes = [...document.querySelectorAll("[data-node]")] as HTMLElement[];
+    const wip = nodes.find((n) => n.hasAttribute("data-wip"))!;
+    const stash = nodes.find((n) => n.getAttribute("data-shape") === "square")!;
+    for (const node of [wip, stash]) {
+      expect(node.closest("[tabindex]")).toBeNull();
+      await fireEvent.mouseEnter(node.parentElement!);
+      await fireEvent.focus(node.parentElement!);
+      expect(screen.queryByRole("tooltip")).toBeNull();
+    }
+  });
+});
+
 describe("CommitGraph date tooltip", () => {
   it("explorer-l-historique CA-15: the absolute date shows when the summary button has the focus and goes away on blur", async () => {
     renderGraph();

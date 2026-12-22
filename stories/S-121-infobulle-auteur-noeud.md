@@ -57,8 +57,20 @@ Au survol ou au focus clavier du nœud d'un commit (cercle aux initiales ou poin
 - [ ] Verdict du reviewer : **validé**
 
 ## Journal
-- Référence : `<commit>`   <!-- Noté par /story avant le premier passage. En parallèle, sans objet : l'agent calcule git merge-base dans le worktree. -->
+- Référence : `88ff96e`   <!-- Noté par /story avant le premier passage. En parallèle, sans objet : l'agent calcule git merge-base dans le worktree. -->
 
 <!-- Rempli par l'agent story-runner : une ligne par passage dev ou reviewer. -->
 | # | Agent | Résultat | Verdict |
 |---|---|---|---|
+| 1 | dev | terminé ; vérifications vertes (97 e2e liés) ; écarts : nœud avec `aria-label`, infobulle `.node-tip` hors `.lanes`, e2e merge sur « Alice Martin » | — |
+| 1 | reviewer | `stories/S-121-revue-1.md` : 3 mineurs | validé |
+| 2 | dev | terminé ; 3 mineurs traités (`role="group"`, `onTop`, test première ligne) ; vérifications vertes | — |
+| 2 | reviewer | `stories/S-121-revue-2.md` : aucun problème | validé |
+| fin | run de fin | `pnpm e2e` (886 tests) vert ; `pnpm audit:deps` non lancé (aucun verrou modifié) | — |
+
+## Décisions de l'humain
+
+### Après la revue 1
+- Mineur 1 (`aria-label` sur span sans rôle) : traiter (d'office), passage 2.
+- Mineur 2 (variable `covered` à l'envers) : traiter (d'office), passage 2.
+- Mineur 3 (première ligne sous l'en-tête collant non testée) : traiter (d'office), passage 2.

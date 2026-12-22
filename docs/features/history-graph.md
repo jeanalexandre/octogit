@@ -6,7 +6,7 @@ This page describes the `History` screen: the commit graph, its columns, the WIP
 
 - The graph is a virtualized list (only the visible rows, plus a few of margin, exist in the DOM).
   - Colored lanes are drawn in SVG, row by row.
-  - Nodes are circles with the author's initials. A stash is a square with an archive icon and no initials. A merge commit is a solid 12 px dot with no initials, in the color of the first parent's lane.
+  - Nodes are circles with the author's initials. A stash is a square with an archive icon and no initials. A merge commit is a solid 12 px dot with no initials, in the color of the first parent's lane. The node of a commit (circle or merge dot) is focusable and has the same "Name `<address>`" tooltip as the Author column, on hover and on focus, opened above the node without covering the row's message; the WIP row and a stash have none and are not focusable.
   - Dates are relative. The absolute time is shown on hover over the date, and also when the row's summary button has keyboard focus: "2026-11-04 14:32", local time zone.
   - A help bar sits at the bottom.
   - Up to 10,000 commits are read.
@@ -38,7 +38,7 @@ This page describes the `History` screen: the commit graph, its columns, the WIP
 - The refs column is 180 px wide by default, or the set width.
   - Each commit shows only one `RefLabel` there, the priority one (current, otherwise local, otherwise lone remote, otherwise tag), truncated at the end with "…", followed by "+n" for the n other refs. A local branch and its `origin/…` on the same commit stay a single label with two icons.
   - On hover or keyboard focus of the label, all the labels of the row appear in full, stacked over the graph, in their variant.
-  - The author name is focusable and its tooltip shows "Name `<address>`" (on hover and on focus), opened above the name, left edge on the Author column, without covering the row's message.
+  - The author name is focusable and its tooltip shows "Name `<address>`" (on hover and on focus), opened above the name, left edge on the Author column, without covering the row's message. The node of the commit shows the same tooltip (also when the column is hidden).
 
 ### Graph width
 

@@ -137,6 +137,9 @@
   /** Nom d'auteur survolé ou focalisé (infobulle avec l'adresse), par commit. */
   let hoveredAuthor: string | null = $state(null);
   let focusedAuthor: string | null = $state(null);
+  let hoveredNode: string | null = $state(null);
+  let focusedNode: string | null = $state(null);
+  const nodeTipOpen = (id: string) => hoveredNode === id || focusedNode === id;
   /** Cellule des étiquettes survolée ou focalisée, par commit : ses étiquettes flottent entières. */
   let hoveredRefs: string | null = $state(null);
   let focusedRefs: string | null = $state(null);
@@ -790,18 +793,51 @@
                 {/each}
               </svg>
               {#if x(commit.lane) - 12 < graphWidth}
-                <span class="node-slot" style="left: {x(commit.lane) - 12}px">
-                  <CommitNode
-                    author={commit.author}
-                    color={commit.color}
-                    stash={stashTargets.has(commit.id)}
-                    merge={commit.merge}
-                    fault={faults[commit.id] ?? null}
-                  />
-                </span>
+                {#if stashTargets.has(commit.id)}
+                  <span class="node-slot" style="left: {x(commit.lane) - 12}px">
+                    <CommitNode
+                      author={commit.author}
+                      color={commit.color}
+                      stash
+                      merge={commit.merge}
+                      fault={faults[commit.id] ?? null}
+                    />
+                  </span>
+                {:else}
+                  <!-- Le nœud prend le focus clavier : son infobulle (hors de `.lanes`, qui rogne) donne l'adresse. -->
+                  <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+                  <span
+                    class="node-slot"
+                    style="left: {x(commit.lane) - 12}px"
+                    tabindex="0"
+                    role="group"
+                    aria-label={commit.author}
+                    aria-describedby={nodeTipOpen(commit.id) ? `node-tip-${commit.id}` : undefined}
+                    onmouseenter={() => (hoveredNode = commit.id)}
+                    onmouseleave={() => (hoveredNode = null)}
+                    onfocus={() => (focusedNode = commit.id)}
+                    onblur={() => (focusedNode = null)}
+                  >
+                    <CommitNode
+                      author={commit.author}
+                      color={commit.color}
+                      merge={commit.merge}
+                      fault={faults[commit.id] ?? null}
+                    />
+                  </span>
+                {/if}
               {/if}
               {#if cut}<span class="fade" data-fade aria-hidden="true"></span>{/if}
             </div>
+            {#if nodeTipOpen(commit.id) && x(commit.lane) - 12 < graphWidth}
+              <span
+                role="tooltip"
+                class="tooltip node-tip"
+                id="node-tip-{commit.id}"
+                style="left: {x(commit.lane) - 12}px"
+                >{commit.author} &lt;{commit.authorEmail}&gt;</span
+              >
+            {/if}
             <div class="band" data-band>
               <button
                 type="button"
@@ -1376,6 +1412,23 @@
     bottom: 100%;
     left: 0;
     transform: none;
+  }
+
+  /* Infobulle du nœud : dans la colonne du graphe de la ligne, hors de `.lanes` qui rogne ; au-dessus du nœud (haut à 5 px), au-dessus de l'en-tête collant. */
+  .node-tip {
+    grid-column: 2;
+    grid-row: 1;
+    top: auto;
+    right: auto;
+    bottom: calc(100% - 5px);
+    z-index: 5;
+    transform: none;
+  }
+
+  .node-slot:focus-visible {
+    border-radius: 50%;
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
   }
 
   .sha {

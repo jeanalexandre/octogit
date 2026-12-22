@@ -131,16 +131,16 @@
     {/if}
   </span>
 {:else if recall}
-  <span class="ref recall" data-ref-recall title={name} style="--lane: var(--lane-{color + 1})"
-    >{#if local && current}<span class="icon" data-icon="current"
-        ><Crosshair size={14} strokeWidth={1.8} /></span
-      >{:else if local}<span class="icon" data-icon="local"
-        ><Monitor size={14} strokeWidth={1.8} /></span
-      >{/if}
-    {#if published || variant === "remote"}<span class="icon" data-icon="remote"
-        ><Cloud size={14} strokeWidth={1.8} /></span
-      >{/if}<span class="name">{shown}</span></span
-  >
+  <span class="ref recall" data-ref-recall title={name} style="--lane: var(--lane-{color + 1})">
+    {#if local && current}<span class="icon" data-icon="current">
+        <Crosshair size={14} strokeWidth={1.8} />
+      </span>{:else if local}<span class="icon" data-icon="local">
+        <Monitor size={14} strokeWidth={1.8} />
+      </span>{/if}
+    {#if published || variant === "remote"}<span class="icon" data-icon="remote">
+        <Cloud size={14} strokeWidth={1.8} />
+      </span>{/if}<span class="name">{shown}</span>
+  </span>
 {:else}
   <!-- Les gestes sont ceux d'une ref, rappelés par ref ; le focus clavier est porté par la cellule des refs. -->
   <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
@@ -159,23 +159,25 @@
     }}
     ondblclick={() => ondblclick?.(name)}
     oncontextmenu={(event) => oncontextmenu?.(name, event)}
-    >{#if variant === "remote"}<span class="icon" data-icon="remote"
-        ><Cloud size={14} strokeWidth={1.8} /></span
-      >{/if}<span class="name">{shown}</span>
-    {#if local && current}<span class="icon" data-icon="current"
-        ><Crosshair size={14} strokeWidth={1.8} /></span
-      >{:else if local}<span class="icon" data-icon="local"
-        ><Monitor size={14} strokeWidth={1.8} /></span
-      >{/if}
-    {#if published}<span class="icon" data-icon="remote"><Cloud size={14} strokeWidth={1.8} /></span
-      >{/if}
-    {#if variant === "tag"}<span class="icon" data-icon="tag"
-        ><Tag size={14} strokeWidth={1.8} /></span
-      >{/if}
-    {#if variant === "stash"}<span class="icon" data-icon="stash"
-        ><Archive size={14} strokeWidth={1.8} /></span
-      >{/if}</span
   >
+    {#if variant === "remote"}<span class="icon" data-icon="remote">
+        <Cloud size={14} strokeWidth={1.8} />
+      </span>{/if}<span class="name">{shown}</span>
+    {#if local && current}<span class="icon" data-icon="current">
+        <Crosshair size={14} strokeWidth={1.8} />
+      </span>{:else if local}<span class="icon" data-icon="local">
+        <Monitor size={14} strokeWidth={1.8} />
+      </span>{/if}
+    {#if published}<span class="icon" data-icon="remote">
+        <Cloud size={14} strokeWidth={1.8} />
+      </span>{/if}
+    {#if variant === "tag"}<span class="icon" data-icon="tag">
+        <Tag size={14} strokeWidth={1.8} />
+      </span>{/if}
+    {#if variant === "stash"}<span class="icon" data-icon="stash">
+        <Archive size={14} strokeWidth={1.8} />
+      </span>{/if}
+  </span>
 {/if}
 
 <style>

@@ -44,16 +44,19 @@
   data-wip={wip ? "" : undefined}
   data-shape={stash ? "square" : dot ? "dot" : "circle"}
   style="--lane: var(--lane-{color + 1})"
-  >{#if stash}<span class="icon" data-icon="stash" aria-hidden="true"
-      ><Archive size={16} strokeWidth={1.8} /></span
-    >{:else if dot}<span class="merge-dot" data-merge-dot role="img" aria-label="merge"
+>
+  {#if stash}<span class="icon" data-icon="stash" aria-hidden="true">
+      <Archive size={16} strokeWidth={1.8} />
+    </span>{:else if dot}<span class="merge-dot" data-merge-dot role="img" aria-label="merge"
     ></span>{:else if !wip}{initials(author)}{/if}{#if fault}<span
       class="fault"
       data-fault={fault}
       role="img"
-      aria-label="✕ {fault}">✕</span
-    >{/if}</span
->
+      aria-label="✕ {fault}"
+    >
+      ✕
+    </span>{/if}
+</span>
 
 <style>
   .node {

@@ -170,8 +170,10 @@
                 class:active={i === active}
                 aria-selected={i === active}
                 tabindex="-1"
-                onclick={() => choose(name)}>{name}</button
+                onclick={() => choose(name)}
               >
+                {name}
+              </button>
             {:else}
               <p class="empty">No matching branch</p>
             {/each}

@@ -196,16 +196,16 @@
     </div>
     <p class="notice">No Result to edit : keep one version of the whole file.</p>
     <div class="bar" role="group" aria-label="Keep a version of the whole file">
-      <button type="button" class="control" disabled={busy} onclick={() => onkeep?.("ours")}
-        ><ArrowLeft size={16} strokeWidth={1.8} aria-hidden="true" />Keep ours</button
-      >
-      <button type="button" class="control" disabled={busy} onclick={() => onkeep?.("theirs")}
-        ><ArrowRight size={16} strokeWidth={1.8} aria-hidden="true" />Keep theirs</button
-      >
+      <button type="button" class="control" disabled={busy} onclick={() => onkeep?.("ours")}>
+        <ArrowLeft size={16} strokeWidth={1.8} aria-hidden="true" />Keep ours
+      </button>
+      <button type="button" class="control" disabled={busy} onclick={() => onkeep?.("theirs")}>
+        <ArrowRight size={16} strokeWidth={1.8} aria-hidden="true" />Keep theirs
+      </button>
       {#if kind === "deletedOnOneSide"}
-        <button type="button" class="control" disabled={busy} onclick={() => onkeep?.("delete")}
-          ><Trash2 size={16} strokeWidth={1.8} aria-hidden="true" />Delete</button
-        >
+        <button type="button" class="control" disabled={busy} onclick={() => onkeep?.("delete")}>
+          <Trash2 size={16} strokeWidth={1.8} aria-hidden="true" />Delete
+        </button>
       {/if}
     </div>
   {:else}
@@ -218,44 +218,49 @@
         aria-label="Previous conflict"
         disabled={blocks.length < 2}
         onclick={() => go(-1)}
-        ><ChevronLeft size={16} strokeWidth={1.8} aria-hidden="true" /></button
-      ><span class="position">Conflict {rank} / {total}</span><button
+      >
+        <ChevronLeft size={16} strokeWidth={1.8} aria-hidden="true" />
+      </button><span class="position">Conflict {rank} / {total}</span><button
         type="button"
         class="control icon"
         aria-label="Next conflict"
         disabled={blocks.length < 2}
         onclick={() => go(1)}
-        ><ChevronRight size={16} strokeWidth={1.8} aria-hidden="true" /></button
       >
+        <ChevronRight size={16} strokeWidth={1.8} aria-hidden="true" />
+      </button>
       <div class="take" role="group" aria-label="Take this block">
         <button
           type="button"
           class="control"
           disabled={blocks.length === 0}
           onclick={() => take("ours")}
-          ><ArrowLeft size={16} strokeWidth={1.8} aria-hidden="true" />Take ours</button
         >
+          <ArrowLeft size={16} strokeWidth={1.8} aria-hidden="true" />Take ours
+        </button>
         <button
           type="button"
           class="control"
           disabled={blocks.length === 0}
           onclick={() => take("theirs")}
-          ><ArrowRight size={16} strokeWidth={1.8} aria-hidden="true" />Take theirs</button
         >
+          <ArrowRight size={16} strokeWidth={1.8} aria-hidden="true" />Take theirs
+        </button>
         <button
           type="button"
           class="control"
           disabled={blocks.length === 0}
           onclick={() => take("both")}
-          ><Merge size={16} strokeWidth={1.8} aria-hidden="true" />Take both</button
         >
+          <Merge size={16} strokeWidth={1.8} aria-hidden="true" />Take both
+        </button>
       </div>
-      <button type="button" class="control" onclick={() => takeEvery("ours")}
-        ><CheckCheck size={16} strokeWidth={1.8} aria-hidden="true" />Take all ours</button
-      >
-      <button type="button" class="control" onclick={() => takeEvery("theirs")}
-        ><CheckCheck size={16} strokeWidth={1.8} aria-hidden="true" />Take all theirs</button
-      >
+      <button type="button" class="control" onclick={() => takeEvery("ours")}>
+        <CheckCheck size={16} strokeWidth={1.8} aria-hidden="true" />Take all ours
+      </button>
+      <button type="button" class="control" onclick={() => takeEvery("theirs")}>
+        <CheckCheck size={16} strokeWidth={1.8} aria-hidden="true" />Take all theirs
+      </button>
     </div>
 
     <div class="sides">

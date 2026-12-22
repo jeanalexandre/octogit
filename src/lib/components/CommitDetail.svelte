@@ -238,8 +238,9 @@
               aria-expanded={targets.length > 1 ? choosing : undefined}
               {...tip}
               onclick={checkout}
-              ><Check size={16} strokeWidth={1.8} aria-hidden="true" />Checkout</button
             >
+              <Check size={16} strokeWidth={1.8} aria-hidden="true" />Checkout
+            </button>
           {/snippet}
         </ReasonTip>
         {#if choosing}
@@ -257,8 +258,10 @@
                 role="menuitem"
                 class="choice"
                 use:focusFirst={i === 0}
-                onclick={() => choose(name)}>{name}</button
+                onclick={() => choose(name)}
               >
+                {name}
+              </button>
             {/each}
           </div>
         {/if}
@@ -273,8 +276,9 @@
           aria-disabled={operationBlocked ? "true" : undefined}
           {...tip}
           onclick={() => !operationBlocked && oncreatebranch?.(detail.id)}
-          ><GitBranchPlus size={16} strokeWidth={1.8} aria-hidden="true" />Create branch here</button
         >
+          <GitBranchPlus size={16} strokeWidth={1.8} aria-hidden="true" />Create branch here
+        </button>
       {/snippet}
     </ReasonTip>
     <ReasonTip reason={pickTip}>
@@ -286,8 +290,9 @@
           aria-disabled={pickTip !== null ? "true" : undefined}
           {...tip}
           onclick={() => !pickOff && oncherrypick?.(detail.id)}
-          ><Cherry size={16} strokeWidth={1.8} aria-hidden="true" />Cherry-pick</button
         >
+          <Cherry size={16} strokeWidth={1.8} aria-hidden="true" />Cherry-pick
+        </button>
       {/snippet}
     </ReasonTip>
     <ReasonTip reason={pickTip}>
@@ -299,8 +304,9 @@
           aria-disabled={pickTip !== null ? "true" : undefined}
           {...tip}
           onclick={() => !pickOff && onrevert?.(detail.id)}
-          ><Undo2 size={16} strokeWidth={1.8} aria-hidden="true" />Revert</button
         >
+          <Undo2 size={16} strokeWidth={1.8} aria-hidden="true" />Revert
+        </button>
       {/snippet}
     </ReasonTip>
   </div>
@@ -336,9 +342,9 @@
       {#if blocked}
         <div class="blocked">
           <p><strong>{reason}</strong></p>
-          <button type="button" class="fixlink" disabled={fixing} onclick={fix}
-            ><Wrench size={16} strokeWidth={1.8} aria-hidden="true" />Fix repository identity</button
-          >
+          <button type="button" class="fixlink" disabled={fixing} onclick={fix}>
+            <Wrench size={16} strokeWidth={1.8} aria-hidden="true" />Fix repository identity
+          </button>
         </div>
       {:else}
         {#if identity}
@@ -373,8 +379,9 @@
   <h3>
     {detail.files.length}
     {detail.files.length === 1 ? "file" : "files"} changed
-    {#if isMerge}<span class="against">against first parent {detail.parents[0].slice(0, 7)}</span
-      >{/if}
+    {#if isMerge}<span class="against">
+        against first parent {detail.parents[0].slice(0, 7)}
+      </span>{/if}
   </h3>
   <ul class="files">
     {#each detail.files as file, i (file.path)}

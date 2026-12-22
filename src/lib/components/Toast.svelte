@@ -46,16 +46,20 @@
 >
   {#if toast.variant !== "neutral"}<span class="bar" aria-hidden="true"></span>{/if}<span
     class="icon"
-    aria-hidden="true"><Icon size={16} strokeWidth={1.8} fill="none" /></span
-  ><span class="message"
-    >{toast.text}{toast.details !== undefined ? " " : ""}{#if toast.details !== undefined}<button
+    aria-hidden="true"
+  >
+    <Icon size={16} strokeWidth={1.8} fill="none" />
+  </span><span class="message">
+    {toast.text}{toast.details !== undefined ? " " : ""}{#if toast.details !== undefined}<button
         type="button"
         class="link"
         aria-expanded={open}
         aria-controls={`${id}-output`}
-        onclick={() => (open = !open)}>Details</button
-      >{/if}</span
-  >{#if toast.count > 1}<span class="count">×{toast.count}</span>{/if}<button
+        onclick={() => (open = !open)}
+      >
+        Details
+      </button>{/if}
+  </span>{#if toast.count > 1}<span class="count">×{toast.count}</span>{/if}<button
     type="button"
     class="close"
     aria-label="Close notification"

@@ -21,8 +21,10 @@
       class="link"
       aria-expanded={open}
       aria-controls={`${id}-output`}
-      onclick={() => (open = !open)}>Details</button
+      onclick={() => (open = !open)}
     >
+      Details
+    </button>
     {#if open}
       <pre id={`${id}-output`} class="output">{error.details}</pre>
     {/if}

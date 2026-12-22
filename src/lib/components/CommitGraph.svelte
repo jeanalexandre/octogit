@@ -634,8 +634,9 @@
         <span>Graph</span>
         <span>Commit message</span>
         {#each COLUMNS.filter((c) => shown(c.id)) as column (column.id)}
-          <span><span data-title={column.id}>{column.label}</span>{@render resizer(column.id)}</span
-          >
+          <span>
+            <span data-title={column.id}>{column.label}</span>{@render resizer(column.id)}
+          </span>
         {/each}
       </div>
       {#if wip}
@@ -674,9 +675,10 @@
                   () => wipSelected,
                   () => onselectwip?.(),
                 )}
-              ><span class="wip-name">WIP</span>
-              {#if wipLabel}<span class="muted">{wipLabel}</span>{/if}</button
             >
+              <span class="wip-name">WIP</span>
+              {#if wipLabel}<span class="muted">{wipLabel}</span>{/if}
+            </button>
           </div>
         </div>
       {/if}
@@ -735,8 +737,9 @@
                     ondblclick={onrefdblclick}
                     oncontextmenu={onrefcontextmenu}
                   />
-                  {#if labels.length > 1}<span class="more" data-more>+{labels.length - 1}</span
-                    >{/if}
+                  {#if labels.length > 1}<span class="more" data-more>
+                      +{labels.length - 1}
+                    </span>{/if}
                   {#if floatingId === commit.id}
                     <div class="floating" data-floating>
                       {#each labels as label (label.variant + label.name)}
@@ -835,8 +838,9 @@
                 class="tooltip node-tip"
                 id="node-tip-{commit.id}"
                 style="left: {x(commit.lane) - 12}px"
-                >{commit.author} &lt;{commit.authorEmail}&gt;</span
               >
+                {commit.author} &lt;{commit.authorEmail}&gt;
+              </span>
             {/if}
             <div class="band" data-band>
               <button
@@ -865,9 +869,11 @@
                   e.preventDefault();
                   oncommitcontextmenu(commit.id, menuEventAt(e.currentTarget));
                 }}
-                >{#if faults[commit.id]}<span class="fault-mark">✕ {faults[commit.id]}</span
-                  >{/if}{commit.summary}</button
               >
+                {#if faults[commit.id]}<span class="fault-mark">
+                    ✕ {faults[commit.id]}
+                  </span>{/if}{commit.summary}
+              </button>
               {#if shown("author")}
                 <span class="who">
                   <!-- Le nom d'auteur prend le focus clavier : son infobulle donne l'adresse. -->
@@ -881,12 +887,14 @@
                     onmouseenter={() => (hoveredAuthor = commit.id)}
                     onmouseleave={() => (hoveredAuthor = null)}
                     onfocus={() => (focusedAuthor = commit.id)}
-                    onblur={() => (focusedAuthor = null)}>{commit.author}</span
+                    onblur={() => (focusedAuthor = null)}
                   >
+                    {commit.author}
+                  </span>
                   {#if hoveredAuthor === commit.id || focusedAuthor === commit.id}
-                    <span role="tooltip" class="tooltip" id="author-tip-{commit.id}"
-                      >{commit.author} &lt;{commit.authorEmail}&gt;</span
-                    >
+                    <span role="tooltip" class="tooltip" id="author-tip-{commit.id}">
+                      {commit.author} &lt;{commit.authorEmail}&gt;
+                    </span>
                   {/if}
                 </span>
               {/if}
@@ -900,9 +908,9 @@
                     {formatRelativeShort(commit.timestamp)}
                   </time>
                   {#if hovered === commit.id || focusedDate === commit.id}
-                    <span role="tooltip" class="tooltip" id="date-tip-{commit.id}"
-                      >{formatAbsolute(commit.timestamp)}</span
-                    >
+                    <span role="tooltip" class="tooltip" id="date-tip-{commit.id}">
+                      {formatAbsolute(commit.timestamp)}
+                    </span>
                   {/if}
                 </span>
               {:else if shown("date")}

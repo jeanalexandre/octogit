@@ -260,11 +260,12 @@
 
 {#snippet rowBody(node: RefNode)}
   <span class="mark" aria-hidden="true">{node.ref.current ? "●" : ""}</span>
-  <span class="name" class:whole={node.ref.kind === "stash" && !!stashTitles[node.ref.name]}
-    >{node.text}</span
-  >
-  {#if selectedRef === node.ref.name}<span class="recv" data-receiving aria-hidden="true">▸</span
-    >{/if}
+  <span class="name" class:whole={node.ref.kind === "stash" && !!stashTitles[node.ref.name]}>
+    {node.text}
+  </span>
+  {#if selectedRef === node.ref.name}<span class="recv" data-receiving aria-hidden="true">
+      ▸
+    </span>{/if}
   {#if node.ref.kind === "stash" && stashTitles[node.ref.name]}
     <span class="note">{stashTitles[node.ref.name]}</span>
   {:else if node.ref.kind === "branch" && !node.ref.upstream}

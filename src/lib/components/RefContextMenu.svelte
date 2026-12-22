@@ -558,9 +558,9 @@
             use:focusIf={i === 0}
             {...tipAttributes}
             onclick={() => runEntry(entry)}
-            >{entry.label}{#if entry.disabled}<span class="reason">{entry.disabled}</span
-              >{/if}</button
           >
+            {entry.label}{#if entry.disabled}<span class="reason">{entry.disabled}</span>{/if}
+          </button>
         {/snippet}
       </ReasonTip>
     {/each}
@@ -578,10 +578,9 @@
             bind:this={resetTrigger}
             {...tipAttributes}
             onclick={() => (resetOpen ? (resetOpen = false) : openReset())}
-            >{currentBranch === null
-              ? "Reset to here ›"
-              : `Reset ${currentBranch} to here ›`}</button
           >
+            {currentBranch === null ? "Reset to here ›" : `Reset ${currentBranch} to here ›`}
+          </button>
         {/snippet}
       </ReasonTip>
       {#if resetOpen}
@@ -597,8 +596,9 @@
                   aria-disabled={operationBlocked ? "true" : undefined}
                   {...tipAttributes}
                   onclick={() => runReset(item.mode)}
-                  ><strong>{item.label}</strong> — {item.line}</button
                 >
+                  <strong>{item.label}</strong> — {item.line}
+                </button>
               {/snippet}
             </ReasonTip>
           {/each}
@@ -621,9 +621,9 @@
               size={16}
               strokeWidth={1.8}
               aria-hidden="true"
-            />{REBASE_LABEL}{#if rebaseReason && rebaseTip === null}<span class="reason"
-                >{rebaseReason}</span
-              >{/if}
+            />{REBASE_LABEL}{#if rebaseReason && rebaseTip === null}<span class="reason">
+                {rebaseReason}
+              </span>{/if}
           </button>
         {/snippet}
       </ReasonTip>
@@ -650,12 +650,12 @@
           : "It exists only in this repository."}
       </p>
       <div class="choices">
-        <button type="button" use:focusOnMount onclick={() => ontagdeletecancel?.()}
-          ><X size={16} strokeWidth={1.8} aria-hidden="true" />Cancel</button
-        >
-        <button type="button" class="primary" onclick={() => ontagdeleteconfirm?.()}
-          ><Trash2 size={16} strokeWidth={1.8} aria-hidden="true" />Delete tag</button
-        >
+        <button type="button" use:focusOnMount onclick={() => ontagdeletecancel?.()}>
+          <X size={16} strokeWidth={1.8} aria-hidden="true" />Cancel
+        </button>
+        <button type="button" class="primary" onclick={() => ontagdeleteconfirm?.()}>
+          <Trash2 size={16} strokeWidth={1.8} aria-hidden="true" />Delete tag
+        </button>
       </div>
     </div>
   </div>
@@ -672,12 +672,12 @@
     >
       <h2 id="delete-confirm-title">{deleteConfirmText(deleteConfirm)}</h2>
       <div class="choices">
-        <button type="button" use:focusOnMount onclick={() => ondeletecancel?.()}
-          ><X size={16} strokeWidth={1.8} aria-hidden="true" />Cancel</button
-        >
-        <button type="button" class="primary" onclick={() => ondeleteconfirm?.()}
-          ><Trash2 size={16} strokeWidth={1.8} aria-hidden="true" />Delete local</button
-        >
+        <button type="button" use:focusOnMount onclick={() => ondeletecancel?.()}>
+          <X size={16} strokeWidth={1.8} aria-hidden="true" />Cancel
+        </button>
+        <button type="button" class="primary" onclick={() => ondeleteconfirm?.()}>
+          <Trash2 size={16} strokeWidth={1.8} aria-hidden="true" />Delete local
+        </button>
       </div>
     </div>
   </div>
@@ -697,12 +697,12 @@
         <p class="muted">{remoteDeleteLocalsText(remoteDeleteConfirm.locals)}</p>
       {/if}
       <div class="choices">
-        <button type="button" use:focusOnMount onclick={() => ondeleteremotecancel?.()}
-          ><X size={16} strokeWidth={1.8} aria-hidden="true" />Cancel</button
-        >
-        <button type="button" class="primary" onclick={() => ondeleteremoteconfirm?.()}
-          ><Trash2 size={16} strokeWidth={1.8} aria-hidden="true" />Delete from origin</button
-        >
+        <button type="button" use:focusOnMount onclick={() => ondeleteremotecancel?.()}>
+          <X size={16} strokeWidth={1.8} aria-hidden="true" />Cancel
+        </button>
+        <button type="button" class="primary" onclick={() => ondeleteremoteconfirm?.()}>
+          <Trash2 size={16} strokeWidth={1.8} aria-hidden="true" />Delete from origin
+        </button>
       </div>
     </div>
   </div>
@@ -734,15 +734,15 @@
         </ul>
       {/if}
       <div class="choices">
-        <button type="button" use:focusOnMount onclick={oncancel}
-          ><X size={16} strokeWidth={1.8} aria-hidden="true" />Cancel</button
-        >
-        <button type="button" onclick={onasis}
-          ><Check size={16} strokeWidth={1.8} aria-hidden="true" />Checkout local as is</button
-        >
-        <button type="button" class="primary" onclick={onreset}
-          ><RotateCcw size={16} strokeWidth={1.8} aria-hidden="true" />Reset and checkout</button
-        >
+        <button type="button" use:focusOnMount onclick={oncancel}>
+          <X size={16} strokeWidth={1.8} aria-hidden="true" />Cancel
+        </button>
+        <button type="button" onclick={onasis}>
+          <Check size={16} strokeWidth={1.8} aria-hidden="true" />Checkout local as is
+        </button>
+        <button type="button" class="primary" onclick={onreset}>
+          <RotateCcw size={16} strokeWidth={1.8} aria-hidden="true" />Reset and checkout
+        </button>
       </div>
     </div>
   </div>

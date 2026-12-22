@@ -53,8 +53,10 @@
       class="tooltip"
       class:below={placement === "below"}
       class:end={align === "end"}
-      id="reason-tip-{uid}">{reason}</span
+      id="reason-tip-{uid}"
     >
+      {reason}
+    </span>
   {/if}
 </span>
 

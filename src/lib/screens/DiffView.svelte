@@ -298,16 +298,20 @@
         class="control icon"
         aria-label="Previous file"
         disabled={index === 0}
-        onclick={() => step(-1)}><ChevronLeft size={16} strokeWidth={1.8} /></button
+        onclick={() => step(-1)}
       >
+        <ChevronLeft size={16} strokeWidth={1.8} />
+      </button>
       <span class="position">File {index + 1} / {files.length}</span>
       <button
         type="button"
         class="control icon"
         aria-label="Next file"
         disabled={index === files.length - 1}
-        onclick={() => step(1)}><ChevronRight size={16} strokeWidth={1.8} /></button
+        onclick={() => step(1)}
       >
+        <ChevronRight size={16} strokeWidth={1.8} />
+      </button>
     </span>
     {#if working && loaded.kind === "ready"}
       {#if !loaded.diff.binary && !folded}
@@ -315,12 +319,14 @@
           type="button"
           class="control"
           disabled={selected.length === 0 || busy || wholeFileOnly}
-          onclick={() => run(selected)}>{@render verbIcon()}{verb} selected lines</button
+          onclick={() => run(selected)}
         >
+          {@render verbIcon()}{verb} selected lines
+        </button>
       {/if}
-      <button type="button" class="control primary" disabled={busy} onclick={() => run(null)}
-        >{@render verbIcon()}{verb} file</button
-      >
+      <button type="button" class="control primary" disabled={busy} onclick={() => run(null)}>
+        {@render verbIcon()}{verb} file
+      </button>
     {/if}
     <span class="segmented" role="radiogroup" aria-label="Diff layout" hidden={working}>
       <button
@@ -330,8 +336,10 @@
         aria-checked={layout === "split"}
         aria-label="Side by side"
         title="Side by side"
-        onclick={() => (layout = "split")}><Columns2 size={16} strokeWidth={1.8} /></button
+        onclick={() => (layout = "split")}
       >
+        <Columns2 size={16} strokeWidth={1.8} />
+      </button>
       <button
         type="button"
         role="radio"
@@ -339,8 +347,10 @@
         aria-checked={layout === "unified"}
         aria-label="Unified"
         title="Unified"
-        onclick={() => (layout = "unified")}><Rows2 size={16} strokeWidth={1.8} /></button
+        onclick={() => (layout = "unified")}
       >
+        <Rows2 size={16} strokeWidth={1.8} />
+      </button>
     </span>
   </header>
 
@@ -380,8 +390,10 @@
                     type="button"
                     class="control"
                     disabled={busy || wholeFileOnly}
-                    onclick={() => run(block)}>{@render verbIcon()}{verb} hunk</button
+                    onclick={() => run(block)}
                   >
+                    {@render verbIcon()}{verb} hunk
+                  </button>
                 </div>
               {/if}
               <div
@@ -399,8 +411,9 @@
                     onpointerdown={(e) => pressLine(all, i, e)}
                     onpointerenter={() => dragOver(all, i)}
                     onclick={(e) => clickLine(all, i, e)}
-                    >{#if selected.includes(i)}<Check size={12} strokeWidth={2} />{/if}</button
                   >
+                    {#if selected.includes(i)}<Check size={12} strokeWidth={2} />{/if}
+                  </button>
                 {:else}
                   <span></span>
                 {/if}

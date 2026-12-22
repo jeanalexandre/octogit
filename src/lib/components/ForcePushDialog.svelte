@@ -82,8 +82,10 @@
         class="link"
         aria-expanded={details}
         aria-controls="force-push-output"
-        onclick={() => (details = !details)}>Details</button
+        onclick={() => (details = !details)}
       >
+        Details
+      </button>
       {#if details}
         <pre id="force-push-output" class="output">{refused}</pre>
       {/if}

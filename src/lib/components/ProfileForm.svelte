@@ -323,11 +323,13 @@
       <span class="ok" role="status" data-testid="ssh-test-result">✓ {testResult.message}</span>
     {:else if testResult}
       <div class="warn" role="alert">
-        <span data-testid="ssh-test-result"
-          >{#if refusalPrefix && testResult.message.startsWith(refusalPrefix)}{refusalPrefix}<span
-              class="mono">{testResult.message.slice(refusalPrefix.length)}</span
-            >{:else}{testResult.message}{/if}</span
-        >
+        <span data-testid="ssh-test-result">
+          {#if refusalPrefix && testResult.message.startsWith(refusalPrefix)}{refusalPrefix}<span
+              class="mono"
+            >
+              {testResult.message.slice(refusalPrefix.length)}
+            </span>{:else}{testResult.message}{/if}
+        </span>
         {#if testResult.status === "failed"}
           <br /><span class="small">Public key not added on GitHub yet?</span>
         {/if}

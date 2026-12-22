@@ -159,9 +159,9 @@
                   {#if filter === ALL}
                     <ProfileBadge profile={repo.profile ?? null} />
                   {/if}
-                  <span class="date"
-                    >{repo.lastOpened === null ? "" : formatRelative(repo.lastOpened)}</span
-                  >
+                  <span class="date">
+                    {repo.lastOpened === null ? "" : formatRelative(repo.lastOpened)}
+                  </span>
                 </button>
               {/each}
             </div>

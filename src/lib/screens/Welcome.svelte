@@ -116,9 +116,9 @@
     {:else if gitState === "refused"}
       <!-- Installation impossible : le message brut du système, puis la commande (macOS) ou l'adresse à copier. -->
       <p class="error" role="alert">
-        <span
-          >{mac ? "The installation could not be started:" : "The page could not be opened:"}</span
-        >
+        <span>
+          {mac ? "The installation could not be started:" : "The page could not be opened:"}
+        </span>
         <span class="raw">{installOutput}</span>
       </p>
       <p class="muted">
@@ -200,9 +200,9 @@
                 </span>
               </button>
               <ProfileBadge profile={repo.profile ?? null} />
-              <span class="date"
-                >{repo.lastOpened === null ? "" : formatRelative(repo.lastOpened)}</span
-              >
+              <span class="date">
+                {repo.lastOpened === null ? "" : formatRelative(repo.lastOpened)}
+              </span>
             </li>
           {/each}
         </ul>

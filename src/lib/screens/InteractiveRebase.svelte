@@ -152,9 +152,9 @@
 
   <footer>
     {#if done !== null}
-      <span class="done" role="status"
-        >{`✓ Rebase complete · ${done.before} → ${done.after} ${done.after === 1 ? "commit" : "commits"}. Graph updated.`}</span
-      >
+      <span class="done" role="status">
+        {`✓ Rebase complete · ${done.before} → ${done.after} ${done.after === 1 ? "commit" : "commits"}. Graph updated.`}
+      </span>
     {:else}
       {#if running}
         <span class="reason" role="status">Rebase in progress…</span>

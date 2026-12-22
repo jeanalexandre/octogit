@@ -4,6 +4,8 @@ Chaque story ajoute ses changements visibles par l'utilisateur sous « Unrelease
 
 ## Unreleased
 
+## 0.2.0
+
 - Le nœud d'un commit (cercle aux initiales ou point d'un merge) affiche, au survol ou au focus clavier, la même infobulle « Nom <adresse> » que la colonne Auteur, au-dessus du nœud sans recouvrir le message. La ligne WIP et les stashes n'en ont pas.
 
 - Le texte de l'interface n'est plus surligné quand on redimensionne les colonnes, glisse d'une ligne à l'autre, double-clique ou tape Cmd+A ; le double clic garde son action (checkout). Les champs de saisie, le message d'un commit dans `CommitDetail`, le texte des diffs, Ours et Theirs restent sélectionnables et copiables.

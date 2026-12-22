@@ -66,8 +66,16 @@ Afficher une `RefLabel` distante seule de `origin` sans le préfixe « origin/ �
 - [ ] Verdict du reviewer : **validé**
 
 ## Journal
-- Référence : `<commit>`   <!-- Noté par /story avant le premier passage. En parallèle, sans objet : l'agent calcule git merge-base dans le worktree. -->
+- Référence : `63fce68`   <!-- Noté par /story avant le premier passage. En parallèle, sans objet : l'agent calcule git merge-base dans le worktree. -->
 
 <!-- Rempli par l'agent story-runner : une ligne par passage dev ou reviewer. -->
 | # | Agent | Résultat | Verdict |
 |---|---|---|---|
+| 1 | dev | terminé : tests, lint, build, 7 e2e liés verts (154) ; rouge non constaté | — |
+| 1 | reviewer | validé, 1 mineur (e2e du rappel limité à la locale seule) | validé |
+| fin | story-runner | `pnpm e2e` complet vert (exit 0) ; `pnpm audit:deps` non lancé (lockfiles inchangés) | — |
+
+## Décisions de l'humain
+
+### Après la revue 1
+- Mineur « e2e du rappel : distante seule et locale + distante seulement en unitaire » : pris en compte (d'office), non traité. Aucune fixture ne produit ces cas, la fiche admet la couverture unitaire ; ajouter une fixture risquerait de casser d'autres attentes.

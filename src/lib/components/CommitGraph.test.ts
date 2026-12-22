@@ -693,6 +693,29 @@ describe("CommitGraph branch recall", () => {
     expect(onrefcontextmenu).not.toHaveBeenCalled();
   });
 
+  it("explorer-l-historique CA-51: the recall has no origin/ and the icons of the branch label", async () => {
+    const iconsAt = async (refs: RefView[]) => {
+      const view = renderChain(refs);
+      await fireEvent.mouseEnter(rowOf("Base"));
+      const recall = rowOf("Base").querySelector("[data-ref-recall]") as HTMLElement;
+      const out = {
+        text: recall.querySelector(".name")?.textContent,
+        icons: [...recall.querySelectorAll("[data-icon]")].map(
+          (i) => (i as HTMLElement).dataset.icon,
+        ),
+      };
+      view.unmount();
+      return out;
+    };
+    const remote: RefView = { ...branch, name: "origin/feature/graph", kind: "remote" };
+    expect(await iconsAt([remote])).toEqual({ text: "feature/graph", icons: ["remote"] });
+    expect(await iconsAt([branch])).toEqual({ text: "feature/graph", icons: ["local"] });
+    expect(await iconsAt([{ ...branch, upstream: "origin/feature/graph" }, remote])).toEqual({
+      text: "feature/graph",
+      icons: ["local", "remote"],
+    });
+  });
+
   it("explorer-l-historique CA-51: a row that carries a RefLabel has no recall", async () => {
     renderChain();
     await fireEvent.mouseEnter(rowOf("Tip"));

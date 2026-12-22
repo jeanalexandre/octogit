@@ -9,6 +9,14 @@ export type RefLabelData = {
   current: boolean;
 };
 
+/**
+ * Texte affiché d'une étiquette : une distante seule de `origin` perd son premier segment « origin/ » ;
+ * celle d'un autre remote garde son préfixe, comme toute autre variante. Le nom complet reste la ref.
+ */
+export function displayName(name: string, variant: RefLabelData["variant"]): string {
+  return variant === "remote" && name.startsWith("origin/") ? name.slice("origin/".length) : name;
+}
+
 /** Rang d'affichage : courante, locale, distante seule, tag, stash. */
 function rank(ref: RefView): number {
   if (ref.kind === "branch") return ref.current ? 0 : 1;

@@ -48,7 +48,11 @@ describe("RefLabel recall", () => {
     expect(label.title).toBe("feature/graph");
     expect(label.style.getPropertyValue("--lane")).toBe("var(--lane-3)");
     expect(container.querySelector("[data-ref]")).toBeNull();
-    expect(container.querySelector("button, [data-icon]")).toBeNull();
+    expect(container.querySelector("button")).toBeNull();
+    // Les icônes de la `RefLabel` de la branche (ici une locale seule : l'ordinateur) précèdent le nom.
+    expect(
+      [...label.querySelectorAll("[data-icon]")].map((i) => (i as HTMLElement).dataset.icon),
+    ).toEqual(["local"]);
     // Même boîte et même nom coupé en fin que les autres étiquettes (classes `ref` et `name`).
     expect(label.classList.contains("ref")).toBe(true);
     expect(label.querySelector(".name")).toHaveTextContent("feature/graph");
@@ -274,6 +278,64 @@ describe("RefLabel", () => {
     expect(remoteLabel).not.toHaveAttribute("data-current");
     expect(remoteLabel.querySelector("[data-icon=remote]")).not.toBeNull();
     expect(remoteLabel.querySelector("[data-icon=current]")).toBeNull();
+  });
+
+  it("explorer-l-historique CA-8: a remote-only label of origin shows the name without origin/, the cloud before it", async () => {
+    const onclick = vi.fn();
+    const ondblclick = vi.fn();
+    const oncontextmenu = vi.fn();
+    const { container } = render(RefLabel, {
+      name: "origin/feature/profiles",
+      variant: "remote",
+      onclick,
+      ondblclick,
+      oncontextmenu,
+    });
+    const label = container.querySelector("[data-ref]") as HTMLElement;
+    expect(label.querySelector(".name")?.textContent).toBe("feature/profiles");
+    expect(label).toHaveAttribute("title", "origin/feature/profiles");
+    expect(label.children[0]).toHaveAttribute("data-icon", "remote");
+    expect(label.children[1].classList.contains("name")).toBe(true);
+    await fireEvent.dblClick(label);
+    await fireEvent.contextMenu(label);
+    expect(ondblclick).toHaveBeenCalledWith("origin/feature/profiles");
+    expect(oncontextmenu.mock.calls[0][0]).toBe("origin/feature/profiles");
+  });
+
+  it("explorer-l-historique CA-8: a remote-only label of another remote keeps its prefix", () => {
+    const { container } = render(RefLabel, { name: "upstream/feature/graph", variant: "remote" });
+    expect(container.querySelector("[data-ref] .name")?.textContent).toBe("upstream/feature/graph");
+  });
+
+  it("explorer-l-historique CA-51: the recall shows the name without origin/ and the icons of the branch label, before the name", () => {
+    const recallOf = (props: {
+      name: string;
+      variant: "synced" | "remote";
+      published?: boolean;
+    }) => {
+      const { container, unmount } = render(RefLabel, { recall: true, ...props });
+      const el = container.querySelector("[data-ref-recall]") as HTMLElement;
+      const out = {
+        icons: [...el.querySelectorAll("[data-icon]")].map((i) => (i as HTMLElement).dataset.icon),
+        text: el.querySelector(".name")?.textContent,
+        iconFirst: el.firstElementChild?.classList.contains("icon"),
+      };
+      unmount();
+      return out;
+    };
+    expect(recallOf({ name: "origin/feature/graph", variant: "remote" })).toEqual({
+      icons: ["remote"],
+      text: "feature/graph",
+      iconFirst: true,
+    });
+    expect(recallOf({ name: "feature/graph", variant: "synced" })).toMatchObject({
+      icons: ["local"],
+      text: "feature/graph",
+    });
+    expect(recallOf({ name: "feature/graph", variant: "synced", published: true }).icons).toEqual([
+      "local",
+      "remote",
+    ]);
   });
 
   it("explorer-l-historique CA-8: a remote-only label carries the cloud icon, a tag the tag icon, a stash the archive icon", () => {

@@ -1,6 +1,20 @@
 import { describe, expect, it } from "vitest";
 import type { RefView } from "./bindings";
-import { labelsByCommit } from "./refLabels";
+import { displayName, labelsByCommit } from "./refLabels";
+
+describe("displayName", () => {
+  it("explorer-l-historique CA-8: a remote-only label of origin loses its first origin/ segment only", () => {
+    expect(displayName("origin/a/b", "remote")).toBe("a/b");
+    expect(displayName("origin/origin/a", "remote")).toBe("origin/a");
+  });
+
+  it("explorer-l-historique CA-8: another remote keeps its prefix, and other variants are untouched", () => {
+    expect(displayName("upstream/a", "remote")).toBe("upstream/a");
+    expect(displayName("a", "remote")).toBe("a");
+    expect(displayName("origin/a", "synced")).toBe("origin/a");
+    expect(displayName("origin/a", "tag")).toBe("origin/a");
+  });
+});
 
 const ref = (overrides: Partial<RefView>): RefView => ({
   name: "main",

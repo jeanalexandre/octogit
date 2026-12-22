@@ -268,6 +268,11 @@ test("explorer-l-historique CA-51 : survol puis focus clavier d'une ligne sans Ã
 
   await target.hover();
   await expect(recall(page)).toHaveText("feature/profiles");
+  await expect(recall(page)).not.toContainText("origin/");
+  // Locale seule : l'ordinateur seul, avant le nom.
+  await expect(recall(page).locator("[data-icon]")).toHaveCount(1);
+  await expect(recall(page).locator("[data-icon=local]")).toHaveCount(1);
+  await expect(recall(page).locator(":scope > *").first()).toHaveAttribute("data-icon", "local");
   await expect(target.locator("[data-refs] [data-ref-recall]")).toHaveCount(1);
   const look = await recall(page).evaluate((el) => {
     const probe = (css: string, property: "color" | "backgroundColor") => {

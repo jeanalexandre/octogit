@@ -8,6 +8,8 @@ Chaque story ajoute ses changements visibles par l'utilisateur sous « Unrelease
 
 - Les étiquettes de branche distante seule (`origin/…` sans branche locale sur le commit) sont plus discrètes : contour plein de la couleur de la lane à 50 %, sans remplissage ni pointillés, nom en gris atténué, sans lueur Halo. Le rappel de branche au survol passe à un contour à 25 %, sans lueur.
 
+- Dans le graphe, les étiquettes de branche distante seule de `origin` s'affichent sans le préfixe « origin/ » (« feature/graph »), avec l'icône de nuage avant le nom ; celles d'un autre remote gardent leur préfixe. Le rappel de branche au survol perd aussi « origin/ » et reprend les icônes de l'étiquette de la branche.
+
 ## 0.1.0
 
 - Release : un tag `vX.Y.Z` construit et publie un installateur pour macOS (puces Apple, `.dmg`), Windows x64 (`.exe`) et Ubuntu x64 (`.deb`), avec les étapes de premier lancement de chaque système.

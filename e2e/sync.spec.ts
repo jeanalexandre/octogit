@@ -15,7 +15,9 @@ const sizes = [
 ];
 
 const labelOf = (page: Page, name: string) =>
-  page.locator("[data-ref]").filter({ hasText: new RegExp(`^\\s*${name}\\s*$`) });
+  page
+    .locator("[data-ref][data-variant='remote']")
+    .filter({ hasText: new RegExp(`^\\s*${name}\\s*$`) });
 
 const sync = (page: Page) => page.getByRole("group", { name: "Synchronize" });
 const arrow = (page: Page) => page.getByRole("button", { name: "Choose the default action" });
@@ -43,19 +45,19 @@ for (const size of sizes) {
     await expect(sync(page).getByRole("button", { name: "Fetch", exact: true })).toBeVisible();
     await expect(arrow(page)).toBeVisible();
 
-    await expect(labelOf(page, "origin/spike/gix")).toHaveCount(1);
+    await expect(labelOf(page, "spike/gix")).toHaveCount(1);
     ws.pushBranchFromOther(repo, "fresh");
     ws.pushBranchToUpstreamFromOther(repo, "fresh-up");
     ws.deleteOriginBranch(repo, "spike/gix");
-    await expect(labelOf(page, "origin/fresh")).toHaveCount(0);
+    await expect(labelOf(page, "fresh")).toHaveCount(0);
     const heads = ws.localHeads(repo);
     const config = ws.gitConfigBytes(repo);
 
     await sync(page).getByRole("button", { name: "Fetch", exact: true }).click();
 
-    await expect(labelOf(page, "origin/fresh")).toHaveCount(1);
+    await expect(labelOf(page, "fresh")).toHaveCount(1);
     await expect(labelOf(page, "upstream/fresh-up")).toHaveCount(1);
-    await expect(labelOf(page, "origin/spike/gix")).toHaveCount(0);
+    await expect(labelOf(page, "spike/gix")).toHaveCount(0);
     await expect(page.getByRole("status")).toHaveText(/^fetched just now$/);
     await expect(toasts(page)).toHaveCount(1);
     await expect(toasts(page).first()).toContainText("Fetched all remotes.");

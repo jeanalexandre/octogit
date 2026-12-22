@@ -690,7 +690,7 @@ describe("History", () => {
       );
     // Une seule étiquette par ligne (la prioritaire), suivie de « +n » (organiser-l-espace CA-15).
     expect(labels(rows[0])).toEqual(["develop:ahead"]);
-    expect(labels(rows[1])).toEqual(["origin/develop:remote"]);
+    expect(labels(rows[1])).toEqual(["develop:remote"]);
     expect(labels(rows[2])).toEqual(["feature/profiles:synced"]);
     for (const row of rows.slice(0, 3)) {
       expect(row.querySelector("[data-more]")).toHaveTextContent("+1");

@@ -54,8 +54,10 @@ for (const size of sizes) {
     // Chaque ref est une étiquette sur la ligne du commit qu'elle désigne, avec un fil jusqu'au nœud.
     const labelsOf = (summary: string) => row(page, summary).locator("[data-ref]");
     await expect(labelsOf("Signed work")).toHaveText(["develop"]);
-    await expect(labelsOf("Remote three")).toHaveText(["origin/develop"]);
-    await expect(labelsOf("Spike gix")).toHaveText(["origin/spike/gix"]);
+    await expect(labelsOf("Remote three")).toHaveText(["develop"]);
+    await expect(labelsOf("Remote three")).toHaveAttribute("title", "origin/develop");
+    await expect(labelsOf("Spike gix")).toHaveText(["spike/gix"]);
+    await expect(labelsOf("Spike gix")).toHaveAttribute("title", "origin/spike/gix");
     // Une étiquette par ligne : la prioritaire, `v1.1.0` est le « +1 » (organiser-l-espace CA-15).
     await expect(labelsOf("Merge feature/profiles")).toHaveText(["main"]);
     await expect(row(page, "Merge feature/profiles").locator("[data-more]")).toHaveText("+1");

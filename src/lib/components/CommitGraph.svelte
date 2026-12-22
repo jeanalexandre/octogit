@@ -21,7 +21,7 @@
   } from "../graphWidth";
   import { laneBranch } from "../laneBranch";
   import { isMenuKey, menuEventAt } from "../menuKey";
-  import { labelsByCommit } from "../refLabels";
+  import { labelsByCommit, type RefLabelData } from "../refLabels";
   import { formatAbsolute, formatRelativeShort } from "../relativeTime";
   import CommitNode from "./CommitNode.svelte";
   import RefLabel from "./RefLabel.svelte";
@@ -229,7 +229,7 @@
    * Branche à rappeler sur une ligne sans étiquette, survolée ou focalisée : calculée à la demande pour cette
    * seule ligne (jamais pour toutes les lignes affichées), sur tout l'historique et non sur les seules lignes filtrées.
    */
-  function recallFor(id: string, labelCount: number): string | null {
+  function recallFor(id: string, labelCount: number): RefLabelData | null {
     if (labelCount > 0 || inline?.commit === id) return null;
     if (hoveredRow !== id && focusedDate !== id) return null;
     return laneBranch(
@@ -754,7 +754,14 @@
                 </div>
                 <span class="wire" data-wire aria-hidden="true"></span>
               {:else if recall !== null}
-                <RefLabel name={recall} variant="synced" color={commit.color} recall />
+                <RefLabel
+                  name={recall.name}
+                  variant={recall.variant}
+                  published={recall.published}
+                  current={recall.current}
+                  color={commit.color}
+                  recall
+                />
               {/if}
             </div>
             <div class="lanes" data-lanes>

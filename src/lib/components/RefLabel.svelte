@@ -6,11 +6,13 @@
   import Tag from "@lucide/svelte/icons/tag";
   import { untrack } from "svelte";
   import type { InlineInput } from "../branchInput";
+  import { displayName } from "../refLabels";
 
   /**
    * Étiquette d'une ref. Le nom est toujours en texte ; la variante se lit aussi à sa forme et à son icône :
    * pleine avec ordinateur (branche locale synchronisée), pleine avec anneau (en avance), contour plein adouci avec nuage
-   * (distante seule : lane à 50 %, sans remplissage ni lueur), contour fin avec étiquette (tag), contour plein discret avec archive (stash).
+   * (distante seule : lane à 50 %, sans remplissage ni lueur, nuage avant le nom, « origin/ » retiré du texte), contour fin avec
+   * étiquette (tag), contour plein discret avec archive (stash).
    * Une locale dont la distante suivie est sur le même commit porte aussi le nuage (`published`).
    */
   let {
@@ -29,7 +31,8 @@
   }: {
     /**
      * Rappel de la branche de la lane sur une ligne sans étiquette : contour translucide de la lane, sans fond,
-     * nom seul, même troncature. Pas une ref : aucun geste (ni clic, ni double-clic, ni clic droit), aucune icône.
+     * même troncature, précédé des icônes de la `RefLabel` de la branche (`variant`, `published`, `current`).
+     * Pas une ref : aucun geste (ni clic, ni double-clic, ni clic droit).
      */
     recall?: boolean;
     /** Saisie en ligne dans le flux (ligne de `BranchSidebar`) au lieu de flotter par-dessus le graphe. */
@@ -59,6 +62,8 @@
   } = $props();
 
   const local = $derived(variant === "synced" || variant === "ahead");
+  /** Texte affiché : le nom complet reste celui des gestes, du `title` et du nom accessible. */
+  const shown = $derived(displayName(name, variant));
 
   /** Largeur minimale du champ, en caractères : celle de la colonne des refs par défaut (180 px) à peu près ; la colonne garde sa largeur réglée. */
   const MIN_SIZE = 18;
@@ -127,7 +132,14 @@
   </span>
 {:else if recall}
   <span class="ref recall" data-ref-recall title={name} style="--lane: var(--lane-{color + 1})"
-    ><span class="name">{name}</span></span
+    >{#if local && current}<span class="icon" data-icon="current"
+        ><Crosshair size={14} strokeWidth={1.8} /></span
+      >{:else if local}<span class="icon" data-icon="local"
+        ><Monitor size={14} strokeWidth={1.8} /></span
+      >{/if}
+    {#if published || variant === "remote"}<span class="icon" data-icon="remote"
+        ><Cloud size={14} strokeWidth={1.8} /></span
+      >{/if}<span class="name">{shown}</span></span
   >
 {:else}
   <!-- Les gestes sont ceux d'une ref, rappelés par ref ; le focus clavier est porté par la cellule des refs. -->
@@ -147,14 +159,15 @@
     }}
     ondblclick={() => ondblclick?.(name)}
     oncontextmenu={(event) => oncontextmenu?.(name, event)}
-    ><span class="name">{name}</span>
+    >{#if variant === "remote"}<span class="icon" data-icon="remote"
+        ><Cloud size={14} strokeWidth={1.8} /></span
+      >{/if}<span class="name">{shown}</span>
     {#if local && current}<span class="icon" data-icon="current"
         ><Crosshair size={14} strokeWidth={1.8} /></span
       >{:else if local}<span class="icon" data-icon="local"
         ><Monitor size={14} strokeWidth={1.8} /></span
       >{/if}
-    {#if published || variant === "remote"}<span class="icon" data-icon="remote"
-        ><Cloud size={14} strokeWidth={1.8} /></span
+    {#if published}<span class="icon" data-icon="remote"><Cloud size={14} strokeWidth={1.8} /></span
       >{/if}
     {#if variant === "tag"}<span class="icon" data-icon="tag"
         ><Tag size={14} strokeWidth={1.8} /></span

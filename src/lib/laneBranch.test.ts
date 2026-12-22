@@ -39,8 +39,8 @@ const chain = [
 describe("laneBranch (explorer-l-historique CA-51)", () => {
   it("rises through the first parents up to the first commit that carries a branch", () => {
     const labels = { top: [label("feature/graph", "synced")] };
-    expect(laneBranch(chain, 1, labels)).toBe("feature/graph");
-    expect(laneBranch(chain, 2, labels)).toBe("feature/graph");
+    expect(laneBranch(chain, 1, labels)?.name).toBe("feature/graph");
+    expect(laneBranch(chain, 2, labels)?.name).toBe("feature/graph");
   });
 
   it("stops at the nearest branch, not at a farther one", () => {
@@ -48,7 +48,7 @@ describe("laneBranch (explorer-l-historique CA-51)", () => {
       top: [label("far", "synced")],
       middle: [label("near", "synced")],
     };
-    expect(laneBranch(chain, 2, labels)).toBe("near");
+    expect(laneBranch(chain, 2, labels)?.name).toBe("near");
   });
 
   it("finds nothing at the top of the lane, or when no branch is reached", () => {
@@ -61,14 +61,25 @@ describe("laneBranch (explorer-l-historique CA-51)", () => {
       top: [label("develop", "ahead")],
       middle: [label("v1.0", "tag"), label("stash@{0}", "stash")],
     };
-    expect(laneBranch(chain, 2, labels)).toBe("develop");
+    expect(laneBranch(chain, 2, labels)?.name).toBe("develop");
     expect(laneBranch(chain, 2, { middle: [label("v1.0", "tag")] })).toBeNull();
   });
 
   it("prefers a local branch to a remote one, and takes a lone remote", () => {
     const both = { top: [label("origin/x", "remote"), label("x", "synced")] };
-    expect(laneBranch(chain, 2, both)).toBe("x");
-    expect(laneBranch(chain, 2, { top: [label("origin/x", "remote")] })).toBe("origin/x");
+    expect(laneBranch(chain, 2, both)?.name).toBe("x");
+    expect(laneBranch(chain, 2, { top: [label("origin/x", "remote")] })?.name).toBe("origin/x");
+  });
+
+  it("returns what the recall icons need: local alone, remote alone, local with its remote", () => {
+    const remote = laneBranch(chain, 2, { top: [label("origin/feature/graph", "remote")] });
+    expect(remote).toMatchObject({ variant: "remote", published: false, current: false });
+    const local = laneBranch(chain, 2, { top: [label("feature/graph", "synced")] });
+    expect(local).toMatchObject({ variant: "synced", published: false });
+    const both = laneBranch(chain, 2, {
+      top: [{ ...label("feature/graph", "synced"), published: true, current: true }],
+    });
+    expect(both).toMatchObject({ variant: "synced", published: true, current: true });
   });
 
   it("follows the first parent of a merge, not the second", () => {
@@ -79,7 +90,7 @@ describe("laneBranch (explorer-l-historique CA-51)", () => {
       row("second", 1, [edge("through", 0), edge("in", 1)]),
     ];
     const labels = { merge: [label("main", "synced")] };
-    expect(laneBranch(merge, 1, labels)).toBe("main");
+    expect(laneBranch(merge, 1, labels)?.name).toBe("main");
     expect(laneBranch(merge, 2, labels)).toBeNull();
   });
 
@@ -91,7 +102,7 @@ describe("laneBranch (explorer-l-historique CA-51)", () => {
       row("main-parent", 0, [edge("in", 0), edge("through", 1)]),
       row("base", 1, [edge("through", 0), edge("in", 1)]),
     ];
-    expect(laneBranch(rows, 3, { tip: [label("feature/x", "synced")] })).toBe("feature/x");
+    expect(laneBranch(rows, 3, { tip: [label("feature/x", "synced")] })?.name).toBe("feature/x");
   });
 
   it("is not fooled by an unrelated commit on the same lane above a finished branch", () => {

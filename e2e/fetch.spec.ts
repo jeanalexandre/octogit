@@ -28,9 +28,11 @@ for (const size of sizes) {
     await page.goto(ws.url);
     // Le graphe est affiché ; la branche arrive d'elle-même avec le fetch d'ouverture.
     await expect(page.locator('[role="listitem"]:has([data-band])').first()).toBeVisible();
-    const label = labelOf(page, "origin/fresh");
+    const label = labelOf(page, "fresh");
     await expect(label).toHaveCount(1);
     await expect(label).toHaveAttribute("data-variant", "remote");
+    await expect(label).toHaveAttribute("title", "origin/fresh");
+    await expect(page.locator("[data-ref]").filter({ hasText: "origin/fresh" })).toHaveCount(0);
     await expect(label).toHaveCSS("border-top-style", "solid");
     await expect(page.getByRole("navigation", { name: "Branches" })).toContainText("fresh");
     await expect(page.getByRole("status")).toHaveText(/^fetched just now$/);
@@ -44,11 +46,11 @@ test("explorer-l-historique CA-4 : un fetch repart sans geste et FetchStatus aff
   ws.rememberRecent([repo]);
   await page.goto(ws.urlWithFetchInterval(1000));
   await expect(page.getByRole("status")).toHaveText(/^fetched just now$/);
-  await expect(labelOf(page, "origin/later")).toHaveCount(0);
+  await expect(labelOf(page, "later")).toHaveCount(0);
   // Une branche arrive sur origin après l'ouverture : un fetch périodique la ramène, sans geste.
   ws.pushBranchFromOther(repo, "later");
-  await expect(labelOf(page, "origin/later")).toHaveCount(1);
-  await expect(labelOf(page, "origin/later")).toHaveAttribute("data-variant", "remote");
+  await expect(labelOf(page, "later")).toHaveCount(1);
+  await expect(labelOf(page, "later")).toHaveAttribute("data-variant", "remote");
   await expect(page.getByRole("status")).toHaveText(/^fetched just now$/);
 });
 
@@ -74,8 +76,8 @@ test("explorer-l-historique CA-3 : rouvrir le dépôt déjà ouvert relance le f
   await page.goto(ws.urlWithFetchInterval(3_600_000));
   await expect(page.getByRole("status")).toHaveText(/^fetched just now$/);
   ws.pushBranchFromOther(repo, "again");
-  await expect(labelOf(page, "origin/again")).toHaveCount(0);
+  await expect(labelOf(page, "again")).toHaveCount(0);
   await page.getByRole("button", { name: /my-repo/ }).click();
   await page.getByRole("menuitem", { name: /my-repo/ }).click();
-  await expect(labelOf(page, "origin/again")).toHaveCount(1);
+  await expect(labelOf(page, "again")).toHaveCount(1);
 });

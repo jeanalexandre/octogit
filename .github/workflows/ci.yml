@@ -1,0 +1,184 @@
+name: ci
+
+# Vérifie chaque pull request sur les trois systèmes livrés. Le job `ci` les regroupe :
+# c'est le seul check à exiger dans la protection de `main`.
+# Aucune action tierce : seulement actions/* et du shell. Aucun secret, aucun déploiement.
+# Aucune variable de .env.example n'est à fixer : les tests utilisent leurs valeurs par défaut.
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+# `bash` active `pipefail` : un échec n'est pas masqué par `tee`.
+defaults:
+  run:
+    shell: bash
+
+env:
+  PNPM_VERSION: 12.18.0
+  CARGO_AUDIT_VERSION: 0.22.2
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Prérequis système de Tauri
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev pkg-config openssh-client
+      - name: Outils
+        run: |
+          mkdir -p "$RUNNER_TEMP/ci-logs"
+          npm i -g "pnpm@$PNPM_VERSION"
+          rustup toolchain install
+          git --version
+      - name: installation
+        run: pnpm install --frozen-lockfile 2>&1 | tee "$RUNNER_TEMP/ci-logs/installation.log"
+      - name: formatage
+        run: pnpm format:check 2>&1 | tee "$RUNNER_TEMP/ci-logs/formatage.log"
+      - name: lint
+        run: pnpm lint 2>&1 | tee "$RUNNER_TEMP/ci-logs/lint.log"
+      - name: types
+        run: pnpm check 2>&1 | tee "$RUNNER_TEMP/ci-logs/types.log"
+      - uses: actions/cache@v6
+        with:
+          path: ~/cargo-audit
+          key: cargo-audit-${{ runner.os }}-${{ env.CARGO_AUDIT_VERSION }}
+      - name: audit
+        run: |
+          export PATH="$HOME/cargo-audit/bin:$PATH"
+          {
+            [ -x "$HOME/cargo-audit/bin/cargo-audit" ] || cargo install --locked --root "$HOME/cargo-audit" "cargo-audit@$CARGO_AUDIT_VERSION"
+            pnpm audit:deps
+          } 2>&1 | tee "$RUNNER_TEMP/ci-logs/audit.log"
+      - name: build de l'interface
+        run: pnpm build 2>&1 | tee "$RUNNER_TEMP/ci-logs/build-interface.log"
+      - name: lint Rust
+        run: pnpm lint:rs 2>&1 | tee "$RUNNER_TEMP/ci-logs/lint-rust.log"
+      - name: tests
+        run: pnpm test 2>&1 | tee "$RUNNER_TEMP/ci-logs/tests.log"
+      - name: build
+        run: pnpm tauri build --bundles deb 2>&1 | tee "$RUNNER_TEMP/ci-logs/build.log"
+      - name: Fin du journal de l'étape en échec
+        if: failure()
+        run: |
+          log="$(ls -t "$RUNNER_TEMP"/ci-logs/*.log | head -n 1)"
+          echo "== $log"
+          tail -n 80 "$log"
+
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Outils
+        run: |
+          mkdir -p "$RUNNER_TEMP/ci-logs"
+          npm i -g "pnpm@$PNPM_VERSION"
+          rustup toolchain install
+          git --version
+      - name: installation
+        run: |
+          {
+            pnpm install --frozen-lockfile
+            pnpm exec playwright install chromium
+          } 2>&1 | tee "$RUNNER_TEMP/ci-logs/installation.log"
+      - name: build de l'interface
+        run: pnpm build 2>&1 | tee "$RUNNER_TEMP/ci-logs/build-interface.log"
+      - name: lint Rust
+        run: pnpm lint:rs 2>&1 | tee "$RUNNER_TEMP/ci-logs/lint-rust.log"
+      - name: tests
+        run: pnpm test 2>&1 | tee "$RUNNER_TEMP/ci-logs/tests.log"
+      - name: build
+        run: |
+          {
+            pnpm tauri build --bundles dmg
+            scripts/check-bundle.sh
+          } 2>&1 | tee "$RUNNER_TEMP/ci-logs/build.log"
+      - name: tests de bout en bout
+        run: pnpm e2e 2>&1 | tee "$RUNNER_TEMP/ci-logs/e2e.log"
+      - name: Fin du journal de l'étape en échec
+        if: failure()
+        run: |
+          log="$(ls -t "$RUNNER_TEMP"/ci-logs/*.log | head -n 1)"
+          echo "== $log"
+          tail -n 80 "$log"
+
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 90
+    steps:
+      # Sans cela, Git écrit les fixtures `.sh` en CRLF et `sh` les refuse.
+      - name: Fins de ligne LF
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Outils
+        run: |
+          mkdir -p "$RUNNER_TEMP/ci-logs"
+          npm i -g "pnpm@$PNPM_VERSION"
+          rustup toolchain install
+          git --version
+      - name: installation
+        run: pnpm install --frozen-lockfile 2>&1 | tee "$RUNNER_TEMP/ci-logs/installation.log"
+      - name: build de l'interface
+        run: pnpm build 2>&1 | tee "$RUNNER_TEMP/ci-logs/build-interface.log"
+      # Sans `--all-targets` : le code des tests n'est pas encore porté sous Windows.
+      - name: lint Rust
+        run: cargo clippy --workspace -- -D warnings 2>&1 | tee "$RUNNER_TEMP/ci-logs/lint-rust.log"
+      - name: build
+        run: pnpm tauri build --no-bundle 2>&1 | tee "$RUNNER_TEMP/ci-logs/build.log"
+      # Non bloquants jusqu'à l'issue de portabilité des tests ; l'humain retire ensuite `continue-on-error`.
+      - name: tests Rust (non bloquant)
+        continue-on-error: true
+        run: pnpm test:rs --workspace --no-fail-fast 2>&1 | tee "$RUNNER_TEMP/ci-logs/tests-rust.log"
+      - name: tests de l'interface (non bloquant)
+        continue-on-error: true
+        run: pnpm test:js 2>&1 | tee "$RUNNER_TEMP/ci-logs/tests-interface.log"
+      - name: Fin du journal de l'étape en échec
+        if: failure()
+        run: |
+          log="$(ls -t "$RUNNER_TEMP"/ci-logs/*.log | head -n 1)"
+          echo "== $log"
+          tail -n 80 "$log"
+
+  # `if: always()` : sans lui, un système en échec laisserait ce job « ignoré », ce que GitHub accepte comme vert.
+  ci:
+    if: always()
+    needs: [linux, macos, windows]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Les trois systèmes sont verts
+        env:
+          LINUX: ${{ needs.linux.result }}
+          MACOS: ${{ needs.macos.result }}
+          WINDOWS: ${{ needs.windows.result }}
+        run: |
+          echo "linux : $LINUX"
+          echo "macos : $MACOS"
+          echo "windows : $WINDOWS"
+          [ "$LINUX" = success ] && [ "$MACOS" = success ] && [ "$WINDOWS" = success ]

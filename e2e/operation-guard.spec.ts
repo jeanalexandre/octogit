@@ -120,7 +120,8 @@ for (const size of sizes) {
       // Raison en infobulle, aucun texte ajouté dans l'entrée.
       await expect(item(page, name)).not.toContainText(REASON);
       await item(page, name).focus();
-      await expect(page.getByRole("tooltip")).toHaveText(REASON);
+      // L'infobulle de l'entrée qui a le focus : celle de l'entrée sous le pointeur peut aussi être ouverte.
+      await expect(item(page, name)).toHaveAccessibleDescription(REASON);
     }
     // Clic et Entrée sur une entrée désactivée : rien ne change.
     await pressDisabled(page, /^Checkout/);
@@ -133,7 +134,8 @@ for (const size of sizes) {
       await expect(item(page, mode)).toHaveAttribute("aria-disabled", "true");
       await expect(item(page, mode)).not.toContainText(REASON);
       await item(page, mode).focus();
-      await expect(page.getByRole("tooltip")).toHaveText(REASON);
+      // L'infobulle de l'entrée qui a le focus : celle de l'entrée sous le pointeur peut aussi être ouverte.
+      await expect(item(page, mode)).toHaveAccessibleDescription(REASON);
     }
     await pressDisabled(page, /Hard/);
     await pressDisabled(page, /Soft/);

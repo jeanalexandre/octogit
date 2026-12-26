@@ -82,7 +82,8 @@ pub use tag::{
 pub use unpushed::{read_unpushed, read_unpushed_to, UnpushedCommit};
 pub use working_tree::{
     amend_message, amend_message_with_home, commit, commit_with_home, has_uncommitted_changes,
-    read_working_tree, stage_all, unstage_all, WorkingTree, WorkingTreeWatcher,
+    read_working_tree, read_working_tree_shown, stage_all, unstage_all, WorkingTree,
+    WorkingTreeWatcher,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]

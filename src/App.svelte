@@ -276,6 +276,11 @@
       return;
     }
     if (mine !== syncSeq) return;
+    // Un Pop ou un Apply passé en conflit pendant la lecture : elle date d'avant lui et ne le retire pas.
+    if (operation !== null && operation.path === path && isStashOperation(operation.kind)) {
+      resolverWanted = false;
+      return;
+    }
     if (openPath !== path || screen?.screen !== "history") {
       resolverWanted = false;
       return;

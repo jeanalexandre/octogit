@@ -965,6 +965,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn distribuer_et_mettre_a_jour_ca_3_outside_macos_git_is_checked_by_git_version_only() {
+        let _one = one_at_a_time();
         let bin = fake_bin(
             "linux-git",
             &[
@@ -1022,6 +1023,15 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// Sous Linux, un exécutable écrit par un test pendant qu'un autre lance un processus reste ouvert dans
+    /// l'enfant jusqu'à son `exec`, et le lancer échoue alors (`ETXTBSY`). Les tests qui écrivent de faux
+    /// binaires et les lancent passent donc un à un.
+    #[cfg(unix)]
+    fn one_at_a_time() -> std::sync::MutexGuard<'static, ()> {
+        static LOCK: Mutex<()> = Mutex::new(());
+        LOCK.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
     /// Dossier de faux binaires : chaque script écrit son nom et ses arguments dans `calls.log`.
     #[cfg(unix)]
     fn fake_bin(name: &str, scripts: &[(&str, &str)]) -> PathBuf {
@@ -1057,6 +1067,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn demarrer_un_depot_ca_20_a_path_without_git_means_git_is_absent_and_nothing_is_launched() {
+        let _one = one_at_a_time();
         let bin = fake_bin("nogit", &[("xcode-select", "exit 0")]);
         assert!(!git_available_in(
             Os::Macos,
@@ -1070,6 +1081,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn demarrer_un_depot_ca_20_the_apple_shim_without_developer_tools_is_never_launched() {
+        let _one = one_at_a_time();
         let bin = fake_bin(
             "shim",
             &[
@@ -1085,6 +1097,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn demarrer_un_depot_ca_25_git_installed_is_available_whatever_its_version() {
+        let _one = one_at_a_time();
         for version in [
             "git version 1.7.1",
             "git version 2.39.5 (Apple Git-154)",
@@ -1116,6 +1129,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn demarrer_un_depot_ca_23_a_git_that_fails_is_not_available() {
+        let _one = one_at_a_time();
         let bin = fake_bin("broken", &[("git", "exit 1")]);
         assert!(!git_available_in(
             Os::Macos,
@@ -1128,6 +1142,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn demarrer_un_depot_ca_21_the_install_runs_xcode_select_install_each_time() {
+        let _one = one_at_a_time();
         let bin = fake_bin("install", &[("xcode-select", "exit 0")]);
         assert_eq!(open_command_line_tools_install_in(bin.as_os_str()), Ok(()));
         assert_eq!(open_command_line_tools_install_in(bin.as_os_str()), Ok(()));
@@ -1141,6 +1156,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn demarrer_un_depot_ca_21_a_refused_install_reports_the_code_and_the_raw_output() {
+        let _one = one_at_a_time();
         let bin = fake_bin(
             "refused",
             &[("xcode-select", "echo 'already installed' >&2; exit 1")],
@@ -1412,6 +1428,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn demarrer_un_depot_ca_29_a_git_that_appeared_in_the_new_path_is_found_at_each_check() {
+        let _one = one_at_a_time();
         let empty = fake_bin("s110-empty", &[]);
         let installed = fake_bin("s110-installed", &[("git", "exit 0")]);
         let registry_dir = std::cell::RefCell::new(empty.clone());
@@ -1431,6 +1448,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn demarrer_un_depot_ca_31_with_git_installed_only_git_version_runs() {
+        let _one = one_at_a_time();
         let bin = fake_bin(
             "s110-git",
             &[

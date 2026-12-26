@@ -6,8 +6,8 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use octogit_git::{
-    read_working_tree, stage_all, unstage_all, ChangeStatus, FileChange, WorkingTree,
-    WorkingTreeWatcher,
+    read_working_tree, read_working_tree_shown, stage_all, unstage_all, ChangeStatus, FileChange,
+    WorkingTree, WorkingTreeWatcher,
 };
 
 struct Fixture(PathBuf);
@@ -267,6 +267,23 @@ fn a_stage_made_in_a_terminal_is_reported_as_a_change() {
     fx.git(&["add", "notes.txt"]);
     let tree = next(&rx, Duration::from_secs(5)).expect("the index change is reported");
     assert!(names(&tree.staged).contains(&("notes.txt", ChangeStatus::Added)));
+}
+
+#[test]
+fn a_change_made_between_the_shown_read_and_the_watcher_start_is_reported() {
+    let fx = Fixture::new("wip");
+    let shown = read_working_tree_shown(&fx.0).unwrap();
+    std::fs::write(fx.0.join("typed-before-the-watcher.txt"), "x\n").unwrap();
+    let (tx, rx) = mpsc::channel();
+    let _watcher = WorkingTreeWatcher::start(&fx.0, move |tree| {
+        let _ = tx.send(tree);
+    })
+    .unwrap();
+    let tree = next(&rx, Duration::from_secs(5)).expect("the change is reported");
+    assert_ne!(tree, shown);
+    assert!(
+        names(&tree.unstaged).contains(&("typed-before-the-watcher.txt", ChangeStatus::Untracked))
+    );
 }
 
 #[test]

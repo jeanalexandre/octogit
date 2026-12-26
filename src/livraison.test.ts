@@ -233,7 +233,10 @@ const check = (bundle: string) =>
   });
 
 // hdiutil (création + montage d'un vrai .dmg) prend plusieurs secondes par cas.
-describe("livraison : scripts/check-bundle.sh", { timeout: 60_000 }, () => {
+// check-bundle.sh monte le .dmg et lit l'app avec les outils de macOS (hdiutil, codesign, lipo, PlistBuddy) :
+// ces tests ne tournent que sur un Mac, comme `pnpm tauri build`.
+const describeOnMac = describe.runIf(process.platform === "darwin");
+describeOnMac("livraison : scripts/check-bundle.sh", { timeout: 60_000 }, () => {
   it("échoue quand le .dmg et Octogit.app sont absents", () => {
     const empty = mkdtempSync(join(work, "empty-"));
     const run = check(empty);

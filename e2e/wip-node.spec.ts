@@ -178,10 +178,13 @@ for (const size of sizes) {
     writeFileSync(join(repo, "from-an-editor.txt"), "typed in an editor\n");
     await expect(page.locator("[data-node][data-wip]")).toHaveCount(1, { timeout: 2000 });
     await expect(page.locator("[data-wip-link]")).toHaveCount(1);
-    // La courante garde sa lane, le WIP est dans cette lane, `x` passe sur la lane suivante.
-    expect(await nodeX(page, "Work a")).toBeCloseTo(clean[1], 0);
-    expect(await centreX(page.locator("[data-node][data-wip]"))).toBeCloseTo(clean[1], 0);
-    expect(await nodeX(page, "Work x")).toBeCloseTo(clean[1] + LANE, 0);
+    // La courante garde sa lane, le WIP est dans cette lane, `x` passe sur la lane suivante (lues jusqu'à ce
+    // que le graphe soit recalculé : il suit l'apparition du WIP).
+    await expect.poll(() => nodeX(page, "Work a")).toBeCloseTo(clean[1], 0);
+    await expect
+      .poll(() => centreX(page.locator("[data-node][data-wip]")))
+      .toBeCloseTo(clean[1], 0);
+    await expect.poll(() => nodeX(page, "Work x")).toBeCloseTo(clean[1] + LANE, 0);
 
     // Entre la ligne WIP et « Work a », la lane réservée ne contient aucun nœud de branche ni tronçon vertical.
     const graphX = (await page.locator("[data-lanes]").first().boundingBox())!.x;

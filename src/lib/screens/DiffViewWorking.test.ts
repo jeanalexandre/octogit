@@ -228,6 +228,8 @@ describe("DiffView, working modes", () => {
     lines: Array.from({ length: count }, (_, i) => add(i + 1, `row ${i + 1}`)),
   });
 
+  // Rendu de 6 214 lignes dans jsdom : près de 5 s par cas sur une machine chargée (suite complète en
+  // parallèle, VM du mode conteneur).
   for (const mode of ["work", "staged"] as const) {
     it(`preparer-un-commit CA-10: in ${mode} mode a diff of more than 5 000 lines is folded, Show diff reveals it, and Stage file stays available`, async () => {
       const loadDiff = vi.fn(async () => bigDiff(6214));
@@ -252,7 +254,7 @@ describe("DiffView, working modes", () => {
       expect(screen.getByRole("button", { name: verb })).toBeEnabled();
       await fireEvent.click(screen.getByRole("button", { name: verb }));
       expect(apply).toHaveBeenCalledWith({ file: "big.txt", lines: null });
-    });
+    }, 20_000);
   }
 
   it("preparer-un-commit CA-10: exactly 5 000 lines are displayed directly, 5 001 are folded", async () => {
@@ -279,7 +281,7 @@ describe("DiffView, working modes", () => {
       onclose: vi.fn(),
     });
     await screen.findByText("Diff too large to display (5 001 lines).");
-  });
+  }, 20_000);
 
   it("preparer-un-commit CA-7: once the last block is moved the view stays open on an empty state", async () => {
     let remaining = lines;

@@ -285,6 +285,8 @@ test("suivre-les-resultats CA-15 : un Toast s'affiche par-dessus un dialogue ouv
   await page.goto(ws.urlWith({ fake_ssh_mode: "denied", fetch_interval_ms: "3600000" }));
   await fetchAll(page).click();
   await expect(toasts(page)).toHaveCount(1);
+  // Le Toast peut venir du fetch automatique : Push ignore le clic tant que Fetch All n'est pas fini.
+  await expect(fetchAll(page)).toHaveAttribute("aria-busy", "false");
 
   await page.locator("[data-rewrite]").getByRole("button", { name: "Push", exact: true }).click();
   const dialog = page.getByRole("dialog");

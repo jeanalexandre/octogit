@@ -1,5 +1,5 @@
-//! Actions inapplicables refusées par le cœur avant tout sous-processus Git (`specs/revenir-en-arriere.md` CA-6,
-//! CA-9, CA-20 ; `specs/nettoyer-une-branche.md` CA-2, CA-3, S-52) : HEAD détachée, commit de merge, commit racine,
+//! Actions inapplicables refusées par le cœur avant tout sous-processus Git (`docs/specs/revenir-en-arriere.md` CA-6,
+//! CA-9, CA-20 ; `docs/specs/nettoyer-une-branche.md` CA-2, CA-3, S-52) : HEAD détachée, commit de merge, commit racine,
 //! plage avec merge, cherry-pick sans changement. Rien ne change dans le dépôt.
 
 use std::fs;

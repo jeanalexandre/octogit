@@ -1,6 +1,6 @@
 //! Opération en cours (merge, rebase, cherry-pick, revert, y compris lancée par `git` direct) : les gestes qui la
-//! gêneraient sont refusés par le cœur avec « Operation in progress. », rien ne change (`specs/resoudre-les-conflits.md`
-//! CA-16) ; rebase interactif refusé pour identité (`specs/proteger-l-identite.md` CA-16).
+//! gêneraient sont refusés par le cœur avec « Operation in progress. », rien ne change (`docs/specs/resoudre-les-conflits.md`
+//! CA-16) ; rebase interactif refusé pour identité (`docs/specs/proteger-l-identite.md` CA-16).
 
 use std::fs;
 use std::path::{Path, PathBuf};

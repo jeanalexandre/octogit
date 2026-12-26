@@ -37,7 +37,7 @@ const COMBINATIONS: Record<string, { tokens: Record<string, string>; dark: boole
 
 const rgb = (hex: string): Rgb => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as Rgb;
 
-/** `front` à `alpha` sur `back` (teintes dérivées de `ux/tokens.md`). */
+/** `front` à `alpha` sur `back` (teintes dérivées de `docs/ux/tokens.md`). */
 const mix = (front: Rgb, alpha: number, back: Rgb): Rgb =>
   front.map((c, i) => c * alpha + back[i] * (1 - alpha)) as Rgb;
 

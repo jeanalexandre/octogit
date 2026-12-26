@@ -1,4 +1,4 @@
-//! Cherry-pick et Revert (`specs/revenir-en-arriere.md`, CA-2, CA-3, CA-4, CA-17).
+//! Cherry-pick et Revert (`docs/specs/revenir-en-arriere.md`, CA-2, CA-3, CA-4, CA-17).
 
 use std::path::{Path, PathBuf};
 use std::process::Command;

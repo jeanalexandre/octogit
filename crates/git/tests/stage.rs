@@ -1,4 +1,4 @@
-//! Indexation fine et Discard this file (`specs/preparer-un-commit.md`, CA-6 à CA-9, CA-24 à CA-26).
+//! Indexation fine et Discard this file (`docs/specs/preparer-un-commit.md`, CA-6 à CA-9, CA-24 à CA-26).
 
 use std::path::{Path, PathBuf};
 use std::process::Command;

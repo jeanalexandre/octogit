@@ -1,4 +1,4 @@
-//! Lancement d'un rebase interactif composé (`specs/nettoyer-une-branche.md`, CA-9, CA-12 à CA-15, S-43).
+//! Lancement d'un rebase interactif composé (`docs/specs/nettoyer-une-branche.md`, CA-9, CA-12 à CA-15, S-43).
 
 use std::path::{Path, PathBuf};
 use std::process::Command;

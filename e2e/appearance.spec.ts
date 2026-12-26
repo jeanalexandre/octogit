@@ -16,7 +16,7 @@ const sizes = [
   { width: 1920, height: 1080 },
 ];
 
-/** Valeurs Neon de `--surface` (`ux/tokens.md`) : sombre, clair. */
+/** Valeurs Neon de `--surface` (`docs/ux/tokens.md`) : sombre, clair. */
 const SURFACE = { dark: "#141518", light: "#ffffff" };
 
 const themeSwitch = (page: Page) => page.getByRole("radiogroup", { name: "Theme" });
@@ -255,7 +255,7 @@ test("choisir-l-apparence CA-12 : changer de dépôt par RepoPicker ou ouvrir un
 // S-48 : palettes Neon / Kraken, Halo.
 // ---------------------------------------------------------------------------------------------
 
-/** Valeurs de `ux/tokens.md` : `--surface`, `--brand`, `--lane-1` par palette et thème. */
+/** Valeurs de `docs/ux/tokens.md` : `--surface`, `--brand`, `--lane-1` par palette et thème. */
 const PALETTES = {
   neon: {
     dark: { surface: "#141518", brand: "#2563eb", lane1: "#6b9cff" },
@@ -285,7 +285,7 @@ const dataset = (page: Page, key: "palette" | "halo" | "theme") =>
 const token = (page: Page, name: string) =>
   page.evaluate((n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim(), name);
 
-/** Les trois jetons de `ux/tokens.md` suivis par les tests. */
+/** Les trois jetons de `docs/ux/tokens.md` suivis par les tests. */
 const colors = async (page: Page) => ({
   surface: await token(page, "--surface"),
   brand: await token(page, "--brand"),
@@ -354,7 +354,7 @@ for (const size of sizes) {
   });
 }
 
-test("choisir-l-apparence CA-6, CA-16 : Neon puis Kraken, en sombre et en clair, appliquent les valeurs de ux/tokens.md à chaud", async ({
+test("choisir-l-apparence CA-6, CA-16 : Neon puis Kraken, en sombre et en clair, appliquent les valeurs de docs/ux/tokens.md à chaud", async ({
   page,
 }) => {
   await openRefs(page);

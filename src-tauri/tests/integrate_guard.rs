@@ -1,4 +1,4 @@
-//! Merge et Rebase : contrôle d'identité refait au moment du geste (`specs/integrer-une-branche.md`, S-37
+//! Merge et Rebase : contrôle d'identité refait au moment du geste (`docs/specs/integrer-une-branche.md`, S-37
 //! décision 2), commit créé avec l'identité du profil, dépôt relu rendu.
 
 use std::fs;

@@ -1,4 +1,4 @@
-//! Discard this file sur le groupe Staged (`specs/preparer-un-commit.md`, CA-39 et CA-42).
+//! Discard this file sur le groupe Staged (`docs/specs/preparer-un-commit.md`, CA-39 et CA-42).
 
 use std::path::{Path, PathBuf};
 use std::process::Command;

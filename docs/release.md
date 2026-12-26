@@ -82,5 +82,5 @@ Checklist (CA-2 and CA-3 of `distribuer-et-mettre-a-jour`), on macOS (Apple sili
 
 - [ ] the pre-release page, opened while not signed in to GitHub, offers exactly three installers (`.dmg`, `.exe`, `.deb`), the changelog and the first-launch steps for the three operating systems;
 - [ ] on a machine with neither Octogit nor build tools, install the installer taken from the release, following only those steps;
-- [ ] Octogit launches and shows `Welcome` (macOS: CA-1 or CA-20 of `specs/demarrer-un-depot.md`; Windows and Linux: CA-1 and CA-31 if Git is installed, CA-27 otherwise);
+- [ ] Octogit launches and shows `Welcome` (macOS: CA-1 or CA-20 of `docs/specs/demarrer-un-depot.md`; Windows and Linux: CA-1 and CA-31 if Git is installed, CA-27 otherwise);
 - [ ] the end-to-end journeys of the other specs pass, apart from per-system differences.

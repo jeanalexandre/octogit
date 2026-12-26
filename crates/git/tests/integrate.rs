@@ -1,4 +1,4 @@
-//! Merge et Rebase de la branche courante (`specs/integrer-une-branche.md`, CA-4, CA-6 à CA-11, CA-16, S-37).
+//! Merge et Rebase de la branche courante (`docs/specs/integrer-une-branche.md`, CA-4, CA-6 à CA-11, CA-16, S-37).
 
 use std::path::{Path, PathBuf};
 use std::process::Command;

@@ -1,5 +1,5 @@
 //! Fichiers d'un merge en conflit : groupes, versions Ours / Theirs, Mark as resolved
-//! (`specs/resoudre-les-conflits.md`, CA-1, CA-2, CA-5, S-38).
+//! (`docs/specs/resoudre-les-conflits.md`, CA-1, CA-2, CA-5, S-38).
 
 use std::path::{Path, PathBuf};
 use std::process::Command;

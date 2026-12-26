@@ -1,4 +1,4 @@
-//! Discard all (`specs/preparer-un-commit.md`, CA-38).
+//! Discard all (`docs/specs/preparer-un-commit.md`, CA-38).
 
 use std::path::{Path, PathBuf};
 use std::process::Command;

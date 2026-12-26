@@ -1,4 +1,4 @@
-//! Cherry-pick et Revert : contrôle d'identité refait au moment du geste (`specs/revenir-en-arriere.md`, S-35
+//! Cherry-pick et Revert : contrôle d'identité refait au moment du geste (`docs/specs/revenir-en-arriere.md`, S-35
 //! décision 1), commit créé avec l'identité du profil, dépôt relu rendu.
 
 use std::fs;

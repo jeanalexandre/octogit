@@ -1,4 +1,4 @@
-//! « Fix commit identity » (`specs/proteger-l-identite.md` CA-21, CA-24, CA-25) : la commande refait le garde de
+//! « Fix commit identity » (`docs/specs/proteger-l-identite.md` CA-21, CA-24, CA-25) : la commande refait le garde de
 //! l'identité du dépôt, réécrit les commits que `push_check` classe fautifs, puis rend le dépôt relu.
 
 use std::fs;

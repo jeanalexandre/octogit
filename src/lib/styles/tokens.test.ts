@@ -3,11 +3,11 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const root = process.cwd();
-const tokensMd = readFileSync(join(root, "ux/tokens.md"), "utf8");
+const tokensMd = readFileSync(join(root, "docs/ux/tokens.md"), "utf8");
 const css = readFileSync(join(root, "src/lib/styles/tokens.css"), "utf8");
 
 /**
- * Valeurs par nom de token, lues dans le tableau de `ux/tokens.md` : `col` est la colonne de la palette
+ * Valeurs par nom de token, lues dans le tableau de `docs/ux/tokens.md` : `col` est la colonne de la palette
  * (0 Neon sombre, 1 Neon clair, 2 Kraken sombre, 3 Kraken clair).
  */
 function tableTokens(col: number): Map<string, string> {
@@ -49,7 +49,7 @@ function walk(dir: string, out: string[] = []): string[] {
 }
 
 describe("tokens.css", () => {
-  it("reads the whole table of ux/tokens.md, Neon then Kraken", () => {
+  it("reads the whole table of docs/ux/tokens.md, Neon then Kraken", () => {
     expect(tableTokens(0).size).toBe(23);
     expect(tableTokens(0).get("brand")).toBe("#2563eb");
     expect(tableTokens(1).get("lane-6")).toBe("#126b31");

@@ -1,4 +1,4 @@
-//! Arbre de travail : lecture, Stage all / Unstage all, surveillance (`specs/preparer-un-commit.md`).
+//! Arbre de travail : lecture, Stage all / Unstage all, surveillance (`docs/specs/preparer-un-commit.md`).
 
 use std::path::{Path, PathBuf};
 use std::process::Command;

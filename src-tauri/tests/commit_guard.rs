@@ -1,4 +1,4 @@
-//! Blocage du commit sur une identité non conforme (`specs/proteger-l-identite.md` CA-15, CA-17, CA-18).
+//! Blocage du commit sur une identité non conforme (`docs/specs/proteger-l-identite.md` CA-15, CA-17, CA-18).
 
 use std::fs;
 use std::path::{Path, PathBuf};

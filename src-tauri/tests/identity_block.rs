@@ -1,4 +1,4 @@
-//! Commit et Push bloqués sur un dépôt non conforme ou « No profile » (`specs/proteger-l-identite.md`
+//! Commit et Push bloqués sur un dépôt non conforme ou « No profile » (`docs/specs/proteger-l-identite.md`
 //! CA-7, CA-13, CA-19, CA-27) : le garde est refait côté Rust, sans se fier à l'interface.
 
 use std::fs;

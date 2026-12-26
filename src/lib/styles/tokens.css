@@ -1,7 +1,7 @@
 /*
  * Tokens de couleur d'Octogit : palette Neon, sombre ou claire selon l'attribut `data-theme` de la racine
  * (posé par `App` : le thème effectif, jamais « system »). Sans attribut (avant le premier rendu), sombre.
- * Écrit à partir de `ux/tokens.md`, seule source des couleurs. Aucune couleur brute ailleurs.
+ * Écrit à partir de `docs/ux/tokens.md`, seule source des couleurs. Aucune couleur brute ailleurs.
  * La palette Kraken (`data-palette="kraken"`, Neon sans attribut) et le Halo (`data-halo`) s'y ajoutent plus bas.
  */
 :root,

@@ -1,5 +1,5 @@
 //! Opération en cours (merge, rebase, cherry-pick, revert) : lecture de `.git`, Continue et Abort par opération
-//! (`specs/resoudre-les-conflits.md`, CA-1, CA-9, CA-10, CA-11, CA-15, S-40).
+//! (`docs/specs/resoudre-les-conflits.md`, CA-1, CA-9, CA-10, CA-11, CA-15, S-40).
 
 use std::path::{Path, PathBuf};
 use std::process::Command;

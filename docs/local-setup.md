@@ -87,4 +87,4 @@ Each file (`repositories.json`, `preferences.json`, `profiles.json`) carries a `
 - `CHANGELOG.md`: changes per version, `## Unreleased` section at the top; each story adds its own there
 - `assets/icons/`: supplied icons, source of `src-tauri/icons/` (`octogit.icns` copied as is to `icon.icns`, `octogit.ico` copied as is to `icon.ico`). To regenerate the PNGs: `pnpm tauri icon assets/icons/octogit-original-1024.png --output <temporary folder>`, keep only `32x32.png`, `128x128.png`, `128x128@2x.png` and `icon.png` in `src-tauri/icons/`
 - `e2e/`: Playwright tests; `fixtures/`: scripts that build the sample repositories and the fake test `ssh`
-- `brief.md`, `ux.md`, `stack.md`, `specs/`, `ux/`, `plan.md`, `stories/`: method deliverables
+- `docs/brief.md`, `docs/ux.md`, `docs/stack.md`, `docs/specs/`, `docs/ux/`, `docs/maquettes/`, `plan.md`, `stories/`: method deliverables

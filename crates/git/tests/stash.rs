@@ -1,4 +1,4 @@
-//! Stash, Pop, Apply et Drop (`specs/preparer-un-commit.md`, CA-17 à CA-21).
+//! Stash, Pop, Apply et Drop (`docs/specs/preparer-un-commit.md`, CA-17 à CA-21).
 
 use std::path::{Path, PathBuf};
 use std::process::Command;

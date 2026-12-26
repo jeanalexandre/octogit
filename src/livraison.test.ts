@@ -76,7 +76,7 @@ function grid(img: { w: number; h: number; px: Uint8Array }, n: number): number[
 
 const maxDiff = (a: number[], b: number[]) => Math.max(...a.map((v, i) => Math.abs(v - b[i])));
 
-describe("livraison : icône d'application (ux.md Direction visuelle)", () => {
+describe("livraison : icône d'application (docs/ux.md Direction visuelle)", () => {
   it("les PNG de bundle.icon sont des déclinaisons de octogit-original-1024.png", () => {
     const source = grid(
       decodePng(readFileSync(join(root, "assets/icons/octogit-original-1024.png"))),
@@ -127,7 +127,7 @@ describe("livraison : icône d'application (ux.md Direction visuelle)", () => {
   });
 });
 
-describe("livraison : tauri.conf.json (stack.md Livraison)", () => {
+describe("livraison : tauri.conf.json (docs/stack.md Livraison)", () => {
   it("cible le .dmg et l'app, signature ad hoc, macOS 13 minimum", () => {
     expect(conf.productName).toBe("Octogit");
     expect(conf.bundle.targets).toEqual(expect.arrayContaining(["dmg", "app"]));

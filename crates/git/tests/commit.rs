@@ -1,4 +1,4 @@
-//! Commit et amend par le binaire `git` (`specs/preparer-un-commit.md`, CA-12, CA-14, CA-16, CA-22).
+//! Commit et amend par le binaire `git` (`docs/specs/preparer-un-commit.md`, CA-12, CA-14, CA-16, CA-22).
 
 use std::path::{Path, PathBuf};
 use std::process::Command;

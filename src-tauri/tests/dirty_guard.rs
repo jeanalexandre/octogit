@@ -1,6 +1,6 @@
 //! Modifications non commitées (indexées ou non, fichiers suivis seulement) : checkout qui écraserait, merge, rebase,
 //! rebase interactif, cherry-pick, revert et pull sont refusés par le cœur avec le texte exact de la spec, sans rien
-//! changer (`specs/gerer-les-branches.md` CA-6, `integrer-une-branche.md` CA-12, `revenir-en-arriere.md` CA-7,
+//! changer (`docs/specs/gerer-les-branches.md` CA-6, `integrer-une-branche.md` CA-12, `revenir-en-arriere.md` CA-7,
 //! `synchroniser.md` CA-9, `nettoyer-une-branche.md` CA-11).
 
 use std::fs;

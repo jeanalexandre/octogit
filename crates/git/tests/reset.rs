@@ -1,4 +1,4 @@
-//! Reset Soft et Mixed (`specs/revenir-en-arriere.md`, CA-11, CA-12, CA-15, CA-18).
+//! Reset Soft et Mixed (`docs/specs/revenir-en-arriere.md`, CA-11, CA-12, CA-15, CA-18).
 
 use std::path::{Path, PathBuf};
 use std::process::Command;

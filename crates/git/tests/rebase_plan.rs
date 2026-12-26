@@ -1,4 +1,4 @@
-//! Plage d'un rebase interactif (`specs/nettoyer-une-branche.md`, CA-1) : lecture seule.
+//! Plage d'un rebase interactif (`docs/specs/nettoyer-une-branche.md`, CA-1) : lecture seule.
 
 use std::path::PathBuf;
 use std::process::Command;

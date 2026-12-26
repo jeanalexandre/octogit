@@ -1,5 +1,5 @@
 /**
- * Retour du focus à la fermeture d'un dialogue ou d'un menu (accessibilité de `ux/ecrans/dialogues.md` : « focus rendu
+ * Retour du focus à la fermeture d'un dialogue ou d'un menu (accessibilité de `docs/ux/ecrans/dialogues.md` : « focus rendu
  * au déclencheur à la fermeture »). Le déclencheur est le dernier élément qui a eu le focus hors d'un dialogue et hors
  * d'un menu : un menu qui ouvre un dialogue rend donc le focus à la ligne d'où le menu est parti, pas à son entrée.
  */

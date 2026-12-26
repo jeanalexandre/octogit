@@ -1,4 +1,4 @@
-//! Push bloqué par les commits à pousser fautifs (`specs/proteger-l-identite.md` CA-20, CA-22, CA-26) : le garde
+//! Push bloqué par les commits à pousser fautifs (`docs/specs/proteger-l-identite.md` CA-20, CA-22, CA-26) : le garde
 //! est refait côté Rust, avant tout `git push`, et le classement est relu à chaque appel.
 
 use std::fs;

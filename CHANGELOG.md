@@ -4,6 +4,8 @@ Chaque story ajoute ses changements visibles par l'utilisateur sous « Unrelease
 
 ## Unreleased
 
+- La fenêtre « Local Git config differs from profile… » ne se referme plus toute seule après un choix de profil ou « Reset to rules », et le menu du badge de profil rouvert aussitôt reste ouvert.
+
 ## 0.2.0
 
 - Le nœud d'un commit (cercle aux initiales ou point d'un merge) affiche, au survol ou au focus clavier, la même infobulle « Nom <adresse> » que la colonne Auteur, au-dessus du nœud sans recouvrir le message. La ligne WIP et les stashes n'en ont pas.

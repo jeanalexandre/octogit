@@ -754,13 +754,17 @@
     return true;
   }
 
+  let identitySeq = 0;
+
   /**
    * Relit l'écart : le badge et l'état bloqué suivent le `.git/config` tel qu'il est maintenant
-   * (changement fait au terminal, ou « Fix repository identity »).
+   * (changement fait au terminal, ou « Fix repository identity »). Seule la dernière lecture lancée compte : une
+   * lecture partie avant un changement de profil et arrivée après fermerait `IdentityMismatch`.
    */
   async function refreshIdentity(path: string) {
+    const seq = ++identitySeq;
     const found = await commands.getIdentityMismatch(path);
-    if (openPath !== path || screen?.screen !== "history") return;
+    if (seq !== identitySeq || openPath !== path || screen?.screen !== "history") return;
     blocked = found;
     const profile = screen.repository.profile;
     if (profile && profile.conform !== (found === null)) {

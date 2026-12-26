@@ -283,3 +283,48 @@ describe("App, blocage d'identité au geste (S-91)", () => {
     expect(toastState.items.filter((t) => /Identity|No profile/.test(t.text))).toHaveLength(0);
   });
 });
+
+describe("proteger-l-identite CA-11 : choix d'un profil pendant une relecture de l'identité", () => {
+  it("une lecture partie avant le choix et arrivée après ne ferme pas IdentityMismatch", async () => {
+    setup("none");
+    const conform = repository("none");
+    commandMock.defaults.getLaunchState = {
+      screen: "history",
+      repository: { ...conform, profile: work },
+    };
+    commandMock.defaults.openRepository = { status: "ok", data: conform };
+    commandMock.defaults.listProfiles = [
+      { id: "p1", name: "Work", color: 0 },
+      { id: "p2", name: "Perso", color: 1 },
+    ];
+    const chosen = { ...mismatch, profileName: "Perso" };
+    commandMock.defaults.chooseProfile = {
+      status: "ok",
+      data: {
+        manual: true,
+        profile: { id: "p2", name: "Perso", color: 1, conform: false },
+        mismatch: chosen,
+      },
+    };
+    render(App);
+    const badge = await screen.findByRole("button", { name: /Work/ });
+    await waitFor(() => expect(commandMock.fns.getIdentityMismatch).toHaveBeenCalled());
+
+    // Relecture lancée par le retour dans la fenêtre, encore en vol quand le profil est choisi.
+    let answerOld: (found: null) => void = () => undefined;
+    commandMock.fns.getIdentityMismatch.mockImplementationOnce(
+      () => new Promise((resolve) => (answerOld = resolve)),
+    );
+    await fireEvent(window, new Event("focus"));
+    commandMock.fns.getIdentityMismatch.mockResolvedValue(chosen);
+
+    await fireEvent.click(badge);
+    await fireEvent.click(await screen.findByRole("menuitemradio", { name: /Perso/ }));
+    const heading = "Local Git config differs from profile Perso";
+    await screen.findByRole("heading", { name: heading });
+
+    answerOld(null);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.getByRole("heading", { name: heading })).toBeInTheDocument();
+  });
+});

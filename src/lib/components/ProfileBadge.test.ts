@@ -354,4 +354,21 @@ describe("ProfileBadge", () => {
     expect(recentBadge).toHaveTextContent("Pro");
     expect(dotColor(recentBadge)).toBe(listColor);
   });
+
+  it("proteger-l-identite CA-11 : un choix qui finit après la réouverture du menu ne ferme pas le nouveau menu", async () => {
+    let finish: () => void = () => undefined;
+    const onchoose = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
+    render(ProfileBadge, { profile: work, profiles: [profile("p2", "Perso", 1)], onchoose });
+    const button = screen.getByRole("button", { name: /Work/ });
+    await fireEvent.click(button);
+    await fireEvent.click(screen.getByRole("menuitemradio", { name: /Perso/ }));
+
+    // Clic hors du menu (dialogue), puis réouverture, avant la fin du premier choix.
+    await fireEvent.click(document.body);
+    expect(screen.queryByRole("menu")).toBeNull();
+    await fireEvent.click(button);
+    finish();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+  });
 });

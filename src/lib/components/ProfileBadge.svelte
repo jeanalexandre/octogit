@@ -43,6 +43,8 @@
   } = $props();
 
   let open = $state(false);
+  /** Compte les ouvertures : une action finie après une réouverture ne ferme pas le nouveau menu. */
+  let opening = 0;
   let root: HTMLElement | undefined = $state();
 
   const label = $derived(
@@ -55,6 +57,7 @@
 
   function toggle() {
     open = !open;
+    if (open) opening += 1;
   }
 
   /**
@@ -62,9 +65,10 @@
    * (une ligne, « Details » seulement si Git a produit une sortie) et le menu reste ouvert.
    */
   async function run(action: () => Promise<void> | void) {
+    const launchedFrom = opening;
     try {
       await action();
-      open = false;
+      if (opening === launchedFrom) open = false;
     } catch (failure) {
       const { message, details } = splitGitError(
         typeof failure === "string" ? failure : "The action failed.",

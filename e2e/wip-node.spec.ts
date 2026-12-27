@@ -38,7 +38,11 @@ async function openClean(page: Page, script: "wip-lanes" | "wip-lane-taken" | "w
   const repo = ws.repo(script);
   execFileSync("git", ["-C", repo, "checkout", "-q", "--", "file.txt"]);
   ws.rememberRecent([repo]);
+  // L'interface lit l'arbre une fois la surveillance active. Dans le pont, ce sont deux processus sans mémoire
+  // commune : un fichier écrit avant cette lecture puis effacé aussitôt ne serait jamais signalé.
+  const treeRead = page.waitForResponse((r) => r.url().endsWith("/__bridge/get_working_tree"));
   await page.goto(ws.url);
+  await treeRead;
   await expect(page.locator("[data-band]").first()).toBeVisible();
   await expect(page.locator("[data-node][data-wip]")).toHaveCount(0);
   return repo;

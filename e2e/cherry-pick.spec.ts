@@ -213,11 +213,12 @@ test("revenir-en-arriere CA-18, proteger-l-identite CA-16 : identité non confor
 }) => {
   const repo = await openBehind(page);
   ws.setLocalConfig(repo, "user.email", "perso@example.org");
+  // Des modifications non commitées : le refus d'identité passe avant « Commit or stash your changes… ».
+  // Écrites avant l'ouverture : la ligne WIP est alors sélectionnée d'emblée et son panneau affiché.
+  appendFileSync(join(repo, ws.git(repo, "ls-files").split("\n")[0]), "dirty\n");
   await page.goto(ws.urlWithFetchInterval(3_600_000));
   await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
   const tip = ws.git(repo, "rev-parse", "HEAD");
-  // Des modifications non commitées : le refus d'identité passe avant « Commit or stash your changes… ».
-  appendFileSync(join(repo, ws.git(repo, "ls-files").split("\n")[0]), "dirty\n");
   const status = ws.git(repo, "status", "--porcelain");
 
   for (const name of ["Cherry-pick", "Revert"]) {

@@ -236,6 +236,7 @@ fn demarrer_un_depot_ca_14_a_non_empty_destination_is_refused_naming_it_and_noth
     assert!(!sb.root.join("data/repositories.json").exists());
 }
 
+#[cfg(unix)]
 #[test]
 fn demarrer_un_depot_ca_13_a_failed_clone_removes_the_parent_folders_it_created() {
     let sb = Sandbox::new("failed-parents");

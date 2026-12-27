@@ -361,6 +361,7 @@ mod tests {
         assert_eq!(config(&repos[0], "user.email"), "new@example.org");
     }
 
+    #[cfg(unix)]
     #[test]
     fn configurer_les_profils_ca_21_a_write_failure_gives_path_and_raw_message_while_the_others_are_rewritten(
     ) {

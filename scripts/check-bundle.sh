@@ -24,9 +24,15 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT TERM
 
-hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$mnt" "$dmg" >/dev/null 2>&1 \
-  || fail "montage impossible : $dmg"
-attached=1
+# hdiutil échoue parfois sous charge : trois essais, et son message est rendu si le dernier échoue.
+for try in 1 2 3; do
+  if err="$(hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$mnt" "$dmg" 2>&1 >/dev/null)"; then
+    attached=1
+    break
+  fi
+  [ "$try" -eq 3 ] || sleep 2
+done
+[ "$attached" -eq 1 ] || fail "montage impossible : $dmg ($err)"
 
 app="$mnt/Octogit.app"
 [ -d "$app" ] || fail "Octogit.app absent du .dmg ($dmg)"

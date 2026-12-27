@@ -110,8 +110,8 @@ impl Sandbox {
         )
         .unwrap();
         // Git ne lance un hook que s'il est exécutable.
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).unwrap();
+        #[cfg(unix)]
+        fs::set_permissions(&hook, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
         marker
     }
 

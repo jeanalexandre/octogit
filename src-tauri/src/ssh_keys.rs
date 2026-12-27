@@ -173,6 +173,7 @@ mod tests {
     use super::*;
     use octogit_platform::MemoryPassphraseStore;
     use octogit_store::Store;
+    #[cfg(unix)]
     use std::os::unix::fs::PermissionsExt;
     use std::path::PathBuf;
     use std::process::Command;
@@ -212,8 +213,10 @@ mod tests {
     }
 
     /// Trousseau dont la lecture est lente.
+    #[cfg(unix)]
     struct SlowStore(std::time::Duration);
 
+    #[cfg(unix)]
     impl PassphraseStore for SlowStore {
         fn get(&self, _key_path: &str) -> Result<Option<String>, String> {
             std::thread::sleep(self.0);
@@ -226,6 +229,7 @@ mod tests {
 
     /// Le délai se compte depuis le clic : une lecture lente du trousseau en consomme une part, et
     /// `ssh` silencieux est coupé à l'échéance, pas un délai plein après son lancement.
+    #[cfg(unix)]
     #[test]
     fn the_delay_includes_a_slow_keychain_read() {
         let dir = temp_dir("slow-keychain");
@@ -277,8 +281,11 @@ mod tests {
             key.public_path,
             dir.join("id_ed25519_work.pub").to_string_lossy()
         );
-        let mode = std::fs::metadata(&key.path).unwrap().permissions().mode() & 0o777;
-        assert_eq!(mode, 0o600);
+        #[cfg(unix)]
+        {
+            let mode = std::fs::metadata(&key.path).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o600);
+        }
         assert!(Path::new(&key.public_path).is_file());
 
         let data = Store::new(dir.join("data"));

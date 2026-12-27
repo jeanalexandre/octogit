@@ -226,9 +226,9 @@ function fakeBundle(opts: {
   return dir;
 }
 
-const check = (bundle: string) =>
+const check = (bundle: string, path = process.env.PATH) =>
   spawnSync("bash", [join(root, "scripts/check-bundle.sh")], {
-    env: { PATH: process.env.PATH, OCTOGIT_BUNDLE_DIR: bundle },
+    env: { PATH: path, OCTOGIT_BUNDLE_DIR: bundle },
     encoding: "utf8",
   });
 
@@ -255,6 +255,35 @@ describeOnMac("livraison : scripts/check-bundle.sh", { timeout: 60_000 }, () => 
     const run = check(fakeBundle({ app: false }));
     expect(run.status).not.toBe(0);
     expect(run.stderr).toMatch(/Octogit\.app absent du \.dmg/);
+  });
+
+  /** `PATH` avec un faux `hdiutil` dont les `failures` premiers montages échouent. */
+  function flakyHdiutil(failures: number) {
+    const bin = mkdtempSync(join(work, "hdiutil-"));
+    writeFileSync(
+      join(bin, "hdiutil"),
+      `#!/bin/bash
+if [ "$1" = attach ]; then
+  echo x >> "${bin}/calls"
+  [ "$(wc -l < "${bin}/calls")" -gt ${failures} ] || { echo "Resource busy" >&2; exit 1; }
+fi
+exec /usr/bin/hdiutil "$@"
+`,
+      { mode: 0o755 },
+    );
+    return `${bin}:${process.env.PATH}`;
+  }
+
+  it("réessaie quand hdiutil échoue au premier montage", () => {
+    const run = check(fakeBundle({}), flakyHdiutil(1));
+    expect(run.stderr).toBe("");
+    expect(run.status).toBe(0);
+  });
+
+  it("rend le message de hdiutil quand tous les montages échouent", () => {
+    const run = check(fakeBundle({}), flakyHdiutil(99));
+    expect(run.status).not.toBe(0);
+    expect(run.stderr).toMatch(/montage impossible.*Resource busy/);
   });
 
   it("échoue quand LSMinimumSystemVersion manque dans l'Info.plist", () => {

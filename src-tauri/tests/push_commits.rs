@@ -90,8 +90,8 @@ impl Sandbox {
             format!("#!/bin/sh\ntouch '{}'\nexit 0\n", marker.display()),
         )
         .unwrap();
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).unwrap();
+        #[cfg(unix)]
+        fs::set_permissions(&hook, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
         marker
     }
 

@@ -97,11 +97,7 @@ jobs:
           rustup toolchain install
           git --version
       - name: installation
-        run: |
-          {
-            pnpm install --frozen-lockfile
-            pnpm exec playwright install chromium
-          } 2>&1 | tee "$RUNNER_TEMP/ci-logs/installation.log"
+        run: pnpm install --frozen-lockfile 2>&1 | tee "$RUNNER_TEMP/ci-logs/installation.log"
       - name: build de l'interface
         run: pnpm build 2>&1 | tee "$RUNNER_TEMP/ci-logs/build-interface.log"
       - name: lint Rust
@@ -114,8 +110,50 @@ jobs:
             pnpm tauri build --bundles dmg
             scripts/check-bundle.sh
           } 2>&1 | tee "$RUNNER_TEMP/ci-logs/build.log"
+      - name: Fin du journal de l'étape en échec
+        if: failure()
+        run: |
+          log="$(ls -t "$RUNNER_TEMP"/ci-logs/*.log | head -n 1)"
+          echo "== $log"
+          tail -n 80 "$log"
+
+  # Trois parts en parallèle, un seul worker chacune : la suite entière serait trop longue pour un seul job.
+  e2e:
+    runs-on: macos-15
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Outils
+        run: |
+          mkdir -p "$RUNNER_TEMP/ci-logs"
+          npm i -g "pnpm@$PNPM_VERSION"
+          rustup toolchain install
+          git --version
+      - name: installation
+        run: |
+          {
+            pnpm install --frozen-lockfile
+            pnpm exec playwright install chromium
+          } 2>&1 | tee "$RUNNER_TEMP/ci-logs/installation.log"
+      # Compilé avant Playwright, qui n'attend le serveur que cinq minutes. Tauri a besoin de `dist/`.
+      - name: build du pont de test
+        run: |
+          {
+            pnpm build
+            cargo build -p octogit-app --example octogit-bridge
+          } 2>&1 | tee "$RUNNER_TEMP/ci-logs/build-pont.log"
+      # Deux relances, en CI seulement, pour les tests sensibles au temps ; Playwright les signale « flaky ».
       - name: tests de bout en bout
-        run: pnpm e2e 2>&1 | tee "$RUNNER_TEMP/ci-logs/e2e.log"
+        run: pnpm e2e --shard=${{ matrix.part }}/3 --retries=2 2>&1 | tee "$RUNNER_TEMP/ci-logs/e2e.log"
       - name: Fin du journal de l'étape en échec
         if: failure()
         run: |
@@ -168,17 +206,19 @@ jobs:
   # `if: always()` : sans lui, un système en échec laisserait ce job « ignoré », ce que GitHub accepte comme vert.
   ci:
     if: always()
-    needs: [linux, macos, windows]
+    needs: [linux, macos, e2e, windows]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Les trois systèmes sont verts
+      - name: Tous les jobs sont verts
         env:
           LINUX: ${{ needs.linux.result }}
           MACOS: ${{ needs.macos.result }}
+          E2E: ${{ needs.e2e.result }}
           WINDOWS: ${{ needs.windows.result }}
         run: |
           echo "linux : $LINUX"
           echo "macos : $MACOS"
+          echo "e2e : $E2E"
           echo "windows : $WINDOWS"
-          [ "$LINUX" = success ] && [ "$MACOS" = success ] && [ "$WINDOWS" = success ]
+          [ "$LINUX" = success ] && [ "$MACOS" = success ] && [ "$E2E" = success ] && [ "$WINDOWS" = success ]

@@ -1,5 +1,7 @@
 //! `core.sshCommand` du `.git/config` local : le fetch (automatique ou Fetch All) le suit, `~/.gitconfig` n'est ni lu ni écrit.
 //! Un seul test dans ce fichier : il fixe `GIT_CONFIG_GLOBAL` pour tout le processus.
+//! Unix seulement : le faux `ssh` est un script rendu exécutable par ses droits.
+#![cfg(unix)]
 
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};

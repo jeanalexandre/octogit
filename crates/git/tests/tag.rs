@@ -251,6 +251,7 @@ fn synchroniser_ca_25_a_failed_remote_deletion_keeps_the_local_tag() {
     // L'origin refuse toute mise à jour de ref par un hook `pre-receive`.
     let hook = fx.bare().join("hooks/pre-receive");
     std::fs::write(&hook, "#!/bin/sh\necho refused >&2\nexit 1\n").unwrap();
+    #[cfg(unix)]
     std::fs::set_permissions(&hook, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
     let result = delete_tag(&fx.repo(), "v1.2.0", FETCH_TIMEOUT);
     assert!(matches!(result, Err(TagError::Failed { .. })), "{result:?}");

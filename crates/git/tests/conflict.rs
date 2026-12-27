@@ -310,6 +310,7 @@ fn a_file_that_is_not_in_conflict_is_refused() {
 
 /// Les deux côtés changent la cible du lien `cfg` : conflit de liens symboliques (mode 120000 aux étages 2 et 3).
 /// Dans l'arbre de travail, `cfg` pointe ensuite hors du dépôt, sur `secret.txt`.
+#[cfg(unix)]
 fn symlink_conflict() -> (Fixture, PathBuf) {
     use std::os::unix::fs::symlink;
     let fx = Fixture::empty();
@@ -334,6 +335,7 @@ fn symlink_conflict() -> (Fixture, PathBuf) {
     (fx, outside)
 }
 
+#[cfg(unix)]
 #[test]
 fn a_conflicted_symlink_is_never_read_or_written_through() {
     let (fx, outside) = symlink_conflict();
@@ -359,6 +361,7 @@ fn a_conflicted_symlink_is_never_read_or_written_through() {
     );
 }
 
+#[cfg(unix)]
 #[test]
 fn a_file_under_a_symlinked_folder_is_never_read_or_written_through() {
     use std::os::unix::fs::symlink;

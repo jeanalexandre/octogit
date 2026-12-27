@@ -394,6 +394,7 @@ mod tests {
         assert!(!FetchError::Spawn("no git".to_string()).is_offline());
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_fetch_that_hangs_is_killed_after_the_timeout() {
         let fx = Fixture::new();

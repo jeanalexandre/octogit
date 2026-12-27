@@ -1,7 +1,6 @@
 //! Réseau coupé et publication vers un remote choisi (S-55 : `explorer-l-historique` CA-5, `synchroniser` CA-14).
 
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -160,7 +159,8 @@ fn fake_ssh(sb: &Sandbox, mode: &str) -> FakeSsh {
 fn point_origin_at_ssh(sb: &Sandbox, repo: &Path, message: &str) {
     let ssh = sb.root.join("offline-ssh.sh");
     fs::write(&ssh, format!("#!/bin/sh\necho '{message}' >&2\nexit 255\n")).unwrap();
-    fs::set_permissions(&ssh, fs::Permissions::from_mode(0o755)).unwrap();
+    #[cfg(unix)]
+    fs::set_permissions(&ssh, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
     git(
         repo,
         &[

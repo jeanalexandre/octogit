@@ -4,6 +4,7 @@ Chaque story ajoute ses changements visibles par l'utilisateur sous « Unrelease
 
 ## Unreleased
 
+- Avec le Halo en thème sombre, les branches du graphe restent nettes : les lanes et le trait pointillé du WIP ne portent plus de lueur, comme sous macOS (sous Windows, elles paraissaient floues). Les nœuds, le fil des refs, les étiquettes, les boutons, le focus et le cadre de la ligne sélectionnée gardent leur lueur.
 - Sous Windows, plus aucune console ne clignote quand Octogit lance `git` ou `ssh`, et la fenêtre reste utilisable pendant les lectures du dépôt : retour dans la fenêtre et clic sur un commit ne la figent plus. Un retour dans la fenêtre lance beaucoup moins de processus `git` (8 au plus au lieu d’une trentaine).
 - Sous Windows, une règle Path rattache bien le dépôt à son profil, comme sous macOS et Linux : `~/Dev/Pro/**` correspond à `C:\Users\<nom>\Dev\Pro\app`, et un motif s’écrit avec `/` ou `\` (`C:\Work\**`, `~\Dev\**`) ; le chemin de la clé SSH accepte aussi `~\`.
 - La fenêtre « Local Git config differs from profile… » ne se referme plus toute seule après un choix de profil ou « Reset to rules », et le menu du badge de profil rouvert aussitôt reste ouvert.

@@ -433,14 +433,14 @@ test("choisir-l-apparence CA-7 : thème, palette et halo changent sans bouger la
   expect(opens()).toBe(loaded);
 });
 
-test("choisir-l-apparence CA-8 : en sombre Halo coché, une lane, une étiquette pleine, le segment brand et le focus portent une lueur ; Halo décoché, aucune", async ({
+test("choisir-l-apparence CA-8 : en sombre Halo coché, une étiquette pleine, le segment brand et le focus portent une lueur, une lane jamais ; Halo décoché, aucune", async ({
   page,
 }) => {
   await openRefs(page);
   await choice(page, "Dark").click();
   await expect.poll(() => dataset(page, "halo")).toBe("on");
   const on = await glows(page);
-  expect(on.lane).not.toBe("none");
+  expect(on.lane).toBe("none");
   expect(on.label).not.toBe("none");
   expect(on.brand).not.toBe("none");
 
@@ -485,14 +485,16 @@ test("choisir-l-apparence CA-9 : en thème effectif clair la case Halo reste mod
   await expect(haloBox(page)).toHaveAttribute("aria-checked", "true");
   expect(await glows(page)).toEqual(none);
 
-  // Retour en sombre, case cochée : la lueur apparaît (Dark, puis System avec macOS en sombre).
+  // Retour en sombre, case cochée : la lueur apparaît (Dark, puis System avec macOS en sombre) ; jamais sur une lane.
   await choice(page, "Dark").click();
-  await expect.poll(async () => (await glows(page)).lane).not.toBe("none");
+  await expect.poll(async () => (await glows(page)).label).not.toBe("none");
+  expect((await glows(page)).lane).toBe("none");
   await choice(page, "Light").click();
-  await expect.poll(async () => (await glows(page)).lane).toBe("none");
+  await expect.poll(async () => (await glows(page)).label).toBe("none");
   await choice(page, "System").click();
   await page.emulateMedia({ colorScheme: "dark" });
-  await expect.poll(async () => (await glows(page)).lane).not.toBe("none");
+  await expect.poll(async () => (await glows(page)).label).not.toBe("none");
+  expect((await glows(page)).lane).toBe("none");
 
   // Case décochée : clair puis retour en sombre, toujours aucune lueur.
   await haloBox(page).click();
@@ -588,7 +590,7 @@ test("choisir-l-apparence CA-11 : Kraken et Halo décoché choisis dans History 
   await kraken();
 });
 
-test("explorer-l-historique CA-41 / CA-50 / choisir-l-apparence CA-8 : lanes, nœuds (commit, WIP, stash), fil de la colonne des refs, cadre et trait WIP ont une lueur en sombre avec Halo, aucune Halo décoché ni en clair ; la bande et la ligne survolée n'en ont jamais", async ({
+test("explorer-l-historique CA-41 / CA-50 / choisir-l-apparence CA-8 : nœuds (commit, WIP, stash), fil de la colonne des refs et cadre ont une lueur en sombre avec Halo, aucune Halo décoché ni en clair ; les lanes, le trait du WIP, la bande et la ligne survolée n'en ont jamais", async ({
   page,
 }) => {
   const repo = ws.repo("refs");
@@ -600,47 +602,123 @@ test("explorer-l-historique CA-41 / CA-50 / choisir-l-apparence CA-8 : lanes, n�
       const one = (selector: string, pseudo?: string) => {
         const el = document.querySelector(selector);
         if (!el) return `missing ${selector}`;
-        const style = getComputedStyle(el, pseudo);
-        return pseudo || selector.includes("[data-wire]") || selector.includes("[data-frame]")
-          ? style.boxShadow
-          : style.filter;
+        return getComputedStyle(el, pseudo).boxShadow;
       };
+      // Toutes les arêtes des lignes (droites, arrondies, obliques), puis le trait du WIP sur sa ligne et dans la liste.
+      const strokes = [
+        ...document.querySelectorAll("[role=list] [data-lanes] > svg > path"),
+        ...document.querySelectorAll(".link, .wip-link-line"),
+      ].map((el) => ({
+        d: el.getAttribute("d") ?? "",
+        cls: ["link", "wip-link-line"].find((c) => el.classList.contains(c)) ?? "",
+        filter: getComputedStyle(el).filter,
+        stroke: getComputedStyle(el).stroke,
+        width: getComputedStyle(el).strokeWidth,
+        dashes: getComputedStyle(el).strokeDasharray,
+      }));
       const bandShadows = [
         ...document.querySelectorAll("[data-band], [data-band-graph]"),
         ...document.querySelectorAll(".row"),
       ].map((el) => getComputedStyle(el).boxShadow);
+      // La lueur d'un nœud déborde de la ligne : la colonne du graphe ne la coupe qu'au-delà de 8 px.
+      const lanes = document.querySelector("[role=list] [data-lanes]");
+      const clip = lanes
+        ? {
+            overflow: getComputedStyle(lanes).overflowY,
+            margin: getComputedStyle(lanes).overflowClipMargin,
+          }
+        : null;
       return {
         bandShadows,
-        lane: one("[data-lanes] path"),
+        strokes,
+        clip,
         commitNode: one('[data-node]:not([data-wip]):not([data-shape="square"])', "::after"),
         wipNode: one("[data-node][data-wip]", "::after"),
         stashNode: one('[data-node][data-shape="square"]', "::after"),
         refsColumn: one("[data-wire]"),
         frame: one("[data-frame]"),
-        wipLink: one(".wip-link-line"),
       };
     });
 
-  for (const [theme, halo, glowing] of [
-    ["dark", true, true],
-    ["dark", false, false],
-    ["light", true, false],
+  /** Tracé, couleur, épaisseur et pointillés des traits, sans la lueur. */
+  const drawn = async () =>
+    JSON.stringify(
+      (await glows()).strokes.map(({ d, cls, stroke, width, dashes }) => ({
+        d,
+        cls,
+        stroke,
+        width,
+        dashes,
+      })),
+    );
+  /** Les traits une fois la mise en page du WIP posée : deux lectures de suite identiques. */
+  async function settledDrawn() {
+    let previous = "";
+    await expect
+      .poll(async () => {
+        const current = await drawn();
+        const same = current === previous;
+        previous = current;
+        return same;
+      })
+      .toBe(true);
+    return previous;
+  }
+
+  for (const [theme, palette, halo, glowing] of [
+    ["dark", "neon", true, true],
+    ["dark", "neon", false, false],
+    ["dark", "kraken", true, true],
+    ["dark", "kraken", false, false],
+    ["light", "neon", true, false],
   ] as const) {
-    ws.rememberAppearance({ theme, palette: "neon", halo });
+    ws.rememberAppearance({ theme, palette, halo });
     await page.goto(ws.url);
     await expect.poll(() => dataset(page, "theme")).toBe(theme);
     await expect.poll(() => dataset(page, "halo")).toBe(halo ? "on" : "off");
     await expect(page.locator("[data-node][data-wip]")).toBeVisible();
     await expect(page.locator("[data-frame]")).toHaveCount(1);
     await expect(page.locator(".wip-link-line")).toHaveCount(1);
-    const { bandShadows, ...seen } = await glows();
+    const { bandShadows, strokes, clip, ...seen } = await glows();
+    expect(clip?.overflow).toBe("clip");
+    expect(clip?.margin).toMatch(/(^|\s)8px$/);
+    // Lanes et trait du WIP : jamais de lueur, et le même trait Halo coché ou décoché.
+    const label = `(${theme} ${palette}, Halo ${halo})`;
+    expect(
+      strokes.some((s) => s.cls === "link"),
+      `trait WIP sur sa ligne ${label}`,
+    ).toBe(true);
+    expect(
+      strokes.some((s) => s.cls === "wip-link-line"),
+      `trait WIP dans la liste ${label}`,
+    ).toBe(true);
+    expect(
+      strokes.some((s) => /^M[\d.]+ 0V34$/.test(s.d)),
+      `arête droite ${label}`,
+    ).toBe(true);
+    expect(
+      strokes.some((s) => s.d.includes("Q")),
+      `arête arrondie ou oblique ${label}`,
+    ).toBe(true);
+    for (const s of strokes) expect(s.filter, `${s.cls || s.d} ${label}`).toBe("none");
+
     // La bande et les lignes (survolées ou non) ne portent jamais de lueur, Halo coché compris.
     expect(bandShadows.length).toBeGreaterThan(0);
     for (const shadow of bandShadows) expect(shadow, `bande (${theme}, Halo ${halo})`).toBe("none");
     for (const [name, value] of Object.entries(seen)) {
-      expect(value, `${name} (${theme}, Halo ${halo})`).not.toMatch(/^missing/);
-      if (glowing) expect(value, `${name} (${theme}, Halo ${halo})`).not.toBe("none");
-      else expect(value, `${name} (${theme}, Halo ${halo})`).toBe("none");
+      expect(value, `${name} ${label}`).not.toMatch(/^missing/);
+      if (glowing) expect(value, `${name} ${label}`).not.toBe("none");
+      else expect(value, `${name} ${label}`).toBe("none");
+    }
+
+    // Même page, Halo décoché : couleur, épaisseur, tracé et pointillés des traits inchangés.
+    if (theme === "dark" && halo) {
+      const withHalo = await settledDrawn();
+      await openMenu(page);
+      await haloBox(page).click();
+      await expect.poll(() => dataset(page, "halo")).toBe("off");
+      await page.keyboard.press("Escape");
+      expect(await drawn(), `traits ${label} puis Halo décoché`).toBe(withHalo);
     }
   }
 });

@@ -3,7 +3,7 @@
 
 use std::io::Write;
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 use crate::diff::{
     check_file, head_content, index_entry, raw_lines, text_diff, working_sides, DiffLineKind,
@@ -14,7 +14,7 @@ use crate::{GitError, WorkingTree};
 
 /// Lance `git` dans `path` avec des chemins littéraux ; `stdin` est l'entrée éventuelle. Rend sa sortie.
 fn git(path: &Path, args: &[&str], stdin: Option<&[u8]>) -> Result<String, GitError> {
-    let mut child = Command::new("git")
+    let mut child = crate::process::command("git")
         .arg("-C")
         .arg(path)
         .arg("--literal-pathspecs")

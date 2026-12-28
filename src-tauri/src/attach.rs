@@ -6,10 +6,10 @@ use std::path::Path;
 
 use octogit_identity::local::{
     compare_for_attach, expected_values, imported_config, overwrite_profile, read_local,
-    setting_rows,
+    setting_rows, LocalValues,
 };
 use octogit_identity::{
-    read_origin_url, unique_matching_rule, ApplyOutcome, MatchingRule, Profile,
+    read_origin_url, unique_matching_rule, ApplyOutcome, LocalConfig, MatchingRule, Profile,
 };
 use octogit_store::Store;
 use serde::Serialize;
@@ -83,13 +83,24 @@ pub(crate) fn resolve(
     repo: &Path,
     home: &Path,
 ) -> Option<(Profile, OriginView)> {
+    resolve_with(store, profiles, repo, home, || read_origin_url(repo, home))
+}
+
+/// Comme `resolve`, avec `origin` qui rend l'URL d'`origin` (appelée seulement sans choix manuel).
+fn resolve_with(
+    store: &Store,
+    profiles: &[Profile],
+    repo: &Path,
+    home: &Path,
+    origin: impl FnOnce() -> Option<String>,
+) -> Option<(Profile, OriginView)> {
     if let Some(id) = store.manual_profile(repo) {
         return profiles
             .iter()
             .find(|p| p.id == id)
             .map(|profile| (profile.clone(), OriginView::Manual));
     }
-    let origin = read_origin_url(repo, home);
+    let origin = origin();
     let (profile, rule): (&Profile, &MatchingRule) =
         unique_matching_rule(profiles, repo, origin.as_deref(), home)?;
     Some((
@@ -109,15 +120,16 @@ fn mismatch_of(
     origin: OriginView,
     repo: &Path,
     home: &Path,
+    local: &Result<LocalValues, String>,
 ) -> Option<MismatchView> {
-    let (Ok(expected), Ok(local)) = (expected_values(profile, home), read_local(repo, home)) else {
+    let (Ok(expected), Ok(local)) = (expected_values(profile, home), local) else {
         return None;
     };
-    (compare_for_attach(&expected, &local) == ApplyOutcome::Differs).then(|| MismatchView {
+    (compare_for_attach(&expected, local) == ApplyOutcome::Differs).then(|| MismatchView {
         profile_name: profile.name.clone(),
         path: repo.to_string_lossy().into_owned(),
         origin,
-        rows: setting_rows(&expected, &local)
+        rows: setting_rows(&expected, local)
             .into_iter()
             .map(|row| SettingRowView {
                 setting: row.setting.to_string(),
@@ -136,8 +148,9 @@ fn blocking_mismatch(
     origin: OriginView,
     repo: &Path,
     home: &Path,
+    local: &Result<LocalValues, String>,
 ) -> Option<MismatchView> {
-    if expected_values(profile, home).is_err() || read_local(repo, home).is_err() {
+    if expected_values(profile, home).is_err() || local.is_err() {
         return Some(MismatchView {
             profile_name: profile.name.clone(),
             path: repo.to_string_lossy().into_owned(),
@@ -145,7 +158,21 @@ fn blocking_mismatch(
             rows: Vec::new(),
         });
     }
-    mismatch_of(profile, origin, repo, home)
+    mismatch_of(profile, origin, repo, home, local)
+}
+
+/// Profil rattaché et valeurs locales de `repo`, d'une seule lecture du `.git/config` local : l'URL
+/// d'`origin` des règles et les six clés de l'identité en viennent.
+fn resolve_and_read(
+    store: &Store,
+    profiles: &[Profile],
+    repo: &Path,
+    home: &Path,
+) -> Option<(Profile, OriginView, Result<LocalValues, String>)> {
+    let config = LocalConfig::read(repo, home);
+    let origin = config.as_ref().ok().and_then(LocalConfig::origin_url);
+    let (profile, view) = resolve_with(store, profiles, repo, home, || origin)?;
+    Some((profile, view, config.map(|c| c.identity())))
 }
 
 /// Écart actuel du `.git/config` local de `repo` avec le profil rattaché, relu à chaque appel (identité
@@ -154,8 +181,8 @@ fn blocking_mismatch(
 /// sans lignes. Rien n'est écrit.
 pub fn current_mismatch(store: &Store, repo: &Path, home: &Path) -> Option<MismatchView> {
     let profiles = store.profiles();
-    let (profile, origin) = resolve(store, &profiles, repo, home)?;
-    blocking_mismatch(&profile, origin, repo, home)
+    let (profile, origin, local) = resolve_and_read(store, &profiles, repo, home)?;
+    blocking_mismatch(&profile, origin, repo, home, &local)
 }
 
 /// Garde de Commit (et Amend) et de Push, refait au moment de l'action : refuse quand l'identité locale
@@ -163,10 +190,10 @@ pub fn current_mismatch(store: &Store, repo: &Path, home: &Path) -> Option<Misma
 /// (« No profile. »). Aucun réglage ne le désactive. Rien n'est écrit.
 pub fn ensure_conform(store: &Store, repo: &Path, home: &Path) -> Result<(), String> {
     let profiles = store.profiles();
-    let Some((profile, origin)) = resolve(store, &profiles, repo, home) else {
+    let Some((profile, origin, local)) = resolve_and_read(store, &profiles, repo, home) else {
         return Err("No profile.".to_string());
     };
-    match blocking_mismatch(&profile, origin, repo, home) {
+    match blocking_mismatch(&profile, origin, repo, home, &local) {
         Some(mismatch) => Err(format!(
             "Identity does not match profile {}.",
             mismatch.profile_name
@@ -378,14 +405,16 @@ pub fn attach_profile(store: &Store, repo: &Path, home: &Path) -> Option<Attachm
     if profiles.is_empty() {
         return None;
     }
-    let (profile, origin) = resolve(store, &profiles, repo, home)?;
+    let (profile, origin, local) = resolve_and_read(store, &profiles, repo, home)?;
     let mut conform = false;
-    let mismatch = mismatch_of(&profile, origin, repo, home);
+    let mismatch = mismatch_of(&profile, origin, repo, home, &local);
     if mismatch.is_none() {
         // Écriture impossible (clé publique absente, échec de `git config`) : rien n'est écrit, le
         // dépôt reste non conforme pour le badge, sans message.
         conform = matches!(
-            octogit_identity::apply_profile(repo, &profile, home),
+            local.and_then(|local| {
+                octogit_identity::local::apply_profile_over(repo, &profile, home, &local)
+            }),
             Ok(ApplyOutcome::Conform | ApplyOutcome::Written)
         );
     }

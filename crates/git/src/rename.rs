@@ -65,7 +65,7 @@ pub(crate) fn apply_renames(files: &mut Vec<FileChange>, renames: &[Rename]) {
 }
 
 fn base(path: &Path) -> Command {
-    let mut command = Command::new("git");
+    let mut command = crate::process::command("git");
     command
         .arg("--no-optional-locks")
         .arg("-C")

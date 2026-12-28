@@ -7,7 +7,7 @@
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 use crate::integrate::OperationOutcome;
 use crate::working_tree::{read_working_tree, remember};
@@ -48,7 +48,7 @@ fn run(
     sequence_editor: Option<&str>,
     home: Option<&Path>,
 ) -> Result<(bool, String), GitError> {
-    let mut command = Command::new("git");
+    let mut command = crate::process::command("git");
     command
         .arg("-C")
         .arg(path)

@@ -3,7 +3,6 @@
 
 use std::collections::BTreeMap;
 use std::path::Path;
-use std::process::Command;
 
 use crate::rules::expand_tilde;
 use crate::ssh::read_public_key_line;
@@ -84,7 +83,7 @@ pub fn expected_values(profile: &Profile, home: &Path) -> Result<Expected, Strin
 }
 
 fn git(repo: &Path, home: &Path, args: &[&str]) -> Result<std::process::Output, String> {
-    Command::new("git")
+    crate::process::command("git")
         .arg("-C")
         .arg(repo)
         .args(args)
@@ -94,41 +93,88 @@ fn git(repo: &Path, home: &Path, args: &[&str]) -> Result<std::process::Output, 
         .map_err(|e| format!("git could not be run: {e}"))
 }
 
+/// Toutes les entrées du `.git/config` local, lues par un seul `git config --local --null --list` (un
+/// processus par clé coûte cher, une console par processus sous Windows). Mêmes valeurs que
+/// `git config --local --get <clé>` : la dernière d'une clé à plusieurs valeurs, section et nom de la clé
+/// sans casse, sous-section avec.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LocalConfig {
+    /// Entrées dans l'ordre du fichier : nom tel que rendu par `git` (section et nom en minuscules), valeur.
+    entries: Vec<(String, String)>,
+}
+
+impl LocalConfig {
+    pub fn read(repo: &Path, home: &Path) -> Result<Self, String> {
+        let out = git(repo, home, &["config", "--local", "--null", "--list"])?;
+        if !out.status.success() {
+            return Err(format!(
+                "git config could not be read: {}",
+                String::from_utf8_lossy(&out.stderr).trim()
+            ));
+        }
+        Ok(Self::parse(&String::from_utf8_lossy(&out.stdout)))
+    }
+
+    /// Sortie de `--null --list` : `clé\nvaleur\0` par entrée, `clé\0` pour une clé sans valeur.
+    fn parse(text: &str) -> Self {
+        let entries = text
+            .split('\0')
+            .filter(|record| !record.is_empty())
+            .map(|record| match record.split_once('\n') {
+                Some((key, value)) => (key.to_string(), value.to_string()),
+                None => (record.to_string(), String::new()),
+            })
+            .collect();
+        LocalConfig { entries }
+    }
+
+    /// Valeur de `key` comme `git config --get` la rend : la dernière ; `None` si absente.
+    pub fn get(&self, key: &str) -> Option<&str> {
+        self.entries
+            .iter()
+            .rev()
+            .find(|(name, _)| same_key(name, key))
+            .map(|(_, value)| value.as_str())
+    }
+
+    /// Valeurs des six clés de l'identité ; absentes : omises.
+    pub fn identity(&self) -> LocalValues {
+        KEYS.iter()
+            .filter_map(|key| self.get(key).map(|value| (*key, value.to_string())))
+            .collect()
+    }
+
+    /// URL du remote `origin` ; `None` sans `origin`.
+    pub fn origin_url(&self) -> Option<String> {
+        let url = self.get("remote.origin.url")?.trim().to_string();
+        (!url.is_empty()).then_some(url)
+    }
+}
+
+/// Même clé pour `git` : section et nom sans casse, sous-section (entre le premier et le dernier point) avec.
+fn same_key(a: &str, b: &str) -> bool {
+    fn split(key: &str) -> Option<(&str, &str, &str)> {
+        let first = key.find('.')?;
+        let last = key.rfind('.')?;
+        let sub = if first == last { "" } else { &key[first + 1..last] };
+        Some((&key[..first], sub, &key[last + 1..]))
+    }
+    match (split(a), split(b)) {
+        (Some((sa, ua, na)), Some((sb, ub, nb))) => {
+            sa.eq_ignore_ascii_case(sb) && ua == ub && na.eq_ignore_ascii_case(nb)
+        }
+        _ => false,
+    }
+}
+
 /// Valeurs des six clés dans le `.git/config` local (`git config --local`) ; absentes : omises.
 pub fn read_local(repo: &Path, home: &Path) -> Result<LocalValues, String> {
-    let mut values = LocalValues::new();
-    for key in KEYS {
-        let out = git(repo, home, &["config", "--local", "--get", key])?;
-        match out.status.code() {
-            Some(0) => {
-                let text = String::from_utf8_lossy(&out.stdout);
-                values.insert(key, text.trim_end_matches('\n').to_string());
-            }
-            Some(1) => {}
-            _ => {
-                return Err(format!(
-                    "git config could not be read: {}",
-                    String::from_utf8_lossy(&out.stderr).trim()
-                ))
-            }
-        }
-    }
-    Ok(values)
+    Ok(LocalConfig::read(repo, home)?.identity())
 }
 
 /// URL du remote `origin` dans le `.git/config` local ; `None` sans `origin`.
 pub fn read_origin_url(repo: &Path, home: &Path) -> Option<String> {
-    let out = git(
-        repo,
-        home,
-        &["config", "--local", "--get", "remote.origin.url"],
-    )
-    .ok()?;
-    if !out.status.success() {
-        return None;
-    }
-    let url = String::from_utf8_lossy(&out.stdout).trim().to_string();
-    (!url.is_empty()).then_some(url)
+    LocalConfig::read(repo, home).ok()?.origin_url()
 }
 
 /// Comparaison pour S-11, S-12 et S-16 : `Conform` si les six clés valent exactement les valeurs voulues ;
@@ -385,9 +431,19 @@ pub fn propagate_profile(
 /// une de ces trois clés présente sans que les quatre valeurs soient celles du profil (valeur absente
 /// comprise) : `Differs`, aucune écriture non plus.
 pub fn apply_profile(repo: &Path, profile: &Profile, home: &Path) -> Result<ApplyOutcome, String> {
-    let expected = expected_values(profile, home)?;
     let local = read_local(repo, home)?;
-    let outcome = compare_for_attach(&expected, &local);
+    apply_profile_over(repo, profile, home, &local)
+}
+
+/// Comme `apply_profile`, avec les valeurs locales `local` déjà lues.
+pub fn apply_profile_over(
+    repo: &Path,
+    profile: &Profile,
+    home: &Path,
+    local: &LocalValues,
+) -> Result<ApplyOutcome, String> {
+    let expected = expected_values(profile, home)?;
+    let outcome = compare_for_attach(&expected, local);
     if outcome != ApplyOutcome::Written {
         return Ok(outcome);
     }
@@ -405,4 +461,33 @@ pub fn apply_profile(repo: &Path, profile: &Profile, home: &Path) -> Result<Appl
         }
     }
     Ok(ApplyOutcome::Written)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn last_value_wins_like_git_config_get() {
+        let config = LocalConfig::parse("user.email\na@x\0user.email\nb@x\0");
+        assert_eq!(config.get("user.email"), Some("b@x"));
+    }
+
+    #[test]
+    fn section_and_name_ignore_case_but_not_subsection() {
+        let config =
+            LocalConfig::parse("core.sshcommand\nssh -i k\0remote.origin.url\nu\0remote.Up.url\nv\0");
+        assert_eq!(config.get("core.sshCommand"), Some("ssh -i k"));
+        assert_eq!(config.get("REMOTE.origin.URL"), Some("u"));
+        assert_eq!(config.get("remote.up.url"), None);
+        assert_eq!(config.get("remote.Up.url"), Some("v"));
+    }
+
+    #[test]
+    fn values_keep_newlines_and_keys_without_value_are_empty() {
+        let config = LocalConfig::parse("user.name\nA\nB\0commit.gpgsign\0");
+        assert_eq!(config.get("user.name"), Some("A\nB"));
+        assert_eq!(config.get("commit.gpgsign"), Some(""));
+        assert_eq!(config.get("gpg.format"), None);
+    }
 }

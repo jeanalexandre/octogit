@@ -5,7 +5,7 @@ use std::fmt;
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::time::{Duration, Instant};
 
 use crate::fetch::capture_file;
@@ -200,7 +200,7 @@ impl Destination {
 /// Arrête `child` : SIGTERM d'abord (`git` retire alors ce qu'il a créé et arrête ses sous-processus),
 /// SIGKILL après 2 s.
 fn terminate(child: &mut Child) {
-    let _ = Command::new("kill")
+    let _ = crate::process::command("kill")
         .arg("-TERM")
         .arg(child.id().to_string())
         .status();
@@ -227,7 +227,7 @@ fn run(
     cancelled: &dyn Fn() -> bool,
     state: &Destination,
 ) -> Result<String, CloneError> {
-    let mut command = Command::new("git");
+    let mut command = crate::process::command("git");
     command
         .args(["clone", "--progress", "--"])
         .arg(url)

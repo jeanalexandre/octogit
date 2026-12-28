@@ -25,6 +25,19 @@ use crate::working_tree::{
     self, CommittedView, OperationOutcomeView, OperationStateView, WorkingTreeView,
 };
 
+/// Une ouverture de dépôt à la fois (voir `open_repository`).
+static OPENING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// Exécute une lecture sur le pool de `spawn_blocking` : une commande Tauri synchrone tourne sur le fil
+/// principal, et la fenêtre ne répond plus tant que `git` n'a pas fini. Une tâche interrompue (panique)
+/// relance la panique, comme l'aurait fait l'appel direct.
+async fn off_main_thread<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> T {
+    match tauri::async_runtime::spawn_blocking(work).await {
+        Ok(value) => value,
+        Err(error) => std::panic::resume_unwind(Box::new(error.to_string())),
+    }
+}
+
 /// Contrôle des données au lancement, avant toute autre commande : `None` si les fichiers se lisent, sinon
 /// l'erreur de `DataVersionError` (données écrites par une version plus récente). N'écrit rien.
 #[tauri::command]
@@ -137,11 +150,17 @@ pub fn list_recent_repositories() -> Vec<RecentView> {
 
 #[tauri::command]
 #[specta::specta]
-pub fn open_repository(path: String) -> Result<RepositoryView, OpenError> {
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs());
-    open::open_repository(&Store::new(data_dir()), Path::new(&path), now)
+pub async fn open_repository(path: String) -> Result<RepositoryView, OpenError> {
+    off_main_thread(move || {
+        // L'ouverture écrit (dépôts récents, identité à la première ouverture) : hors du fil principal, deux
+        // ouvertures peuvent arriver ensemble, elles passent l'une après l'autre.
+        let _guard = OPENING.lock().unwrap_or_else(|e| e.into_inner());
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
+        open::open_repository(&Store::new(data_dir()), Path::new(&path), now)
+    })
+    .await
 }
 
 /// Locate… : le dépôt mémorisé à `old_path` se trouve à `new_path` ; l'entrée de Recent, le rattachement
@@ -523,8 +542,8 @@ pub fn move_profile(id: String, delta: i32) -> Result<Vec<ProfileView>, String> 
 /// Détail d'un commit du dépôt `path` (message, auteur, date, signature, fichiers modifiés).
 #[tauri::command]
 #[specta::specta]
-pub fn get_commit_detail(path: String, id: String) -> Result<CommitDetailView, String> {
-    detail::commit_detail(Path::new(&path), &id)
+pub async fn get_commit_detail(path: String, id: String) -> Result<CommitDetailView, String> {
+    off_main_thread(move || detail::commit_detail(Path::new(&path), &id)).await
 }
 
 /// Plage d'un rebase interactif : base (parent de `commit`) et commits de `commit` au sommet de la branche
@@ -593,12 +612,12 @@ pub fn search_commit_messages(path: String, query: String) -> Result<Vec<String>
 /// Diff du fichier `file` dans le commit `commit` du dépôt `path` (`DiffView`, mode commit), en lecture seule.
 #[tauri::command]
 #[specta::specta]
-pub fn commit_file_diff(
+pub async fn commit_file_diff(
     path: String,
     commit: String,
     file: String,
 ) -> Result<detail::FileDiffView, String> {
-    detail::commit_file_diff(Path::new(&path), &commit, &file)
+    off_main_thread(move || detail::commit_file_diff(Path::new(&path), &commit, &file)).await
 }
 
 /// Surveillance en cours de l'arbre de travail du dépôt ouvert (un seul à la fois).
@@ -608,17 +627,20 @@ pub struct WatchState(std::sync::Mutex<Option<octogit_git::WorkingTreeWatcher>>)
 /// Fichiers non indexés et indexés du dépôt `path` (`WorkingChanges`, compteur de la ligne WIP).
 #[tauri::command]
 #[specta::specta]
-pub fn get_working_tree(path: String) -> Result<WorkingTreeView, String> {
-    working_tree::working_tree(Path::new(&path))
+pub async fn get_working_tree(path: String) -> Result<WorkingTreeView, String> {
+    off_main_thread(move || working_tree::working_tree(Path::new(&path))).await
 }
 
 /// Mise en page du graphe de `path`, avec (`wip`) ou sans la lane de la courante réservée pour la ligne WIP :
 /// appelée par `History` quand la ligne WIP apparaît ou disparaît.
 #[tauri::command]
 #[specta::specta]
-pub fn get_graph(path: String, wip: bool) -> Result<Vec<launch::CommitView>, String> {
-    launch::graph_view(Path::new(&path), wip)
-        .ok_or_else(|| "Could not read repository.".to_string())
+pub async fn get_graph(path: String, wip: bool) -> Result<Vec<launch::CommitView>, String> {
+    off_main_thread(move || {
+        launch::graph_view(Path::new(&path), wip)
+            .ok_or_else(|| "Could not read repository.".to_string())
+    })
+    .await
 }
 
 /// Stage all : tout l'arbre de travail passe dans l'index ; rend le nouvel état.
@@ -639,12 +661,12 @@ pub fn unstage_all(path: String) -> Result<WorkingTreeView, String> {
 /// `path` (`DiffView`, modes travail et indexé).
 #[tauri::command]
 #[specta::specta]
-pub fn working_file_diff(
+pub async fn working_file_diff(
     path: String,
     file: String,
     staged: bool,
 ) -> Result<detail::FileDiffView, String> {
-    detail::working_file_diff(Path::new(&path), &file, staged)
+    off_main_thread(move || detail::working_file_diff(Path::new(&path), &file, staged)).await
 }
 
 /// Stage file (`stage` vrai) ou Unstage file : le fichier entier ; rend le nouvel état.
@@ -1050,12 +1072,15 @@ pub async fn amend_message(
 /// `None` : conforme ou sans profil. Relu à chaque appel, rien n'est écrit.
 #[tauri::command]
 #[specta::specta]
-pub fn get_identity_mismatch(path: String) -> Option<attach::MismatchView> {
-    attach::current_mismatch(
-        &Store::new(data_dir()),
-        Path::new(&path),
-        &crate::home_dir(),
-    )
+pub async fn get_identity_mismatch(path: String) -> Option<attach::MismatchView> {
+    off_main_thread(move || {
+        attach::current_mismatch(
+            &Store::new(data_dir()),
+            Path::new(&path),
+            &crate::home_dir(),
+        )
+    })
+    .await
 }
 
 /// Commits à pousser de `path` et leur classement par rapport au profil rattaché (`PushButton` bloqué, marque
@@ -1078,8 +1103,8 @@ pub async fn get_push_check(path: String) -> Option<attach::PushCheckView> {
 /// Adresse e-mail effective des commits de `path` (`user.email` du `.git/config` local).
 #[tauri::command]
 #[specta::specta]
-pub fn get_commit_email(path: String) -> Option<String> {
-    attach::local_email(Path::new(&path), &crate::home_dir())
+pub async fn get_commit_email(path: String) -> Option<String> {
+    off_main_thread(move || attach::local_email(Path::new(&path), &crate::home_dir())).await
 }
 
 /// Surveille `path` (remplace la surveillance précédente ; un chemin vide l'arrête sans en lancer

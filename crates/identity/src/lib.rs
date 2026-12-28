@@ -4,13 +4,14 @@
 use serde::{Deserialize, Serialize};
 
 pub mod commit_check;
+mod process;
 pub mod local;
 pub mod rules;
 pub mod ssh;
 
 pub use commit_check::{author_replacement, classify_commit, CommitFault, Signature};
 
-pub use local::{apply_profile, read_origin_url, ApplyOutcome};
+pub use local::{apply_profile, read_origin_url, ApplyOutcome, LocalConfig};
 pub use rules::{unique_matching_profile, unique_matching_rule, MatchingRule, RuleKind};
 
 /// Profil d'identité : qui commite (`user.name`, `user.email`), avec quelle clé SSH, signé ou non.

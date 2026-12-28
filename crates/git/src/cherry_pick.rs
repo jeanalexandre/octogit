@@ -5,7 +5,7 @@
 //! la raison.
 
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 use crate::failure::failure_text;
 use crate::integrate::OperationOutcome;
@@ -14,7 +14,7 @@ use crate::{read_error, GitError};
 
 /// Lance `git` dans `path` ; rend si elle a réussi et sa sortie brute (standard puis erreur).
 fn run(path: &Path, args: &[&str], home: Option<&Path>) -> Result<(bool, String), GitError> {
-    let mut command = Command::new("git");
+    let mut command = crate::process::command("git");
     command
         .arg("-C")
         .arg(path)

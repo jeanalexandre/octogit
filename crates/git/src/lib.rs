@@ -1,6 +1,7 @@
 //! Lecture de dépôts Git avec `gix` (graphe, refs). Aucune dépendance à Tauri.
 
 mod branch;
+mod process;
 mod checkout;
 mod cherry_pick;
 mod clone;

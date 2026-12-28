@@ -649,9 +649,9 @@ pub fn test_connection_with(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::process::Command;
     #[cfg(unix)]
     use std::os::unix::fs::PermissionsExt;
+    use std::process::Command;
 
     /// `ssh-keygen` des tests : celui de macOS, sinon celui du `PATH` (la résolution par système vit dans `platform`).
     const SSH_KEYGEN: &str = if cfg!(target_os = "macos") {

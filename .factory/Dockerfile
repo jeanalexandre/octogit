@@ -47,5 +47,6 @@ RUN npx -y "playwright@${PLAYWRIGHT_VERSION}" install chromium
 RUN curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain "${RUST_VERSION}" -c clippy -c rustfmt
 ENV PATH="/home/agent/.cargo/bin:${PATH}"
 RUN cargo install --locked "cargo-audit@${CARGO_AUDIT_VERSION}"
-# Limite les éditions de liens Rust en parallèle (8 Gio de mémoire ne suffisaient pas sans cette limite).
-ENV CARGO_BUILD_JOBS=2
+# Tenir dans les 2,5 Go d'un agent, agent compris : une seule compilation à la fois, sans informations de
+# débogage. Avec elles, l'édition de liens des tests est tuée, et `target/` passe de 4 à 19 Go.
+ENV CARGO_BUILD_JOBS=1 CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0

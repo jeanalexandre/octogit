@@ -1,0 +1,34 @@
+# Architecture
+
+Comment Octogit est construit aujourd'hui, pour qui va modifier le code. Le détail des choix de bibliothèques est dans `docs/stack.md`.
+
+## Modules
+
+| Module            | Responsabilité                                                                                                                  |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `crates/git`      | Lecture des dépôts avec `gix`, et opérations par le binaire `git`. Ne dépend pas de Tauri.                                      |
+| `crates/identity` | Profils, règles de rattachement, conformité du `.git/config` local, SSH. Ne dépend pas de Tauri.                                |
+| `crates/platform` | Intégrations propres à chaque système (dossiers, trousseau, plugins Tauri, contrôle de Git).                                    |
+| `crates/store`    | Persistance locale : fichiers JSON versionnés dans le dossier de données.                                                       |
+| `crates/update`   | Vérification des versions publiées.                                                                                             |
+| `src-tauri/`      | Commandes et événements Tauri (`commands.rs`, sans logique), et l'assemblage des crates par parcours (`attach.rs`…).            |
+| `src/`            | Interface Svelte : `App.svelte` orchestre les commandes, écrans dans `src/lib/screens/`, composants dans `src/lib/components/`. |
+
+## Décisions qui engagent la suite
+
+### Lancer un processus
+
+Tout processus lancé hors des tests (`git`, `ssh`, `ssh-keygen`, `reg`…) passe par `process::command` du crate qui le lance (`crates/git`, `crates/identity`, `crates/platform`), jamais par `Command::new`. Sous Windows, ce helper pose `CREATE_NO_WINDOW` : l'application est compilée sans console (`windows_subsystem = "windows"`) et Windows en ouvrirait une par processus. `src-tauri/tests/no_console.rs` lit les sources et échoue sur un `Command::new(` écrit ailleurs, hors du module de tests de fin de fichier. Un nouveau crate qui lance des processus ajoute son propre `process.rs`.
+
+### Commandes Tauri hors du fil principal
+
+Une commande Tauri `pub fn` synchrone s'exécute sur le fil principal : la fenêtre ne répond plus tant qu'elle n'a pas fini. Les commandes de lecture appelées au retour dans la fenêtre et au clic sur un commit (`open_repository`, `get_identity_mismatch`, `get_commit_detail`, `get_commit_email`, `commit_file_diff`, `working_file_diff`, `get_working_tree`, `get_graph`, et celles déjà asynchrones) sont `pub async fn` et confient leur travail à `spawn_blocking` (`off_main_thread` dans `commands.rs`). `src-tauri/tests/main_thread.rs` le vérifie pour les huit premières. Le pont de test (`examples/octogit-bridge.rs`) attend leur résultat par `block_on`.
+
+Conséquences :
+
+- `open_repository` écrit (dépôts récents, identité à la première ouverture) : un verrou (`OPENING`) fait passer deux ouvertures l'une après l'autre.
+- Les réponses peuvent arriver dans le désordre. Côté interface, chaque lecture garde un numéro de demande ou vérifie que le dépôt et la sélection n'ont pas changé avant d'écrire l'état : `openSeq` (ouverture d'un dépôt), `repositorySeq` (relecture au retour), `identitySeq`, `pushCheckSeq`, `rewriteSeq`, `graphAsked`, `selected === id` (détail d'un commit).
+
+### Lire le `.git/config` local
+
+`LocalConfig::read` (`crates/identity/src/local.rs`) lit tout le `.git/config` local en un seul `git config --local --null --list`, avec les règles de `git config --get` : dernière valeur d'une clé à plusieurs valeurs, section et nom sans casse, sous-section avec. `read_local` et `read_origin_url` passent par lui. Dans `attach.rs`, `resolve_and_read` lit une seule fois le fichier pour la règle (URL d'`origin`) et la conformité. Un retour dans la fenêtre lance au plus 8 processus `git` sur un dépôt conforme : `src-tauri/tests/git_process_count.rs` les compte.

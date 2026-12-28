@@ -308,6 +308,7 @@ fn run(
 mod tests {
     use super::*;
     use std::path::PathBuf;
+    use std::process::Command;
 
     fn workspace(name: &str) -> PathBuf {
         let dir =

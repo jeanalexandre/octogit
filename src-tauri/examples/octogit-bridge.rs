@@ -838,7 +838,11 @@ fn main() {
         "commit_file_diff" => {
             let args: FileDiffArgs =
                 serde_json::from_str(&input).expect("arguments { path, commit, file }");
-            match wait(octogit_app::commands::commit_file_diff(args.path, args.commit, args.file)) {
+            match wait(octogit_app::commands::commit_file_diff(
+                args.path,
+                args.commit,
+                args.file,
+            )) {
                 Ok(view) => (serde_json::to_string(&view), 0),
                 Err(error) => (serde_json::to_string(&error), 3),
             }
@@ -1157,7 +1161,9 @@ fn main() {
         "get_identity_mismatch" => {
             let args: OpenArgs = serde_json::from_str(&input).expect("arguments { path }");
             (
-                serde_json::to_string(&wait(octogit_app::commands::get_identity_mismatch(args.path))),
+                serde_json::to_string(&wait(octogit_app::commands::get_identity_mismatch(
+                    args.path,
+                ))),
                 0,
             )
         }

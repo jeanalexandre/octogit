@@ -156,7 +156,11 @@ fn same_key(a: &str, b: &str) -> bool {
     fn split(key: &str) -> Option<(&str, &str, &str)> {
         let first = key.find('.')?;
         let last = key.rfind('.')?;
-        let sub = if first == last { "" } else { &key[first + 1..last] };
+        let sub = if first == last {
+            ""
+        } else {
+            &key[first + 1..last]
+        };
         Some((&key[..first], sub, &key[last + 1..]))
     }
     match (split(a), split(b)) {
@@ -475,8 +479,9 @@ mod tests {
 
     #[test]
     fn section_and_name_ignore_case_but_not_subsection() {
-        let config =
-            LocalConfig::parse("core.sshcommand\nssh -i k\0remote.origin.url\nu\0remote.Up.url\nv\0");
+        let config = LocalConfig::parse(
+            "core.sshcommand\nssh -i k\0remote.origin.url\nu\0remote.Up.url\nv\0",
+        );
         assert_eq!(config.get("core.sshCommand"), Some("ssh -i k"));
         assert_eq!(config.get("REMOTE.origin.URL"), Some("u"));
         assert_eq!(config.get("remote.up.url"), None);

@@ -755,6 +755,10 @@
   }
 
   let identitySeq = 0;
+  /** Dernière relecture du dépôt lancée (`refreshRepository`) ; `show` l'avance aussi. */
+  let repositorySeq = 0;
+  /** Dernière ouverture lancée (`open`, `switchProfile`) ; `show` l'avance aussi : seule la plus récente s'affiche. */
+  let openSeq = 0;
 
   /**
    * Relit l'écart : le badge et l'état bloqué suivent le `.git/config` tel qu'il est maintenant
@@ -785,7 +789,10 @@
    * sont gardés.
    */
   async function refreshRepository(path: string) {
+    const seq = ++repositorySeq;
     const result = await commands.openRepository(path);
+    // Lectures hors du fil principal : une relecture plus récente, ou un dépôt affiché depuis, l'emporte.
+    if (seq !== repositorySeq) return;
     if (result.status !== "ok") {
       // Lecture en échec : le graphe de la dernière lecture réussie reste affiché, un `Toast` d'erreur l'annonce.
       if (openPath === path)
@@ -2333,6 +2340,8 @@
   }
 
   async function show(repository: RepositoryView) {
+    openSeq++;
+    repositorySeq++;
     error = null;
     settingsOpen = false;
     diff = null;
@@ -2357,7 +2366,10 @@
 
   async function open(path: string) {
     if (operationBlocked) return;
+    const seq = ++openSeq;
     const result = await commands.openRepository(path);
+    // Un autre dépôt demandé pendant la lecture : cette réponse arrivée en retard est ignorée.
+    if (seq !== openSeq) return;
     if (result.status === "ok") {
       await show(result.data);
     } else {
@@ -2372,8 +2384,10 @@
   async function switchProfile(profileId: string | null) {
     if (operationBlocked) return;
     const candidates = recent.filter((r) => (r.profile?.id ?? null) === profileId);
+    const seq = ++openSeq;
     for (const candidate of candidates) {
       const result = await commands.openRepository(candidate.path);
+      if (seq !== openSeq) return;
       if (result.status === "ok") {
         await show(result.data);
         return;

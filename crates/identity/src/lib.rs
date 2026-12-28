@@ -4,8 +4,8 @@
 use serde::{Deserialize, Serialize};
 
 pub mod commit_check;
-mod process;
 pub mod local;
+mod process;
 pub mod rules;
 pub mod ssh;
 

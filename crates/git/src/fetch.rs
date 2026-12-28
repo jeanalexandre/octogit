@@ -138,6 +138,7 @@ fn run(
 mod tests {
     use super::*;
     use crate::{read_refs, RefKind};
+    use std::process::Command;
 
     /// Dépôt `refs` : `<dir>/repo`, `<dir>/repo-origin.git` (bare), `<dir>/repo-other` (second clone).
     struct Fixture(PathBuf);

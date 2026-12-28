@@ -9,6 +9,7 @@ use octogit_app::commands::open_repository;
 use octogit_app::launch::launch_state;
 use octogit_identity::{MatchingRule, Profile, RuleKind};
 use octogit_store::Store;
+use tauri::async_runtime::block_on;
 
 #[test]
 fn proteger_l_identite_ca_28_gitconfig_is_byte_identical_after_a_series_of_openings() {
@@ -61,15 +62,15 @@ fn proteger_l_identite_ca_28_gitconfig_is_byte_identical_after_a_series_of_openi
             .status()
             .unwrap();
     }
-    open_repository(repo.to_string_lossy().into_owned()).unwrap();
-    open_repository(repo.to_string_lossy().into_owned()).unwrap();
+    block_on(open_repository(repo.to_string_lossy().into_owned())).unwrap();
+    block_on(open_repository(repo.to_string_lossy().into_owned())).unwrap();
     Command::new("git")
         .arg("-C")
         .arg(&repo)
         .args(["config", "--local", "user.email", "perso@example.org"])
         .status()
         .unwrap();
-    open_repository(repo.to_string_lossy().into_owned()).unwrap();
+    block_on(open_repository(repo.to_string_lossy().into_owned())).unwrap();
     launch_state(&store);
 
     assert_eq!(fs::read(&gitconfig).unwrap(), original);

@@ -23,9 +23,10 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
       libcurl4-openssl-dev libexpat1-dev gettext zlib1g-dev \
     && rm -rf /var/lib/apt/lists/*
 
-# git compilé dans /usr/local (prioritaire sur /usr/bin dans le PATH).
+# git compilé dans /usr/local (prioritaire sur /usr/bin dans le PATH). Il lit /etc/gitconfig, où l'image de
+# base met l'authentification des `git push`.
 RUN curl -fsSL "https://mirrors.edge.kernel.org/pub/software/scm/git/git-${GIT_VERSION}.tar.xz" | tar -xJ -C /tmp \
-    && make -C "/tmp/git-${GIT_VERSION}" -j"$(nproc)" prefix=/usr/local NO_RUST=1 NO_TCLTK=1 NO_PERL=1 NO_PYTHON=1 install >/dev/null \
+    && make -C "/tmp/git-${GIT_VERSION}" -j"$(nproc)" prefix=/usr/local sysconfdir=/etc NO_RUST=1 NO_TCLTK=1 NO_PERL=1 NO_PYTHON=1 install >/dev/null \
     && rm -rf "/tmp/git-${GIT_VERSION}" \
     && git --version
 

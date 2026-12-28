@@ -236,7 +236,7 @@ const check = (bundle: string, path = process.env.PATH) =>
 // check-bundle.sh monte le .dmg et lit l'app avec les outils de macOS (hdiutil, codesign, lipo, PlistBuddy) :
 // ces tests ne tournent que sur un Mac, comme `pnpm tauri build`.
 const describeOnMac = describe.runIf(process.platform === "darwin");
-describeOnMac("livraison : scripts/check-bundle.sh", { timeout: 60_000 }, () => {
+describeOnMac("livraison : scripts/check-bundle.sh", { timeout: 120_000 }, () => {
   it("échoue quand le .dmg et Octogit.app sont absents", () => {
     const empty = mkdtempSync(join(work, "empty-"));
     const run = check(empty);
@@ -257,7 +257,7 @@ describeOnMac("livraison : scripts/check-bundle.sh", { timeout: 60_000 }, () => 
     expect(run.stderr).toMatch(/Octogit\.app absent du \.dmg/);
   });
 
-  /** `PATH` avec un faux `hdiutil` dont les `failures` premiers montages échouent. */
+  /** `PATH` avec un faux `hdiutil` dont les `failures` premiers montages échouent, et un `sleep` sans attente. */
   function flakyHdiutil(failures: number) {
     const bin = mkdtempSync(join(work, "hdiutil-"));
     writeFileSync(
@@ -271,11 +271,12 @@ exec /usr/bin/hdiutil "$@"
 `,
       { mode: 0o755 },
     );
+    writeFileSync(join(bin, "sleep"), "#!/bin/bash\n", { mode: 0o755 });
     return `${bin}:${process.env.PATH}`;
   }
 
-  it("réessaie quand hdiutil échoue au premier montage", () => {
-    const run = check(fakeBundle({}), flakyHdiutil(1));
+  it("réessaie quand hdiutil échoue aux cinq premiers montages", () => {
+    const run = check(fakeBundle({}), flakyHdiutil(5));
     expect(run.stderr).toBe("");
     expect(run.status).toBe(0);
   });

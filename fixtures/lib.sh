@@ -2,6 +2,8 @@
 # Fonctions communes des fixtures : dépôts déterministes, isolés de la config Git de l'utilisateur.
 export GIT_CONFIG_GLOBAL=/dev/null
 export GIT_CONFIG_NOSYSTEM=1
+# Pas de maintenance en arrière-plan après un commit : son verrou apparaît et disparaît pendant les tests.
+export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=maintenance.auto GIT_CONFIG_VALUE_0=false
 
 # commit <dossier> <résumé> <nom> <email> <date ISO>
 commit() {

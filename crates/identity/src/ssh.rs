@@ -649,6 +649,7 @@ pub fn test_connection_with(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::process::Command;
     #[cfg(unix)]
     use std::os::unix::fs::PermissionsExt;
 

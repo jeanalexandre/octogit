@@ -1190,7 +1190,7 @@
   .lanes {
     position: relative;
     height: 34px;
-    /* Les lanes au-delà de la largeur sont coupées, mais pas les 8 px de lueur du Halo autour des lanes et des nœuds. */
+    /* Les lanes au-delà de la largeur sont coupées, mais pas les 8 px de lueur du Halo autour des nœuds. */
     overflow: clip;
     overflow-clip-margin: 8px;
   }
@@ -1207,7 +1207,7 @@
   svg {
     position: absolute;
     inset: 0;
-    /* `drop-shadow` est limité à la boîte du SVG : rien ne la coupe, le cadre `.lanes` coupe à 8 px. */
+    /* Le trait déborde de la boîte du SVG d'une demi-épaisseur : le cadre `.lanes` coupe à 8 px. */
     overflow: visible;
   }
 
@@ -1215,9 +1215,8 @@
     fill: none;
     stroke: var(--lane);
     stroke-width: 2;
-    /* Lueur du Halo : `currentColor` = la lane. */
-    color: var(--lane);
-    filter: var(--halo-lane);
+    /* Aucune lueur Halo sur les traits : WebKit ignore `filter` sur un élément intérieur d'un SVG, Chromium le dessine
+       et rend les lanes floues. Même rendu partout : aucun. */
   }
 
   .node-slot {

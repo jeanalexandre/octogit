@@ -33,7 +33,7 @@ function splitLayers(value: string): string[] {
 }
 
 const NEW_TOKENS = ["--halo-node", "--halo-refs", "--halo-frame"];
-const ALL_TOKENS = ["--halo-lane", "--halo-brand", "--halo-danger", "--halo-focus", ...NEW_TOKENS];
+const ALL_TOKENS = ["--halo-brand", "--halo-danger", "--halo-focus", ...NEW_TOKENS];
 
 describe("Halo tokens (choisir-l-apparence CA-8, explorer-l-historique CA-41)", () => {
   it("every Halo token is none by default (light theme or Halo off)", () => {
@@ -71,18 +71,9 @@ describe("Halo tokens (choisir-l-apparence CA-8, explorer-l-historique CA-41)", 
     }
   });
 
-  // `drop-shadow` compose ses flous quand on les chaîne : l'écart-type de la lueur est la racine de la somme des
-  // carrés des rayons. Mesuré (Chromium, trait de 2 px) : trois `drop-shadow` de 2 px donnent 0 à 9 px du trait
-  // (somme des carrés = 12) ; trois de 8 px donnaient encore 1 à 2 % à 29 px.
-  it("lane glow: drop-shadows whose chained blur stays within 8 px (CA-25)", () => {
-    const on = haloBlock(':root[data-halo="on"][data-theme="dark"]');
-    const lane = on["--halo-lane"];
-    expect(lane.replace(/drop-shadow\(0 0 \d+px currentColor\)/g, "").trim()).toBe("");
-    const radii = [...lane.matchAll(/drop-shadow\(0 0 (\d+)px currentColor\)/g)].map((m) =>
-      Number(m[1]),
-    );
-    expect(radii.length).toBeGreaterThanOrEqual(1);
-    expect(radii.reduce((sum, r) => sum + r * r, 0)).toBeLessThanOrEqual(12);
+  it("no lane glow token: the graph strokes carry no glow (CA-41)", () => {
+    expect(tokens).not.toMatch(/--halo-lane/);
+    expect(tokens).not.toMatch(/drop-shadow\(/);
   });
 
   it("the Halo values are shared by the labels : 8 px and 40 % (CA-25)", () => {
@@ -94,7 +85,6 @@ describe("Halo tokens (choisir-l-apparence CA-8, explorer-l-historique CA-41)", 
   it("no changed glow token has an inset or a spread above 1 px (CA-25)", () => {
     const on = haloBlock(':root[data-halo="on"][data-theme="dark"]');
     for (const t of [
-      "--halo-lane",
       "--halo-brand",
       "--halo-danger",
       "--halo-focus",
@@ -119,8 +109,40 @@ describe("Halo on graph elements (explorer-l-historique CA-41)", () => {
   const graph = read("src/lib/components/CommitGraph.svelte");
   const node = read("src/lib/components/CommitNode.svelte");
 
-  it("lanes and the WIP link (paths) use --halo-lane", () => {
-    expect(graph).toMatch(/path\s*\{[^}]*filter:\s*var\(--halo-lane\)/);
+  /** Feuille de style du composant, sans ses commentaires. */
+  const style = graph.slice(graph.indexOf("<style>")).replace(/\/\*[\s\S]*?\*\//g, "");
+
+  /** Corps de chaque règle CSS du composant dont le sélecteur cible un `path` ou le trait du WIP. */
+  const strokeRules = () =>
+    [...style.matchAll(/([^{}]*)\{([^}]*)\}/g)]
+      .filter(([, selector]) => /(^|[\s,])path\b|\.link\b|wip-link/.test(selector))
+      .map(([, selector, body]) => ({ selector: selector.trim(), body }));
+
+  it("lanes and the WIP stroke (WIP row and list) carry no glow (CA-41)", () => {
+    const rules = strokeRules();
+    expect(rules.map((r) => r.selector)).toEqual(
+      expect.arrayContaining(["path", ".link", ".wip-link-layer", "path.wip-link-line"]),
+    );
+    for (const { selector, body } of rules) {
+      expect(body, selector).not.toMatch(/filter|box-shadow|--halo/);
+    }
+    expect(graph).not.toMatch(/--halo-lane/);
+  });
+
+  it("lane strokes keep their colour, width and dashes (CA-41)", () => {
+    const rule = (selector: string) =>
+      strokeRules().find((r) => r.selector === selector)?.body ?? "";
+    expect(rule("path")).toMatch(/stroke:\s*var\(--lane\);/);
+    expect(rule("path")).toMatch(/stroke-width:\s*2;/);
+    expect(rule("path")).toMatch(/fill:\s*none;/);
+    expect(rule(".link")).toMatch(/stroke-dasharray:\s*3 3;/);
+    expect(rule("path.wip-link-line")).toMatch(/stroke-dasharray:\s*3 3;/);
+  });
+
+  it("the node glow is not cut at the top or bottom of the row: 8 px clip margin (CA-41)", () => {
+    const lanes = graph.match(/\n {2}\.lanes\s*\{([^}]*)\}/)?.[1] ?? "";
+    expect(lanes).toMatch(/overflow:\s*clip;/);
+    expect(lanes).toMatch(/overflow-clip-margin:\s*8px;/);
   });
 
   it("commit, WIP and stash nodes use --halo-node", () => {

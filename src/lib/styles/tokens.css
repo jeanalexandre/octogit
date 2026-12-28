@@ -116,7 +116,6 @@
  * effectif sombre. Clair, ou Halo décoché : `none`, aucune lueur. Les composants n'utilisent que ces variables.
  */
 :root {
-  --halo-lane: none;
   --halo-brand: none;
   --halo-danger: none;
   --halo-focus: none;
@@ -129,16 +128,14 @@
  * Lueur extérieure : flou de 8 px seul (sans étalement ni `inset`), de la couleur de l'élément. Un flou de 8 px
  * donne 50 % de l'opacité de la couleur au bord et environ 0 à 8 px : une couche pleine plus une couche à 40 %
  * donnent 1 - 0,5 × 0,8 = 60 % au bord, sans plateau.
- * Lanes : le rayon d'un `drop-shadow` est un écart-type (deux fois un flou de `box-shadow`) et les `drop-shadow`
- * chaînés composent leurs flous. Trois de 2 px sur un trait de 2 px : 0 à 9 px du trait, mesuré.
+ * Lanes et trait du WIP : aucune lueur, pas de token (`filter` sur un trait SVG n'a pas le même rendu sous WebKit
+ * et Chromium).
  * Éléments du graphe : `currentColor` est la couleur de la lane, posée par le composant (`color: var(--lane)`).
  * Étiquettes : la lane n'est pas une couleur de texte, le composant compose la lueur avec ces trois valeurs.
  */
 :root[data-halo="on"][data-theme="dark"] {
   --halo-blur: 8px;
   --halo-soft: 40%;
-  --halo-lane: drop-shadow(0 0 2px currentColor) drop-shadow(0 0 2px currentColor)
-    drop-shadow(0 0 2px currentColor);
   --halo-brand: 0 0 8px var(--brand), 0 0 8px color-mix(in srgb, var(--brand) 40%, transparent);
   --halo-danger: 0 0 8px var(--danger), 0 0 8px color-mix(in srgb, var(--danger) 40%, transparent);
   --halo-focus: 0 0 8px var(--focus), 0 0 8px color-mix(in srgb, var(--focus) 40%, transparent);

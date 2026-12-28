@@ -24,13 +24,13 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT TERM
 
-# hdiutil échoue parfois sous charge : trois essais, et son message est rendu si le dernier échoue.
-for try in 1 2 3; do
+# hdiutil échoue parfois sous charge : six essais en trente secondes, et son message est rendu si le dernier échoue.
+for delay in 2 4 6 8 10 0; do
   if err="$(hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$mnt" "$dmg" 2>&1 >/dev/null)"; then
     attached=1
     break
   fi
-  [ "$try" -eq 3 ] || sleep 2
+  [ "$delay" -eq 0 ] || sleep "$delay"
 done
 [ "$attached" -eq 1 ] || fail "montage impossible : $dmg ($err)"
 

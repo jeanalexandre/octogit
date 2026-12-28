@@ -20,12 +20,54 @@ pub struct MatchingRule {
     pub pattern: String,
 }
 
+/// Règles des chemins d'un système. Sous `Windows`, `\` sépare les dossiers comme `/`, dans le chemin du
+/// dépôt comme dans le motif ; sous `Unix`, seul `/` sépare et `\` est un caractère ordinaire d'un nom.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PathStyle {
+    Unix,
+    Windows,
+}
+
+impl PathStyle {
+    /// Les règles du système qui exécute l'application.
+    pub fn native() -> Self {
+        if cfg!(windows) {
+            PathStyle::Windows
+        } else {
+            PathStyle::Unix
+        }
+    }
+
+    fn is_separator(self, c: char) -> bool {
+        c == '/' || (self == PathStyle::Windows && c == '\\')
+    }
+
+    /// Chaque séparateur devient `/`, le seul que `glob` connaisse.
+    fn normalize(self, path: &str) -> String {
+        match self {
+            PathStyle::Unix => path.to_string(),
+            PathStyle::Windows => path.replace('\\', "/"),
+        }
+    }
+}
+
 impl MatchingRule {
     /// La règle correspond-elle au dépôt `repo` dont `origin` a l'URL `origin_url` (`None` : pas d'`origin`) ?
-    /// `home` remplace `~` dans une règle Path.
+    /// `home` remplace `~` dans une règle Path. Les chemins suivent les règles du système qui exécute.
     pub fn matches(&self, repo: &Path, origin_url: Option<&str>, home: &Path) -> bool {
+        self.matches_in(repo, origin_url, home, PathStyle::native())
+    }
+
+    /// Comme `matches`, avec les règles de chemins `style` : seules les règles Path en dépendent.
+    pub fn matches_in(
+        &self,
+        repo: &Path,
+        origin_url: Option<&str>,
+        home: &Path,
+        style: PathStyle,
+    ) -> bool {
         match self.kind {
-            RuleKind::Path => path_matches(&self.pattern, repo, home),
+            RuleKind::Path => path_matches(&self.pattern, repo, home, style),
             RuleKind::RemoteOwner => origin_url
                 .and_then(remote_location)
                 .is_some_and(|location| {
@@ -71,21 +113,29 @@ fn chars(text: &str) -> Vec<char> {
     text.chars().collect()
 }
 
-/// `~` ou `~/…` en début de chemin devient `home`.
+/// `~` ou `~/…` en début de chemin devient `home` ; sous Windows, `~\…` aussi.
 pub fn expand_tilde(path: &str, home: &Path) -> String {
+    expand_tilde_in(path, home, PathStyle::native())
+}
+
+/// Comme `expand_tilde`, avec les règles de chemins `style`.
+pub fn expand_tilde_in(path: &str, home: &Path, style: PathStyle) -> String {
     match path.strip_prefix('~') {
         Some("") => home.to_string_lossy().into_owned(),
-        Some(rest) if rest.starts_with('/') => format!("{}{rest}", home.to_string_lossy()),
+        Some(rest) if rest.starts_with(|c| style.is_separator(c)) => {
+            format!("{}{rest}", home.to_string_lossy())
+        }
         _ => path.to_string(),
     }
 }
 
-fn path_matches(pattern: &str, repo: &Path, home: &Path) -> bool {
-    let pattern = expand_tilde(pattern.trim(), home);
+fn path_matches(pattern: &str, repo: &Path, home: &Path, style: PathStyle) -> bool {
+    let pattern = style.normalize(&expand_tilde_in(pattern.trim(), home, style));
     if pattern.is_empty() {
         return false;
     }
-    let repo = chars(repo.to_string_lossy().trim_end_matches('/'));
+    let repo = style.normalize(&repo.to_string_lossy());
+    let repo = chars(repo.trim_end_matches('/'));
     // Sans joker, le motif désigne le dossier et tout ce qu'il contient.
     let pattern = if pattern.contains(['*', '?']) {
         pattern

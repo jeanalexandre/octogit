@@ -67,7 +67,7 @@
 ## Matching rules
 
 - **Matching rules** (`Matching rules`, under the form of a saved profile):
-  - **Path rule** adds a path rule (`~/Dev/Pro/**`: `~` is the home folder, `*` a part of a name, `**` any depth; a path without a wildcard applies to the folder and everything it contains).
+  - **Path rule** adds a path rule (`~/Dev/Pro/**`: `~` is the home folder, `*` a part of a name, `**` any depth; a path without a wildcard applies to the folder and everything it contains). On Windows, `\` separates folders like `/`, in the pattern (`C:\Work\**`, `~\Dev\**`) as in the repository path; on macOS and Linux, `\` is an ordinary character of a folder name. Matching is case-sensitive on every system.
   - **Remote owner rule** adds a rule `github.com/<owner>/*`, read from the `origin` remote only (SSH URL `git@github.com:owner/repo.git` or HTTPS `https://github.com/owner/repo.git`; another remote such as `upstream`, or the absence of `origin`, does not match).
 - Each rule shows its type; the remove button deletes it.
 - Rules are saved by **Save** (which stays disabled as long as a pattern is empty or the SSH key is missing).

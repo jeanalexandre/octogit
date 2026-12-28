@@ -1,0 +1,6 @@
+# Exceptions de `cargo audit` : chacune est acceptée par l'humain et décrite dans docs/stack.md.
+[advisories]
+ignore = [
+    # zbus 4.4.0 : inscrit dans Cargo.lock par keyring, compilé sur aucun système. À retirer dès qu'il en disparaît.
+    "RUSTSEC-2026-0724",
+]

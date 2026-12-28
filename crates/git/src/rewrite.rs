@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::io::Write;
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 use crate::unpushed::target_remote;
 
@@ -66,7 +66,7 @@ fn run(
     envs: &[(&str, &str)],
     stdin: Option<&[u8]>,
 ) -> Result<Output, RewriteError> {
-    let mut child = Command::new("git")
+    let mut child = crate::process::command("git")
         .arg("-C")
         .arg(path)
         .args(args)

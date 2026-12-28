@@ -6,7 +6,7 @@
 
 use std::collections::BTreeSet;
 use std::path::{Component, Path};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 use crate::stash::check_stash;
 use crate::{read_operation, GitError, OperationKind};
@@ -91,7 +91,7 @@ pub struct ConflictContent {
 }
 
 pub(crate) fn git(path: &Path, args: &[&str]) -> Result<(bool, Vec<u8>), GitError> {
-    let output = Command::new("git")
+    let output = crate::process::command("git")
         .arg("-C")
         .arg(path)
         .args(args)

@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -165,7 +165,7 @@ pub(crate) fn remember(path: &Path, tree: &WorkingTree) {
 
 /// Lance `git` dans `path` ; ne demande jamais de saisie.
 fn run_git(path: &Path, args: &[&str]) -> Result<(), GitError> {
-    let output = Command::new("git")
+    let output = crate::process::command("git")
         .arg("-C")
         .arg(path)
         .args(args)
@@ -186,7 +186,7 @@ fn run_git(path: &Path, args: &[&str]) -> Result<(), GitError> {
 /// comptent pas). Lecture seule : aucun verrou optionnel, l'index n'est pas réécrit. Seule lecture partagée de
 /// ce refus (checkout, merge, rebase, cherry-pick, revert, pull).
 pub fn has_uncommitted_changes(path: &Path) -> Result<bool, GitError> {
-    let output = Command::new("git")
+    let output = crate::process::command("git")
         .arg("--no-optional-locks")
         .arg("-C")
         .arg(path)
@@ -278,7 +278,7 @@ fn commit_in(
     use std::io::Write;
 
     // Seul Continue termine un merge en cours (CA-21) : jamais de commit ni d'amend entre-temps.
-    let merging = Command::new("git")
+    let merging = crate::process::command("git")
         .arg("-C")
         .arg(path)
         .args(["rev-parse", "-q", "--verify", "MERGE_HEAD"])
@@ -302,7 +302,7 @@ fn commit_in(
     } else {
         format!("{summary}\n\n{description}\n")
     };
-    let mut command = Command::new("git");
+    let mut command = crate::process::command("git");
     command
         .arg("-C")
         .arg(path)

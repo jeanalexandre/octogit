@@ -13,6 +13,7 @@ mod graph;
 mod integrate;
 mod interactive_rebase;
 mod operation;
+mod process;
 mod pull;
 mod push;
 mod rebase_plan;

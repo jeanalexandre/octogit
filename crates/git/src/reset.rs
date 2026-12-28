@@ -3,7 +3,7 @@
 //! ne bouge, rien n'est poussé. Aucun commit n'est créé : pas de contrôle d'identité.
 
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 use crate::working_tree::{read_working_tree, remember};
 use crate::{ChangeStatus, FileChange, GitError, WorkingTree};
@@ -43,7 +43,7 @@ fn check_target(target: &str) -> Result<(), GitError> {
 
 /// Lance `git` dans `path` ; en cas de refus, sa sortie brute est l'erreur.
 fn run_git(path: &Path, args: &[&str]) -> Result<String, GitError> {
-    let output = Command::new("git")
+    let output = crate::process::command("git")
         .arg("-C")
         .arg(path)
         .args(args)

@@ -3,7 +3,7 @@
 //! l'arbre, rendus avec le statut `ChangeStatus::Conflicted`.
 
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 use crate::conflict::{check_path, git, no_symlink, unmerged_files};
 use crate::working_tree::{read_working_tree, remember};
@@ -11,7 +11,7 @@ use crate::{ChangeStatus, GitError, WorkingTree};
 
 /// Lance `git` dans `path` ; rend sa sortie brute (standard puis erreur) et si elle a réussi.
 fn run(path: &Path, args: &[&str]) -> Result<(bool, String), GitError> {
-    let output = Command::new("git")
+    let output = crate::process::command("git")
         .arg("-C")
         .arg(path)
         .args(args)

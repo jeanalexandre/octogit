@@ -10,7 +10,7 @@ use std::ffi::OsStr;
 #[cfg(unix)]
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
+use std::process::{Output, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Programme d'appoint de `SSH_ASKPASS` : rend la passphrase placée dans l'environnement du seul
@@ -57,7 +57,7 @@ fn run_keygen<S: AsRef<OsStr>>(
     passphrase: &str,
 ) -> Result<Output, String> {
     let askpass = AskPass::new()?;
-    Command::new(keygen)
+    crate::process::command(keygen)
         .args(args)
         .env("SSH_ASKPASS", &askpass.0)
         .env("SSH_ASKPASS_REQUIRE", "force")
@@ -473,7 +473,7 @@ impl PipedAskPass {
             dir,
             writer: None,
         };
-        let made = Command::new("/usr/bin/mkfifo")
+        let made = crate::process::command("/usr/bin/mkfifo")
             .args(["-m", "600"])
             .arg(&askpass.channel)
             .status()
@@ -579,7 +579,7 @@ pub fn test_connection_with(
         Some(Err(message)) => return failed(message),
         None => None,
     };
-    let mut command = Command::new(program);
+    let mut command = crate::process::command(program);
     command
         .args(["-T", "-F", "none", "-i"])
         .arg(key)
@@ -651,6 +651,7 @@ mod tests {
     use super::*;
     #[cfg(unix)]
     use std::os::unix::fs::PermissionsExt;
+    use std::process::Command;
 
     /// `ssh-keygen` des tests : celui de macOS, sinon celui du `PATH` (la résolution par système vit dans `platform`).
     const SSH_KEYGEN: &str = if cfg!(target_os = "macos") {

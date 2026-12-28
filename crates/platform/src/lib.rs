@@ -1,6 +1,8 @@
 //! Intégrations propres à chaque système (macOS, Windows x64, Linux x64) : plugins Tauri, trousseau, données,
 //! OpenSSH, contrôle de Git. L'implémentation est choisie à la compilation.
 
+mod process;
+
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
@@ -360,17 +362,11 @@ fn registry_path_in(
 
 /// `reg query <clé> /v Path` (sous-processus) ; `None` si la commande échoue.
 fn read_registry_path_key(key: &str) -> Option<String> {
-    let mut command = std::process::Command::new("reg");
+    let mut command = crate::process::command("reg");
     command
         .args(["query", key, "/v", "Path"])
         .stdin(std::process::Stdio::null())
         .stderr(std::process::Stdio::null());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        // CREATE_NO_WINDOW : aucune console ne clignote.
-        command.creation_flags(0x0800_0000);
-    }
     let output = command.output().ok()?;
     output
         .status
@@ -488,7 +484,7 @@ fn git_available_in(os: Os, path_var: &std::ffi::OsStr, shim_dir: &Path) -> bool
     };
     if os == Os::Macos && git.parent() == Some(shim_dir) {
         let tools_installed = find_in_path("xcode-select", path_var).is_some_and(|tool| {
-            std::process::Command::new(tool)
+            crate::process::command(tool)
                 .arg("-p")
                 .env("PATH", path_var)
                 .stdin(std::process::Stdio::null())
@@ -501,7 +497,7 @@ fn git_available_in(os: Os, path_var: &std::ffi::OsStr, shim_dir: &Path) -> bool
             return false;
         }
     }
-    std::process::Command::new(git)
+    crate::process::command(git)
         .arg("--version")
         .env("PATH", path_var)
         .stdin(std::process::Stdio::null())
@@ -531,7 +527,7 @@ fn open_command_line_tools_install_in(path_var: &std::ffi::OsStr) -> Result<(), 
             output: "xcode-select was not found.".to_string(),
         });
     };
-    let output = std::process::Command::new(tool)
+    let output = crate::process::command(tool)
         .arg("--install")
         .env("PATH", path_var)
         .stdin(std::process::Stdio::null())

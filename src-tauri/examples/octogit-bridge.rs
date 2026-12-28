@@ -9,6 +9,11 @@ use std::io::Read;
 
 use serde::Deserialize;
 
+/// Les commandes de lecture sont asynchrones (hors du fil principal) : le pont attend leur résultat.
+fn wait<F: std::future::Future>(future: F) -> F::Output {
+    tauri::async_runtime::block_on(future)
+}
+
 #[derive(Deserialize)]
 struct ColumnsArgs {
     columns: Vec<octogit_app::preferences::Column>,
@@ -577,7 +582,7 @@ fn main() {
         ),
         "open_repository" => {
             let args: OpenArgs = serde_json::from_str(&input).expect("arguments { path }");
-            match octogit_app::commands::open_repository(args.path) {
+            match wait(octogit_app::commands::open_repository(args.path)) {
                 Ok(view) => (serde_json::to_string(&view), 0),
                 Err(error) => (serde_json::to_string(&error), 3),
             }
@@ -771,7 +776,7 @@ fn main() {
         }
         "get_commit_detail" => {
             let args: DetailArgs = serde_json::from_str(&input).expect("arguments { path, id }");
-            match octogit_app::commands::get_commit_detail(args.path, args.id) {
+            match wait(octogit_app::commands::get_commit_detail(args.path, args.id)) {
                 Ok(view) => (serde_json::to_string(&view), 0),
                 Err(error) => (serde_json::to_string(&error), 3),
             }
@@ -833,7 +838,11 @@ fn main() {
         "commit_file_diff" => {
             let args: FileDiffArgs =
                 serde_json::from_str(&input).expect("arguments { path, commit, file }");
-            match octogit_app::commands::commit_file_diff(args.path, args.commit, args.file) {
+            match wait(octogit_app::commands::commit_file_diff(
+                args.path,
+                args.commit,
+                args.file,
+            )) {
                 Ok(view) => (serde_json::to_string(&view), 0),
                 Err(error) => (serde_json::to_string(&error), 3),
             }
@@ -843,11 +852,11 @@ fn main() {
                 serde_json::from_str(&input).expect("arguments { path, file, … }");
             match command.as_str() {
                 "working_file_diff" => {
-                    match octogit_app::commands::working_file_diff(
+                    match wait(octogit_app::commands::working_file_diff(
                         args.path,
                         args.file,
                         args.staged,
-                    ) {
+                    )) {
                         Ok(view) => (serde_json::to_string(&view), 0),
                         Err(error) => (serde_json::to_string(&error), 3),
                     }
@@ -871,7 +880,7 @@ fn main() {
         }
         "get_graph" => {
             let args: GraphArgs = serde_json::from_str(&input).expect("arguments { path, wip }");
-            match octogit_app::commands::get_graph(args.path, args.wip) {
+            match wait(octogit_app::commands::get_graph(args.path, args.wip)) {
                 Ok(view) => (serde_json::to_string(&view), 0),
                 Err(error) => (serde_json::to_string(&error), 3),
             }
@@ -879,7 +888,7 @@ fn main() {
         "get_working_tree" | "stage_all" | "unstage_all" | "discard_all" => {
             let args: OpenArgs = serde_json::from_str(&input).expect("arguments { path }");
             let result = match command.as_str() {
-                "get_working_tree" => octogit_app::commands::get_working_tree(args.path),
+                "get_working_tree" => wait(octogit_app::commands::get_working_tree(args.path)),
                 "stage_all" => octogit_app::commands::stage_all(args.path),
                 "discard_all" => octogit_app::commands::discard_all(args.path),
                 _ => octogit_app::commands::unstage_all(args.path),
@@ -1145,14 +1154,16 @@ fn main() {
         "get_commit_email" => {
             let args: OpenArgs = serde_json::from_str(&input).expect("arguments { path }");
             (
-                serde_json::to_string(&octogit_app::commands::get_commit_email(args.path)),
+                serde_json::to_string(&wait(octogit_app::commands::get_commit_email(args.path))),
                 0,
             )
         }
         "get_identity_mismatch" => {
             let args: OpenArgs = serde_json::from_str(&input).expect("arguments { path }");
             (
-                serde_json::to_string(&octogit_app::commands::get_identity_mismatch(args.path)),
+                serde_json::to_string(&wait(octogit_app::commands::get_identity_mismatch(
+                    args.path,
+                ))),
                 0,
             )
         }

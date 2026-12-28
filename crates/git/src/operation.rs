@@ -4,7 +4,7 @@
 //! Un refus de Git rend sa sortie brute et laisse l'opération telle quelle.
 
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 use crate::failure::failure_text;
 use crate::integrate::{abort_merge, continue_merge, continue_merge_with_home, OperationOutcome};
@@ -32,7 +32,7 @@ pub struct OperationState {
 }
 
 fn run(path: &Path, args: &[&str], home: Option<&Path>) -> Result<(bool, String), GitError> {
-    let mut command = Command::new("git");
+    let mut command = crate::process::command("git");
     command
         .arg("-C")
         .arg(path)

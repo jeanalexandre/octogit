@@ -111,7 +111,8 @@ In the repository's local `.git/config`, by `git config --local`, key by key, wi
 
 - `user.name`, `user.email`;
 - `core.sshCommand` = `ssh -F none -i <key> -o IdentitiesOnly=yes -o IdentityAgent=none` (only the profile key is presented; `-F none`: `~/.ssh/config` is not read, so its host aliases do not serve the attached repositories);
-- the signing: checked, `commit.gpgsign=true`, `gpg.format=ssh`, `user.signingkey=<profile public key>`; unchecked, `commit.gpgsign=false` and neither of the other two keys.
+- the signing: checked, `commit.gpgsign=true`, `gpg.format=ssh`, `user.signingkey=<absolute path of the profile key's .pub file>`; unchecked, `commit.gpgsign=false` and neither of the other two keys. With a path, `ssh-keygen` uses the key from `ssh-agent` when it is loaded there, and otherwise reads the private key next to the `.pub`: a key without passphrase signs with no agent. The `.pub` must exist; without it, nothing is written.
+- a `user.signingkey` holding the text of the profile's public key (the value earlier versions wrote) counts as the profile's value: it is replaced by the path, without a dialog, when the repository is opened, before a commit or a push, and on a profile Save.
 
 Rules:
 

@@ -297,7 +297,10 @@ mod tests {
             assert!(config(repo, "core.sshCommand").contains("/.ssh/id_new "));
             assert_eq!(config(repo, "commit.gpgsign"), "true");
             assert_eq!(config(repo, "gpg.format"), "ssh");
-            assert_eq!(config(repo, "user.signingkey"), "ssh-ed25519 AAAAnew test");
+            assert_eq!(
+                config(repo, "user.signingkey"),
+                format!("{}/.ssh/id_new.pub", ws.home.display())
+            );
             assert_eq!(config(repo, "user.name"), "Work User");
             assert_eq!(config(repo, "custom.thing"), "kept");
             assert_eq!(config(repo, "remote.origin.url"), "git@example:o/r");

@@ -253,7 +253,7 @@ test("configurer-les-profils CA-6 : Name modifié panneau ouvert, le fichier cr�
 test("le pont de test sans dossier SSH donné n'écrit jamais dans ~/.ssh : il utilise un dossier sous le dossier de données", async ({
   page,
 }) => {
-  await page.goto(`/?data_dir=${encodeURIComponent(ws.dataDir)}`);
+  await page.goto(`/?data_dir=${encodeURIComponent(ws.dataDir)}&test_os=macos`);
   await expect(page.getByRole("heading", { name: "Welcome to Octogit" })).toBeVisible();
   await page.keyboard.press("Meta+,");
   await page.getByLabel("Name", { exact: true }).fill("Work");

@@ -21,7 +21,7 @@ J'ouvre ou je clone un dépôt : il est rattaché au bon profil, par mon choix s
 - **Exclu :**
   - Toute écriture dans `~/.gitconfig` (non-objectif).
   - Création, modification, ordre et suppression des profils et des règles, propagation d'un profil modifié aux dépôts rattachés → `docs/specs/configurer-les-profils.md`
-  - Commit, Amend et indexation → `docs/specs/preparer-un-commit.md` ; push, Force push et `ForcePushDialog` → `docs/specs/synchroniser.md`
+  - Commit, Amend et indexation → `docs/specs/preparer-un-commit.md` ; push, Force push et sa confirmation → `docs/specs/synchroniser.md`
   - Aspect du bouton Push bloqué (désactivé, point `danger`) et durées d'affichage d'un `Toast` → `docs/specs/synchroniser.md` (CA-27, CA-29)
   - Comportement commun du `Toast` (position, empilement, « Dismiss all », zone `aria-live`) → `docs/specs/suivre-les-resultats.md`
   - Merge et rebase depuis le `RefContextMenu` → `docs/specs/integrer-une-branche.md` ; seul leur blocage relève de cette spec

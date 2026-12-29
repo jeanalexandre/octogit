@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { FIXTURE_IDENTITY, toasts, Workspace } from "./helpers";
+import { armForcePush, FIXTURE_IDENTITY, toasts, Workspace } from "./helpers";
 
 let ws: Workspace;
 test.beforeEach(() => {
@@ -655,13 +655,10 @@ for (const size of sizes) {
     await expect(title(page)).toHaveCount(0);
     await expect(graphRow(page, "Add SSH signing")).toBeVisible();
     await expect(graphRow(page, "debug: print args")).toHaveCount(0);
-    // Même libellé et même couleur : c'est `ForcePushDialog`, ouvert au clic, qui nomme l'opération.
+    // Même libellé et même couleur : le premier clic arme le bouton, qui dit alors « Force push ».
     const push = page.locator("[data-rewrite]").getByRole("button", { name: "Push", exact: true });
     await expect(push).toHaveAttribute("aria-disabled", "false");
-    await push.click();
-    await expect(
-      page.getByRole("dialog").getByRole("heading", { name: /^Force push / }),
-    ).toBeVisible();
+    await armForcePush(page);
   });
 
   test(`nettoyer-une-branche CA-9 : sans commit poussé ni branche suivie, aucune alerte (${size.width}x${size.height})`, async ({

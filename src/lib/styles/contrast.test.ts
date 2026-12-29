@@ -86,6 +86,12 @@ describe("WCAG AA contrast of tokens.css", () => {
         check("on-brand on brand", c("on-brand"), c("brand"), 4.5);
       });
 
+      it("synchroniser CA-16: gives on-label 4.5:1 on danger (armed Force push) and the warning bar 4.5:1 text, 3:1 icon and border", () => {
+        check("on-label on danger", c("on-label"), c("danger"), 4.5);
+        check("ink on the bar", c("ink"), c("surface-raised"), 4.5);
+        check("warning on the bar", c("warning"), c("surface-raised"), 3);
+      });
+
       it("explorer-l-historique CA-12, CA-30: gives on-label (labels, node initials and icon) 4.5:1 on every lane", () => {
         for (const lane of LANES) check(`on-label on ${lane}`, c("on-label"), c(lane), 4.5);
       });

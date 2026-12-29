@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/svelte";
+import { createEvent, fireEvent, render, screen } from "@testing-library/svelte";
 import { describe, expect, it, vi } from "vitest";
 import type { PushCommitView_Serialize } from "../bindings";
 import PushButton from "./PushButton.svelte";
@@ -245,7 +245,7 @@ describe("PushButton", () => {
     expect(onrun).toHaveBeenCalledTimes(1);
   });
 
-  it("synchroniser CA-16: after a rewrite of pushed commits the button keeps « Push » and the same look, and a click opens the dialog without pushing", async () => {
+  it("synchroniser CA-16: after a rewrite of pushed commits the button keeps « Push » and the same look, and a click asks for the confirmation without pushing", async () => {
     const onrun = vi.fn();
     const onforce = vi.fn();
     const plain = render(PushButton, { ahead: 1, published: true, onrun, onforce });
@@ -294,6 +294,183 @@ describe("PushButton", () => {
       expect(screen.queryByText(/force push/i)).toBeNull();
       unmount();
     }
+  });
+
+  describe("Force push à confirmer", () => {
+    /** Clic daté : l'écart entre deux activations se lit sur l'heure des événements. */
+    async function clickAt(button: HTMLElement, timeStamp: number) {
+      const event = createEvent.click(button);
+      Object.defineProperty(event, "timeStamp", { value: timeStamp });
+      await fireEvent(button, event);
+    }
+    const handlers = () => ({
+      onrun: vi.fn(),
+      onforce: vi.fn(),
+      onforceconfirm: vi.fn(),
+      onforcecancel: vi.fn(),
+    });
+    const base = { ahead: 1, published: true, rewrite: true };
+    const forceButton = () => screen.getByRole("button", { name: "Force push" });
+
+    /** Premier clic à `at`, puis confirmation en attente. */
+    async function arm(at = 1000) {
+      const h = handlers();
+      const view = render(PushButton, { ...base, ...h });
+      await clickAt(screen.getByRole("button", { name: "Push" }), at);
+      await view.rerender({ ...base, ...h, forcePhase: "armed" });
+      return { ...h, view };
+    }
+
+    it("synchroniser CA-16: once armed the button says « Force push » on a danger fill, and a second click confirms", async () => {
+      const h = await arm();
+      expect(h.onforce).toHaveBeenCalledTimes(1);
+      expect(forceButton()).toHaveTextContent(/^Force push$/);
+      expect(forceButton()).toHaveClass("armed");
+      expect(forceButton()).toHaveAttribute("aria-disabled", "false");
+      await clickAt(forceButton(), 1600);
+      expect(h.onforceconfirm).toHaveBeenCalledTimes(1);
+      expect(h.onforce).toHaveBeenCalledTimes(1);
+      expect(h.onrun).not.toHaveBeenCalled();
+      expect(h.onforcecancel).not.toHaveBeenCalled();
+    });
+
+    it("synchroniser CA-31: an activation less than 500 ms after the first is ignored and the confirmation stays", async () => {
+      const h = await arm(1000);
+      await clickAt(forceButton(), 1150);
+      await clickAt(forceButton(), 1499);
+      expect(h.onforceconfirm).not.toHaveBeenCalled();
+      expect(h.onforcecancel).not.toHaveBeenCalled();
+      await clickAt(forceButton(), 1500);
+      expect(h.onforceconfirm).toHaveBeenCalledTimes(1);
+    });
+
+    it("synchroniser CA-31: a click while the rewrite is being read starts nothing more", async () => {
+      const h = handlers();
+      const view = render(PushButton, { ...base, ...h });
+      await clickAt(screen.getByRole("button", { name: "Push" }), 1000);
+      await view.rerender({ ...base, ...h, forcePhase: "reading" });
+      const button = screen.getByRole("button", { name: "Push" });
+      expect(button).not.toHaveClass("armed");
+      await clickAt(button, 1700);
+      expect(h.onforce).toHaveBeenCalledTimes(1);
+      expect(h.onforceconfirm).not.toHaveBeenCalled();
+      expect(h.onrun).not.toHaveBeenCalled();
+    });
+
+    it("synchroniser CA-31: holding Enter is a single activation, its repeats do not click", async () => {
+      await arm();
+      const held = createEvent.keyDown(forceButton(), { key: "Enter", repeat: true });
+      await fireEvent(forceButton(), held);
+      expect(held.defaultPrevented).toBe(true);
+      const pressed = createEvent.keyDown(forceButton(), { key: "Enter" });
+      await fireEvent(forceButton(), pressed);
+      expect(pressed.defaultPrevented).toBe(false);
+    });
+
+    it("synchroniser CA-30: Escape cancels before anything else sees the key, even without focus on the button", async () => {
+      const h = await arm();
+      const other = vi.fn();
+      window.addEventListener("keydown", other);
+      expect(forceButton()).not.toHaveFocus();
+      const event = createEvent.keyDown(document.body, { key: "Escape" });
+      await fireEvent(document.body, event);
+      window.removeEventListener("keydown", other);
+      expect(h.onforcecancel).toHaveBeenCalledTimes(1);
+      expect(other).not.toHaveBeenCalled();
+      expect(event.defaultPrevented).toBe(true);
+    });
+
+    it("synchroniser CA-30: at rest Escape goes through, and nothing is cancelled", async () => {
+      const h = handlers();
+      render(PushButton, { ...base, ...h });
+      const other = vi.fn();
+      window.addEventListener("keydown", other);
+      await fireEvent.keyDown(document.body, { key: "Escape" });
+      window.removeEventListener("keydown", other);
+      expect(other).toHaveBeenCalledTimes(1);
+      await fireEvent.click(document.body);
+      expect(h.onforcecancel).not.toHaveBeenCalled();
+    });
+
+    it("synchroniser CA-30: a click outside the button cancels, a click on it does not", async () => {
+      const h = await arm();
+      await fireEvent.pointerDown(forceButton());
+      await fireEvent.pointerUp(forceButton());
+      await new Promise((r) => setTimeout(r, 5));
+      expect(h.onforcecancel).not.toHaveBeenCalled();
+      await fireEvent.click(document.body);
+      expect(h.onforcecancel).toHaveBeenCalledTimes(1);
+    });
+
+    it("synchroniser CA-30: a press outside cancels at its release only, so that the pressed button still gets its click", async () => {
+      const h = await arm();
+      const other = document.body.appendChild(document.createElement("button"));
+      await fireEvent.pointerDown(other);
+      other.focus();
+      expect(h.onforcecancel).not.toHaveBeenCalled();
+      // Clic droit ou glissement : aucun `click` ne suit le relâchement.
+      await fireEvent.pointerUp(other);
+      await vi.waitFor(() => expect(h.onforcecancel).toHaveBeenCalledTimes(1));
+      other.remove();
+    });
+
+    it("synchroniser CA-30: the focus moving to another element cancels, the focus on the button does not", async () => {
+      const h = await arm();
+      forceButton().focus();
+      expect(h.onforcecancel).not.toHaveBeenCalled();
+      const other = document.body.appendChild(document.createElement("button"));
+      other.focus();
+      expect(h.onforcecancel).toHaveBeenCalledTimes(1);
+      other.remove();
+    });
+
+    it("synchroniser CA-30: there is no timer, the confirmation waits as long as needed", async () => {
+      vi.useFakeTimers();
+      try {
+        const h = await arm();
+        await vi.advanceTimersByTimeAsync(3_600_000);
+        expect(h.onforcecancel).not.toHaveBeenCalled();
+        expect(forceButton()).toHaveClass("armed");
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("synchroniser CA-30: a cancellation during the reading of the rewrite is asked too", async () => {
+      const h = handlers();
+      render(PushButton, { ...base, ...h, forcePhase: "reading" });
+      await fireEvent.keyDown(document.body, { key: "Escape" });
+      expect(h.onforcecancel).toHaveBeenCalledTimes(1);
+    });
+
+    it("synchroniser CA-19: while the force push runs, the label stays « Force push » with the spinner, and nothing restarts nor cancels it", async () => {
+      const h = handlers();
+      render(PushButton, { ...base, ...h, forcePhase: "sending" });
+      expect(forceButton()).toHaveAttribute("aria-busy", "true");
+      expect(forceButton()).toHaveAttribute("aria-disabled", "true");
+      expect(forceButton().querySelector(".lucide-loader-circle")).not.toBeNull();
+      await clickAt(forceButton(), 9000);
+      await fireEvent.keyDown(document.body, { key: "Escape" });
+      await fireEvent.click(document.body);
+      for (const handler of Object.values(h)) expect(handler).not.toHaveBeenCalled();
+    });
+
+    it("synchroniser CA-32: an identity block or an operation leaves no way to confirm", async () => {
+      for (const block of [
+        { blocked: { profileName: "Work", rows: [] } },
+        { noProfile: true },
+        { check: authorCheck },
+        { operationBlocked: true },
+      ]) {
+        const h = handlers();
+        const { unmount } = render(PushButton, { ...base, ...h, ...block, forcePhase: "armed" });
+        const button = screen.getByRole("button", { name: "Push" });
+        expect(button).not.toHaveClass("armed");
+        await clickAt(button, 9000);
+        expect(h.onforceconfirm).not.toHaveBeenCalled();
+        unmount();
+      }
+    });
   });
 
   it("synchroniser CA-14 (S-55): with remotes to choose from, the list shows and choosing one runs the push to it", async () => {

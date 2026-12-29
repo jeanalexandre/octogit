@@ -28,10 +28,12 @@
   import CommitGraph from "../components/CommitGraph.svelte";
   import ErrorDetails from "../components/ErrorDetails.svelte";
   import FetchStatus from "../components/FetchStatus.svelte";
+  import ForcePushWarning from "../components/ForcePushWarning.svelte";
   import ProfileBadge from "../components/ProfileBadge.svelte";
   import PushButton from "../components/PushButton.svelte";
   import RepoPicker from "../components/RepoPicker.svelte";
   import SearchBox from "../components/SearchBox.svelte";
+  import type { ForcePushPhase } from "../forcePush";
   import { splitGitError } from "../gitError";
   import { OVERLAYS } from "../overlays";
   import { commandKey } from "../modifier";
@@ -118,7 +120,11 @@
     fixingCommits = false,
     onfixcommits,
     rewrite = false,
+    forcePhase = null,
+    forceWarning = null,
     onforcepush,
+    onconfirmforcepush,
+    oncancelforcepush,
     onopendiff,
     onopenworking,
     openDiff = null,
@@ -204,10 +210,18 @@
     oncreatetag?: (name: string, commit: string, message: string) => void;
     /** Entrée sur un nom accepté de la saisie d'un renommage : renomme la branche locale `old` en `name`. */
     onrenamebranch?: (old: string, name: string) => void;
-    /** Des commits déjà poussés ont été réécrits en local (`get_force_push_check`) : `PushButton` dit « Force push ». */
+    /** Des commits déjà poussés ont été réécrits en local (`get_force_push_check`) : `PushButton` demande un second clic. */
     rewrite?: boolean;
-    /** Clic sur « Force push » de `PushButton` : ouvre `ForcePushDialog` (ne pousse rien). */
+    /** Étape du force push demandé par `PushButton`, ou `null` au repos. */
+    forcePhase?: ForcePushPhase | null;
+    /** Texte de la barre d'avertissement sous la `Toolbar` tant que la confirmation est en attente, sinon `null`. */
+    forceWarning?: string | null;
+    /** Premier clic de `PushButton` après une réécriture : demande la confirmation (ne pousse rien). */
     onforcepush?: () => void;
+    /** Second clic : lance le force push. */
+    onconfirmforcepush?: () => void;
+    /** Échap, clic ou focus hors de `PushButton` : annule la confirmation. */
+    oncancelforcepush?: () => void;
     /** Une réécriture « Fix commit identity » (commits à pousser fautifs) est en cours. */
     fixingCommits?: boolean;
     /** « Fix commit identity » du menu de `ProfileBadge` : réécrit les commits à pousser fautifs. */
@@ -1014,7 +1028,10 @@
           noProfile={!repository.profile}
           check={pushCheck}
           {rewrite}
+          {forcePhase}
           onforce={() => onforcepush?.()}
+          onforceconfirm={() => onconfirmforcepush?.()}
+          onforcecancel={() => oncancelforcepush?.()}
           onrun={() => onpush?.()}
           remotes={pushRemotes}
           onchooseremote={(remote) => onpushremote?.(remote)}
@@ -1046,6 +1063,7 @@
       {/snippet}
     </Toolbar>
   </header>
+  <ForcePushWarning text={forceWarning} />
 
   {#if error}
     <p class="error" role="alert">{error}</p>

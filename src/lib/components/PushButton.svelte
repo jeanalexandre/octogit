@@ -1,6 +1,7 @@
 <script lang="ts">
   import ArrowUpFromLine from "@lucide/svelte/icons/arrow-up-from-line";
   import X from "@lucide/svelte/icons/x";
+  import { FORCE_PUSH_CONFIRM_MS, type ForcePushPhase } from "../forcePush";
   import type { MismatchView, PushCheckView } from "../bindings";
   import ActionSquare from "./ActionSquare.svelte";
 
@@ -11,8 +12,9 @@
    * s'affiche en message ; sans `origin` mais avec un autre remote, le clic ouvre la liste des remotes, `remotes`,
    * S-55). Bloqué par un écart d'identité ou « No profile » (le garde Rust refuse aussi, voir `ensure_conform`) ou
    * par un commit à pousser fautif : la raison complète est l'infobulle, sans liste de commits (le garde Rust
-   * refuse aussi, voir `ensure_pushable`) ; la correction passe par le menu de `ProfileBadge`. « Force push » (dialogue, `--force-with-lease`) seulement après une réécriture locale de
-   * commits déjà poussés (S-24) ; un distant avancé sans réécriture reste un refus, jamais un force.
+   * refuse aussi, voir `ensure_pushable`) ; la correction passe par le menu de `ProfileBadge`. Force push (`--force-with-lease`) seulement après une réécriture locale de
+   * commits déjà poussés (S-24), en deux clics : le premier arme le bouton (« Force push », fond `danger`), le second
+   * pousse. Un distant avancé sans réécriture reste un refus, jamais un force.
    */
   let {
     ahead,
@@ -23,7 +25,10 @@
     check = null,
     rewrite = false,
     onrun,
+    forcePhase = null,
     onforce,
+    onforceconfirm,
+    onforcecancel,
     operationBlocked = false,
     remotes = null,
     onchooseremote,
@@ -40,10 +45,16 @@
     oncancelremote?: () => void;
     /** Un merge, un rebase, un cherry-pick ou un revert est en cours : bouton désactivé, « Operation in progress. » d'abord. */
     operationBlocked?: boolean;
-    /** Des commits déjà poussés ont été réécrits en local : le clic ouvre `ForcePushDialog` (même libellé et même couleur). */
+    /** Des commits déjà poussés ont été réécrits en local : le clic demande la confirmation (même libellé et même couleur). */
     rewrite?: boolean;
-    /** Clic après une réécriture : ouvre `ForcePushDialog`, ne pousse rien. */
+    /** Étape du force push demandé, ou `null` au repos. */
+    forcePhase?: ForcePushPhase | null;
+    /** Premier clic après une réécriture : demande la confirmation, ne pousse rien. */
     onforce?: () => void;
+    /** Second clic, au moins `FORCE_PUSH_CONFIRM_MS` après le premier : lance le force push. */
+    onforceconfirm?: () => void;
+    /** Échap, clic hors du bouton ou focus ailleurs avant le second clic : la confirmation est annulée. */
+    onforcecancel?: () => void;
     /** Commits à pousser et leur classement (`get_push_check`) ; `reason` vide : aucun n'est fautif. */
     check?: Pick<PushCheckView, "reason" | "commits"> | null;
     /** L'identité du `.git/config` local diffère du profil : bouton bloqué, même raison que Commit. */
@@ -81,15 +92,85 @@
    * fautif) garde la priorité : l'état bloqué reste celui de S-21 et S-22.
    */
   const force = $derived(rewrite && !blocked && !noProfile && !faulty && !operationBlocked);
-  const inactive = $derived(busy || (!force && reason !== null));
+  const armed = $derived(force && forcePhase === "armed");
+  const sending = $derived(forcePhase === "sending");
+  const waiting = $derived(busy || sending);
+  const inactive = $derived(waiting || (!force && reason !== null));
   /** Bloqué par l'identité (écart, « No profile », commit fautif) : point `danger` sur le coin haut droit du bouton. */
   const identityBlocked = $derived(!!blocked || noProfile || faulty);
 
-  function run() {
+  let wrap: HTMLElement | undefined = $state();
+  /** Heure du premier clic (`timeStamp` de l'événement : juste même si l'interface l'a traité en retard). */
+  let firstClickAt = 0;
+
+  function run(event: MouseEvent) {
     if (inactive) return;
-    if (force) onforce?.();
-    else onrun();
+    if (!force) onrun();
+    else if (forcePhase === null) {
+      firstClickAt = event.timeStamp;
+      onforce?.();
+    } else if (armed && event.timeStamp - firstClickAt >= FORCE_PUSH_CONFIRM_MS) onforceconfirm?.();
   }
+
+  /** Entrée maintenue répète le clic : une seule activation, qui ne peut pas confirmer toute seule. */
+  function onkeydown(event: KeyboardEvent) {
+    if (force && event.repeat && event.key === "Enter") event.preventDefault();
+  }
+
+  /** Une confirmation est demandée : ce qui suit l'annule tant que l'envoi n'est pas parti. */
+  const cancellable = $derived(forcePhase === "reading" || forcePhase === "armed");
+
+  /**
+   * Annulation par Échap, clic ou focus hors du bouton. Tout est écouté sur la fenêtre, en capture : sous WebKit le
+   * clic ne donne pas le focus au bouton, et Échap ne doit rien fermer d'autre. Un appui ailleurs n'annule qu'à son
+   * relâchement, clic compris : le bouton rétrécit en revenant au repos et déplace ses voisins, qui perdraient leur
+   * clic si cela arrivait entre l'appui et le relâchement.
+   */
+  $effect(() => {
+    if (!cancellable) return;
+    const cancel = () => onforcecancel?.();
+    const outside = ({ target }: Event) => !(target instanceof Node && wrap?.contains(target));
+    let pressing = false;
+    let released: ReturnType<typeof setTimeout> | undefined;
+    const stop = new AbortController();
+    const options = { capture: true, signal: stop.signal };
+    window.addEventListener(
+      "keydown",
+      (event) => {
+        if (event.key !== "Escape") return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        cancel();
+      },
+      options,
+    );
+    window.addEventListener("pointerdown", (event) => (pressing = outside(event)), options);
+    const release = () => {
+      // Après le `click` du même geste, s'il y en a un (aucun pour un clic droit ou un glissement).
+      if (pressing) released = setTimeout(cancel);
+      pressing = false;
+    };
+    window.addEventListener("pointerup", release, options);
+    window.addEventListener("pointercancel", release, options);
+    window.addEventListener(
+      "click",
+      (event) => {
+        if (outside(event)) cancel();
+      },
+      options,
+    );
+    window.addEventListener(
+      "focusin",
+      (event) => {
+        if (!pressing && outside(event)) cancel();
+      },
+      options,
+    );
+    return () => {
+      stop.abort();
+      clearTimeout(released);
+    };
+  });
 
   let list: HTMLElement | undefined = $state();
 
@@ -116,22 +197,25 @@
 
 <span
   class="wrap"
+  bind:this={wrap}
   data-push-checked={check !== null ? "" : undefined}
   data-rewrite={force ? "" : undefined}
 >
   <ActionSquare
-    label="Push"
+    label={armed || sending ? "Force push" : "Push"}
     {inactive}
-    {busy}
+    busy={waiting}
+    {armed}
     danger={identityBlocked}
-    reason={reason && !busy && !force ? reason : null}
+    reason={reason && !waiting && !force ? reason : null}
+    {onkeydown}
     onclick={run}
   >
     {#snippet icon()}
       <ArrowUpFromLine size={16} strokeWidth={1.8} />
     {/snippet}
   </ActionSquare>
-  {#if remotes && !busy}
+  {#if remotes && !waiting}
     <div
       class="remotes"
       role="menu"

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Bug from "@lucide/svelte/icons/bug";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import GitBranch from "@lucide/svelte/icons/git-branch";
   import GitBranchPlus from "@lucide/svelte/icons/git-branch-plus";
@@ -10,12 +11,14 @@
   /**
    * `Toolbar` en deux lignes. Ligne 1 : `repo` (sélecteur de dépôt), le sélecteur de branche (liste filtrable des
    * branches locales et des `origin/…`, choix = checkout), puis à droite `status`. Ligne 2 : les cinq boutons
-   * d'action centrés, `before` (Fetch / Pull, Push), Branch, `after` (Stash, Pop), et `search` à droite.
+   * d'action centrés, `before` (Fetch / Pull, Push), Branch, `after` (Stash, Pop), et `search` à droite. Ligne 1, tout
+   * à droite après `status` : l'icône « Report a bug » quand `onreportbug` est donné.
    */
   let {
     refs,
     onselect,
     onbranch,
+    onreportbug,
     operationBlocked = false,
     repo,
     status,
@@ -40,7 +43,14 @@
     onselect: (name: string) => void;
     /** Clic sur Branch : demande la saisie du nom d'une branche à créer sur le sommet de la courante. */
     onbranch?: () => void;
+    /** Clic sur l'icône « Report a bug » (ligne 1, à droite) : ouvre `ReportBugDialog`. Absent : pas d'icône. */
+    onreportbug?: () => void;
   } = $props();
+
+  let bugHovered = $state(false);
+  let bugFocused = $state(false);
+  const uid = $props.id();
+  const bugTipId = `report-bug-tip-${uid}`;
 
   let open = $state(false);
   let filter = $state("");
@@ -181,7 +191,32 @@
         </div>
       {/if}
     </div>
-    <div class="status">{@render status?.()}</div>
+    <div class="status">
+      {@render status?.()}
+      {#if onreportbug}
+        <span
+          class="tip-wrap"
+          role="presentation"
+          onmouseenter={() => (bugHovered = true)}
+          onmouseleave={() => (bugHovered = false)}
+        >
+          <button
+            type="button"
+            class="report-bug"
+            aria-label="Report a bug"
+            aria-describedby={bugHovered || bugFocused ? bugTipId : undefined}
+            onfocus={() => (bugFocused = true)}
+            onblur={() => (bugFocused = false)}
+            onclick={() => onreportbug?.()}
+          >
+            <Bug size={16} strokeWidth={1.8} aria-hidden="true" />
+          </button>
+          {#if bugHovered || bugFocused}
+            <span role="tooltip" class="tooltip" id={bugTipId}>Report a bug</span>
+          {/if}
+        </span>
+      {/if}
+    </div>
   </div>
   <div class="row2">
     <div class="actions" role="group" aria-label="Actions">
@@ -225,6 +260,46 @@
     flex: none;
     gap: 16px;
     margin-left: auto;
+  }
+
+  .tip-wrap {
+    position: relative;
+    display: inline-flex;
+  }
+
+  /* Icône seule, comme celles de `ThemeSwitch`. */
+  .report-bug {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 4px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--ink);
+    cursor: pointer;
+  }
+
+  .report-bug:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
+    box-shadow: var(--halo-focus);
+  }
+
+  /* Sous l'icône, alignée sur son bord droit : l'icône est collée au bord droit de la fenêtre. */
+  .tip-wrap .tooltip {
+    position: absolute;
+    top: calc(100% + 2px);
+    right: 0;
+    z-index: 30;
+    padding: 3px 8px;
+    border: 1px solid var(--border-strong);
+    border-radius: 4px;
+    background: var(--surface-raised);
+    color: var(--ink);
+    font-size: 12px;
+    white-space: nowrap;
+    pointer-events: none;
   }
 
   /* Ligne 2 : cinq boutons centrés, la recherche à droite. */

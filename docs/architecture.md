@@ -40,3 +40,7 @@ Un profil qui signe écrit `commit.gpgsign`, `gpg.format` et `user.signingkey` d
 ### Signature SSH
 
 `expected_values` (`crates/identity/src/local.rs`) écrit dans `user.signingkey` le chemin absolu du `.pub` de la clé du profil, jamais le texte de la clé publique : avec un texte, Git signe par `ssh-keygen -U` et exige que la clé soit dans `ssh-agent` ; avec un chemin, `ssh-keygen` essaie l'agent puis lit la clé privée à côté du `.pub`. L'ancienne valeur (le texte de la clé publique du même profil) compte comme conforme : `with_current_signing_key` la remplace pour les comparaisons (badge de Recent, propagation), `replace_former_signing_key` l'écrit (`resolve_and_read` de `attach.rs`, `apply_profile`). `src-tauri/tests/signing_key.rs` signe avec une vraie clé, sans agent.
+
+### Signaler un bug
+
+`src/lib/bugReport.ts` construit l'adresse de la page de nouvelle issue pré-remplie (paramètres `template`, `title`, puis l'`id` de chaque champ du formulaire `.github/ISSUE_TEMPLATE/signaler-un-bug.yml`) et juge sa longueur à chaque frappe ; `check_bug_report_address` (`crates/platform`) refuse, avant l'ouverture et la copie, toute adresse qui n'est pas exactement cette page avec ces paramètres. Ajouter un champ au signalement demande donc de le changer aux trois endroits : formulaire, `bugReport.ts`, `BUG_REPORT_PARAMS` ; `src/lib/bugReport.test.ts` vérifie que les champs remplis existent dans le formulaire. Les textes saisis vivent seulement dans l'état d'`App.svelte` (jamais passés à une commande hors de l'adresse).

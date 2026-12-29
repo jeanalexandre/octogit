@@ -108,6 +108,9 @@
 
 **J-20 · Être prévenu d'une version (ajouté le 18/12/2026).** Une version stable plus récente est publiée : au lancement, puis toutes les 24 h tant qu'Octogit reste ouvert, `UpdateBanner` apparaît sous la `Toolbar` sur tous les écrans (« Octogit 1.3.0 is available. », « What's new », `Open release page`, fermeture ×), au même endroit que `OperationBanner`. « What's new » ouvre `ChangelogDialog` par-dessus l'écran, sans bouger la mise en page (principe 6) : changelogs de toutes les versions publiées depuis l'installée, de la plus récente à la plus ancienne, zone de 240 px de haut au plus puis défilement, `Open release page` et Close. Rien n'est téléchargé ni installé. Fermée, elle ne revient pas pendant la session, même après une vérification de 24 h, et revient au lancement suivant tant que la version n'est pas installée. Échec de vérification : aucun message. « About Octogit », dans le menu de l'application (macOS : menu Octogit ; Windows et Linux : menu d'aide), ouvre `AboutDialog` : icône d'application, nom, version installée (« 1.2.0 »), Close. Données écrites par une version plus récente : Octogit ne s'ouvre pas, `DataVersionError` s'affiche seul (« Data written by a newer version. », version installée, version qui a écrit les données, `Open release page`, Quit) et rien n'est écrit.
 
+**J-22 · Signaler un bug.** Icône seule « Report a bug » (insecte) à droite de la ligne 1 de la `Toolbar`, après `ThemeSwitch`, ou « Report a Bug… » du menu de l'application, à côté de « About Octogit » (le seul accès depuis `Welcome`) → `ReportBugDialog` : « Title », « Steps to reproduce », « What happened », « What was expected », tous obligatoires ; version installée et système (« macOS 15.2 ») en lecture seule ; l'issue sera publique, un compte GitHub est nécessaire, ni nom de client, ni adresse e-mail, ni chemin. « Continue on GitHub » ouvre dans le navigateur la page de nouvelle issue d'Octogit, pré-remplie sur le formulaire « Signaler un bug » ; désactivé, une seule raison en infobulle (premier champ manquant, ou « The report is too long. » au-delà de 8 000 caractères d'adresse). Octogit ne crée pas l'issue : la personne la relit et l'envoie. Page ouverte : le dialogue se ferme, vidé ; échec : il reste ouvert avec les textes, le message brut et Copy (l'adresse). Échap et Cancel ferment ; les textes reviennent à la réouverture tant qu'Octogit n'est pas quitté, jamais écrits sur le disque.
+*Moment de vérité* : du bug constaté à la page GitHub pré-remplie en un clic et quatre textes, sans compte ni jeton dans Octogit.
+
 ## Écrans
 | Écran | Rôle | Détail et états |
 |---|---|---|
@@ -117,7 +120,7 @@
 | `InteractiveRebase` | composer et lancer un rebase interactif | `docs/ux/ecrans/interactive-rebase.md` |
 | `ConflictResolver` | résoudre les conflits et terminer l'opération | `docs/ux/ecrans/conflict-resolver.md` |
 | `ProfileSettings` | profils, clés SSH, règles de rattachement | `docs/ux/ecrans/profile-settings.md` |
-| Dialogues | clone, force push, reset hard, écart d'identité, changelog, À propos, refus de données plus récentes | `docs/ux/ecrans/dialogues.md` |
+| Dialogues | clone, force push, reset hard, écart d'identité, changelog, À propos, signalement d'un bug (`ReportBugDialog`), refus de données plus récentes | `docs/ux/ecrans/dialogues.md` |
 
 ## Composants
 Composants par écran dans `docs/ux/ecrans/` ; composants partagés (`Toolbar`, `ThemeSwitch`, `RepoPicker`, `ProfileBadge`, `OperationBanner`, `UpdateBanner`, `Toast`) dans `docs/ux/ecrans/communs.md`, avec la règle du clic droit (jamais de menu natif Reload / Inspect ; menu d'édition dans les champs ; rien ailleurs sans menu prévu).

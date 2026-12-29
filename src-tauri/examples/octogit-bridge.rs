@@ -571,6 +571,26 @@ fn main() {
                 Err(message) => (serde_json::to_string(&message), 3),
             }
         }
+        // Signaler un bug : l'adresse passe par le même faux ouvreur (`OCTOGIT_FAKE_OPEN_LOG`, `OCTOGIT_FAKE_OPEN_FAIL`) ;
+        // `check_bug_report_address` sert à la copie, que l'interface range dans `window.__octogitClipboard`.
+        "open_bug_report" => {
+            let args: UrlArgs = serde_json::from_str(&input).expect("arguments { url }");
+            match octogit_platform::open_bug_report_in(&args.url, &fake_open) {
+                Ok(()) => (serde_json::to_string(&()), 0),
+                Err(message) => (serde_json::to_string(&message), 3),
+            }
+        }
+        "check_bug_report_address" => {
+            let args: UrlArgs = serde_json::from_str(&input).expect("arguments { url }");
+            match octogit_platform::check_bug_report_address(&args.url) {
+                Ok(()) => (serde_json::to_string(&()), 0),
+                Err(message) => (serde_json::to_string(&message), 3),
+            }
+        }
+        "get_system_description" => (
+            serde_json::to_string(&wait(octogit_app::commands::get_system_description())),
+            0,
+        ),
         "read_git_install_address" => (
             serde_json::to_string(&octogit_platform::git_install_address(test_os())),
             0,

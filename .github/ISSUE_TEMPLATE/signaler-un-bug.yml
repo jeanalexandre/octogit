@@ -1,0 +1,35 @@
+name: Signaler un bug
+description: Quelque chose ne marche pas comme prévu
+labels: [bug, needs-human]
+body:
+  - type: textarea
+    id: steps
+    attributes:
+      label: Reproduire
+      description: Les étapes, depuis quel écran, avec quel compte
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Constaté
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Attendu
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version d'Octogit
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Système
+    validations:
+      required: true

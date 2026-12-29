@@ -127,6 +127,29 @@ pub fn copy_git_install_address(app: tauri::AppHandle) -> Result<(), String> {
     octogit_platform::write_clipboard(&app, address)
 }
 
+/// Système de ce poste et sa version (« macOS 15.2 »), affichés dans `ReportBugDialog`.
+#[tauri::command]
+#[specta::specta]
+pub async fn get_system_description() -> String {
+    off_main_thread(octogit_platform::system_description).await
+}
+
+/// Ouvre dans le navigateur par défaut la page de nouvelle issue d'Octogit pré-remplie (adresse vérifiée par
+/// `octogit_platform::check_bug_report_address`). Erreur : le message brut du système, ou le refus de l'adresse.
+#[tauri::command]
+#[specta::specta]
+pub fn open_bug_report(app: tauri::AppHandle, url: String) -> Result<(), String> {
+    octogit_platform::open_bug_report(&app, &url)
+}
+
+/// Copie l'adresse d'un signalement de bug (Copy après un échec d'ouverture), vérifiée comme à l'ouverture.
+#[tauri::command]
+#[specta::specta]
+pub fn copy_bug_report_address(app: tauri::AppHandle, url: String) -> Result<(), String> {
+    octogit_platform::check_bug_report_address(&url)?;
+    octogit_platform::write_clipboard(&app, &url)
+}
+
 /// Ouvre le menu d'édition natif (Cut, Copy, Paste, Select All) sous le pointeur, dans un champ de saisie.
 #[tauri::command]
 #[specta::specta]

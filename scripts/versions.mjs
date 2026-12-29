@@ -1,6 +1,7 @@
 // Outils communs aux scripts de release : tags vX.Y.Z, ordre des versions, sections de CHANGELOG.md.
 
-const TAG = /^v(\d+)\.(\d+)\.(\d+)$/;
+// Sans zéro de tête, comme le demande SemVer : 0.03.0 est mal formée.
+const TAG = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 
 /** [majeur, mineur, correctif] d'un tag vX.Y.Z, sinon undefined. */
 export const parseTag = (tag) => TAG.exec(tag)?.slice(1).map(Number);

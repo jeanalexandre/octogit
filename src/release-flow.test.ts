@@ -101,11 +101,17 @@ function setup({
   return { origin, clone, pr, prepare, branches };
 }
 
-describe("release:prepare : numéro de version", () => {
+// Windows ne lance pas le faux `gh` (script sh) et trouverait le vrai : ces tests y sont sautés.
+const describePrepare = describe.skipIf(process.platform === "win32");
+
+describePrepare("release:prepare : numéro de version", () => {
   it.each([
     ["v0.2.0", ["fix: a", "docs: b"], "v0.2.1"],
     ["v0.2.0", ["fix: a", "feat(ui): b", "chore: c"], "v0.3.0"],
     ["v0.2.0", ["feat!: a"], "v0.3.0"],
+    ["v0.2.0", ["fix!: a"], "v0.3.0"],
+    ["v0.2.0", ["refactor!: a"], "v0.3.0"],
+    ["v0.2.0", ["chore: a\n\nBREAKING CHANGE: b"], "v0.3.0"],
     ["v1.4.2", ["fix(git)!: a"], "v2.0.0"],
     ["v1.4.2", ["refactor: a\n\nBREAKING CHANGE: b"], "v2.0.0"],
     ["v1.9.0", ["feat: a"], "v1.10.0"],
@@ -130,14 +136,17 @@ describe("release:prepare : numéro de version", () => {
     expect(repo.branches()).toEqual(["release/v1.0.0"]);
   });
 
-  it.each(["0.2.0", "0.1.9", "1.0", "v1.0.0", "minor"])("CA-17 : refuse %s", (version) => {
-    const repo = setup({ commits: ["feat: a"] });
-    expect(repo.prepare(version).status).toBe(1);
-    expect(repo.branches()).toEqual([""]);
-  });
+  it.each(["0.2.0", "0.1.9", "1.0", "v1.0.0", "minor", "0.03.0", "01.0.0"])(
+    "CA-17 : refuse %s",
+    (version) => {
+      const repo = setup({ commits: ["feat: a"] });
+      expect(repo.prepare(version).status).toBe(1);
+      expect(repo.branches()).toEqual([""]);
+    },
+  );
 });
 
-describe("release:prepare : changelog et PR", () => {
+describePrepare("release:prepare : changelog et PR", () => {
   it("CA-18 : renomme Unreleased, en rouvre une vide et ouvre la PR vers main", () => {
     const repo = setup({ commits: ["feat: a"] });
     expect(repo.prepare().status).toBe(0);

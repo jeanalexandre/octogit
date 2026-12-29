@@ -35,6 +35,8 @@ const worktree = (name: string, over: Partial<WorktreeView> = {}): WorktreeView 
   main: false,
   current: false,
   missing: false,
+  locked: false,
+  operation: false,
   ...over,
 });
 const worktrees = [

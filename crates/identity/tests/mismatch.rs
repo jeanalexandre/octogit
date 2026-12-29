@@ -70,6 +70,7 @@ fn work(sign: bool) -> Profile {
         user_email: "work@example.org".into(),
         sign_commits: sign,
         ssh_key_path: "~/.ssh/id_work".into(),
+        delete_worktree_branch: true,
         rules: vec![],
     }
 }

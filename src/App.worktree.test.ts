@@ -33,6 +33,8 @@ function view(open: string, missing: string[] = []) {
     main: name === "my-repo",
     current: name === open,
     missing: missing.includes(name),
+    locked: false,
+    operation: false,
   });
   return {
     name: open,
@@ -330,6 +332,106 @@ describe("App, worktrees", () => {
     await shows("slot-1");
   });
 
+  /** Confirmation de « Delete worktree » pour `slot-1`. */
+  const plan = {
+    name: "slot-1",
+    path: "/work/slot-1",
+    branch: "feature",
+    unmerged: 2,
+    uncommitted: 3,
+    missing: false,
+    deleteBranch: true,
+  };
+
+  async function askDelete() {
+    bindings.defaults.planDeleteWorktree = { status: "ok", data: plan };
+    await start();
+    await fireEvent.contextMenu(section(/^slot-1/));
+    await fireEvent.click(screen.getByRole("menuitem", { name: "Delete worktree" }));
+    return screen.findByRole("dialog", { name: "Delete worktree slot-1?" });
+  }
+  const confirm = (dialog: HTMLElement) =>
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete worktree" }));
+  const closed = () => waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+  it("utiliser-les-worktrees CA-11, CA-12, CA-16 : « Delete worktree » lit puis confirme, Échap ne supprime rien", async () => {
+    const dialog = await askDelete();
+    expect(bindings.commands.planDeleteWorktree).toHaveBeenCalledWith(
+      "/work/my-repo",
+      "/work/slot-1",
+    );
+    expect(dialog).toHaveTextContent("3 uncommitted files will be lost.");
+    expect(dialog).toHaveTextContent("feature has 2 commits not merged anywhere.");
+    await fireEvent.keyDown(window, { key: "Escape" });
+    await closed();
+    expect(bindings.commands.deleteWorktree).not.toHaveBeenCalled();
+    expect(section(/^slot-1/)).toBeInTheDocument();
+  });
+
+  it("utiliser-les-worktrees CA-13, CA-14 : confirmé, la ligne et la branche disparaissent, sans Toast", async () => {
+    const dialog = await askDelete();
+    const next = withoutSlot1();
+    bindings.defaults.deleteWorktree = {
+      status: "ok",
+      data: {
+        repository: { ...next, refs: next.refs.filter((r) => r.name !== "feature"), profile: null },
+        branchError: null,
+      },
+    };
+    await confirm(dialog);
+    await closed();
+    expect(bindings.commands.deleteWorktree).toHaveBeenCalledExactlyOnceWith(
+      "/work/my-repo",
+      "/work/slot-1",
+      "feature",
+      true,
+    );
+    expect(within(sidebar()).queryByRole("button", { name: /^slot-1/ })).toBeNull();
+    expect(branchRow("feature")).toBeNull();
+    // Le profil du dépôt affiché est gardé.
+    expect(screen.getByRole("button", { name: "Work" })).toBeInTheDocument();
+    expect(texts()).toEqual([]);
+  });
+
+  it("utiliser-les-worktrees CA-19 : un refus de Git est un Toast avec « Details », et le dépôt est relu", async () => {
+    const dialog = await askDelete();
+    bindings.defaults.deleteWorktree = {
+      status: "error",
+      error: "The worktree could not be deleted: fatal: no\nfatal: no\nraw",
+    };
+    await confirm(dialog);
+    await closed();
+    expect(toastState.items).toEqual([
+      expect.objectContaining({
+        variant: "error",
+        text: "The worktree could not be deleted: fatal: no",
+        details: "fatal: no\nraw",
+      }),
+    ]);
+    expect(bindings.commands.openRepository).toHaveBeenCalledWith("/work/my-repo");
+    expect(section(/^slot-1/)).toBeInTheDocument();
+  });
+
+  it("utiliser-les-worktrees CA-19 : le worktree supprimé sans sa branche, un Toast d'erreur le dit", async () => {
+    const dialog = await askDelete();
+    bindings.defaults.deleteWorktree = {
+      status: "ok",
+      data: { repository: withoutSlot1(), branchError: "The branch was kept: why\nraw" },
+    };
+    await confirm(dialog);
+    await closed();
+    expect(within(sidebar()).queryByRole("button", { name: /^slot-1/ })).toBeNull();
+    expect(branchRow("feature")).toBeInTheDocument();
+    expect(toastState.items).toEqual([
+      expect.objectContaining({
+        variant: "error",
+        text: "The branch was kept: why",
+        details: "raw",
+      }),
+    ]);
+  });
+
+  // En dernier : son merge ne finit jamais et garde `/work/my-repo` occupé pour les tests suivants.
   it("utiliser-les-worktrees CA-6 : la branche courante, aussi dans un second worktree, reçoit un merge sans refus", async () => {
     const doubled = view("my-repo");
     // `git worktree add -f` : slot-1 a la même branche courante que le principal.

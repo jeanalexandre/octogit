@@ -32,6 +32,7 @@ fn profile(
         user_email: email.into(),
         sign_commits: false,
         ssh_key_path: "~/.ssh/id_work".into(),
+        delete_worktree_branch: true,
         rules,
     }
 }

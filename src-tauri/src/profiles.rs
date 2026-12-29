@@ -84,6 +84,8 @@ impl From<ProfileView> for Profile {
             user_email: v.user_email,
             sign_commits: v.sign_commits,
             ssh_key_path: v.ssh_key_path,
+            // Absent de `ProfileSettings` : `save` garde le choix mémorisé.
+            delete_worktree_branch: true,
             rules: v.rules.into_iter().map(Into::into).collect(),
         }
     }
@@ -120,6 +122,7 @@ pub fn save(store: &Store, view: ProfileView) -> Result<ProfileView, String> {
         let Some(slot) = profiles.iter_mut().find(|p| p.id == profile.id) else {
             return Err("This profile no longer exists.".into());
         };
+        profile.delete_worktree_branch = slot.delete_worktree_branch;
         *slot = profile.clone();
     }
     store

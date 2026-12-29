@@ -34,6 +34,12 @@ Ce qu'Octogit ne fait pas, ou fait imparfaitement, en connaissance de cause. Une
 - L'alerte « déjà poussé » du rebase interactif lit l'amont local, sans réseau : elle reflète la dernière récupération.
 - Un merge ou un rebase arrêté sans fichier en conflit est annulé. Avec `rerere`, un conflit déjà résolu par Git n'est donc pas présenté ; aucun commit n'est perdu.
 
+## Worktrees
+
+- Supprimer un worktree en HEAD détachée n'annonce pas ses commits que ne porte aucune branche : ils ne se retrouvent plus que par leur SHA.
+- Un worktree dont le dossier est encore là mais sans son fichier `.git` compte comme disparu, et Git refuse d'en retirer l'entrée : supprimer d'abord le dossier à la main.
+- Un worktree supprimé reste dans Recent s'il avait été ouvert par « Open folder… » : Remove from recent l'en retire.
+
 ## Messages de Git
 
 - La sortie de Git suit la langue du poste pour commit et amend, Stage et Unstage, Discard, Stash, Pop, Apply, Drop, Reset et l'écriture du profil dans `.git/config` : un refus de ces gestes peut s'afficher en français dans l'interface en anglais. Les messages des autres gestes restent en anglais.

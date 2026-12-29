@@ -199,7 +199,7 @@ export class Workspace {
   /** Contenu décodé de `profiles.json`. */
   readProfilesFile(): {
     version: number;
-    profiles: { name: string; rules: StoredRule[] }[];
+    profiles: { name: string; rules: StoredRule[]; delete_worktree_branch?: boolean }[];
   } {
     return JSON.parse(readFileSync(join(this.dataDir, "profiles.json"), "utf8"));
   }

@@ -24,6 +24,7 @@ use crate::ssh_keys::{self, ConnectionTestView, SshKeyView};
 use crate::working_tree::{
     self, CommittedView, OperationOutcomeView, OperationStateView, WorkingTreeView,
 };
+use crate::worktree::{DeleteWorktreePlanView, DeletedWorktreeView};
 
 /// Une ouverture de dépôt à la fois (voir `open_repository`).
 static OPENING: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -212,6 +213,47 @@ pub async fn open_worktree(path: String) -> Result<RepositoryView, OpenError> {
 #[specta::specta]
 pub async fn read_repository(path: String) -> Result<RepositoryView, OpenError> {
     off_main_thread(move || open::read_repository(&Store::new(data_dir()), Path::new(&path))).await
+}
+
+/// Lit ce que « Delete worktree » du worktree `worktree` (son chemin) fera perdre. Lecture seule.
+#[tauri::command]
+#[specta::specta]
+pub async fn plan_delete_worktree(
+    path: String,
+    worktree: String,
+) -> Result<DeleteWorktreePlanView, String> {
+    off_main_thread(move || {
+        crate::worktree::plan_delete_worktree(
+            &Store::new(data_dir()),
+            &crate::home_dir(),
+            Path::new(&path),
+            &worktree,
+        )
+    })
+    .await
+}
+
+/// Supprime le worktree `worktree`, puis `branch` (celle que la confirmation a proposée) si `delete_branch`, choix
+/// mémorisé par le profil du dépôt ; relit le dépôt.
+#[tauri::command]
+#[specta::specta]
+pub async fn delete_worktree(
+    path: String,
+    worktree: String,
+    branch: Option<String>,
+    delete_branch: bool,
+) -> Result<DeletedWorktreeView, String> {
+    off_main_thread(move || {
+        crate::worktree::delete_worktree(
+            &Store::new(data_dir()),
+            &crate::home_dir(),
+            Path::new(&path),
+            &worktree,
+            branch.as_deref(),
+            delete_branch,
+        )
+    })
+    .await
 }
 
 /// Locate… : le dépôt mémorisé à `old_path` se trouve à `new_path` ; l'entrée de Recent, le rattachement

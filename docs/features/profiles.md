@@ -59,9 +59,9 @@
 
 ## Storage
 
-- Profiles live in `profiles.json` (`version` 2, field `profiles` in list order, each with its `rules`) under `OCTOGIT_DATA_DIR`, written atomically.
-- A version 1 file (without rules) is read with empty rules and goes to version 2 at the next write (after a `profiles.v1.bak` copy).
-- A version above 2 is refused (`DataTooNew`, `DataVersionError` screen, nothing is written: see [Data](../local-setup.md#data)).
+- Profiles live in `profiles.json` (`version` 3, field `profiles` in list order, each with its `rules` and `delete_worktree_branch`, the last state of "Also delete branch": see [Worktrees](worktrees.md#deleting-a-worktree)) under `OCTOGIT_DATA_DIR`, written atomically.
+- A version 1 file (without rules) is read with empty rules, a version 1 or 2 file with `delete_worktree_branch` true. It goes to version 3 at the next write (after a `profiles.v<n>.bak` copy).
+- A version above 3 is refused (`DataTooNew`, `DataVersionError` screen, nothing is written: see [Data](../local-setup.md#data)).
 - Octogit never reads nor writes `~/.gitconfig`.
 
 ## Matching rules

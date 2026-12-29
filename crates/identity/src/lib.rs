@@ -27,9 +27,17 @@ pub struct Profile {
     pub sign_commits: bool,
     /// Chemin de la clé privée, tel que saisi (choix et génération : S-8).
     pub ssh_key_path: String,
+    /// État de « Also delete branch » à la dernière suppression confirmée d'un worktree ; coché dans les fichiers des
+    /// versions 1 et 2, qui ne l'ont pas.
+    #[serde(default = "checked")]
+    pub delete_worktree_branch: bool,
     /// Règles de rattachement (S-10) ; absentes des fichiers de version 1.
     #[serde(default)]
     pub rules: Vec<MatchingRule>,
+}
+
+fn checked() -> bool {
+    true
 }
 
 impl Profile {
@@ -78,6 +86,7 @@ mod tests {
             user_email: "e@x.org".into(),
             sign_commits: false,
             ssh_key_path: "k".into(),
+            delete_worktree_branch: true,
             rules: vec![],
         }
     }

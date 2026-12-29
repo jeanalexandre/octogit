@@ -37,6 +37,14 @@ export function checkedOutText(worktree: WorktreeView): string {
   return `Checked out in worktree ${worktree.name}`;
 }
 
+/** Pourquoi « Delete worktree » est désactivé, ou `undefined`. `blocked` : une opération est en cours dans celui ouvert. */
+export function deleteWorktreeTip(worktree: WorktreeView, blocked: boolean): string | undefined {
+  if (worktree.main) return "Main worktree cannot be deleted.";
+  if (worktree.current) return "Current worktree cannot be deleted.";
+  if (worktree.locked) return "Worktree is locked.";
+  return blocked || worktree.operation ? "Operation in progress." : undefined;
+}
+
 /** Infobulle d'un worktree : son chemin, ou l'annonce que ce dossier a disparu. */
 export function worktreeTitle(worktree: WorktreeView): string {
   return worktree.missing ? `Folder not found: ${worktree.path}` : worktree.path;

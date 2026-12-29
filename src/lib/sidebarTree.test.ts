@@ -60,6 +60,8 @@ describe("buildSections : ordre des sections (organiser-l-espace CA-1)", () => {
       main,
       current: main,
       missing: false,
+      locked: false,
+      operation: false,
     });
     const found = (worktrees: ReturnType<typeof worktree>[]) =>
       buildSections([], commits, worktrees).find((s) => s.id === "worktrees")!;

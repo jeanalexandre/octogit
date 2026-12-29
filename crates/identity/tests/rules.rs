@@ -24,6 +24,7 @@ fn profile(id: &str, rules: Vec<MatchingRule>) -> Profile {
         user_email: "e@x.org".into(),
         sign_commits: false,
         ssh_key_path: "k".into(),
+        delete_worktree_branch: true,
         rules,
     }
 }

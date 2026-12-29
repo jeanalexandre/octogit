@@ -6,7 +6,7 @@ use std::path::Path;
 
 use octogit_identity::local::{
     compare_for_attach, expected_values, imported_config, overwrite_profile, read_local,
-    setting_rows, LocalValues,
+    replace_former_signing_key, setting_rows, with_current_signing_key, LocalValues,
 };
 use octogit_identity::{
     read_origin_url, unique_matching_rule, ApplyOutcome, LocalConfig, MatchingRule, Profile,
@@ -162,7 +162,9 @@ fn blocking_mismatch(
 }
 
 /// Profil rattaché et valeurs locales de `repo`, d'une seule lecture du `.git/config` local : l'URL
-/// d'`origin` des règles et les six clés de l'identité en viennent.
+/// d'`origin` des règles et les six clés de l'identité en viennent. L'ancienne valeur de `user.signingkey`
+/// pour la clé du profil (contenu du `.pub`) y est remplacée, sans dialogue, par la valeur actuelle ; un échec
+/// de cette écriture laisse les valeurs lues telles quelles (écart).
 fn resolve_and_read(
     store: &Store,
     profiles: &[Profile],
@@ -172,13 +174,17 @@ fn resolve_and_read(
     let config = LocalConfig::read(repo, home);
     let origin = config.as_ref().ok().and_then(LocalConfig::origin_url);
     let (profile, view) = resolve_with(store, profiles, repo, home, || origin)?;
-    Some((profile, view, config.map(|c| c.identity())))
+    let local = config.map(|c| {
+        let local = c.identity();
+        replace_former_signing_key(repo, &profile, home, local.clone()).unwrap_or(local)
+    });
+    Some((profile, view, local))
 }
 
 /// Écart actuel du `.git/config` local de `repo` avec le profil rattaché, relu à chaque appel (identité
 /// modifiée au terminal depuis l'ouverture comprise) ; `None` : conforme, ou aucun profil rattaché
 /// (« No profile », voir `ensure_conform`). Des valeurs du profil impossibles à calculer donnent un écart
-/// sans lignes. Rien n'est écrit.
+/// sans lignes. Rien n'est écrit, sauf l'ancienne valeur de `user.signingkey` remplacée (`resolve_and_read`).
 pub fn current_mismatch(store: &Store, repo: &Path, home: &Path) -> Option<MismatchView> {
     let profiles = store.profiles();
     let (profile, origin, local) = resolve_and_read(store, &profiles, repo, home)?;
@@ -187,7 +193,8 @@ pub fn current_mismatch(store: &Store, repo: &Path, home: &Path) -> Option<Misma
 
 /// Garde de Commit (et Amend) et de Push, refait au moment de l'action : refuse quand l'identité locale
 /// diffère du profil rattaché (« Identity does not match profile X. ») et quand aucun profil n'est rattaché
-/// (« No profile. »). Aucun réglage ne le désactive. Rien n'est écrit.
+/// (« No profile. »). Aucun réglage ne le désactive. Rien n'est écrit, sauf l'ancienne valeur de
+/// `user.signingkey` remplacée (`resolve_and_read`).
 pub fn ensure_conform(store: &Store, repo: &Path, home: &Path) -> Result<(), String> {
     let profiles = store.profiles();
     let Some((profile, origin, local)) = resolve_and_read(store, &profiles, repo, home) else {
@@ -437,6 +444,8 @@ pub fn badge_of(store: &Store, repo: &Path, home: &Path) -> Option<ProfileBadgeV
     let conform = if octogit_git::is_repository(repo) {
         match (expected_values(&profile, home), read_local(repo, home)) {
             (Ok(expected), Ok(local)) => {
+                // Ancienne valeur de `user.signingkey` : l'ouverture la remplace sans dialogue.
+                let local = with_current_signing_key(&profile, home, &local).unwrap_or(local);
                 compare_for_attach(&expected, &local) != ApplyOutcome::Differs
             }
             _ => false,

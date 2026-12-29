@@ -1,4 +1,4 @@
-//! Checkout de branche (gerer-les-branches CA-1, CA-4, CA-5, CA-21, CA-23) : jamais de HEAD détachée.
+//! Checkout de branche (gerer-les-branches CA-1, CA-4, CA-5, CA-6, CA-21, CA-23) : jamais de HEAD détachée.
 //! Dépôts de `fixtures/refs.sh` : `develop` courante (2 en avance, 3 en retard de `origin/develop`),
 //! `feature/profiles` sur le même commit que `origin/feature/profiles`, `origin/spike/gix` sans locale.
 
@@ -6,10 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use octogit_git::{
-    checkout, plan_checkout, read_refs, CheckoutChoice, CheckoutError, CheckoutPlan, RefKind,
-    FETCH_TIMEOUT,
-};
+use octogit_git::{checkout, read_refs, CheckoutError, RefKind, FETCH_TIMEOUT};
 
 struct Fixture(PathBuf);
 
@@ -60,7 +57,7 @@ impl Fixture {
         self.git(&["branch", "--show-current"])
     }
 
-    /// Tout ce qu'un refus ou une confirmation ne doit pas changer.
+    /// Tout ce qu'un refus ne doit pas changer.
     fn state(&self) -> (String, String, String, String, Vec<u8>) {
         (
             self.git(&["for-each-ref", "refs/heads"]),
@@ -92,8 +89,8 @@ impl Fixture {
         assert_eq!(origin, self.origin(), "origin changed");
     }
 
-    fn do_checkout(&self, name: &str, choice: Option<CheckoutChoice>) {
-        checkout(&self.repo(), name, choice, FETCH_TIMEOUT).unwrap();
+    fn do_checkout(&self, name: &str) {
+        checkout(&self.repo(), name, FETCH_TIMEOUT).unwrap();
     }
 }
 
@@ -108,11 +105,7 @@ fn gerer_les_branches_ca_1_checkout_of_a_local_branch_makes_it_current_with_the_
     let fx = Fixture::new();
     let (commits, origin) = (fx.commit_count(), fx.origin());
     assert_eq!(fx.current(), "develop");
-    assert_eq!(
-        plan_checkout(&fx.repo(), "feature/profiles").unwrap(),
-        CheckoutPlan::Direct
-    );
-    fx.do_checkout("feature/profiles", None);
+    fx.do_checkout("feature/profiles");
     assert_eq!(fx.current(), "feature/profiles");
     assert!(fx.git(&["status", "--porcelain"]).is_empty());
     assert!(fx.git(&["diff", "feature/profiles"]).is_empty());
@@ -126,11 +119,7 @@ fn gerer_les_branches_ca_4_checkout_of_an_origin_branch_without_local_creates_it
     let (commits, origin) = (fx.commit_count(), fx.origin());
     let before = fx.git(&["for-each-ref", "refs/heads"]);
     assert!(!before.contains("spike/gix"));
-    assert_eq!(
-        plan_checkout(&fx.repo(), "origin/spike/gix").unwrap(),
-        CheckoutPlan::Direct
-    );
-    fx.do_checkout("origin/spike/gix", None);
+    fx.do_checkout("origin/spike/gix");
     assert_eq!(fx.current(), "spike/gix");
     assert_eq!(
         fx.git(&["rev-parse", "spike/gix"]),
@@ -163,11 +152,7 @@ fn gerer_les_branches_ca_4_a_local_branch_on_the_same_commit_is_checked_out_with
     );
     let heads = fx.git(&["for-each-ref", "refs/heads"]);
     let config = std::fs::read(fx.repo().join(".git/config")).unwrap();
-    assert_eq!(
-        plan_checkout(&fx.repo(), "origin/feature/profiles").unwrap(),
-        CheckoutPlan::Direct
-    );
-    fx.do_checkout("origin/feature/profiles", None);
+    fx.do_checkout("origin/feature/profiles");
     assert_eq!(fx.current(), "feature/profiles");
     assert_eq!(heads, fx.git(&["for-each-ref", "refs/heads"]));
     assert_eq!(
@@ -195,7 +180,7 @@ fn gerer_les_branches_ca_5_a_file_modified_and_identical_on_both_branches_keeps_
     // (la sortie de `git()` est rognée : la colonne d'index vide de la première ligne disparaît)
     assert_eq!(status, "M file.txt\nM  new.txt");
     let (commits, origin) = (fx.commit_count(), fx.origin());
-    fx.do_checkout("same", None);
+    fx.do_checkout("same");
     assert_eq!(fx.current(), "same");
     assert_eq!(status, fx.git(&["status", "--porcelain"]));
     assert_eq!(
@@ -205,79 +190,147 @@ fn gerer_les_branches_ca_5_a_file_modified_and_identical_on_both_branches_keeps_
     fx.assert_safe(&commits, &origin);
 }
 
+/// Locale et distante après un checkout de l'`origin/…` : même commit, suivi, courante, 0 / 0.
+fn assert_resynced(fx: &Fixture, branch: &str) {
+    let remote = format!("origin/{branch}");
+    assert_eq!(fx.current(), branch);
+    assert_eq!(
+        fx.git(&["rev-parse", branch]),
+        fx.git(&["rev-parse", &remote])
+    );
+    assert_eq!(
+        fx.git(&[
+            "rev-parse",
+            "--abbrev-ref",
+            &format!("{branch}@{{upstream}}")
+        ]),
+        remote
+    );
+    let refs = read_refs(&fx.repo()).unwrap();
+    let local = refs
+        .iter()
+        .find(|r| r.kind == RefKind::Branch && r.name == branch)
+        .unwrap();
+    assert_eq!((local.ahead, local.behind, local.current), (0, 0, true));
+    assert!(fx.git(&["status", "--porcelain"]).is_empty());
+}
+
 #[test]
-fn gerer_les_branches_ca_21_a_local_on_another_commit_asks_for_confirmation_listing_its_commits_and_changes_nothing(
+fn gerer_les_branches_ca_21_a_local_behind_its_remote_is_moved_onto_it_tracks_it_and_becomes_current(
 ) {
+    let fx = Fixture::new();
+    // `feature/profiles` reculée d'un commit, sans suivi : en retard sur `origin/feature/profiles`.
+    fx.git(&["branch", "-f", "feature/profiles", "feature/profiles~1"]);
+    let (commits, origin) = (fx.commit_count(), fx.origin());
+    fx.do_checkout("origin/feature/profiles");
+    assert_resynced(&fx, "feature/profiles");
+    fx.assert_safe(&commits, &origin);
+}
+
+#[test]
+fn gerer_les_branches_ca_21_a_local_ahead_or_diverged_tracking_or_not_is_moved_onto_its_remote() {
     for tracking in [true, false] {
+        // `develop` diverge de `origin/develop` (2 en avance, 3 en retard).
         let fx = Fixture::new();
         fx.git(&["switch", "-q", "main"]);
         if !tracking {
             fx.git(&["branch", "--unset-upstream", "develop"]);
         }
+        let (commits, origin) = (fx.commit_count(), fx.origin());
+        fx.do_checkout("origin/develop");
+        assert_resynced(&fx, "develop");
+        fx.assert_safe(&commits, &origin);
+    }
+    // `feature/profiles` avec un commit absent de `origin/feature/profiles` : en avance seulement.
+    let fx = Fixture::new();
+    fx.git(&["switch", "-q", "feature/profiles"]);
+    std::fs::write(fx.repo().join("ahead.txt"), "ahead\n").unwrap();
+    fx.git(&["add", "ahead.txt"]);
+    fx.git(&[
+        "-c",
+        "user.name=A",
+        "-c",
+        "user.email=a@example.com",
+        "commit",
+        "-q",
+        "-m",
+        "Ahead",
+    ]);
+    fx.git(&["switch", "-q", "main"]);
+    let origin = fx.origin();
+    fx.do_checkout("origin/feature/profiles");
+    assert_resynced(&fx, "feature/profiles");
+    assert!(!fx.repo().join("ahead.txt").exists());
+    assert_eq!(origin, fx.origin());
+}
+
+#[test]
+fn gerer_les_branches_ca_21_the_current_branch_stays_current_and_is_moved_onto_its_remote() {
+    let fx = Fixture::new();
+    assert_eq!(fx.current(), "develop");
+    let (commits, origin) = (fx.commit_count(), fx.origin());
+    fx.do_checkout("origin/develop");
+    assert_resynced(&fx, "develop");
+    fx.assert_safe(&commits, &origin);
+}
+
+#[test]
+fn gerer_les_branches_ca_21_changes_that_would_be_overwritten_refuse_the_checkout_even_on_the_current_branch(
+) {
+    // `file.txt` diffère entre `origin/develop` et `develop` comme `main`.
+    for current in [true, false] {
+        let fx = Fixture::new();
+        if !current {
+            fx.git(&["switch", "-q", "main"]);
+        }
+        let name = "origin/develop";
+        std::fs::write(fx.repo().join("file.txt"), "edited, not staged\n").unwrap();
         let (commits, origin, state) = (fx.commit_count(), fx.origin(), fx.state());
-        let plan = plan_checkout(&fx.repo(), "origin/develop").unwrap();
-        let CheckoutPlan::Confirm {
-            branch,
-            remote_ref,
-            commits: listed,
-        } = plan
-        else {
-            panic!("expected a confirmation, got {plan:?}");
-        };
-        assert_eq!(
-            (branch.as_str(), remote_ref.as_str()),
-            ("develop", "origin/develop")
+        let error = checkout(&fx.repo(), name, FETCH_TIMEOUT).unwrap_err();
+        assert!(
+            matches!(&error, CheckoutError::Failed { output } if output.contains("would be overwritten")),
+            "{error:?}"
         );
-        let got: Vec<(&str, &str)> = listed
-            .iter()
-            .map(|c| (c.short_id.as_str(), c.summary.as_str()))
-            .collect();
-        let sha = |rev: &str| fx.git(&["rev-parse", "--short=7", rev]);
-        assert_eq!(
-            got,
-            [
-                (sha("develop").as_str(), "Signed work"),
-                (sha("develop~1").as_str(), "Rework files")
-            ]
-        );
-        // Checkout sans choix sur un plan à confirmer : refusé, rien n'est écrit.
-        assert_eq!(
-            checkout(&fx.repo(), "origin/develop", None, FETCH_TIMEOUT).unwrap_err(),
-            CheckoutError::NeedsChoice
-        );
-        assert_eq!(state, fx.state());
+        assert_eq!(state, fx.state(), "{name}");
         fx.assert_safe(&commits, &origin);
     }
 }
 
 #[test]
-fn gerer_les_branches_ca_21_reset_and_checkout_moves_the_local_branch_onto_the_remote_one_then_checks_it_out(
+fn gerer_les_branches_ca_21_compatible_changes_are_kept_with_their_staging_when_the_current_branch_is_moved(
 ) {
     let fx = Fixture::new();
-    fx.git(&["switch", "-q", "main"]);
-    let (commits, origin) = (fx.commit_count(), fx.origin());
-    let remote_tip = fx.git(&["rev-parse", "origin/develop"]);
-    fx.do_checkout("origin/develop", Some(CheckoutChoice::Reset));
+    std::fs::write(fx.repo().join("notes.txt"), "staged\n").unwrap();
+    fx.git(&["add", "notes.txt"]);
+    std::fs::write(fx.repo().join("scratch.txt"), "untracked\n").unwrap();
+    let origin = fx.origin();
+    fx.do_checkout("origin/develop");
     assert_eq!(fx.current(), "develop");
-    assert_eq!(fx.git(&["rev-parse", "develop"]), remote_tip);
     assert_eq!(
-        fx.git(&["rev-parse", "--abbrev-ref", "develop@{upstream}"]),
-        "origin/develop"
+        fx.git(&["rev-parse", "develop"]),
+        fx.git(&["rev-parse", "origin/develop"])
     );
-    fx.assert_safe(&commits, &origin);
+    assert_eq!(
+        fx.git(&["status", "--porcelain"]),
+        "A  notes.txt\n?? scratch.txt"
+    );
+    assert_eq!(origin, fx.origin());
 }
 
 #[test]
-fn gerer_les_branches_ca_21_checkout_local_as_is_checks_out_the_local_branch_without_moving_it() {
+fn gerer_les_branches_ca_21_checkout_of_the_local_branch_itself_never_moves_it() {
     let fx = Fixture::new();
     fx.git(&["switch", "-q", "main"]);
     let (commits, origin) = (fx.commit_count(), fx.origin());
     let local_tip = fx.git(&["rev-parse", "develop"]);
     let remote_tip = fx.git(&["rev-parse", "origin/develop"]);
-    fx.do_checkout("origin/develop", Some(CheckoutChoice::AsIs));
+    fx.do_checkout("develop");
     assert_eq!(fx.current(), "develop");
     assert_eq!(fx.git(&["rev-parse", "develop"]), local_tip);
     assert_eq!(fx.git(&["rev-parse", "origin/develop"]), remote_tip);
+    // Déjà courante : toujours pas déplacée.
+    fx.do_checkout("develop");
+    assert_eq!(fx.git(&["rev-parse", "develop"]), local_tip);
     fx.assert_safe(&commits, &origin);
 }
 
@@ -286,11 +339,7 @@ fn gerer_les_branches_ca_23_tags_and_stashes_are_never_checked_out() {
     let fx = Fixture::new();
     let state = fx.state();
     for name in ["v1.0.0", "stash@{0}", "nope"] {
-        assert!(plan_checkout(&fx.repo(), name).is_err(), "{name}");
-        assert!(
-            checkout(&fx.repo(), name, None, FETCH_TIMEOUT).is_err(),
-            "{name}"
-        );
+        assert!(checkout(&fx.repo(), name, FETCH_TIMEOUT).is_err(), "{name}");
     }
     assert_eq!(state, fx.state());
     assert_eq!(fx.current(), "develop");

@@ -175,7 +175,7 @@ fn gerer_les_branches_ca_6_a_checkout_that_would_overwrite_changes_is_refused_an
         let tip = git(&repo, &["rev-parse", "other"]);
         let reason = "Commit or stash your changes before switching branches.";
 
-        let refused = checkout_repository(&repo, "other", None).map(|_| ());
+        let refused = checkout_repository(&repo, "other").map(|_| ());
         assert_eq!(
             refused,
             Err(reason.to_string()),
@@ -186,6 +186,36 @@ fn gerer_les_branches_ca_6_a_checkout_that_would_overwrite_changes_is_refused_an
 
         assert_eq!(sb.snapshot(&repo), before, "staged={staged}");
         assert!(git(&repo, &["branch", "--list", "fresh"]).is_empty());
+    }
+}
+
+#[test]
+fn gerer_les_branches_ca_21_resyncing_a_local_branch_that_would_overwrite_changes_is_refused_even_when_current(
+) {
+    for (current, staged) in [(true, false), (true, true), (false, false), (false, true)] {
+        let sb = Sandbox::new("checkout-resync");
+        let repo = sb.conform_repo();
+        // `origin/main` connue sur `other` (qui modifie `main.txt`) : `main` diffère de sa distante.
+        let other = git(&repo, &["rev-parse", "other"]);
+        git(&repo, &["update-ref", "refs/remotes/origin/main", &other]);
+        if !current {
+            git(&repo, &["checkout", "-q", "side"]);
+        }
+        dirty(&repo, staged);
+        let before = sb.snapshot(&repo);
+
+        let refused = checkout_repository(&repo, "origin/main").map(|_| ());
+
+        assert_eq!(
+            refused,
+            Err("Commit or stash your changes before switching branches.".to_string()),
+            "current={current}, staged={staged}"
+        );
+        assert_eq!(
+            sb.snapshot(&repo),
+            before,
+            "current={current}, staged={staged}"
+        );
     }
 }
 
@@ -214,7 +244,7 @@ fn gerer_les_branches_ca_6_a_checkout_that_does_not_overwrite_changes_is_still_a
     let repo = sb.conform_repo();
     dirty(&repo, false);
 
-    checkout_repository(&repo, "side", None).unwrap();
+    checkout_repository(&repo, "side").unwrap();
 
     assert_eq!(git(&repo, &["rev-parse", "--abbrev-ref", "HEAD"]), "side");
     assert_eq!(

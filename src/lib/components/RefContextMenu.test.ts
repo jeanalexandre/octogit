@@ -1,22 +1,12 @@
 import { fireEvent, render, screen, within } from "@testing-library/svelte";
 import { describe, expect, it, vi } from "vitest";
-import type { LocalCommitView } from "../bindings";
 import RefContextMenu from "./RefContextMenu.svelte";
-
-const commits: LocalCommitView[] = [
-  { id: "b72e110" + "0".repeat(33), shortId: "b72e110", summary: "feat(graph): lanes" },
-  { id: "a3f9c21" + "0".repeat(33), shortId: "a3f9c21", summary: "wip graph" },
-];
 
 function props(overrides = {}) {
   return {
     menu: null,
-    confirm: null,
     oncheckout: vi.fn(),
     onclose: vi.fn(),
-    onreset: vi.fn(),
-    onasis: vi.fn(),
-    oncancel: vi.fn(),
     ...overrides,
   };
 }
@@ -399,53 +389,17 @@ describe("RefContextMenu menu", () => {
   });
 });
 
-describe("RefContextMenu checkout confirmation", () => {
-  const confirm = { branch: "feature/graph", remote: "origin/feature/graph", commits };
-
-  it("gerer-les-branches CA-21: shows the exact question and the commits of the local branch absent from the remote one (short SHA, summary)", () => {
-    render(RefContextMenu, props({ confirm }));
-    expect(screen.getByRole("dialog")).toBeVisible();
-    expect(
-      screen.getByText("feature/graph already exists locally. Reset it to origin/feature/graph?"),
-    ).toBeVisible();
-    const items = screen.getAllByRole("listitem");
-    expect(items).toHaveLength(2);
-    expect(items[0]).toHaveTextContent("b72e110");
-    expect(items[0]).toHaveTextContent("feat(graph): lanes");
-    expect(items[1]).toHaveTextContent("a3f9c21");
-    expect(items[1]).toHaveTextContent("wip graph");
-    expect(screen.getAllByRole("button").map((b) => b.textContent?.trim())).toEqual([
-      "Cancel",
-      "Checkout local as is",
-      "Reset and checkout",
-    ]);
-  });
-
-  it("gerer-les-branches CA-21: each button calls its own handler once", async () => {
-    const p = props({ confirm });
+describe("RefContextMenu checkout of an origin/…", () => {
+  it("gerer-les-branches CA-21: Checkout of an origin/… calls the checkout once and opens no confirmation", async () => {
+    const p = props({ menu: remote });
     render(RefContextMenu, p);
-    await fireEvent.click(screen.getByRole("button", { name: "Reset and checkout" }));
-    expect(p.onreset).toHaveBeenCalledTimes(1);
-    await fireEvent.click(screen.getByRole("button", { name: "Checkout local as is" }));
-    expect(p.onasis).toHaveBeenCalledTimes(1);
-    expect(p.oncancel).not.toHaveBeenCalled();
-    expect(p.oncheckout).not.toHaveBeenCalled();
-  });
-
-  it("gerer-les-branches CA-21: Cancel and Escape call nothing but the cancel handler", async () => {
-    const p = props({ confirm });
-    render(RefContextMenu, p);
-    await fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(p.oncancel).toHaveBeenCalledTimes(1);
-    await fireEvent.keyDown(window, { key: "Escape" });
-    expect(p.oncancel).toHaveBeenCalledTimes(2);
-    expect(p.onreset).not.toHaveBeenCalled();
-    expect(p.onasis).not.toHaveBeenCalled();
-  });
-
-  it("gerer-les-branches CA-21: a local branch without commits of its own (behind the remote) shows the question and no list", () => {
-    render(RefContextMenu, props({ confirm: { ...confirm, commits: [] } }));
-    expect(screen.getByRole("dialog")).toBeVisible();
-    expect(screen.queryAllByRole("listitem")).toHaveLength(0);
+    await fireEvent.click(screen.getByRole("menuitem", { name: "Checkout" }));
+    expect(p.oncheckout).toHaveBeenCalledTimes(1);
+    expect(p.oncheckout).toHaveBeenCalledWith("origin/feature/graph");
+    expect(p.onclose).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByText(/already exists locally/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Reset and checkout" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Checkout local as is" })).toBeNull();
   });
 });

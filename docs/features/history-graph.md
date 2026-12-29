@@ -59,7 +59,7 @@ This page describes the `History` screen: the commit graph, its columns, the WIP
 - **Checkout from `CommitDetail`**: the Checkout button exists only if the commit carries a branch.
   - A single local branch: it becomes current.
   - Several: a menu lists the branches (arrows, Enter, Esc) and the checkout happens only after the choice.
-  - Only an `origin/…`: the same checkout as that `origin/…`'s (creation of the local branch with tracking, confirmation if a local branch differs).
+  - Only an `origin/…`: the same checkout as that `origin/…`'s (creation of the local branch with tracking, or reset of the local branch onto it if it differs).
   - No branch: no Checkout, "Create branch here" is still offered.
   - The commit's tags and stashes do not count.
 
@@ -164,12 +164,10 @@ This page describes the `History` screen: the commit graph, its columns, the WIP
 - Checkout of an `origin/<b>`:
   - without a local `<b>`, it is created on the same commit and tracks `origin/<b>` (0 / 0);
   - with a local `<b>` on the same commit, it is that branch's checkout, creating or moving nothing;
-  - with a local on another commit (whether or not it tracks), a confirmation "`<b>` already exists locally. Reset it to `origin/<b>`?" lists the commits of `<b>` absent from the remote (abbreviated SHA, summary) without changing anything:
-    - "Reset and checkout" resets `<b>` to `origin/<b>` (with tracking) then checks it out;
-    - "Checkout local as is" checks out `<b>` without moving it;
-    - Cancel or Esc changes nothing.
+  - with a local `<b>` on another commit (behind, ahead or diverged, tracking or not, current or not), `<b>` is reset to `origin/<b>` (with tracking) and checked out, with no dialog and no `Toast` (`git switch --track -C`). Commits of `<b>` absent from the remote are only left in the reflog. Modifications that would be overwritten refuse it as above, even when `<b>` is current: no branch moves. The remote is the one the repository already knows (no fetch first);
+  - the checkout of the local `<b>` itself never moves it.
   - No checkout creates a commit or pushes.
-- Rust side: `crates/git/src/checkout.rs` (`plan_checkout`, `checkout`), command `checkout_repository` (returns the re-read repository or the confirmation to settle), tests in `crates/git/tests/checkout.rs` on `fixtures/refs.sh` (the cases it does not cover are built in the tests, no script added).
+- Rust side: `crates/git/src/checkout.rs` (`checkout`), command `checkout_repository` (returns the re-read repository), tests in `crates/git/tests/checkout.rs` on `fixtures/refs.sh` (the cases it does not cover are built in the tests, no script added).
 
 ## Creating and renaming branches
 

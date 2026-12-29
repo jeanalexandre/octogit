@@ -186,19 +186,7 @@ fn resoudre_les_conflits_ca_16_every_listed_gesture_is_refused_during_an_operati
         let head = before[0].clone();
 
         let refusals: Vec<(&str, Result<(), String>)> = vec![
-            (
-                "checkout",
-                checkout_repository(&repo, "side", None).map(|_| ()),
-            ),
-            (
-                "checkout choice",
-                checkout_repository(
-                    &repo,
-                    "side",
-                    Some(octogit_app::fetch::CheckoutChoiceView::AsIs),
-                )
-                .map(|_| ()),
-            ),
+            ("checkout", checkout_repository(&repo, "side").map(|_| ())),
             (
                 "create branch",
                 create_branch_repository(&repo, "new-one", &head).map(|_| ()),

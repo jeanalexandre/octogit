@@ -1173,17 +1173,13 @@ pub async fn pull_repository(
 }
 
 /// Checkout d'une branche locale ou d'une `origin/…` (double-clic, sélecteur de `Toolbar`, `RefContextMenu`) en
-/// tâche de fond, puis relecture du dépôt. Sans `choice`, une locale de même nom sur un autre commit rend la valeur
-/// `confirm` (rien n'est écrit) ; `choice` (« Reset and checkout » ou « Checkout local as is ») lève la confirmation.
+/// tâche de fond, puis relecture du dépôt. Une locale de même nom sur un autre commit que l'`origin/…` y est remise,
+/// sans confirmation. L'erreur est un message d'une ligne.
 #[tauri::command]
 #[specta::specta]
-pub async fn checkout_repository(
-    path: String,
-    name: String,
-    choice: Option<fetch::CheckoutChoiceView>,
-) -> Result<fetch::CheckoutOutcomeView, String> {
+pub async fn checkout_repository(path: String, name: String) -> Result<RepositoryView, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        fetch::checkout_repository(Path::new(&path), &name, choice)
+        fetch::checkout_repository(Path::new(&path), &name)
     })
     .await
     .map_err(|_| "Checkout was interrupted.".to_string())?

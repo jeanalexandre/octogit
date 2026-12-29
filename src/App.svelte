@@ -3,7 +3,6 @@
   import {
     commands,
     events,
-    type CheckoutChoiceView,
     type CloneError,
     type CloneProgress,
     type Column,
@@ -50,7 +49,6 @@
   import ForcePushDialog from "./lib/components/ForcePushDialog.svelte";
   import IdentityMismatch from "./lib/components/IdentityMismatch.svelte";
   import RefContextMenu, {
-    type CheckoutConfirm,
     type DeleteConfirm,
     type RefMenuTarget,
     type RemoteDeleteConfirm,
@@ -1360,8 +1358,6 @@
   let checkoutNotice: { path: string; text: string } | null = $state(null);
   /** `RefContextMenu` ouvert sur une branche (clic droit, touche menu, Maj+F10). */
   let refMenu: RefMenuTarget | null = $state(null);
-  /** Confirmation du checkout d'une `origin/…` dont la locale de même nom diffère, avec le dépôt et la ref demandée. */
-  let checkoutConfirm: (CheckoutConfirm & { path: string; name: string }) | null = $state(null);
   /** Branche sélectionnée par un clic comme celle qui reçoit (merge, rebase), ou `null` ; vit jusqu'à un autre clic ou un autre dépôt. */
   let refSelection: RefSelection | null = $state(null);
 
@@ -1691,10 +1687,10 @@
    * Checkout d'une branche locale ou d'une `origin/…` (double-clic, sélecteur de `Toolbar`, `RefContextMenu`), sous
    * la même garde que le fetch (jamais en même temps qu'un fetch du même dépôt), un seul à la fois. Le dépôt relu
    * remplace l'affichage (profil et écart gardés) et l'arbre de travail est relu. Une locale de même nom sur un
-   * autre commit ouvre la confirmation, rien n'est écrit. Un refus de Git laisse l'affichage tel quel et affiche
+   * autre commit que l'`origin/…` y est remise, sans confirmation. Un refus de Git laisse l'affichage tel quel et affiche
    * son message d'une ligne. Aucun geste ne détache HEAD.
    */
-  async function checkout(name: string, choice: CheckoutChoiceView | null = null) {
+  async function checkout(name: string) {
     const path = openPath;
     if (path === null || checkoutPath !== null || operationBlocked || screen?.screen !== "history")
       return;
@@ -1705,21 +1701,16 @@
     checkoutStarts += 1;
     try {
       await runFetchNow(path, async () => {
-        const result = await commands.checkoutRepository(path, name, choice);
+        const result = await commands.checkoutRepository(path, name);
         if (screen?.screen !== "history" || screen.repository.path !== path) return;
         if (result.status !== "ok") {
           emitGitError(result.error);
           return;
         }
-        if (result.data.kind === "confirm") {
-          const { branch, remote, commits } = result.data;
-          checkoutConfirm = { path, name, branch, remote, commits };
-          return;
-        }
         screen = {
           screen: "history",
           repository: {
-            ...result.data.repository,
+            ...result.data,
             profile: screen.repository.profile,
             mismatch: screen.repository.mismatch,
           } satisfies RepositoryView,
@@ -2120,13 +2111,6 @@
     if (pending !== null && pending.path === openPath) {
       void writeBranches((path) => commands.deleteRemoteBranchRepository(path, pending.branch));
     }
-  }
-
-  /** « Reset and checkout » ou « Checkout local as is » : lève la confirmation, puis le checkout a lieu. */
-  function resolveCheckout(choice: CheckoutChoiceView) {
-    const pending = checkoutConfirm;
-    checkoutConfirm = null;
-    if (pending !== null) void checkout(pending.name, choice);
   }
 
   /** Panneau `BranchSidebar` replié en bande d'icônes, global : lu au lancement, écrit au clic. */
@@ -2973,7 +2957,6 @@
     onapplystash={(name) => stashFromMenu(() => restoreStash("apply", name))}
     onpopstash={(name) => stashFromMenu(() => restoreStash("pop", name))}
     ondropstash={askDropStash}
-    confirm={checkoutConfirm !== null && checkoutConfirm.path === openPath ? checkoutConfirm : null}
     oncheckout={(name) => checkout(name)}
     oncreatebranch={(commit) => {
       if (!operationBlocked) branchInput = { commit, source: "row" };
@@ -3014,9 +2997,6 @@
         };
     }}
     onclose={() => (refMenu = null)}
-    onreset={() => resolveCheckout("reset")}
-    onasis={() => resolveCheckout("asIs")}
-    oncancel={() => (checkoutConfirm = null)}
   />
 {/if}
 

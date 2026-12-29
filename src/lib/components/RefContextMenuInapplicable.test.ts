@@ -9,12 +9,8 @@ const remoteMenu = { kind: "remote" as const, name: "origin/release", x: 40, y: 
 function props(overrides = {}) {
   return {
     menu: commitMenu,
-    confirm: null,
     oncheckout: vi.fn(),
     onclose: vi.fn(),
-    onreset: vi.fn(),
-    onasis: vi.fn(),
-    oncancel: vi.fn(),
     currentBranch: "feature/profiles",
     oncherrypick: vi.fn(),
     onrevert: vi.fn(),

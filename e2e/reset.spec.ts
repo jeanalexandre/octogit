@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { FIXTURE_IDENTITY, toasts, Workspace } from "./helpers";
+import { armForcePush, FIXTURE_IDENTITY, toasts, Workspace } from "./helpers";
 
 let ws: Workspace;
 test.beforeEach(() => {
@@ -128,7 +128,7 @@ for (const size of sizes) {
 }
 
 const dialog = (page: Page) => page.getByRole("dialog");
-/** Après la réécriture, Push garde son libellé et sa couleur ; son clic ouvre `ForcePushDialog`. */
+/** Après la réécriture, Push garde son libellé et sa couleur ; son clic demande la confirmation. */
 const forceButton = (page: Page) =>
   page.locator("[data-rewrite]").getByRole("button", { name: "Push", exact: true });
 
@@ -283,10 +283,8 @@ test("revenir-en-arriere CA-16 : un Hard reset sous des commits poussés propose
 
   await expect(forceButton(page)).toHaveAttribute("aria-disabled", "false");
   await expect(forceButton(page)).toHaveText("Push");
-  await forceButton(page).click();
-  await expect(
-    dialog(page).getByRole("heading", { name: "Force push develop to origin?" }),
-  ).toBeVisible();
+  await armForcePush(page);
+  await expect(dialog(page)).toHaveCount(0);
   expect(ws.git(`${repo}-origin.git`, "rev-parse", "refs/heads/develop").trim()).toBe(remote);
 });
 

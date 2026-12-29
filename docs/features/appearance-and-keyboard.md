@@ -40,7 +40,7 @@
   - `InteractiveRebase` (↑ ↓, p r s f d, Alt+↑ ↓, buttons, Reset, Cancel, Start rebase);
   - `ConflictResolver` (files, Take this block, Conflict i / n, Keep ours / Keep theirs / Delete, Mark as resolved, Continue or Done, Abort, Esc or Back to graph);
   - `ThemeSwitch` (icons, arrow, menu, Halo checkbox).
-- Dialogs (`ResetHardDialog`, `ForcePushDialog`, `DropStashDialog`, `DiscardDialog`, `AbortMergeDialog`, `CloneDialog`, `IdentityMismatch` and the confirmations of Delete local, Delete from origin, Delete tag) place the focus on opening, trap Tab, close on Esc (= Cancel) and give the focus back to the element they were opened from (`src/lib/restoreFocus.ts`), menu included.
+- Dialogs (`ResetHardDialog`, `DropStashDialog`, `DiscardDialog`, `AbortMergeDialog`, `CloneDialog`, `IdentityMismatch` and the confirmations of Delete local, Delete from origin, Delete tag) place the focus on opening, trap Tab, close on Esc (= Cancel) and give the focus back to the element they were opened from (`src/lib/restoreFocus.ts`), menu included.
 - In the `History` graph, ↑ / ↓ change the selected row (WIP first, no wrap-around) as long as the focus is not in a field, a menu, a dialog or `BranchSidebar` (S-73).
 - Deselection (S-96):
   - A single isolated click on the selected row (commit, stash or WIP) deselects it, once the double-click window (500 ms) has elapsed: no more frame, right panel hidden, graph and refs, author, date, SHA columns unchanged, message column widened by the width of the panel.

@@ -29,6 +29,16 @@ export async function isOnTop(locator: Locator): Promise<boolean> {
   });
 }
 
+/** Barre d'avertissement d'un force push à confirmer, sous la `Toolbar`. */
+export const forcePushWarning = (page: Page) => page.locator("[data-force-push-warning]");
+
+/** Premier clic sur Push après une réécriture : « Force push » et la barre attendent le second, rien n'est poussé. */
+export async function armForcePush(page: Page): Promise<void> {
+  await page.locator("[data-rewrite]").getByRole("button", { name: "Push", exact: true }).click();
+  await page.getByRole("button", { name: "Force push", exact: true }).waitFor();
+  await forcePushWarning(page).waitFor();
+}
+
 /**
  * Anneau de focus de l'élément qui a le focus : contour visible (`outline-style` non `none`, largeur non nulle) de
  * la couleur de `--focus`. Rend un message d'erreur lisible, ou `null` si l'anneau est conforme.

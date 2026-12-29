@@ -2,7 +2,6 @@ import { render, screen } from "@testing-library/svelte";
 import { describe, expect, it, vi } from "vitest";
 import DiscardDialog from "./DiscardDialog.svelte";
 import DropStashDialog from "./DropStashDialog.svelte";
-import ForcePushDialog from "./ForcePushDialog.svelte";
 
 /** Un bouton à libellé : une icône de 16 px, au trait de 1,8 px, sans remplissage, avant le texte. */
 function expectIconBefore(name: string | RegExp) {
@@ -36,21 +35,5 @@ describe("icônes des boutons à libellé", () => {
     render(DropStashDialog, { stash: "stash@{0}", ondrop: vi.fn(), oncancel: vi.fn() });
     expectIconBefore("Cancel");
     expectIconBefore("Drop");
-  });
-
-  it("choisir-l-apparence CA-15: ForcePushDialog", () => {
-    render(ForcePushDialog, {
-      view: {
-        branch: "main",
-        remote: "origin",
-        upstream: "origin/main",
-        expected: "abc",
-        commits: [{ id: "abcdef0", shortId: "abcdef0", summary: "One" }],
-      },
-      onforce: vi.fn(),
-      oncancel: vi.fn(),
-    });
-    expectIconBefore("Cancel");
-    expectIconBefore("Force push");
   });
 });

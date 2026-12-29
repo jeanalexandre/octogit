@@ -448,18 +448,9 @@ pub fn push_repository_to(
     Ok(repository_view(path).ok_or_else(|| "Could not read the repository.".to_string())?)
 }
 
-/// Un commit distant que le force push écraserait.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
-pub struct OverwrittenCommitView {
-    pub id: String,
-    pub short_id: String,
-    pub summary: String,
-}
-
-/// Réécriture locale de commits déjà poussés (`PushButton` « Force push », `ForcePushDialog`) : la branche, sa
-/// branche distante, le commit de la ref de suivi à lire maintenant (`expected`, le bail du force push) et les
-/// commits distants écrasés, du plus récent au plus ancien.
+/// Réécriture locale de commits déjà poussés (`PushButton` « Force push ») : la branche, sa branche distante, le
+/// commit de la ref de suivi lu maintenant (`expected`, le bail du force push), le sommet local (`head`) et le nombre
+/// de commits distants écrasés. Deux lectures égales : ni la branche ni sa distante n'ont bougé entre-temps.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ForcePushView {
@@ -467,7 +458,8 @@ pub struct ForcePushView {
     pub upstream: String,
     pub remote: String,
     pub expected: String,
-    pub commits: Vec<OverwrittenCommitView>,
+    pub head: String,
+    pub count: u32,
 }
 
 /// Réécriture détectée sur la branche courante de `path`, ou `None` (aucune, ou lecture impossible). Rien n'est écrit.
@@ -478,15 +470,8 @@ pub fn force_push_check(path: &Path) -> Option<ForcePushView> {
         upstream: rewrite.upstream,
         remote: rewrite.remote,
         expected: rewrite.expected,
-        commits: rewrite
-            .commits
-            .into_iter()
-            .map(|c| OverwrittenCommitView {
-                id: c.id,
-                short_id: c.short_id,
-                summary: c.summary,
-            })
-            .collect(),
+        head: rewrite.head,
+        count: u32::try_from(rewrite.commits.len()).unwrap_or(u32::MAX),
     })
 }
 
@@ -499,9 +484,9 @@ pub enum ForcePushOutcomeView {
     Refused { output: String },
 }
 
-/// Force push de `ForcePushDialog` : `--force-with-lease` avec `expected`, le commit de la ref de suivi lu à
-/// l'ouverture du dialogue, puis relecture du dépôt. Le refus du bail est une valeur (`Refused`), rien n'a changé ;
-/// les autres échecs sont un message d'une ligne. Mêmes gardes que le push, refaits ici avant tout `git push` :
+/// Force push de `PushButton` : `--force-with-lease` avec `expected`, le commit de la ref de suivi lu au premier
+/// clic, puis relecture du dépôt. Le refus du bail est une valeur (`Refused`), rien n'a changé ; les autres échecs
+/// sont un message d'une ligne, suivi de la sortie brute de Git s'il en a écrit une. Mêmes gardes que le push, refaits ici avant tout `git push` :
 /// un dépôt non conforme, « No profile » ou un commit fautif refuse sans rien lancer.
 pub fn force_push_repository(
     store: &Store,
@@ -519,8 +504,15 @@ pub fn force_push_repository(
         Err(error) => {
             let offline = error.is_offline();
             let message = match error {
-                octogit_git::ForcePushError::TimedOut { .. } => "Force push timed out.".to_string(),
-                octogit_git::ForcePushError::Failed { .. } => "Force push failed.".to_string(),
+                octogit_git::ForcePushError::TimedOut { output } => {
+                    let output = output.trim();
+                    format!("Force push timed out.\n{output}")
+                        .trim()
+                        .to_string()
+                }
+                octogit_git::ForcePushError::Failed { output } => {
+                    octogit_git::failure_text("Force push failed.", &output)
+                }
                 octogit_git::ForcePushError::Spawn(_) => "Git could not run.".to_string(),
                 other => other.to_string(),
             };

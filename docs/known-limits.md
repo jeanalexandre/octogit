@@ -25,7 +25,7 @@ Ce qu'Octogit ne fait pas, ou fait imparfaitement, en connaissance de cause. Une
 
 - « Already up to date. » après un Pull repose sur le retard connu avant le lancement : si la distante a avancé depuis le dernier fetch, le message peut être faux.
 - Avec plusieurs remotes, un seul injoignable fait passer `FetchStatus` à « offline », même si les autres ont été récupérés.
-- Hors réseau, l'échec d'un force push ou d'un push de tag reste un texte dans son dialogue ou près du bouton, sans `Toast` ni « Details ».
+- Hors réseau, l'échec d'un push de tag reste un texte près du bouton, sans `Toast` ni « Details ».
 
 ## Réécrire et résoudre
 

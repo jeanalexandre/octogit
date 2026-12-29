@@ -1,4 +1,4 @@
-//! Force push de `ForcePushDialog` : lecture de la réécriture locale, puis `--force-with-lease` explicite.
+//! Force push de `PushButton`, confirmé par un second clic : lecture de la réécriture locale, puis `--force-with-lease` explicite.
 //! Binaire `git` en sous-processus ; jamais `--force` seul.
 
 use std::collections::HashSet;
@@ -32,6 +32,8 @@ pub struct Rewrite {
     pub remote: String,
     /// Commit de la ref de suivi au moment de la lecture : le bail du force push.
     pub expected: String,
+    /// Sommet local de la branche au moment de la lecture : ce que le force push mettrait sur la distante.
+    pub head: String,
     /// Commits distants écrasés, du plus récent au plus ancien.
     pub commits: Vec<OverwrittenCommit>,
 }
@@ -186,13 +188,14 @@ pub fn read_rewrite(path: &Path) -> Result<Option<Rewrite>, GitError> {
         upstream,
         remote,
         expected: tracking.target.clone(),
+        head: branch.target.clone(),
         commits,
     }))
 }
 
 /// Force push de la branche courante vers sa branche distante suivie, avec un bail explicite :
 /// `git push --force-with-lease=<ref distante>:<expected> <remote> <branche>:<ref distante>`. `expected` est le
-/// commit que la ref de suivi avait à l'ouverture du dialogue (jamais de bail implicite, jamais `--force` seul).
+/// commit que la ref de suivi avait au premier clic sur `PushButton` (jamais de bail implicite, jamais `--force` seul).
 /// Si la distante a reçu un commit depuis, `git` refuse : `LeaseRefused`, rien n'est écrasé.
 /// Passe par le binaire `git` : `core.sshCommand` du `.git/config` local, jamais `~/.gitconfig`.
 pub fn force_push(
@@ -367,6 +370,7 @@ mod tests {
         assert_eq!(rewrite.upstream, "origin/develop");
         assert_eq!(rewrite.remote, "origin");
         assert_eq!(rewrite.expected, fx.remote_head());
+        assert_eq!(rewrite.head, fx.git(&["rev-parse", "HEAD"]));
         assert_eq!(summaries(&rewrite), ["Local two"]);
         assert_eq!(rewrite.commits[0].id, fx.remote_head());
         assert_eq!(rewrite.commits[0].short_id, fx.remote_head()[..7]);
@@ -459,7 +463,7 @@ mod tests {
 
     #[test]
     fn synchroniser_ca_18_a_fetch_between_the_reading_and_the_push_does_not_widen_the_lease() {
-        // Bail explicite : un fetch lancé entre l'ouverture du dialogue et le clic ne rend pas le push permis.
+        // Bail explicite : un fetch lancé entre les deux clics ne rend pas le push permis.
         let fx = Fixture::new("amend");
         let rewrite = read_rewrite(&fx.repo()).unwrap().unwrap();
         let theirs = fx.other_pushes_on_develop();

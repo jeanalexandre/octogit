@@ -19,7 +19,7 @@ const section = (page: Page, index: number) =>
 const graphRow = (page: Page, summary: string) =>
   page.locator('[role="listitem"]').filter({ hasText: summary }).first();
 const menuItem = (page: Page, name: string) => page.getByRole("menuitem", { name, exact: true });
-/** Après la réécriture, Push garde son libellé et sa couleur ; son clic ouvre `ForcePushDialog`. */
+/** Après la réécriture, Push garde son libellé et sa couleur ; son clic demande la confirmation. */
 const forceButton = (page: Page) =>
   page.locator("[data-rewrite]").getByRole("button", { name: "Push", exact: true });
 

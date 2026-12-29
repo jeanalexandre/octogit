@@ -37,6 +37,7 @@
   import { applyWindowTheme, effectiveTheme, systemIsDark, watchSystem } from "./lib/theme";
   import type { BranchInput, BranchNameVerdict, TagNameVerdict } from "./lib/branchInput";
   import { createFetchFailureGate, runFetchNow, scheduleFetch } from "./lib/fetchScheduler";
+  import { overwriteWarning, sameRewrite, type ForcePushPhase } from "./lib/forcePush";
   import { sshApi } from "./lib/sshKeys";
   import { commandKey, currentOs } from "./lib/modifier";
   import { splitGitError } from "./lib/gitError";
@@ -49,7 +50,6 @@
   import { discardCounts, type DiscardCounts } from "./lib/discardCount";
   import ResetHardDialog from "./lib/components/ResetHardDialog.svelte";
   import DropStashDialog from "./lib/components/DropStashDialog.svelte";
-  import ForcePushDialog from "./lib/components/ForcePushDialog.svelte";
   import IdentityMismatch from "./lib/components/IdentityMismatch.svelte";
   import RefContextMenu, {
     type DeleteConfirm,
@@ -1004,6 +1004,8 @@
     const view = await commands.getForcePushCheck(path);
     if (seq !== rewriteSeq || openPath !== path) return;
     rewriteState = { path, view };
+    // La branche ou sa distante a bougé depuis le premier clic : la confirmation en attente ne vaut plus.
+    if (forcePush?.phase === "armed" && !sameRewrite(forcePush.view, view)) forcePush = null;
   }
 
   // Ouverture, puis chaque remplacement du dépôt (fetch, commit, push, pull, changement de profil) relit le classement.
@@ -1254,7 +1256,7 @@
       syncingPath !== null ||
       pushingPath !== null ||
       fixingCommitsPath !== null ||
-      forceDialog?.busy === true ||
+      forcePush?.phase === "sending" ||
       listingRemotes
     );
   }
@@ -1329,57 +1331,116 @@
     }
   }
 
-  /** `ForcePushDialog` ouvert : sa lecture (le bail `expected` y est figé), l'envoi en cours, le refus ou l'échec. */
-  let forceDialog: {
-    path: string;
-    view: ForcePushView;
-    busy: boolean;
-    refused: string | null;
-    error: string | null;
-  } | null = $state(null);
+  /**
+   * Force push demandé par `PushButton` : `reading` (premier clic, réécriture en cours de relecture), `armed` (la
+   * confirmation attend le second clic ; `view.expected` est le bail, figé au premier clic) ou `sending`. `key` est
+   * l'état affiché au premier clic (`forceKey`) : la confirmation ne survit pas à son changement.
+   */
+  let forcePush = $state.raw<
+    | { phase: "reading"; path: string; key: string }
+    | { phase: "armed" | "sending"; path: string; key: string; view: ForcePushView }
+    | null
+  >(null);
+  const forcePhase: ForcePushPhase | null = $derived(
+    forcePush !== null && forcePush.path === openPath ? forcePush.phase : null,
+  );
+  const forceWarning = $derived(
+    forcePush?.phase === "armed" ? overwriteWarning(forcePush.view) : null,
+  );
 
   /**
-   * Clic sur « Force push » de `PushButton` : relit la réécriture, et fige la ref de suivi lue (le bail du force
-   * push) dans le dialogue. Rien n'est poussé ; plus de réécriture à la relecture : pas de dialogue.
+   * Ce dont dépend une confirmation en attente : l'ouverture du dépôt, le graphe ou un diff à sa place, la branche
+   * courante, son sommet, sa branche distante et le sommet de celle-ci. `null` : aucune confirmation possible (autre écran ou écran par-dessus
+   * `History`, opération en cours, identité ou commit fautif, branche sans suivi).
    */
-  async function openForcePush() {
-    const path = openPath;
-    if (path === null || forceDialog !== null || networkActionRunning() || operationBlocked) return;
-    const view = await commands.getForcePushCheck(path);
-    if (openPath !== path) return;
-    rewriteState = { path, view };
-    if (view !== null) forceDialog = { path, view, busy: false, refused: null, error: null };
+  const forceKey = $derived.by(() => {
+    if (screen?.screen !== "history" || dataError !== null || settingsOpen) return null;
+    if (resolverShown || rebaseShown) return null;
+    const { path, profile, refs } = screen.repository;
+    if (operationBlocked || blocked !== null || !profile || pushCheck?.reason) return null;
+    const branch = refs.find((r) => r.kind === "branch" && r.current);
+    if (!branch?.upstream) return null;
+    const upstream = refs.find((r) => r.kind === "remote" && r.name === branch.upstream);
+    return JSON.stringify([
+      openCount,
+      diff !== null,
+      path,
+      branch.name,
+      branch.target,
+      branch.upstream,
+      upstream?.target ?? null,
+    ]);
+  });
+
+  $effect(() => {
+    if (forcePush !== null && forcePush.phase !== "sending" && forcePush.key !== forceKey)
+      forcePush = null;
+  });
+
+  function cancelForcePush() {
+    if (forcePush?.phase !== "sending") forcePush = null;
   }
 
   /**
-   * Clic sur Force push du dialogue : `--force-with-lease` avec le SHA lu à l'ouverture, sous la même garde que le
-   * fetch et le push, une seule fois à la fois. Réussi : le dialogue se ferme, le dépôt relu remplace l'affichage
-   * (profil et écart gardés). Refus du bail : le dialogue passe à l'état refusé (rien n'a changé).
+   * Premier clic sur `PushButton` après une réécriture : la relit et fige la ref de suivi lue (le bail du force
+   * push), puis attend le second clic. Rien n'est poussé ; annulée pendant la lecture, ou plus de réécriture à la
+   * relecture : pas de confirmation.
    */
-  async function forcePush() {
-    const dialog = forceDialog;
-    if (dialog === null || dialog.busy || networkActionRunning() || operationBlocked) return;
-    const { path } = dialog;
-    forceDialog = { ...dialog, busy: true, error: null };
+  async function askForcePush() {
+    const key = forceKey;
+    const path = openPath;
+    if (path === null || key === null || forcePush !== null || networkActionRunning()) return;
+    const asked = { phase: "reading" as const, path, key };
+    forcePush = asked;
+    // Une relecture partie avant ce clic et arrivée après ne remplace pas celle-ci.
+    rewriteSeq++;
+    let view: ForcePushView | null = null;
+    try {
+      view = await commands.getForcePushCheck(path);
+    } catch {
+      // Lecture impossible : pas de confirmation.
+    }
+    if (openPath === path) rewriteState = { path, view };
+    if (forcePush === asked) forcePush = view === null ? null : { ...asked, phase: "armed", view };
+  }
+
+  /**
+   * Second clic : relit d'abord la réécriture (la branche a pu bouger au terminal sans que l'affichage le sache ;
+   * alors rien n'est poussé et le bouton revient au repos), puis `--force-with-lease` avec le SHA lu au premier clic,
+   * sous la même garde que le fetch et le push. Réussi : le dépôt relu remplace l'affichage (profil et écart gardés).
+   * Refus du bail ou échec : un `Toast`, rien n'a changé.
+   */
+  async function confirmForcePush() {
+    if (forcePush?.phase !== "armed" || forcePush.key !== forceKey || networkActionRunning())
+      return;
+    const { path, view } = forcePush;
+    forcePush = { ...forcePush, phase: "sending" };
     try {
       await runFetchNow(path, async () => {
-        const result = await commands.forcePushRepository(path, dialog.view.expected);
+        rewriteSeq++;
+        const now = await commands.getForcePushCheck(path);
+        if (!sameRewrite(view, now)) {
+          if (openPath === path) rewriteState = { path, view: now };
+          return;
+        }
+        const result = await commands.forcePushRepository(path, view.expected);
         if (result.status !== "ok") {
-          if (forceDialog?.path === path)
-            forceDialog = { ...dialog, busy: false, error: result.error.message };
+          emitSyncFailure(result.error);
           return;
         }
         if (result.data.kind === "refused") {
-          if (forceDialog?.path === path)
-            forceDialog = { ...dialog, busy: false, refused: result.data.output };
+          emit({
+            variant: "error",
+            text: `Force push refused. ${view.upstream} received a commit since the last fetch. Nothing was overwritten.`,
+            details: result.data.output.trim() || undefined,
+          });
           return;
         }
-        forceDialog = null;
-        emit({
-          variant: "success",
-          text: `Force pushed ${dialog.view.branch} to ${dialog.view.remote}.`,
-        });
+        emit({ variant: "success", text: `Force pushed ${view.branch} to ${view.remote}.` });
         if (screen?.screen !== "history" || screen.repository.path !== path) return;
+        // Plus rien à écraser : sans attendre la relecture, le bouton redevient « Push », désactivé.
+        rewriteSeq++;
+        rewriteState = { path, view: null };
         screen = {
           screen: "history",
           repository: {
@@ -1389,9 +1450,11 @@
           } satisfies RepositoryView,
         };
       });
-    } catch {
-      if (forceDialog?.path === path)
-        forceDialog = { ...dialog, busy: false, error: "Force push failed." };
+    } catch (e) {
+      const cause = e instanceof Error ? e.message : typeof e === "string" ? e : "";
+      emitGitError(`Force push failed.\n${cause}`.trim());
+    } finally {
+      forcePush = null;
     }
   }
 
@@ -2984,7 +3047,11 @@
       onfixcommits={fixCommitIdentity}
       {pushCheck}
       rewrite={rewritten}
-      onforcepush={openForcePush}
+      {forcePhase}
+      {forceWarning}
+      onforcepush={askForcePush}
+      onconfirmforcepush={confirmForcePush}
+      oncancelforcepush={cancelForcePush}
       onrefclick={selectRef}
       {selectedRef}
       onrefdblclick={(name) => checkout(name)}
@@ -3159,17 +3226,6 @@
     oncreateprofile={createProfileFromClone}
     onchoosefolder={() => commands.chooseFolder()}
     onchecknotempty={(folder) => commands.folderNotEmpty(folder)}
-  />
-{/if}
-
-{#if forceDialog && forceDialog.path === openPath}
-  <ForcePushDialog
-    view={forceDialog.view}
-    busy={forceDialog.busy}
-    refused={forceDialog.refused}
-    error={forceDialog.error}
-    onforce={forcePush}
-    oncancel={() => (forceDialog = null)}
   />
 {/if}
 

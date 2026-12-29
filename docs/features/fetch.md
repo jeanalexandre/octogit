@@ -47,7 +47,7 @@
 - `fetch_repository`, `fetch_all_repository`, `pull_repository`, `push_repository`, `push_repository_to`, `force_push_repository` and `push_tag_repository` return an error `{ kind: "offline" | "failed", message }` (`FetchFailureView`), with the same message and the same raw output for "Details" in both `kind`s.
 - Refusals by Octogit (identity guard, uncommitted changes, divergence, operation in progress) stay `failed`.
 - A Pull while offline on a diverged branch is `offline` (the outage takes precedence over the divergence).
-- Force push keeps its error in `ForcePushDialog` and Push tag keeps it next to the button (text of the `message`).
+- Push tag keeps its error next to the button (text of the `message`).
 - No local branch, `HEAD`, working tree or `.git/config` changes, and the graph stays browsable.
 
 ## `Toolbar` of `History` (S-78)
@@ -67,7 +67,7 @@
 - Sync results are shown in a `Toast` at the bottom left of the window (S-77 for Fetch All, S-80 for Pull, Push, publish and Force push; no message remains next to the button):
   - A success is a simple `Toast` ("Fetched all remotes.", "Pulled feature/profiles from origin.", "Already up to date.", "Pushed feature/graph to origin.", "Force pushed feature/profiles to origin."); it disappears by itself after 10 s unless hovered, focused or the window is inactive.
   - A refusal ("Branch has diverged…", "Commit or stash your changes before pulling.", "origin has commits you do not have locally.") or a Git failure (one line and "Details" with the raw output) is an error `Toast` that stays until dismissed.
-  - Cancelling the remote list of `PushButton`, Cancel or Escape in `ForcePushDialog` emit no `Toast`.
+  - Cancelling the remote list of `PushButton`, or the confirmation of a force push, emits no `Toast`.
 - Components `Toast.svelte` and `ToastLayer.svelte` (mounted once in `src/App.svelte`, `aria-live` zones included), shared queue `src/lib/toasts.svelte.ts` (`emit`):
   - at most 5 visible `Toast`s, removing simple ones first, never an error;
   - identical results merged into "×n";

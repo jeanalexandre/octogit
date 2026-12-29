@@ -398,13 +398,13 @@ export const commands = {
 	pushRepositoryTo: (path: string, remote: string) => typedError<RepositoryView_Serialize, FetchFailureView>(__TAURI_INVOKE("push_repository_to", { path, remote })),
 	/**
 	 *  Réécriture locale de commits déjà poussés sur la branche courante de `path` (`PushButton` « Force push »,
-	 *  liste de `ForcePushDialog`), ou `None`. Relue à chaque appel, rien n'est écrit.
+	 *  nombre de commits de sa barre d'avertissement), ou `None`. Relue à chaque appel, rien n'est écrit.
 	 */
 	getForcePushCheck: (path: string) => __TAURI_INVOKE<ForcePushView | null>("get_force_push_check", { path }),
 	/**
-	 *  Force push de `ForcePushDialog` en tâche de fond (`--force-with-lease` avec `expected`, le commit de la ref de
-	 *  suivi lu à l'ouverture du dialogue), puis relecture du dépôt. Le refus du bail est la valeur `refused` ; les
-	 *  autres échecs sont un `FetchFailureView` : `kind` `offline` ou `failed`, et `message` d'une ligne.
+	 *  Force push de `PushButton` en tâche de fond (`--force-with-lease` avec `expected`, le commit de la ref de suivi
+	 *  lu au premier clic), puis relecture du dépôt. Le refus du bail est la valeur `refused` ; les autres échecs sont un
+	 *  `FetchFailureView` : `kind` `offline` ou `failed`, et `message` d'une ligne, suivi de la sortie brute de Git.
 	 */
 	forcePushRepository: (path: string, expected: string) => typedError<ForcePushOutcomeView_Serialize, FetchFailureView>(__TAURI_INVOKE("force_push_repository", { path, expected })),
 	/**
@@ -880,16 +880,17 @@ export type ForcePushOutcomeView_Deserialize = { kind: "pushed"; repository: Rep
 export type ForcePushOutcomeView_Serialize = { kind: "pushed"; repository: RepositoryView_Serialize } | { kind: "refused"; output: string };
 
 /**
- *  Réécriture locale de commits déjà poussés (`PushButton` « Force push », `ForcePushDialog`) : la branche, sa
- *  branche distante, le commit de la ref de suivi à lire maintenant (`expected`, le bail du force push) et les
- *  commits distants écrasés, du plus récent au plus ancien.
+ *  Réécriture locale de commits déjà poussés (`PushButton` « Force push ») : la branche, sa branche distante, le
+ *  commit de la ref de suivi lu maintenant (`expected`, le bail du force push), le sommet local (`head`) et le nombre
+ *  de commits distants écrasés. Deux lectures égales : ni la branche ni sa distante n'ont bougé entre-temps.
  */
 export type ForcePushView = {
 	branch: string,
 	upstream: string,
 	remote: string,
 	expected: string,
-	commits: OverwrittenCommitView[],
+	head: string,
+	count: number,
 };
 
 /**  L'ouverture de la page de Git a été refusée (Windows, Linux) : message brut du système et adresse de la page. */
@@ -1017,13 +1018,6 @@ export type OperationStepView = {
 
 /**  Qui a désigné le profil : la règle (son motif), ou un choix manuel mémorisé. */
 export type OriginView = { kind: "rule"; pattern: string } | { kind: "manual" };
-
-/**  Un commit distant que le force push écraserait. */
-export type OverwrittenCommitView = {
-	id: string,
-	shortId: string,
-	summary: string,
-};
 
 /**  Palette de l'interface : Neon (défaut) ou Kraken. */
 export type Palette = "neon" | "kraken";

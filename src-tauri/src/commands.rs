@@ -1466,7 +1466,7 @@ pub async fn push_repository_to(
 }
 
 /// Réécriture locale de commits déjà poussés sur la branche courante de `path` (`PushButton` « Force push »,
-/// liste de `ForcePushDialog`), ou `None`. Relue à chaque appel, rien n'est écrit.
+/// nombre de commits de sa barre d'avertissement), ou `None`. Relue à chaque appel, rien n'est écrit.
 #[tauri::command]
 #[specta::specta]
 pub async fn get_force_push_check(path: String) -> Option<fetch::ForcePushView> {
@@ -1476,9 +1476,9 @@ pub async fn get_force_push_check(path: String) -> Option<fetch::ForcePushView> 
         .flatten()
 }
 
-/// Force push de `ForcePushDialog` en tâche de fond (`--force-with-lease` avec `expected`, le commit de la ref de
-/// suivi lu à l'ouverture du dialogue), puis relecture du dépôt. Le refus du bail est la valeur `refused` ; les
-/// autres échecs sont un `FetchFailureView` : `kind` `offline` ou `failed`, et `message` d'une ligne.
+/// Force push de `PushButton` en tâche de fond (`--force-with-lease` avec `expected`, le commit de la ref de suivi
+/// lu au premier clic), puis relecture du dépôt. Le refus du bail est la valeur `refused` ; les autres échecs sont un
+/// `FetchFailureView` : `kind` `offline` ou `failed`, et `message` d'une ligne, suivi de la sortie brute de Git.
 #[tauri::command]
 #[specta::specta]
 pub async fn force_push_repository(

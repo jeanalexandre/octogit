@@ -1,19 +1,28 @@
 version: 2
+# Mineures et correctifs groupés ; chaque version majeure dans sa propre PR.
+# Une version n'est proposée que sept jours après sa sortie : un paquet piraté est souvent repéré avant.
+# Les correctifs de sécurité n'attendent pas.
 updates:
   - package-ecosystem: cargo
     directory: "/"
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       cargo:
         patterns: ["*"]
+        update-types: [minor, patch]
   - package-ecosystem: npm
     directory: "/"
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       npm:
         patterns: ["*"]
+        update-types: [minor, patch]
     # typescript-eslint ne supporte pas TypeScript 7 (ESLint plante) : rester en 6.x.
     ignore:
       - dependency-name: "typescript"

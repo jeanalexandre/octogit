@@ -81,10 +81,15 @@
   /** Vitesse du défilement, en pixels par seconde : à l'entrée de la bande, puis au bord de la zone et au-delà. */
   const SCROLL_SPEED = { min: 120, max: 900 };
 
+  /** Trait d'insertion, en pixels : son épaisseur, et la distance de son bord extérieur à la ligne qui le porte. */
+  const LINE = { height: 2, offset: 3 };
+
   /** Bouton de la souris enfoncé sur une ligne, pas encore glissée. */
   let press: { id: string; x: number; y: number; target: Element } | null = null;
   /** Glisser en cours : la ligne prise, la souris, et la place visée (`slot`), ou `null` si lâcher ne change rien. */
   let drag: { id: string; x: number; y: number; slot: number | null } | null = $state(null);
+  /** Décalage vertical du trait d'insertion, en pixels, qui le garde dans la zone visible. */
+  let lineShift = $state(0);
   let frame = 0;
 
   /** Le conteneur qui fait défiler la liste. */
@@ -115,6 +120,28 @@
     return slot === from || slot === from + 1 ? null : slot;
   }
 
+  /** Tient à jour la place visée et le trait, d'après la souris et le défilement. */
+  function aim() {
+    if (drag === null) return;
+    drag.slot = slotAt(drag.id, drag.x, drag.y);
+    lineShift = drag.slot === null ? 0 : shiftAt(drag.slot);
+  }
+
+  /**
+   * De combien ramener le trait de la place `slot` dans la zone visible : une ligne haute coupée par un bord a sa place
+   * voisine hors de l'écran, et un lâcher qui déplace la ligne doit toujours être annoncé.
+   */
+  function shiftAt(slot: number): number {
+    const zone = scroller()?.getBoundingClientRect();
+    const rows = listEl?.children;
+    if (zone === undefined || rows === undefined) return 0;
+    const top =
+      slot < rows.length
+        ? rows[slot].getBoundingClientRect().top - LINE.offset
+        : rows[rows.length - 1].getBoundingClientRect().bottom + LINE.offset - LINE.height;
+    return Math.min(Math.max(top, zone.top), zone.bottom - LINE.height) - top;
+  }
+
   /** Défile tant que la souris reste près d'un bord, même immobile, et tient la place visée à jour. */
   function autoScroll(last: number) {
     frame = requestAnimationFrame((now) => {
@@ -132,7 +159,7 @@
           zone.scrollTop += up > down ? -step : step;
         }
       }
-      drag.slot = slotAt(drag.id, drag.x, drag.y);
+      aim();
       autoScroll(now);
     });
   }
@@ -182,7 +209,7 @@
     if (drag !== null) {
       drag.x = x;
       drag.y = y;
-      drag.slot = slotAt(drag.id, x, y);
+      aim();
     }
   }
 
@@ -268,6 +295,9 @@
   {onfocusin}
   {onpointerdown}
   onlostpointercapture={endDrag}
+  style:--line-height="{LINE.height}px"
+  style:--line-offset="{-LINE.offset}px"
+  style:--line-shift="{lineShift}px"
 >
   {#each plan.lines as line, i (line.id)}
     {@const combined = combinedAfter.get(line.id)}
@@ -426,22 +456,26 @@
     cursor: grabbing;
   }
 
-  /* Trait d'insertion, au milieu des 4 px entre deux lignes ; il part du bord de la liste, même sur une ligne indentée. */
+  /*
+   * Trait d'insertion, au milieu des 4 px entre deux lignes, ou contre le bord de la zone visible quand cette place en
+   * sort ; il part du bord de la liste, même sur une ligne indentée.
+   */
   .row[data-insert]::after {
     content: "";
     position: absolute;
     right: 0;
     left: -3px;
-    height: 2px;
+    height: var(--line-height);
     background: var(--focus);
+    transform: translateY(var(--line-shift));
   }
 
   .row[data-insert="before"]::after {
-    top: -3px;
+    top: var(--line-offset);
   }
 
   .row[data-insert="after"]::after {
-    bottom: -3px;
+    bottom: var(--line-offset);
   }
 
   .row[data-indented][data-insert]::after {

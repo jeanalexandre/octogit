@@ -52,6 +52,21 @@ async function openRebase(page: Page, summary = "Add profile model") {
   await expect(title(page)).toBeVisible();
 }
 
+/** Ouvre un rebase de huit lignes, toutes en reword : la liste dépasse la zone visible, qui est rendue. */
+async function openLongList(page: Page) {
+  const repo = ws.rebaseRepo("conflict");
+  ws.attachWork(repo, FIXTURE_IDENTITY);
+  ws.rememberLastRepository(repo);
+  await page.goto(ws.url);
+  await expect(graphRow(page, "Edit notes two")).toBeVisible();
+  await openRebase(page);
+  await expect(rows(page)).toHaveCount(8);
+  for (const menu of await rows(page).getByRole("combobox").all()) {
+    await menu.selectOption("reword");
+  }
+  return page.locator(".rebase .main");
+}
+
 /** Enfonce le bouton de la souris au centre de `target`. */
 async function hold(page: Page, target: Locator) {
   await target.hover();
@@ -293,18 +308,7 @@ for (const size of sizes) {
     page,
   }) => {
     await page.setViewportSize(size);
-    const repo = ws.rebaseRepo("conflict");
-    ws.attachWork(repo, FIXTURE_IDENTITY);
-    ws.rememberLastRepository(repo);
-    await page.goto(ws.url);
-    await expect(graphRow(page, "Edit notes two")).toBeVisible();
-    await openRebase(page);
-    // Huit champs de message : la liste dépasse la zone visible.
-    await expect(rows(page)).toHaveCount(8);
-    for (const menu of await rows(page).getByRole("combobox").all()) {
-      await menu.selectOption("reword");
-    }
-    const zone = page.locator(".rebase .main");
+    const zone = await openLongList(page);
     const scrollTop = () => zone.evaluate((el) => el.scrollTop);
     const max = await zone.evaluate((el) => el.scrollHeight - el.clientHeight);
     expect(max).toBeGreaterThan(0);
@@ -330,6 +334,74 @@ for (const size of sizes) {
     const rest = await scrollTop();
     await page.waitForTimeout(100);
     expect(await scrollTop()).toBe(rest);
+  });
+
+  test(`nettoyer-une-branche CA-23 : le trait d'insertion reste visible quand un bord de la zone coupe une ligne haute (${size.width}x${size.height})`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(size);
+    const zone = await openLongList(page);
+    const order = () => rows(page).locator("[data-summary]").allTextContents();
+    // Deux champs agrandis à la souris : leur ligne a son milieu loin du bord qui la coupe.
+    for (const i of [1, 5]) {
+      await rows(page)
+        .nth(i)
+        .getByRole("textbox")
+        .evaluate((el) => (el.style.height = "240px"));
+    }
+    const area = (await zone.boundingBox())!;
+    /** Fait défiler jusqu'à ce que `edge` de la ligne `i` dépasse de 60 px ce même bord de la zone. */
+    const cut = async (i: number, edge: "top" | "bottom") => {
+      const bounds = (await rows(page).nth(i).boundingBox())!;
+      const by =
+        edge === "top"
+          ? bounds.y - (area.y - 60)
+          : bounds.y + bounds.height - (area.y + area.height + 60);
+      const scrolled = await zone.evaluate((el, by) => (el.scrollTop += by), by);
+      expect(scrolled).toBeGreaterThan(0);
+      const now = (await rows(page).nth(i).boundingBox())!;
+      const beyond = edge === "top" ? area.y - now.y : now.y + now.height - (area.y + area.height);
+      expect(Math.abs(beyond - 60)).toBeLessThan(2);
+    };
+    /** Haut et bas du trait à l'écran, ou `null` sans trait. */
+    const line = () =>
+      list(page).evaluate((el) => {
+        const target = el.querySelector("[data-insert]");
+        if (target === null) return null;
+        const s = getComputedStyle(target, "::after");
+        const top =
+          target.getBoundingClientRect().top +
+          parseFloat(s.top) +
+          new DOMMatrixReadOnly(s.transform).m42;
+        return { top, bottom: top + parseFloat(s.height) };
+      });
+    const expectVisibleLine = async () => {
+      const seen = await line();
+      expect(seen).not.toBeNull();
+      expect(seen!.top).toBeGreaterThanOrEqual(area.y);
+      expect(seen!.bottom).toBeLessThanOrEqual(area.y + area.height);
+    };
+
+    // Bord bas : la souris est sous le milieu de la ligne, trop loin du bord pour défiler.
+    const opening = await order();
+    await cut(5, "bottom");
+    await hold(page, rows(page).nth(4).locator("[data-summary]"));
+    await page.mouse.move(area.x + 200, area.y + area.height - 60, { steps: 5 });
+    await expectVisibleLine();
+    await page.mouse.up();
+    const lowered = [...opening];
+    lowered.splice(5, 0, ...lowered.splice(4, 1));
+    expect(await order()).toEqual(lowered);
+
+    // Bord haut : la souris est au-dessus du milieu de la ligne.
+    await cut(1, "top");
+    await hold(page, rows(page).nth(2).locator("[data-summary]"));
+    await page.mouse.move(area.x + 200, area.y + 60, { steps: 5 });
+    await expectVisibleLine();
+    await page.mouse.up();
+    const raised = [...lowered];
+    raised.splice(1, 0, ...raised.splice(2, 1));
+    expect(await order()).toEqual(raised);
   });
 
   test(`nettoyer-une-branche CA-20 : couleur d'action du sélecteur, barre de 3 px de la ligne et de « Before », suivies après p r s f d, Alt+↑ ↓ et Reset (${size.width}x${size.height})`, async ({

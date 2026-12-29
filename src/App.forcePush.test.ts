@@ -35,6 +35,7 @@ const repository = {
   commits: [commit(LOCAL, "Work")],
   profile: { id: "p1", name: "Work", color: 0, conform: true },
   mismatch: null,
+  worktrees: [],
 };
 const pushed = {
   ...repository,
@@ -364,6 +365,39 @@ describe("App, force push en deux clics", () => {
       await expectCancelled();
     });
   }
+
+  it("synchroniser CA-30 : un autre dépôt s'affiche sans clic (worktree ouvert retiré au terminal) : la confirmation est annulée", async () => {
+    const worktree = { branch: "feature/profiles", head: LOCAL, missing: false };
+    const main = { ...worktree, name: "my-repo", path: repository.path, main: true };
+    const slot = { ...worktree, name: "slot-1", path: "/work/slot-1", main: false };
+    const linked = {
+      ...repository,
+      name: slot.name,
+      path: slot.path,
+      worktrees: [
+        { ...main, current: false },
+        { ...slot, current: true },
+      ],
+    };
+    commandMock.defaults.getLaunchState = { screen: "history", repository: linked };
+    commandMock.defaults.readRepository = { status: "ok", data: linked };
+    await arm();
+    commandMock.defaults.readRepository = {
+      status: "error",
+      error: { kind: "notFound", path: slot.path },
+    };
+    commandMock.defaults.openWorktree = {
+      status: "ok",
+      data: { ...repository, worktrees: [{ ...main, current: true }] },
+    };
+    window.dispatchEvent(new Event("focus"));
+    await waitFor(() => expect(screen.queryByText(WARNING)).toBeNull());
+    await screen.findByRole("heading", { name: "my-repo" });
+    expect(screen.queryByRole("button", { name: "Force push" })).toBeNull();
+    expect(commandMock.fns.forcePushRepository).toBeUndefined();
+    // Seul `Toast` : celui du worktree disparu.
+    expect(toastState.items.map((t) => t.text)).toEqual(["Folder not found: /work/slot-1"]);
+  });
 
   it("synchroniser CA-30 : au retour dans la fenêtre sans changement, la confirmation reste en attente", async () => {
     await arm();

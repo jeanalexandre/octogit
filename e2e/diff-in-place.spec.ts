@@ -292,7 +292,7 @@ test("explorer-l-historique CA-60 : unifié la première fois, le choix côte à
   await expect(diffView(page).locator("[data-side=before]")).toBeVisible();
 });
 
-test("preparer-un-commit CA-51 : Commit, Discard et un geste de terminal ferment le diff du fichier qui quitte sa liste", async ({
+test("preparer-un-commit CA-52 : Commit, Discard et un geste de terminal ferment le diff du fichier qui quitte sa liste", async ({
   page,
 }) => {
   const repo = ws.repo("stage");

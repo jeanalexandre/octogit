@@ -199,7 +199,7 @@ describe("DiffView, working modes", () => {
     expect(screen.getByText("File 2 / 3")).toBeInTheDocument();
   });
 
-  it("preparer-un-commit CA-51: when the tree changes the diff is read again, and chosen lines are dropped if it is another diff", async () => {
+  it("preparer-un-commit CA-52: when the tree changes the diff is read again, and chosen lines are dropped if it is another diff", async () => {
     let shown = lines;
     const loadDiff = vi.fn(async () => shown);
     const props = { mode: "work" as const, files, start: 0, loadDiff, onclose: vi.fn() };

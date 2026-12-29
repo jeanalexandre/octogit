@@ -572,8 +572,8 @@
         // `null` : les refs n'ont pas changé (cas courant), le graphe n'est pas redessiné.
         // Le fetch ne rattache rien : le profil reste celui de l'ouverture.
         if (result.data !== null) {
-          const { commits } = result.data;
-          if (!rewrittenLocally(screen.repository, commits)) fetchedCommits = commits;
+          if (!rewrittenLocally(screen.repository, result.data))
+            fetchedCommits = result.data.commits;
           screen = {
             screen: "history",
             repository: {
@@ -736,12 +736,24 @@
   /** Commits rendus par le dernier fetch automatique : lui seul ne ferme pas le diff d'un commit sorti du graphe. */
   let fetchedCommits: CommitView[] | null = null;
   /**
-   * Un fetch ne déplace aucune branche locale : si le bout de l'une d'elles manque aux commits qu'il rend, elle a été
-   * réécrite au terminal (Amend, rebase) depuis la dernière lecture, et le diff se ferme comme pour toute réécriture.
+   * Un fetch ne déplace aucune branche locale : si l'une d'elles a bougé et que son ancien bout a quitté le graphe,
+   * elle a été réécrite au terminal (Amend, rebase) depuis la dernière lecture, et le diff se ferme comme pour toute
+   * réécriture. Un bout absent ne suffit pas : le graphe s'arrête à `COMMIT_LIMIT` commits, une branche plus ancienne
+   * n'y a pas de nœud.
    */
-  function rewrittenLocally(before: RepositoryView, commits: CommitView[]): boolean {
-    const ids = new Set(commits.map((c) => c.id));
-    return before.refs.some((r) => r.kind === "branch" && !ids.has(r.target));
+  function rewrittenLocally(before: RepositoryView, after: RepositoryView): boolean {
+    const shown = new Set(before.commits.map((c) => c.id));
+    const kept = new Set(after.commits.map((c) => c.id));
+    const tips = new Map(
+      after.refs.filter((r) => r.kind === "branch").map((r) => [r.name, r.target]),
+    );
+    return before.refs.some(
+      (r) =>
+        r.kind === "branch" &&
+        tips.get(r.name) !== r.target &&
+        shown.has(r.target) &&
+        !kept.has(r.target),
+    );
   }
   // Le commit affiché a été remplacé (Amend ici ou au terminal, réécriture) : son diff se ferme.
   $effect.pre(() => {

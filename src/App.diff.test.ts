@@ -334,6 +334,34 @@ describe("App, DiffView à la place du graphe", () => {
     expect(marked()).toEqual(["one.txt"]);
   });
 
+  // Le graphe s'arrête à 10 000 commits : une branche locale plus ancienne reste dans `refs`, sans nœud. Son bout
+  // absent n'est pas une réécriture, qu'il l'ait toujours été ou que le fetch vienne de le pousser hors de la limite.
+  it.each([
+    ["was already out of the graph", "f".repeat(40)],
+    ["is pushed out of the graph by the fetched commits", B],
+  ])(
+    "explorer-l-historique CA-59: an automatic fetch keeps the diff when the tip of an old local branch %s",
+    async (_case, oldTip) => {
+      let answer: (value: unknown) => void = () => undefined;
+      mocks.fns.fetchRepository = vi.fn(() => new Promise((resolve) => (answer = resolve)));
+      const local = [ref("main", "branch", A, true), ref("old-work", "branch", oldTip)];
+      mocks.defaults.getLaunchState = {
+        screen: "history",
+        repository: { ...view("my-repo"), refs: [...local, ref("origin/develop", "remote", B)] },
+      };
+      await openApp();
+      await openCommit("Second change", "one.txt");
+      answer(
+        ok({
+          ...view("my-repo", [commit(C, "Fetched change"), commit(A, "First change")]),
+          refs: [...local, ref("origin/develop", "remote", C)],
+        }),
+      );
+      await waitFor(() => expect(screen.queryByText("Fetched change")).not.toBeNull());
+      expect(diffView()).not.toBeNull();
+      expect(marked()).toEqual(["one.txt"]);
+    },
+  );
   it("explorer-l-historique CA-59: a displayed commit rewritten in a terminal closes the diff", async () => {
     await openApp();
     await openCommit("First change", "one.txt");
@@ -385,7 +413,7 @@ describe("App, DiffView à la place du graphe", () => {
     expect(screen.queryByRole("radio", { name: "Unified" })).toBeNull();
   });
 
-  it("preparer-un-commit CA-51: Stage all from the panel takes the open file out of its list and closes the diff", async () => {
+  it("preparer-un-commit CA-52: Stage all from the panel takes the open file out of its list and closes the diff", async () => {
     await openApp();
     await openWork("Unstaged", "one.txt");
     mocks.defaults.stageAll = ok(tree([], ["both.txt", "one.txt", "staged.txt", "two.txt"]));
@@ -394,7 +422,7 @@ describe("App, DiffView à la place du graphe", () => {
     expect(document.querySelector("button[data-wip]")).toHaveAttribute("aria-current", "true");
   });
 
-  it("preparer-un-commit CA-51: a change in a terminal closes it only when the open file leaves its list, and the pager follows the list", async () => {
+  it("preparer-un-commit CA-52: a change in a terminal closes it only when the open file leaves its list, and the pager follows the list", async () => {
     await openApp();
     await openWork("Unstaged", "two.txt");
     expect(screen.getByText("File 2 / 3")).toBeInTheDocument();
@@ -405,7 +433,7 @@ describe("App, DiffView à la place du graphe", () => {
     await waitFor(() => expect(diffView()).toBeNull());
   });
 
-  it("preparer-un-commit CA-51: a file that stays in its list is read again when the tree changes", async () => {
+  it("preparer-un-commit CA-52: a file that stays in its list is read again when the tree changes", async () => {
     await openApp();
     await openWork("Staged", "both.txt");
     mocks.fns.workingFileDiff.mockImplementation(async (_p: string, file: string) =>
@@ -417,7 +445,7 @@ describe("App, DiffView à la place du graphe", () => {
     expect(diffView()).not.toBeNull();
   });
 
-  it("preparer-un-commit CA-51: the last block staged from DiffView keeps it open, also when the watcher repeats the tree", async () => {
+  it("preparer-un-commit CA-52: the last block staged from DiffView keeps it open, also when the watcher repeats the tree", async () => {
     await openApp();
     await openWork("Unstaged", "one.txt");
     mocks.fns.workingFileDiff.mockImplementation(async (_p: string, file: string) =>
@@ -440,7 +468,7 @@ describe("App, DiffView à la place du graphe", () => {
     expect(screen.getByText("File 1 / 2")).toBeInTheDocument();
   });
 
-  it("preparer-un-commit CA-51: a commit closes the staged diff", async () => {
+  it("preparer-un-commit CA-52: a commit closes the staged diff", async () => {
     await openApp();
     await openWork("Staged", "both.txt");
     mocks.defaults.commit = ok({
@@ -456,7 +484,7 @@ describe("App, DiffView à la place du graphe", () => {
     await waitFor(() => expect(diffView()).toBeNull());
   });
 
-  it("preparer-un-commit CA-51: Amend from CommitDetail replaces the displayed commit and closes the diff", async () => {
+  it("preparer-un-commit CA-52: Amend from CommitDetail replaces the displayed commit and closes the diff", async () => {
     mocks.defaults.getWorkingTree = ok(tree([], []));
     render(App);
     await screen.findByLabelText("Summary");

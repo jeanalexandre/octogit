@@ -86,6 +86,22 @@ pub(crate) fn git_dirs(path: &Path) -> Result<GitDirs, GitError> {
     })
 }
 
+/// Le dépôt de `path` n'est plus là : dossier supprimé ou déplacé, ou worktree lié dont Git a retiré l'entrée. Un dépôt
+/// présent mais illisible (`.git/config` mal écrit…) n'est pas « disparu ».
+pub fn is_gone(path: &Path) -> bool {
+    let dot_git = path.join(".git");
+    if dot_git.is_dir() {
+        return false;
+    }
+    match std::fs::read_to_string(&dot_git) {
+        Ok(content) => content
+            .strip_prefix("gitdir:")
+            .is_some_and(|dir| !normalized(&path.join(dir.trim())).is_dir()),
+        // Ni dossier ni fichier `.git` : seul un dépôt bare est encore là.
+        Err(_) => !dot_git.exists() && gix::open(path).is_err(),
+    }
+}
+
 /// Branche et commit de la HEAD de `git_dir`, lus sans ouvrir le worktree : son dossier peut avoir disparu.
 fn read_head(repo: &gix::Repository, git_dir: &Path) -> (Option<String>, Option<gix::ObjectId>) {
     let Ok(content) = std::fs::read_to_string(git_dir.join("HEAD")) else {

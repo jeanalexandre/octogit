@@ -8,7 +8,8 @@ This page describes how `History` shows the worktrees of a repository and moves 
 - In the graph, the label of a branch checked out in another worktree has a tree icon (Lucide `tree-pine`) instead of the computer icon, with the tooltip "Checked out in worktree slot-1".
 - A worktree with a detached HEAD has its own label on its commit, named after its folder. The graph walks that commit even when no ref reaches it.
 - A worktree whose folder is gone stays listed, dimmed, with "Folder not found: `<path>`". It does not open.
-- The list is read again when the window gets the focus, and as soon as `git worktree add` or `git worktree remove` runs in a terminal (event `worktrees-changed`). A folder deleted by hand shows on the next focus.
+- The list is read again when the window gets the focus, and as soon as `git worktree add` or `git worktree remove` runs in a terminal (event `worktrees-changed`). The folder of another worktree deleted by hand shows on the next focus.
+- When the open worktree is removed, or its folder deleted, the main worktree takes its place at once (another worktree in a bare repository), with a `Toast` "Folder not found: `<path>`". This also applies during an operation in progress, and keeps `ProfileSettings` open.
 
 ## Opening a worktree
 

@@ -187,8 +187,12 @@ fn resolve_and_read(
 /// Écart actuel du `.git/config` local de `repo` avec le profil rattaché, relu à chaque appel (identité
 /// modifiée au terminal depuis l'ouverture comprise) ; `None` : conforme, ou aucun profil rattaché
 /// (« No profile », voir `ensure_conform`). Des valeurs du profil impossibles à calculer donnent un écart
-/// sans lignes. Rien n'est écrit, sauf l'ancienne valeur de `user.signingkey` remplacée (`resolve_and_read`).
+/// sans lignes ; un dépôt disparu (worktree retiré au terminal) n'en a pas, son identité n'a pas changé. Rien n'est
+/// écrit, sauf l'ancienne valeur de `user.signingkey` remplacée (`resolve_and_read`).
 pub fn current_mismatch(store: &Store, repo: &Path, home: &Path) -> Option<MismatchView> {
+    if octogit_git::is_gone(repo) {
+        return None;
+    }
     let profiles = store.profiles();
     let (profile, origin, local) = resolve_and_read(store, &profiles, repo, home)?;
     blocking_mismatch(&profile, origin, repo, home, &local)

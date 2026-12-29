@@ -86,7 +86,7 @@ pub use working_tree::{
     WorkingTreeWatcher,
 };
 pub use worktree::{
-    head_commit, main_worktree, read_worktrees, repository_root, worktree_using, Worktree,
+    head_commit, is_gone, main_worktree, read_worktrees, repository_root, worktree_using, Worktree,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]

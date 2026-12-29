@@ -6,7 +6,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use octogit_app::attach::{
-    choose_profile, current_mismatch, has_manual_profile, reset_to_rules, OriginView,
+    choose_profile, current_mismatch, ensure_conform, has_manual_profile, reset_to_rules,
+    OriginView,
 };
 use octogit_app::fetch::{fetch_all_repository, push_repository};
 use octogit_app::launch::{graph_view, launch_state_in, LaunchState, RepositoryView};
@@ -169,6 +170,24 @@ fn utiliser_les_worktrees_ca_7_a_profile_chosen_in_a_worktree_is_the_one_of_the_
     reset_to_rules(&sb.store, &sb.slot("slot-2"), &sb.home).unwrap();
     assert!(!has_manual_profile(&sb.store, &sb.main()));
     assert_eq!(badge(&sb.open_worktree(&slot, 2)), ("Work", true));
+}
+
+#[test]
+fn utiliser_les_worktrees_ca_10_a_worktree_that_is_gone_has_no_identity_mismatch() {
+    let sb = Sandbox::new("gone");
+    sb.open(&sb.main(), 1);
+    // Retiré par Git, puis supprimé à la main : l'identité du dépôt n'a pas changé.
+    let (removed, deleted) = (sb.slot("slot-10"), sb.slot("slot-1"));
+    git(
+        &sb.main(),
+        &["worktree", "remove", removed.to_str().unwrap()],
+    );
+    fs::remove_dir_all(&deleted).unwrap();
+    for gone in [removed, deleted] {
+        assert_eq!(current_mismatch(&sb.store, &gone, &sb.home), None);
+        // Rien ne s'y écrit pour autant : la garde des commits refuse toujours.
+        assert!(ensure_conform(&sb.store, &gone, &sb.home).is_err());
+    }
 }
 
 #[test]

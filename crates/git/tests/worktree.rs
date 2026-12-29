@@ -351,3 +351,36 @@ fn utiliser_les_worktrees_ca_4_a_linked_worktree_is_watched_like_the_main_one() 
         .recv_timeout(EVENT)
         .expect("the shared config is reported");
 }
+
+#[test]
+fn utiliser_les_worktrees_ca_10_the_open_worktree_removed_or_deleted_is_reported() {
+    let fx = Fixture::new();
+    for (name, by_git) in [("slot-10", true), ("slot-1", false)] {
+        let open = fx.slot(name);
+        let (tx, rx) = mpsc::channel();
+        read_working_tree_shown(&open).unwrap();
+        let _watcher = WorkingTreeWatcher::start_with_events(
+            &open,
+            |_| {},
+            || {},
+            move || {
+                let _ = tx.send(());
+            },
+        )
+        .unwrap();
+        if by_git {
+            git(
+                &fx.repo(),
+                &["worktree", "remove", "--force", open.to_str().unwrap()],
+            );
+        } else {
+            std::fs::remove_dir_all(&open).unwrap();
+        }
+        rx.recv_timeout(EVENT)
+            .unwrap_or_else(|_| panic!("{name}: the open worktree is gone, nothing is reported"));
+    }
+    // Vu du principal : retiré par Git, il n'est plus listé ; supprimé à la main, il l'est encore (CA-9).
+    let left = read_worktrees(&fx.repo()).unwrap();
+    assert!(left.iter().all(|w| w.name != "slot-10"));
+    assert!(named(&left, "slot-1").missing);
+}

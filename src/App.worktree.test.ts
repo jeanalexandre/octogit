@@ -252,4 +252,100 @@ describe("App, worktrees", () => {
     );
     expect(section(/^slot-1/)).toBeInTheDocument();
   });
+
+  /** `slot-1` est affiché, puis son dossier disparaît ; `after` : le dépôt relu depuis le principal. */
+  async function openThenLose(after: ReturnType<typeof view>, before = view("slot-1")) {
+    bindings.defaults.getLaunchState = { screen: "history", repository: before };
+    await start();
+    await waitFor(() => expect(bindings.listeners.worktreesChanged).toBeDefined());
+    bindings.defaults.readRepository = {
+      status: "error",
+      error: { kind: "repositoryNotFound", path: "/work/slot-1" },
+    };
+    bindings.fns.openWorktree = vi.fn(async () => ({ status: "ok", data: after }));
+  }
+
+  /** Le dépôt vu du principal, une fois `slot-1` retiré par Git. */
+  function withoutSlot1() {
+    const next = view("my-repo");
+    return { ...next, worktrees: next.worktrees.filter((w) => w.name !== "slot-1") };
+  }
+
+  it("utiliser-les-worktrees CA-10 : le worktree affiché, retiré au terminal, laisse la place au principal", async () => {
+    await openThenLose(withoutSlot1());
+    bindings.listeners.worktreesChanged({ payload: { path: "/work/slot-1" } });
+    await shows("my-repo");
+    expect(bindings.commands.openWorktree).toHaveBeenCalledWith("/work/my-repo");
+    expect(within(sidebar()).queryByRole("button", { name: /^slot-1/ })).toBeNull();
+    expect(bindings.commands.watchWorkingTree).toHaveBeenLastCalledWith("/work/my-repo");
+    expect(texts()).toEqual(["Folder not found: /work/slot-1"]);
+  });
+
+  it("utiliser-les-worktrees CA-9, CA-10 : son dossier supprimé à la main, il reste listé, atténué ; l'événement et le retour dans la fenêtre ne l'annoncent qu'une fois", async () => {
+    await openThenLose(view("my-repo", ["slot-1"]));
+    bindings.listeners.worktreesChanged({ payload: { path: "/work/slot-1" } });
+    await fireEvent(window, new Event("focus"));
+    await shows("my-repo");
+    expect(section(/^slot-1/)).toHaveAttribute("aria-disabled", "true");
+    expect(texts()).toEqual(["Folder not found: /work/slot-1"]);
+  });
+
+  it("utiliser-les-worktrees CA-10 : une opération en cours dans le worktree retiré ne retient pas dans son dossier", async () => {
+    bindings.defaults.readOperation = {
+      status: "ok",
+      data: { kind: "merge", receiving: "feature", other: "main", step: null },
+    };
+    await openThenLose(withoutSlot1());
+    await screen.findByRole("region", { name: "Operation in progress" });
+    bindings.defaults.readOperation = { status: "ok", data: null };
+    bindings.listeners.worktreesChanged({ payload: { path: "/work/slot-1" } });
+    await shows("my-repo");
+    expect(screen.queryByRole("region", { name: "Operation in progress" })).toBeNull();
+  });
+
+  it("utiliser-les-worktrees CA-10 : le retour au principal garde ProfileSettings ouvert", async () => {
+    await openThenLose(withoutSlot1());
+    await fireEvent.keyDown(window, { key: ",", metaKey: true });
+    const settings = await screen.findByRole("heading", { name: "Settings / Profiles" });
+    bindings.listeners.worktreesChanged({ payload: { path: "/work/slot-1" } });
+    await waitFor(() => expect(texts()).toEqual(["Folder not found: /work/slot-1"]));
+    expect(settings).toBeInTheDocument();
+  });
+
+  it("utiliser-les-worktrees CA-10 : dans un dépôt bare, sans principal, un autre worktree prend la place", async () => {
+    const bare = (open: string, missing: string[] = []) => {
+      const next = view(open, missing);
+      return { ...next, worktrees: next.worktrees.filter((w) => !w.main) };
+    };
+    await openThenLose(bare("slot-2", ["slot-1"]), bare("slot-1"));
+    bindings.listeners.worktreesChanged({ payload: { path: "/work/slot-1" } });
+    await shows("slot-2");
+    expect(bindings.commands.openWorktree).toHaveBeenCalledWith("/work/slot-2");
+  });
+
+  it("utiliser-les-worktrees CA-10 : une lecture en échec d'un worktree toujours là ne le quitte pas", async () => {
+    await openThenLose(view("my-repo"));
+    await fireEvent(window, new Event("focus"));
+    await waitFor(() => expect(texts()).toEqual(["Repository not found: /work/slot-1"]));
+    await shows("slot-1");
+  });
+
+  it("utiliser-les-worktrees CA-6 : la branche courante, aussi dans un second worktree, reçoit un merge sans refus", async () => {
+    const doubled = view("my-repo");
+    // `git worktree add -f` : slot-1 a la même branche courante que le principal.
+    doubled.worktrees[1].branch = "main";
+    bindings.defaults.getLaunchState = { screen: "history", repository: doubled };
+    bindings.fns.mergeBranch = vi.fn(() => new Promise(() => undefined));
+    await start();
+    await fireEvent.contextMenu(branchRow("feature"));
+    await fireEvent.click(screen.getByRole("menuitem", { name: "Merge feature into main" }));
+    await waitFor(() =>
+      expect(bindings.commands.mergeBranch).toHaveBeenCalledWith(
+        "/work/my-repo",
+        "feature",
+        "main",
+      ),
+    );
+    expect(texts()).toEqual([]);
+  });
 });

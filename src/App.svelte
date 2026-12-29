@@ -41,7 +41,7 @@
   import { commandKey, currentOs } from "./lib/modifier";
   import { splitGitError } from "./lib/gitError";
   import { dismiss, emit, toastState } from "./lib/toasts.svelte";
-  import { checkedOutText, occupantOf } from "./lib/worktrees";
+  import { checkedOutText, listedWorktrees, occupantOf } from "./lib/worktrees";
   import ToastLayer from "./lib/components/ToastLayer.svelte";
   import { parentCount } from "./lib/graphParents";
   import CloneDialog from "./lib/components/CloneDialog.svelte";
@@ -943,7 +943,8 @@
    * Relit le dépôt (refs, `ahead` / `behind`) au retour dans la fenêtre : un commit fait au terminal change le
    * compteur de `PushButton`, un worktree ajouté ou retiré la section Worktrees (relu aussi dès l'événement du cœur).
    * L'affichage n'est remplacé que si les commits, les refs ou les worktrees ont changé ; profil et écart
-   * sont gardés. Un worktree lié est relu sans rien écrire : il n'entre pas dans les dépôts récents.
+   * sont gardés. Un worktree lié est relu sans rien écrire : il n'entre pas dans les dépôts récents ; retiré ou
+   * supprimé, il laisse la place au principal.
    */
   async function refreshRepository(path: string) {
     const seq = ++repositorySeq;
@@ -952,6 +953,7 @@
     // Lectures hors du fil principal : une relecture plus récente, ou un dépôt affiché depuis, l'emporte.
     if (seq !== repositorySeq) return;
     if (result.status !== "ok") {
+      if (linked && openPath === path && (await leaveMissingWorktree(path))) return;
       // Lecture en échec : le graphe de la dernière lecture réussie reste affiché, un `Toast` d'erreur l'annonce.
       if (openPath === path)
         emitGitError(
@@ -1558,6 +1560,30 @@
     if (openPath === from) await refreshRepository(from);
   }
 
+  /**
+   * Le worktree lié affiché (`path`) n'est plus là, retiré au terminal ou supprimé à la main : le principal prend sa
+   * place (un autre worktree dans un dépôt bare), même pendant une opération, partie avec lui. Un `Toast` dit pourquoi
+   * l'affichage a changé. Rend `false` si aucun autre worktree ne s'ouvre : l'affichage reste.
+   */
+  async function leaveMissingWorktree(path: string): Promise<boolean> {
+    const next = listedWorktrees(worktrees()).find((w) => !w.current && !w.missing);
+    if (next === undefined) return false;
+    const seq = openSeq;
+    const result = await commands.openWorktree(next.path);
+    // Un autre dépôt demandé ou affiché depuis (ou ce même retour, déjà fait) l'emporte.
+    if (seq !== openSeq || openPath !== path) return true;
+    if (result.status !== "ok") return false;
+    // Toujours là, vu du principal : c'est sa lecture qui a échoué, il reste affiché.
+    if (result.data.worktrees.some((w) => w.path === path && !w.missing)) return false;
+    refSelection = null;
+    operation = null;
+    resolverOpen = false;
+    abortAsk = false;
+    emit({ variant: "error", text: `Folder not found: ${path}` });
+    await show(result.data, { keepSettings: true });
+    return true;
+  }
+
   /** Dépôt dont un checkout est en cours (`null` : aucun) : un seul à la fois. */
   let checkoutPath: string | null = $state(null);
   /** Nombre de checkouts lancés : `BranchSidebar` s'en sert pour fermer son volet flottant. */
@@ -1657,7 +1683,7 @@
     receivingName: string,
   ) {
     if (refuseIdentity()) return;
-    const occupied = occupant(receivingName);
+    const occupied = receivingName === currentBranchName() ? null : occupant(receivingName);
     if (occupied !== null) {
       emit({ variant: "error", text: `${checkedOutText(occupied)}.` });
       return;
@@ -2564,13 +2590,15 @@
     }
   }
 
-  async function show(repository: RepositoryView) {
+  async function show(repository: RepositoryView, { keepSettings = false } = {}) {
     openSeq++;
     repositorySeq++;
     error = null;
-    settingsOpen = false;
     diff = null;
-    importDraft = null;
+    if (!keepSettings) {
+      settingsOpen = false;
+      importDraft = null;
+    }
     mismatchHidden = false;
     openCount++;
     emptyProfile = null;

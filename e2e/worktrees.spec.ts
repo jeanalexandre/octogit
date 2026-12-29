@@ -235,6 +235,40 @@ test("utiliser-les-worktrees CA-9, CA-10 : un worktree ajouté, retiré ou dispa
   await shows(page, "my-repo");
 });
 
+test("utiliser-les-worktrees CA-9, CA-10 : le worktree affiché, retiré ou supprimé au terminal, laisse la place au principal, sans écart d'identité", async ({
+  page,
+}) => {
+  const repo = await open(page);
+  const badge = page.getByRole("button", { name: "Work", exact: true });
+  /** Ouvre `name` et attend que sa surveillance soit active : la ligne WIP le dit. */
+  const openWatched = async (name: string) => {
+    await worktree(page, name).dblclick();
+    await shows(page, name);
+    writeFileSync(join(slot(repo, name), "new.txt"), "x\n");
+    await expect(page.getByRole("button", { name: /^WIP/ })).toBeVisible();
+  };
+  const backToMain = async (name: string) => {
+    await shows(page, "my-repo");
+    await expect(toasts(page)).toHaveText([new RegExp(`Folder not found: .*/${name}`)]);
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(badge).toBeVisible();
+    await expect(page.getByText(/identity mismatch|Fix repository identity/)).toHaveCount(0);
+    await expect(toasts(page)).toHaveCount(1);
+  };
+
+  await openWatched("slot-10");
+  ws.git(repo, "worktree", "remove", "--force", slot(repo, "slot-10"));
+  await backToMain("slot-10");
+  await expect(worktree(page, "slot-10")).toHaveCount(0);
+  await toasts(page).getByRole("button", { name: "Close notification" }).click();
+  await expect(toasts(page)).toHaveCount(0);
+
+  await openWatched("slot-1");
+  rmSync(slot(repo, "slot-1"), { recursive: true });
+  await backToMain("slot-1");
+  await expect(worktree(page, "slot-1")).toHaveAttribute("aria-disabled", "true");
+});
+
 test("utiliser-les-worktrees CA-10 : la section, l'étiquette et le menu s'utilisent au clavier", async ({
   page,
 }) => {

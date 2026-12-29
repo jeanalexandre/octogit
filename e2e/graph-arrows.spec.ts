@@ -129,7 +129,7 @@ test("explorer-l-historique CA-38 : dans SearchBox, ↑ / ↓ ne changent pas la
 }) => {
   await open(page, "search");
   await commits(page).filter({ hasText: "Task 118" }).click();
-  await page.keyboard.press("Meta+f");
+  await page.keyboard.press("ControlOrMeta+f");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowUp");
   await page.keyboard.press("ArrowDown");

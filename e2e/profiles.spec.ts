@@ -25,7 +25,7 @@ async function chooseFileWith(page: Page, path: string | null) {
 async function relaunchAndOpenSettings(page: Page) {
   await page.goto(ws.url);
   await expect(page.getByRole("heading", { name: "Welcome to Octogit" })).toBeVisible();
-  await page.keyboard.press("Meta+,");
+  await page.keyboard.press("ControlOrMeta+,");
 }
 
 for (const size of sizes) {
@@ -150,7 +150,7 @@ test.describe("configurer-les-profils CA-19 : Échap avec modifications non enre
     await editWork(page);
     await page.getByRole("button", { name: "Discard" }).click();
     await expect(page.getByRole("heading", { name: "Welcome to Octogit" })).toBeVisible();
-    await page.keyboard.press("Meta+,");
+    await page.keyboard.press("ControlOrMeta+,");
     await expect(page.getByLabel("user.name")).toHaveValue("Work User");
   });
 
@@ -175,7 +175,7 @@ test.describe("configurer-les-profils CA-19 : Échap avec modifications non enre
     ws.rememberLastRepository(ws.repo("simple"));
     await page.goto(ws.url);
     await expect(page.getByRole("heading", { name: "my-repo" })).toBeVisible();
-    await page.keyboard.press("Meta+,");
+    await page.keyboard.press("ControlOrMeta+,");
     await expect(page.getByLabel("user.name")).toHaveValue("Work User");
     await page.keyboard.press("Escape");
     await expect(page.getByRole("heading", { name: "my-repo" })).toBeVisible();
@@ -253,9 +253,9 @@ test("configurer-les-profils CA-6 : Name modifié panneau ouvert, le fichier cr�
 test("le pont de test sans dossier SSH donné n'écrit jamais dans ~/.ssh : il utilise un dossier sous le dossier de données", async ({
   page,
 }) => {
-  await page.goto(`/?data_dir=${encodeURIComponent(ws.dataDir)}&test_os=macos`);
+  await page.goto(`/?data_dir=${encodeURIComponent(ws.dataDir)}`);
   await expect(page.getByRole("heading", { name: "Welcome to Octogit" })).toBeVisible();
-  await page.keyboard.press("Meta+,");
+  await page.keyboard.press("ControlOrMeta+,");
   await page.getByLabel("Name", { exact: true }).fill("Work");
   await page.getByRole("button", { name: "Generate ed25519…" }).click();
   const target = join(ws.dataDir, "ssh", "id_ed25519_work");

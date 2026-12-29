@@ -16,7 +16,7 @@ const sizes = [
 async function relaunchAndOpenSettings(page: Page) {
   await page.goto(ws.url);
   await expect(page.getByRole("heading", { name: "Welcome to Octogit" })).toBeVisible();
-  await page.keyboard.press("Meta+,");
+  await page.keyboard.press("ControlOrMeta+,");
 }
 
 for (const size of sizes) {

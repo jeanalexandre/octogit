@@ -678,7 +678,7 @@ test("gerer-les-branches CA-24 : ProfileSettings et ses champs s'atteignent à T
 }) => {
   ws.rememberProfiles(["Work"]);
   await openRefs(page);
-  await page.keyboard.press("Meta+,");
+  await page.keyboard.press("ControlOrMeta+,");
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Work");
   const names = await tabWalk(page);
   for (const label of ["Name", "user.name", "user.email"]) {
@@ -1332,7 +1332,7 @@ test("gerer-les-branches CA-24 : CloneDialog s'ouvre au clavier (⌘⇧C), ses c
   const opener = summaryButton(page, "Initial commit");
 
   await focusByKeyboard(page, opener);
-  await page.keyboard.press("Meta+Shift+C");
+  await page.keyboard.press("ControlOrMeta+Shift+C");
   await expect(dialog(page)).toBeVisible();
   const inside = () =>
     page.evaluate(() => document.activeElement?.closest('[role="dialog"]') !== null);

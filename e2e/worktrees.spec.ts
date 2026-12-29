@@ -200,7 +200,7 @@ test("utiliser-les-worktrees CA-7 : un worktree garde le profil du dépôt princ
   await expect(page.getByRole("button", { name: "Main", exact: true })).toBeVisible();
 
   await page.evaluate((path) => (window.__octogitChosenFolder = path), slot(repo, "slot-10"));
-  await page.keyboard.press("Meta+o");
+  await page.keyboard.press("ControlOrMeta+o");
   await shows(page, "slot-10");
   await expect(page.getByRole("button", { name: "Main", exact: true })).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);

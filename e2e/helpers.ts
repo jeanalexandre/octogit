@@ -650,8 +650,7 @@ export class Workspace {
 
   /** Comme `url`, avec des réglages du pont de test en plus (`fake_ssh_mode`, `fake_ssh_account`, `ssh_test_timeout_ms`…). */
   urlWith(params: Record<string, string>): string {
-    // Système simulé : macOS sauf demande contraire (`test_os`), pour les mêmes raccourcis et textes partout (CI sous Ubuntu).
-    const all = { data_dir: this.dataDir, ssh_dir: this.sshDir, test_os: "macos", ...params };
+    const all = { data_dir: this.dataDir, ssh_dir: this.sshDir, ...params };
     const query = Object.entries(all).map(
       ([name, value]) => `${name}=${encodeURIComponent(value)}`,
     );
@@ -686,7 +685,7 @@ export class Workspace {
       `#!/bin/sh\necho "$*" >> "${log}"\n${refuse}`,
       { mode: 0o755 },
     );
-    return this.urlWith({ test_path: this.fakeBin });
+    return this.urlWith({ test_path: this.fakeBin, test_os: "macos" });
   }
 
   /** Appels du faux `xcode-select` (un argument par ligne d'appel : `--install`). */

@@ -62,7 +62,7 @@ for (const size of sizes) {
     await expect(page.getByRole("banner")).toHaveCount(0);
 
     // Un raccourci de l'application (réglages) reste sans effet.
-    await page.keyboard.press("Meta+,");
+    await page.keyboard.press("ControlOrMeta+,");
     await expect(page.getByRole("dialog")).toHaveCount(0);
 
     await page.getByRole("button", { name: "Open release page" }).click();

@@ -133,7 +133,7 @@ test("preparer-un-commit CA-13 : Cmd+Entrée depuis le résumé, puis depuis la 
 }) => {
   const repo = await open(page);
   await summary(page).fill("from the summary");
-  await summary(page).press("Meta+Enter");
+  await summary(page).press("ControlOrMeta+Enter");
   await expect(commitRow(page, "from the summary")).toBeVisible();
   await expect(summary(page)).toHaveValue("");
 
@@ -143,7 +143,7 @@ test("preparer-un-commit CA-13 : Cmd+Entrée depuis le résumé, puis depuis la 
   await expect(commitButton(page)).toBeDisabled();
   await summary(page).fill("from the description");
   await description(page).fill("some body");
-  await description(page).press("Meta+Enter");
+  await description(page).press("ControlOrMeta+Enter");
   await expect(commitRow(page, "from the description")).toBeVisible();
   expect(git(repo, "log", "-1", "--format=%s").trim()).toBe("from the description");
 });

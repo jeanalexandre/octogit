@@ -40,9 +40,11 @@ for (const size of sizes) {
     await welcome(page);
     await expect(page.getByRole("button", { name: /Open folder…/ })).toBeVisible();
     await expect(page.getByRole("button", { name: /Profiles/ })).toBeVisible();
-    await expect(page.getByRole("button", { name: /Clone…/ })).toContainText("⌘⇧C");
+    await expect(page.getByRole("button", { name: /Clone…/ })).toContainText(
+      process.platform === "darwin" ? "⌘⇧C" : "Ctrl+Shift+C",
+    );
 
-    await page.keyboard.press("Meta+Shift+C");
+    await page.keyboard.press("ControlOrMeta+Shift+C");
     await expect(dialog(page)).toBeVisible();
     const radios = dialog(page).getByRole("radio");
     await expect(radios).toHaveCount(2);

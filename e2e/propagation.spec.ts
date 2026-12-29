@@ -47,7 +47,7 @@ test("configurer-les-profils CA-21 : un dépôt dont l'écriture échoue donne u
   await page.clock.install();
   await page.goto(ws.url);
   await expect(page.getByRole("heading", { name: "Welcome to Octogit" })).toBeVisible();
-  await page.keyboard.press("Meta+,");
+  await page.keyboard.press("ControlOrMeta+,");
   await page.getByLabel("user.email").fill("new@example.org");
   // `.git` en lecture seule : `git config` ne peut pas créer `config.lock`.
   chmodSync(join(api, ".git"), 0o555);
@@ -91,7 +91,7 @@ for (const size of sizes) {
 
     await page.goto(ws.url);
     await expect(recentBadge(page, "api")).toHaveText("Work");
-    await page.keyboard.press("Meta+,");
+    await page.keyboard.press("ControlOrMeta+,");
     await page.getByRole("button", { name: "Delete profile" }).click();
 
     const dialog = page.getByRole("dialog");
@@ -145,7 +145,7 @@ for (const size of sizes) {
 
     await page.goto(ws.url);
     await expect(page.getByRole("heading", { name: "Welcome to Octogit" })).toBeVisible();
-    await page.keyboard.press("Meta+,");
+    await page.keyboard.press("ControlOrMeta+,");
     await page.getByLabel("user.email").fill("new@example.org");
     await page.getByRole("button", { name: "Save" }).click();
 

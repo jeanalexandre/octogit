@@ -23,7 +23,9 @@
   import { isMenuKey, menuEventAt } from "../menuKey";
   import { labelsByCommit, type RefLabelData } from "../refLabels";
   import { formatAbsolute, formatRelativeShort } from "../relativeTime";
+  import { wipCounters, type WipCounts } from "../wipCounts";
   import CommitNode from "./CommitNode.svelte";
+  import FileStatusIcon from "./FileStatusIcon.svelte";
   import RefLabel from "./RefLabel.svelte";
 
   let {
@@ -66,8 +68,8 @@
     inline?: ({ commit: string } & InlineInput) | null;
     /** Commits à pousser fautifs (J-13) : identifiant du commit → champ en cause, calculé côté Rust. */
     faults?: Record<string, "author" | "committer">;
-    /** Ligne WIP en tête du graphe : `count` fichiers modifiés, `null` tant que l'état n'est pas lu. */
-    wip?: { count: number | null } | null;
+    /** Ligne WIP en tête du graphe : fichiers modifiés comptés par statut, `null` tant que l'état n'est pas lu. */
+    wip?: { counts: WipCounts | null } | null;
     /** La ligne WIP est la sélection (et non un commit). */
     wipSelected?: boolean;
     onselectwip?: () => void;
@@ -487,9 +489,9 @@
   /** Trait pointillé droit et vertical dans la lane de la courante, sans coude. */
   const wipLinkPath = $derived(wipLinkHeight === null ? "" : `M${x(wipLane)} 0V${wipLinkHeight}`);
   const wipColor = $derived(headCommit?.color ?? 0);
-  const wipLabel = $derived(
-    wip?.count ? `${wip.count} changed ${wip.count === 1 ? "file" : "files"}` : "",
-  );
+  const counters = $derived(wip?.counts ? wipCounters(wip.counts) : []);
+  /** Nom accessible de la ligne WIP : « WIP » puis les compteurs affichés, en toutes lettres. */
+  const wipName = $derived(["WIP", ...counters.map((c) => c.label)].join(", "));
 
   /** Tronçon à angles droits et coude arrondi ; la ligne fait `ROW` de haut, le nœud est à mi-hauteur. */
   function path(edge: EdgeView): string {
@@ -668,6 +670,7 @@
               type="button"
               class="summary"
               data-wip
+              aria-label={wipName}
               aria-current={wipSelected ? "true" : undefined}
               onclick={(e) =>
                 clickRow(
@@ -677,7 +680,11 @@
                 )}
             >
               <span class="wip-name">WIP</span>
-              {#if wipLabel}<span class="muted">{wipLabel}</span>{/if}
+              {#each counters as counter (counter.status)}
+                <span class="wip-count" data-wip-count title={counter.label}>
+                  <FileStatusIcon status={counter.status} decorative />{counter.count}
+                </span>
+              {/each}
             </button>
           </div>
         </div>
@@ -1168,6 +1175,18 @@
   .wip-name {
     margin-right: 8px;
     font-weight: 600;
+  }
+
+  /* Compteur par statut : icône de statut de fichier et nombre, sur une seule ligne. */
+  .wip-count {
+    display: inline-flex;
+    gap: 3px;
+    align-items: center;
+    margin-right: 10px;
+    color: var(--muted);
+    font-size: 12px;
+    white-space: nowrap;
+    vertical-align: middle;
   }
 
   /* Survol : la bande se renforce, rien d'autre (ni cadre, ni lueur). La ligne sélectionnée a une bande transparente. */

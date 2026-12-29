@@ -31,7 +31,7 @@ async function openSearch(page: Page): Promise<string> {
 test("explorer-l-historique CA-17 : Cmd+F donne le focus à SearchBox", async ({ page }) => {
   await openSearch(page);
   await expect(box(page)).not.toBeFocused();
-  await page.keyboard.press("Meta+f");
+  await page.keyboard.press("ControlOrMeta+f");
   await expect(box(page)).toBeFocused();
 });
 
@@ -208,7 +208,7 @@ test.describe("dépôt de 10 000 commits", () => {
     await expect(selected(page)).toContainText("Commit 9999");
     await onlyMatches(page).check();
     await expect(commits(page)).toHaveCount(11);
-    await page.keyboard.press("Meta+f");
+    await page.keyboard.press("ControlOrMeta+f");
     await page.keyboard.press("Shift+Enter");
     await expect(count(page)).toHaveText("11 / 11");
     await expect(selected(page)).toContainText("Commit 999");

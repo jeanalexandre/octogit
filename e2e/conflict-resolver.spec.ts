@@ -288,7 +288,7 @@ for (const size of sizes) {
     await expect(bannerButton(page, "Resolve")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("region", { name: "File diff" })).toHaveCount(0);
-    await page.keyboard.press("Meta+,");
+    await page.keyboard.press("ControlOrMeta+,");
     await expect(banner(page)).toBeVisible();
     await expect(bannerButton(page, "Resolve")).toBeVisible();
     await page.keyboard.press("Escape");
@@ -419,7 +419,7 @@ for (const size of sizes) {
     await changes.getByRole("checkbox", { name: "Amend last commit" }).click({ force: true });
     await expect(changes.getByRole("checkbox", { name: "Amend last commit" })).not.toBeChecked();
     await changes.getByRole("textbox", { name: "Summary" }).fill("feat: during merge");
-    await changes.getByRole("textbox", { name: "Summary" }).press("Meta+Enter");
+    await changes.getByRole("textbox", { name: "Summary" }).press("ControlOrMeta+Enter");
 
     expect(ws.git(repo, "rev-parse", "HEAD")).toBe(head);
     expect(existsSync(join(repo, ".git", "MERGE_HEAD"))).toBe(true);
@@ -456,7 +456,7 @@ for (const size of sizes) {
     await expect(bannerButton(page, "Continue merge")).toBeEnabled();
 
     // Le profil est supprimé pendant le merge (ProfileSettings) : le dépôt passe en « No profile ».
-    await page.keyboard.press("Meta+,");
+    await page.keyboard.press("ControlOrMeta+,");
     await page.getByRole("button", { name: "Delete profile" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Delete profile" }).click();
     await expect(page.getByRole("heading", { name: "Create a first profile" })).toBeVisible();

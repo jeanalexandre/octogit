@@ -125,7 +125,7 @@ test("choisir-l-apparence CA-15 : ProfileSettings porte une icône devant chaque
   ws.rememberRecent([ws.repo("simple")]);
   await page.goto(ws.url);
   await expect(page.getByRole("heading", { name: "my-repo" })).toBeVisible();
-  await page.keyboard.press("Meta+,");
+  await page.keyboard.press("ControlOrMeta+,");
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Work");
   await expectIcon(page.locator("button.back"));
   await expectIcon(page.getByRole("button", { name: "New profile" }));

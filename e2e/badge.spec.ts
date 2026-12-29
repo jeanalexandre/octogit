@@ -133,7 +133,7 @@ for (const size of sizes) {
     const badgeColor = await recentBadge.locator(".dot").getAttribute("style");
     expect(badgeColor).toContain("var(--lane-2)");
 
-    await page.keyboard.press("Meta+,");
+    await page.keyboard.press("ControlOrMeta+,");
     const row = page.locator(".prof", { hasText: "Pro" });
     await expect(row).toContainText("pro@example.org");
     await expect(row.locator(".dot")).toHaveAttribute("style", badgeColor!);

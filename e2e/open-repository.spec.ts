@@ -87,7 +87,7 @@ test("demarrer-un-depot CA-4 : Cmd+O ouvre le sélecteur de dossier", async ({ p
   await expect(page.getByRole("heading", { name: "Welcome to Octogit" })).toBeVisible();
 
   await chooseFolderWith(page, fresh);
-  await page.keyboard.press("Meta+o");
+  await page.keyboard.press("ControlOrMeta+o");
 
   await expect(page.getByRole("heading", { name: "repo-new" })).toBeVisible();
 });

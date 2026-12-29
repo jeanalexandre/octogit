@@ -193,11 +193,11 @@ test("preparer-un-commit CA-28 : Cmd+Entrée dans Summary, puis dans Description
 }) => {
   const { repo } = await open(page);
   await summary(page).fill("From the summary");
-  await summary(page).press("Meta+Enter");
+  await summary(page).press("ControlOrMeta+Enter");
   await expect(row(page, "From the summary")).toHaveAttribute("aria-current", "true");
   expect(git(repo, "log", "-1", "--format=%s")).toBe("From the summary");
   await description(page).fill("From the description");
-  await description(page).press("Meta+Enter");
+  await description(page).press("ControlOrMeta+Enter");
   await expect
     .poll(() => git(repo, "log", "-1", "--format=%B"))
     .toBe("From the summary\n\nFrom the description");
@@ -231,7 +231,7 @@ test("preparer-un-commit CA-29 : identité non conforme, Amend désactivé, rais
   await amendButton(page, sha).focus();
   await expect(page.getByRole("tooltip")).toHaveText("Identity does not match profile Work.");
   await amendButton(page, sha).click({ force: true });
-  await summary(page).press("Meta+Enter");
+  await summary(page).press("ControlOrMeta+Enter");
   // Cmd+Entrée refusé : `Toast` d'erreur sans « Details », le message saisi reste.
   await expect(toasts(page)).toHaveCount(1);
   await expect(toasts(page).first()).toContainText("Identity does not match profile Work.");

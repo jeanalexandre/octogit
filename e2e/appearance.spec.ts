@@ -202,7 +202,7 @@ test("choisir-l-apparence CA-1, CA-11 : Welcome, ProfileSettings, DiffView et un
   await expect(diff).toHaveCount(0);
 
   // ProfileSettings.
-  await page.keyboard.press("Meta+,");
+  await page.keyboard.press("ControlOrMeta+,");
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Work");
   await expect(themeSwitch(page)).toHaveCount(0);
   expect(await surface(page)).toBe(SURFACE.light);
@@ -584,7 +584,7 @@ test("choisir-l-apparence CA-11 : Kraken et Halo décoché choisis dans History 
   await page.keyboard.press("Escape");
 
   // ProfileSettings.
-  await page.keyboard.press("Meta+,");
+  await page.keyboard.press("ControlOrMeta+,");
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Work");
   await kraken();
   await page.keyboard.press("Escape");

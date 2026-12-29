@@ -16,7 +16,7 @@ const sizes = [
 async function openWithKey(page: Page, key: string, params: Record<string, string>) {
   await page.goto(ws.urlWith(params));
   await expect(page.getByRole("heading", { name: "Welcome to Octogit" })).toBeVisible();
-  await page.keyboard.press("Meta+,");
+  await page.keyboard.press("ControlOrMeta+,");
   await page.evaluate((p) => {
     window.__octogitChosenFile = p;
   }, key);

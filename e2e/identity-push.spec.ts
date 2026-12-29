@@ -71,7 +71,7 @@ for (const size of sizes) {
     await expect(commitButton(page)).toBeDisabled();
     // Un bouton aria-disabled ne se clique pas sans `force` : le clic forcé doit rester sans effet.
     await pushButton(page).click({ force: true });
-    await summary(page).press("Meta+Enter");
+    await summary(page).press("ControlOrMeta+Enter");
     expect(ws.git(repo, "log", "--format=%H")).toBe(log);
     expect(originHead(repo)).toBe(remote);
 
@@ -137,9 +137,9 @@ for (const size of sizes) {
     await expect(commitButton(page)).toBeDisabled();
     await expect(panel(page).getByText("No profile", { exact: true })).toBeVisible();
     await pushButton(page).click({ force: true });
-    await summary(page).press("Meta+Enter");
+    await summary(page).press("ControlOrMeta+Enter");
     await panel(page).getByRole("checkbox", { name: "Amend last commit" }).check();
-    await summary(page).press("Meta+Enter");
+    await summary(page).press("ControlOrMeta+Enter");
 
     expect(ws.git(repo, "log", "--format=%H")).toBe(log);
     expect(originHead(repo)).toBe(remote);

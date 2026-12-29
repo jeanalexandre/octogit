@@ -207,7 +207,7 @@ test("organiser-l-espace CA-25 : Welcome, ProfileSettings et un dialogue ne surl
   await page.keyboard.press("ControlOrMeta+a");
   expect(await pageSelection(page), "Cmd+A sur Welcome").toBe("");
 
-  await page.keyboard.press("Meta+,");
+  await page.keyboard.press("ControlOrMeta+,");
   const title = page.getByRole("heading", { name: "Create a first profile" });
   await expect(title).toBeVisible();
   await expectNoHighlight(page, title, "le titre de ProfileSettings");
@@ -302,7 +302,7 @@ test("organiser-l-espace CA-26 : la SearchBox se surligne au double clic et à C
   ws.rememberRecent([ws.repo("search")]);
   await page.goto(ws.url);
   await expect(rows(page).first()).toBeVisible();
-  await page.keyboard.press("Meta+f");
+  await page.keyboard.press("ControlOrMeta+f");
   const search = page.getByRole("searchbox", { name: "Search history" });
   await search.fill("delta epsilon");
   await search.dblclick({ position: { x: 4, y: 8 } });
@@ -317,7 +317,7 @@ test("organiser-l-espace CA-26 : un champ de ProfileSettings se surligne au doub
 }) => {
   await page.goto(ws.url);
   await expect(page.getByRole("heading", { name: "Welcome to Octogit" })).toBeVisible();
-  await page.keyboard.press("Meta+,");
+  await page.keyboard.press("ControlOrMeta+,");
   const field = page.getByLabel("user.name");
   await field.fill("Ada Lovelace");
   await dragAcross(page, field, 6);

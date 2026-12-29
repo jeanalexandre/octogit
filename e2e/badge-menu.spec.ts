@@ -82,7 +82,7 @@ for (const size of sizes) {
     await page.keyboard.press("Escape");
     await expect(history(page)).toBeVisible();
 
-    await page.keyboard.press("Meta+,");
+    await page.keyboard.press("ControlOrMeta+,");
     await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Perso");
     await page.keyboard.press("Escape");
     await expect(history(page)).toBeVisible();

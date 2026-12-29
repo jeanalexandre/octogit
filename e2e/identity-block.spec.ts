@@ -75,7 +75,7 @@ for (const size of sizes) {
     await commitButton(page).focus();
     await expect(page.getByRole("tooltip")).toHaveText("Identity does not match profile Work.");
     await summary(page).focus();
-    await summary(page).press("Meta+Enter");
+    await summary(page).press("ControlOrMeta+Enter");
     // Cmd+Entrée refusé : `Toast` d'erreur sans « Details », encore là après 12 s, fermé par son bouton seulement.
     await expect(toasts(page)).toHaveCount(1);
     await expect(toasts(page).first()).toContainText("Identity does not match profile Work.");
@@ -89,9 +89,9 @@ for (const size of sizes) {
     await toasts(page).first().getByRole("button", { name: "Close notification" }).click();
     await expect(toasts(page)).toHaveCount(0);
     await expect(summary(page)).toHaveValue("feat: must not be created");
-    await summary(page).press("Meta+Enter");
+    await summary(page).press("ControlOrMeta+Enter");
     await panel(page).getByRole("checkbox", { name: "Amend last commit" }).check();
-    await summary(page).press("Meta+Enter");
+    await summary(page).press("ControlOrMeta+Enter");
     expect(git(repo, "log", "--format=%H")).toBe(log);
   });
 }
@@ -127,7 +127,7 @@ for (const size of sizes) {
     await expect(panel(page).getByText("Found in .git/config: perso@example.org")).toBeVisible();
     await expect(commitButton(page)).toBeDisabled();
     await expect(page.getByRole("dialog")).toHaveCount(0);
-    await summary(page).press("Meta+Enter");
+    await summary(page).press("ControlOrMeta+Enter");
     expect(git(repo, "log", "--format=%H")).toBe(log);
   });
 }

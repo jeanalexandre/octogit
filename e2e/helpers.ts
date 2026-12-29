@@ -506,6 +506,14 @@ export class Workspace {
     );
   }
 
+  /** Mémorise l'affichage du diff d'un commit, comme une session précédente. */
+  rememberDiffLayout(layout: "unified" | "split"): void {
+    writeFileSync(
+      join(this.dataDir, "preferences.json"),
+      JSON.stringify({ version: 8, diff_layout: layout }),
+    );
+  }
+
   /** Sortie d'une commande `git` lancée dans `repo`, pour vérifier l'état d'un dépôt. */
   git(repo: string, ...args: string[]): string {
     return execFileSync("git", ["-C", repo, ...args], {

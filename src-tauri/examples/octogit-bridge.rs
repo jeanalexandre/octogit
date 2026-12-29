@@ -156,6 +156,11 @@ struct ForcePushArgs {
 }
 
 #[derive(Deserialize)]
+struct DiffLayoutArgs {
+    layout: octogit_app::preferences::DiffLayout,
+}
+
+#[derive(Deserialize)]
 struct ThemeArgs {
     theme: octogit_app::preferences::Theme,
 }
@@ -1445,6 +1450,15 @@ fn main() {
         "set_sync_action" => {
             let args: SyncActionArgs = serde_json::from_str(&input).expect("arguments { action }");
             octogit_app::commands::set_sync_action(args.action);
+            (serde_json::to_string(&()), 0)
+        }
+        "get_diff_layout" => (
+            serde_json::to_string(&octogit_app::commands::get_diff_layout()),
+            0,
+        ),
+        "set_diff_layout" => {
+            let args: DiffLayoutArgs = serde_json::from_str(&input).expect("arguments { layout }");
+            octogit_app::commands::set_diff_layout(args.layout);
             (serde_json::to_string(&()), 0)
         }
         "get_theme" => (

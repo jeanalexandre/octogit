@@ -1,11 +1,13 @@
 <script lang="ts">
-  import { onMount, tick } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import {
     commands,
     events,
     type CloneError,
     type CloneProgress,
+    type CommitView,
     type Column,
+    type DiffLayout,
     type ChangeStatusView,
     type FileChangeView,
     type ConflictListView,
@@ -90,8 +92,9 @@
   /** `ProfileSettings` ouvert (Cmd+,) par-dessus l'écran d'origine, où Échap ramène. */
   let settingsOpen = $state(false);
   /**
-   * `DiffView` ouvert (mode commit) par-dessus `History`, qui reste monté sous lui (sélection et défilement du graphe
-   * intacts) : Échap le ferme et rend le même écran. `null` : fermé.
+   * `DiffView` ouvert dans `History`, à la place du graphe qui reste monté dessous (sélection et défilement intacts) :
+   * Échap le ferme et rend le même écran. `null` : fermé. `History` le ferme aussi quand une autre ligne est
+   * sélectionnée (`onclosediff`) ; ici, il se ferme quand son fichier ou son commit disparaît.
    */
   let diff: {
     /** `commit` : un fichier d'un commit ; `work` : un fichier non indexé ; `staged` : un fichier indexé. */
@@ -99,9 +102,52 @@
     commit: string;
     parent: string | null;
     summary: string;
+    /** Fichiers du commit, ou du groupe de `WorkingChanges` tel qu'il est maintenant. */
     files: FileChangeView[];
-    start: number;
+    /** Rang du fichier affiché. */
+    index: number;
+    /** Le fichier a quitté son groupe par un geste de `DiffView` : il reste affiché, sans changement à montrer. */
+    emptied: boolean;
   } | null = $state.raw(null);
+
+  /** Affichage du diff d'un commit (unifié ou côte à côte), commun à tous les dépôts. */
+  let diffLayout: DiffLayout = $state("unified");
+
+  async function chooseDiffLayout(layout: DiffLayout) {
+    diffLayout = layout;
+    await commands.setDiffLayout(layout);
+  }
+
+  /**
+   * L'arbre de travail a changé : le diff ouvert suit la liste de son groupe. Son fichier l'a quittée : le diff se
+   * ferme, sauf si c'est par un geste de `DiffView` (`byDiff`), qui reste alors sur « No more changes in this file ».
+   */
+  function followTree(tree: WorkingTreeView | null, byDiff = false) {
+    if (diff === null || diff.mode === "commit" || tree === null) return;
+    const live = diff.mode === "work" ? tree.unstaged : tree.staged;
+    const file = diff.files[diff.index];
+    const at = live.findIndex((f) => f.path === file.path);
+    if (at >= 0) {
+      diff = { ...diff, files: live, index: at, emptied: false };
+    } else if (byDiff || diff.emptied) {
+      const index = Math.min(diff.index, live.length);
+      const files = [...live.slice(0, index), file, ...live.slice(index)];
+      diff = { ...diff, files, index, emptied: true };
+    } else {
+      diff = null;
+    }
+  }
+
+  /** Previous file ou Next file. Un fichier vidé par `DiffView` sort de la liste dès qu'on le quitte. */
+  function stepDiff(index: number) {
+    if (diff === null) return;
+    const path = diff.files[index].path;
+    diff = { ...diff, index };
+    if (!diff.emptied) return;
+    const files = diff.mode === "work" ? workingTree?.unstaged : workingTree?.staged;
+    const at = files?.findIndex((f) => f.path === path) ?? -1;
+    if (files !== undefined && at >= 0) diff = { ...diff, files, index: at, emptied: false };
+  }
 
   /**
    * Opération en cours du dépôt (merge, rebase, cherry-pick, revert), lue de `.git` : lancée dans Octogit et arrêtée
@@ -123,7 +169,7 @@
     left: number | null;
     resolved: number;
   } | null = $state.raw(null);
-  /** `ConflictResolver` ouvert par-dessus `History` qui reste monté dessous (même patron que `diff`). */
+  /** `ConflictResolver` ouvert par-dessus `History` qui reste monté dessous (inerte). */
   let resolverOpen = $state(false);
   /** Confirmation d'Abort ouverte (au moins un fichier résolu). */
   let abortAsk = $state(false);
@@ -150,7 +196,6 @@
 
   /** Resolve du bandeau : `ConflictResolver` revient, avec les résolutions déjà marquées. */
   function resolveAgain() {
-    diff = null;
     settingsOpen = false;
     importDraft = null;
     resolverOpen = true;
@@ -357,13 +402,13 @@
     return result.data;
   }
 
-  // `ProfileSettings` remplace `History` (démonté) : le diff ouvert dessous n'a plus d'écran où revenir.
+  // Un autre écran prend la place de `History` ou le couvre : le diff se ferme, on revient au graphe.
   $effect(() => {
-    if (settingsOpen) diff = null;
+    if (settingsOpen || resolverShown || rebaseShown || openPath === null) diff = null;
   });
 
-  async function closeDiff(index: number) {
-    const file = diff?.files[index]?.path;
+  async function closeDiff() {
+    const file = diff?.files[diff.index]?.path;
     const group = diff?.mode === "work" ? "unstaged" : diff?.mode === "staged" ? "staged" : null;
     diff = null;
     await tick();
@@ -373,13 +418,15 @@
   }
 
   async function loadFileDiff(file: string) {
-    if (screen?.screen !== "history" || diff === null) throw "No file is open.";
+    const asked = diff;
+    if (screen?.screen !== "history" || asked === null) throw "No file is open.";
     const result =
-      diff.mode === "commit"
-        ? await commands.commitFileDiff(screen.repository.path, diff.commit, file)
-        : await commands.workingFileDiff(screen.repository.path, file, diff.mode === "staged");
+      asked.mode === "commit"
+        ? await commands.commitFileDiff(screen.repository.path, asked.commit, file)
+        : await commands.workingFileDiff(screen.repository.path, file, asked.mode === "staged");
     if (result.status === "ok") return result.data;
-    if (diff.mode === "commit") {
+    // Un autre fichier est ouvert depuis, ou plus aucun : cet échec ne le concerne pas.
+    if (asked.mode === "commit" && diff === asked) {
       // Lecture du diff d'un commit en échec : `Toast` d'erreur, la vue se ferme et le graphe reste tel quel.
       emitGitError(result.error);
       diff = null;
@@ -401,7 +448,11 @@
         ? await commands.moveFile(path, change.file, stage)
         : await commands.moveLines(path, change.file, change.lines, stage);
     if (result.status !== "ok") throw result.error;
-    if (openPath === path) workingTree = result.data;
+    if (openPath !== path) return;
+    // Un autre fichier ouvert pendant l'écriture : ce n'est pas lui que ce geste a vidé.
+    if (diff?.mode === mode && diff.files[diff.index].path === change.file)
+      followTree(result.data, true);
+    workingTree = result.data;
   }
 
   /** Confirmation de Discard this file d'un fichier de Unstaged ou de Staged, avec le dépôt concerné. */
@@ -520,7 +571,9 @@
         fetchFailureGate.succeeded();
         // `null` : les refs n'ont pas changé (cas courant), le graphe n'est pas redessiné.
         // Le fetch ne rattache rien : le profil reste celui de l'ouverture.
-        if (result.data !== null)
+        if (result.data !== null) {
+          if (!rewrittenLocally(screen.repository, result.data))
+            fetchedCommits = result.data.commits;
           screen = {
             screen: "history",
             repository: {
@@ -529,6 +582,7 @@
               mismatch: screen.repository.mismatch,
             } satisfies RepositoryView,
           };
+        }
         lastFetched = Date.now() / 1000;
       },
     });
@@ -673,6 +727,43 @@
 
   /** Fichiers non indexés et indexés du dépôt ouvert : lus à l'ouverture, puis tenus à jour par la surveillance. */
   let workingTree: WorkingTreeView | null = $state(null);
+  // D'où que vienne le nouvel arbre (panneau de droite, terminal, commit) : avant le rendu, jamais un diff sans fichier.
+  $effect.pre(() => {
+    const tree = workingTree;
+    untrack(() => followTree(tree));
+  });
+
+  /** Commits rendus par le dernier fetch automatique : lui seul ne ferme pas le diff d'un commit sorti du graphe. */
+  let fetchedCommits: CommitView[] | null = null;
+  /**
+   * Un fetch ne déplace aucune branche locale : si l'une d'elles a bougé et que son ancien bout a quitté le graphe,
+   * elle a été réécrite au terminal (Amend, rebase) depuis la dernière lecture, et le diff se ferme comme pour toute
+   * réécriture. Un bout absent ne suffit pas : le graphe s'arrête à `COMMIT_LIMIT` commits, une branche plus ancienne
+   * n'y a pas de nœud.
+   */
+  function rewrittenLocally(before: RepositoryView, after: RepositoryView): boolean {
+    const shown = new Set(before.commits.map((c) => c.id));
+    const kept = new Set(after.commits.map((c) => c.id));
+    const tips = new Map(
+      after.refs.filter((r) => r.kind === "branch").map((r) => [r.name, r.target]),
+    );
+    return before.refs.some(
+      (r) =>
+        r.kind === "branch" &&
+        tips.get(r.name) !== r.target &&
+        shown.has(r.target) &&
+        !kept.has(r.target),
+    );
+  }
+  // Le commit affiché a été remplacé (Amend ici ou au terminal, réécriture) : son diff se ferme.
+  $effect.pre(() => {
+    const commits = screen?.screen === "history" ? screen.repository.commits : null;
+    untrack(() => {
+      const shown = diff?.mode === "commit" ? diff.commit : null;
+      if (shown === null || commits === null || commits === fetchedCommits) return;
+      if (!commits.some((c) => c.id === shown)) diff = null;
+    });
+  });
   $effect(() => {
     const path = openPath;
     workingTree = null;
@@ -781,7 +872,7 @@
    * reset, Fetch All, Pull et Push sont désactivés ; le cœur les refuse aussi.
    */
   const operationBlocked = $derived(merging);
-  /** `ConflictResolver` est l'écran visible (ni `DiffView` ni `ProfileSettings` par-dessus). */
+  /** `ConflictResolver` est l'écran visible (pas de `ProfileSettings` par-dessus). */
   const resolverShown = $derived(merging && resolverOpen && !settingsOpen);
 
   /** Hauteur mesurée d'`UpdateBanner`. */
@@ -1799,7 +1890,7 @@
    * (ou son sommet), et « Interactive rebase from here » l'ouvre sans nouvelle lecture. Lecture seule.
    */
   let menuPlan: { path: string; commit: string; plan: RebasePlanView } | null = $state.raw(null);
-  /** `InteractiveRebase` ouvert par-dessus `History` qui reste monté dessous (même patron que `diff`). */
+  /** `InteractiveRebase` ouvert par-dessus `History` qui reste monté dessous (inerte). */
   let rebase: {
     path: string;
     plan: RebasePlanView;
@@ -2207,6 +2298,7 @@
     sectionLayout = await commands.getSectionLayout();
     panelCollapsed = await commands.getPanelCollapsed();
     syncAction = await commands.getSyncAction();
+    diffLayout = await commands.getDiffLayout();
     profiles = await commands.listProfiles();
     screen = await commands.getLaunchState();
   });
@@ -2679,8 +2771,8 @@
     reason={isStashOperation(operation.kind) ? null : continueReason}
     busy={operationBusy}
     bind:height={bannerHeight}
-    onresolve={(resolverShown && diff === null) || rebaseRunning ? undefined : resolveAgain}
-    onback={resolverShown && diff === null ? backToGraph : undefined}
+    onresolve={resolverShown || rebaseRunning ? undefined : resolveAgain}
+    onback={resolverShown ? backToGraph : undefined}
     oncontinue={continueOperation}
     onabort={abortOperation}
   />
@@ -2713,8 +2805,8 @@
     onclose={closeSettings}
   />
 {:else if screen?.screen === "history"}
-  <!-- `inert` sous DiffView : rien de History ne prend le focus ni les touches, mais son état reste. -->
-  <div class="stage" inert={diff !== null || resolverShown || rebaseShown}>
+  <!-- `inert` sous un écran plein : rien de History ne prend le focus, mais son état reste. -->
+  <div class="stage" inert={resolverShown || rebaseShown}>
     <History
       repository={screen.repository}
       {recent}
@@ -2799,7 +2891,12 @@
       checkoutNotice={checkoutNotice !== null && checkoutNotice.path === openPath
         ? checkoutNotice.text
         : null}
-      onopendiff={(open) => (diff = { mode: "commit", ...open })}
+      openDiff={diff === null
+        ? null
+        : { mode: diff.mode, commit: diff.commit, path: diff.files[diff.index].path }}
+      onclosediff={() => (diff = null)}
+      onopendiff={({ start, ...open }) =>
+        (diff = { mode: "commit", ...open, index: start, emptied: false })}
       onopenworking={({ group, files, start }) =>
         (diff = {
           mode: group === "unstaged" ? "work" : "staged",
@@ -2807,18 +2904,39 @@
           parent: null,
           summary: "",
           files,
-          start,
+          index: start,
+          emptied: false,
         })}
       onfilecontextmenu={openFileMenu}
       onstash={stashStart}
       onpopstash={popStash}
       oncherrypick={(commit) => pickFromTarget(commit, false)}
       onrevert={(commit) => pickFromTarget(commit, true)}
-    />
+    >
+      {#snippet diffView()}
+        {#if diff !== null}
+          <DiffView
+            mode={diff.mode}
+            apply={applyChange}
+            commit={diff.commit}
+            parent={diff.parent}
+            summary={diff.summary}
+            files={diff.files}
+            start={diff.index}
+            onindex={stepDiff}
+            revision={diff.mode === "commit" ? null : workingTree}
+            layout={diffLayout}
+            onlayout={chooseDiffLayout}
+            loadDiff={loadFileDiff}
+            onclose={closeDiff}
+          />
+        {/if}
+      {/snippet}
+    </History>
   </div>
   {#if merging && resolverOpen && operation !== null}
     {@const op = operation}
-    <div class="diff-layer">
+    <div class="full-layer">
       <!-- Une nouvelle étape de rebase a de nouveaux fichiers : l'écran est relu de zéro. -->
       {#key `${op.kind}:${op.step?.current ?? 0}`}
         <ConflictResolver
@@ -2858,7 +2976,7 @@
     </div>
   {/if}
   {#if rebase !== null && rebaseShown}
-    <div class="diff-layer">
+    <div class="full-layer">
       {#key rebase.plan.base}
         <InteractiveRebase
           branch={rebase.plan.branch}
@@ -2869,21 +2987,6 @@
           onback={() => (rebase = null)}
         />
       {/key}
-    </div>
-  {/if}
-  {#if diff !== null}
-    <div class="diff-layer">
-      <DiffView
-        mode={diff.mode}
-        apply={applyChange}
-        commit={diff.commit}
-        parent={diff.parent}
-        summary={diff.summary}
-        files={diff.files}
-        start={diff.start}
-        loadDiff={loadFileDiff}
-        onclose={closeDiff}
-      />
     </div>
   {/if}
 {:else if screen?.screen === "gitMissing"}
@@ -3096,7 +3199,8 @@
     display: contents;
   }
 
-  .diff-layer {
+  /* Écran plein par-dessus `History` : `ConflictResolver`, `InteractiveRebase`. */
+  .full-layer {
     position: fixed;
     inset: var(--banner-h, 0px) 0 0 0;
     z-index: 10;

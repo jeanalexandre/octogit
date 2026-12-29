@@ -1,6 +1,14 @@
 // @vitest-environment node
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { inflateSync } from "node:zlib";
@@ -152,11 +160,9 @@ const sh = (cmd: string, args: string[]) => {
 };
 
 let n = 0;
-/** Faux bundle hors du dépôt : un .dmg réel contenant une fausse Octogit.app (ou rien). */
-function fakeBundle(opts: {
-  app?: boolean;
+/** Fausse Octogit.app hors du dépôt, dans un dossier source rendu avec elle (contenu d'un futur .dmg). */
+function fakeApp(opts: {
   minVersion?: string | null;
-  dmg?: "real" | "empty";
   signed?: boolean;
   /** Architectures de l'exécutable déclaré (défaut : arm64). */
   archs?: string[];
@@ -164,79 +170,220 @@ function fakeBundle(opts: {
   helperArchs?: string[];
   /** Icône de Contents/Resources (défaut : l'icône fournie ; "remplacement" : autre contenu ; "absente"). */
   icon?: "fournie" | "remplacement" | "absente";
-}) {
+}): { src: string; app: string } {
+  const dir = join(work, `a${n++}`);
+  const src = join(dir, "src");
+  const appDir = join(src, "Octogit.app");
+  const app = join(appDir, "Contents");
+  mkdirSync(join(app, "MacOS"), { recursive: true });
+  writeFileSync(join(dir, "main.c"), "int main(void){return 0;}\n");
+  const cc = (out: string, archs: string[]) =>
+    sh("clang", [
+      ...archs.flatMap((a) => ["-arch", a]),
+      "-o",
+      join(app, "MacOS", out),
+      join(dir, "main.c"),
+    ]);
+  cc("octogit", opts.archs ?? ["arm64"]);
+  if (opts.helperArchs) cc("aaa-helper", opts.helperArchs);
+  const min =
+    opts.minVersion === null
+      ? ""
+      : `<key>LSMinimumSystemVersion</key><string>${opts.minVersion ?? "13.0"}</string>`;
+  writeFileSync(
+    join(app, "Info.plist"),
+    `<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleExecutable</key><string>octogit</string><key>CFBundleIdentifier</key><string>test.octogit</string>${min}</dict></plist>`,
+  );
+  if (opts.icon !== "absente") {
+    mkdirSync(join(app, "Resources"), { recursive: true });
+    const dest = join(app, "Resources/icon.icns");
+    if (opts.icon === "remplacement") writeFileSync(dest, "icone de remplacement");
+    else copyFileSync(join(root, "assets/icons/octogit.icns"), dest);
+  }
+  if (opts.helperArchs) sh("codesign", ["--force", "--sign", "-", join(app, "MacOS/aaa-helper")]);
+  if (opts.signed !== false) {
+    sh("codesign", ["--force", "--sign", "-", appDir]);
+  } else {
+    // clang signe déjà l'exécutable (ad hoc) : on retire toute signature.
+    sh("codesign", ["--remove-signature", join(app, "MacOS/octogit")]);
+  }
+  return { src, app: appDir };
+}
+
+/**
+ * Faux bundle : dossier `dmg/` avec l'image attendue par check-bundle.sh.
+ * "real" crée une vraie image du dossier `src` (hdiutil create) ; "stub" écrit un fichier non vide,
+ * à monter par le faux hdiutil de `fakeHdiutil` ; "empty" écrit un fichier de 0 octet.
+ */
+function fakeBundle(kind: "real" | "stub" | "empty", src?: string) {
   const dir = join(work, `b${n++}`);
   const dmgDir = join(dir, "dmg");
   mkdirSync(dmgDir, { recursive: true });
   const dmg = join(dmgDir, `Octogit_${conf.version}_aarch64.dmg`);
-  if (opts.dmg === "empty") {
-    writeFileSync(dmg, "");
-    return dir;
-  }
-  const src = join(dir, "src");
-  mkdirSync(src);
-  if (opts.app !== false) {
-    const app = join(src, "Octogit.app/Contents");
-    mkdirSync(join(app, "MacOS"), { recursive: true });
-    writeFileSync(join(dir, "main.c"), "int main(void){return 0;}\n");
-    const cc = (out: string, archs: string[]) =>
-      sh("clang", [
-        ...archs.flatMap((a) => ["-arch", a]),
-        "-o",
-        join(app, "MacOS", out),
-        join(dir, "main.c"),
-      ]);
-    cc("octogit", opts.archs ?? ["arm64"]);
-    if (opts.helperArchs) cc("aaa-helper", opts.helperArchs);
-    const min =
-      opts.minVersion === null
-        ? ""
-        : `<key>LSMinimumSystemVersion</key><string>${opts.minVersion ?? "13.0"}</string>`;
-    writeFileSync(
-      join(app, "Info.plist"),
-      `<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleExecutable</key><string>octogit</string><key>CFBundleIdentifier</key><string>test.octogit</string>${min}</dict></plist>`,
-    );
-    if (opts.icon !== "absente") {
-      mkdirSync(join(app, "Resources"), { recursive: true });
-      const dest = join(app, "Resources/icon.icns");
-      if (opts.icon === "remplacement") writeFileSync(dest, "icone de remplacement");
-      else copyFileSync(join(root, "assets/icons/octogit.icns"), dest);
-    }
-    if (opts.helperArchs) sh("codesign", ["--force", "--sign", "-", join(app, "MacOS/aaa-helper")]);
-    if (opts.signed !== false) {
-      sh("codesign", ["--force", "--sign", "-", join(src, "Octogit.app")]);
-    } else {
-      // clang signe déjà l'exécutable (ad hoc) : on retire toute signature.
-      sh("codesign", ["--remove-signature", join(app, "MacOS/octogit")]);
-    }
-  } else {
-    writeFileSync(join(src, "vide.txt"), "x");
-  }
-  sh("hdiutil", [
-    "create",
-    "-quiet",
-    "-srcfolder",
-    src,
-    "-format",
-    "UDZO",
-    "-volname",
-    "OctogitTest",
-    dmg,
-  ]);
+  if (kind === "empty") writeFileSync(dmg, "");
+  else if (kind === "stub") writeFileSync(dmg, "faux dmg");
+  else
+    sh("hdiutil", [
+      "create",
+      "-quiet",
+      "-srcfolder",
+      src!,
+      "-format",
+      "UDZO",
+      "-volname",
+      "OctogitTest",
+      dmg,
+    ]);
   return dir;
 }
 
-const check = (bundle: string, path = process.env.PATH) =>
-  spawnSync("bash", [join(root, "scripts/check-bundle.sh")], {
-    env: { PATH: path, OCTOGIT_BUNDLE_DIR: bundle },
+/** Dossier source sans Octogit.app. */
+function emptySrc() {
+  const src = mkdtempSync(join(work, "src-"));
+  writeFileSync(join(src, "vide.txt"), "x");
+  return src;
+}
+
+/**
+ * `PATH` avec un faux `hdiutil`, sans le vrai : les `failures` premiers montages échouent comme sur le
+ * runner, les suivants copient `content` vers le point de montage (sans `content`, tous échouent).
+ * Un faux `sleep` supprime l'attente entre deux essais. `attaches()` compte les montages demandés.
+ */
+function fakeHdiutil(opts: { failures: number; content?: string }) {
+  const bin = mkdtempSync(join(work, "hdiutil-"));
+  const calls = join(bin, "calls");
+  writeFileSync(
+    join(bin, "hdiutil"),
+    `#!/bin/bash
+case "$1" in
+  attach)
+    echo x >> "${calls}"
+    mnt=""
+    while [ $# -gt 0 ]; do [ "$1" = -mountpoint ] && mnt="$2"; shift; done
+    if [ "$(wc -l < "${calls}")" -le ${opts.failures} ] || [ -z "${opts.content ?? ""}" ]; then
+      echo "hdiutil: attach failed - Resource temporarily unavailable" >&2
+      exit 1
+    fi
+    ditto "${opts.content ?? ""}" "$mnt" ;;
+  detach) find "$2" -mindepth 1 -delete ;;
+  *) echo "faux hdiutil : $1 non prévu" >&2; exit 1 ;;
+esac
+`,
+    { mode: 0o755 },
+  );
+  writeFileSync(join(bin, "sleep"), "#!/bin/bash\n", { mode: 0o755 });
+  return {
+    path: `${bin}:${process.env.PATH}`,
+    attaches: () => (existsSync(calls) ? readFileSync(calls, "utf8").split("\n").length - 1 : 0),
+  };
+}
+
+/** Lance check-bundle.sh : sans `app`, sur le .dmg de `bundle` ; avec `app`, sur ce dossier .app seul. */
+const check = (bundle: string, opts: { path?: string; app?: string } = {}) =>
+  spawnSync("bash", [join(root, "scripts/check-bundle.sh"), ...(opts.app ? [opts.app] : [])], {
+    env: { PATH: opts.path ?? process.env.PATH, OCTOGIT_BUNDLE_DIR: bundle },
     encoding: "utf8",
   });
 
-// hdiutil (création + montage d'un vrai .dmg) prend plusieurs secondes par cas.
-// check-bundle.sh monte le .dmg et lit l'app avec les outils de macOS (hdiutil, codesign, lipo, PlistBuddy) :
+// check-bundle.sh lit l'app avec les outils de macOS (codesign, lipo, PlistBuddy) et monte le .dmg avec hdiutil :
 // ces tests ne tournent que sur un Mac, comme `pnpm tauri build`.
+// Les contrôles du contenu de l'app passent l'Octogit.app en argument : aucune image disque n'est créée ni montée,
+// car hdiutil refuse parfois le montage sur le runner de CI (« Resource temporarily unavailable »).
+// Un seul cas monte une vraie image : le .dmg valide accepté.
 const describeOnMac = describe.runIf(process.platform === "darwin");
-describeOnMac("livraison : scripts/check-bundle.sh", { timeout: 120_000 }, () => {
+
+describeOnMac(
+  "livraison : scripts/check-bundle.sh, contenu de Octogit.app",
+  { timeout: 60_000 },
+  () => {
+    /** Contrôle l'app seule, avec un `PATH` où tout montage échoue : le résultat ne doit pas en dépendre. */
+    const checkApp = (opts: Parameters<typeof fakeApp>[0]) => {
+      const hdiutil = fakeHdiutil({ failures: 99 });
+      const run = check(mkdtempSync(join(work, "nobundle-")), {
+        app: fakeApp(opts).app,
+        path: hdiutil.path,
+      });
+      expect(hdiutil.attaches()).toBe(0);
+      return run;
+    };
+
+    it("donne le résultat des contrôles de l'app quand hdiutil ne peut rien monter", () => {
+      const ok = checkApp({});
+      expect(ok.stderr).toBe("");
+      expect(ok.status).toBe(0);
+      expect(ok.stdout).toMatch(/^OK : .*Octogit\.app/);
+      const ko = checkApp({ minVersion: "12.6" });
+      expect(ko.status).not.toBe(0);
+      expect(ko.stderr).toMatch(/LSMinimumSystemVersion '12\.6'/);
+    });
+
+    it("échoue sur un dossier .app absent", () => {
+      const run = check(mkdtempSync(join(work, "nobundle-")), {
+        app: join(work, "absente/Octogit.app"),
+      });
+      expect(run.status).not.toBe(0);
+      expect(run.stderr).toMatch(/Octogit\.app absent/);
+    });
+
+    it("échoue quand LSMinimumSystemVersion manque dans l'Info.plist", () => {
+      const run = checkApp({ minVersion: null });
+      expect(run.status).not.toBe(0);
+      expect(run.stderr).toMatch(/LSMinimumSystemVersion/);
+    });
+
+    it("échoue quand LSMinimumSystemVersion est inférieure à 13.0", () => {
+      const run = checkApp({ minVersion: "12.6" });
+      expect(run.status).not.toBe(0);
+      expect(run.stderr).toMatch(/LSMinimumSystemVersion '12\.6'/);
+    });
+
+    it("échoue quand l'app n'est pas signée", () => {
+      const run = checkApp({ signed: false });
+      expect(run.status).not.toBe(0);
+      expect(run.stderr).toMatch(/signature non ad hoc|not signed/i);
+    });
+
+    it("échoue sur un binaire universel x86_64 + arm64", () => {
+      const run = checkApp({ archs: ["x86_64", "arm64"] });
+      expect(run.status).not.toBe(0);
+      expect(run.stderr).toMatch(/architectures/);
+    });
+
+    it("contrôle l'exécutable déclaré par CFBundleExecutable : refuse un x86_64 déclaré malgré un autre fichier arm64", () => {
+      const run = checkApp({ archs: ["x86_64"], helperArchs: ["arm64"] });
+      expect(run.status).not.toBe(0);
+      expect(run.stderr).toMatch(/architectures/);
+    });
+
+    it("contrôle l'exécutable déclaré par CFBundleExecutable : accepte un arm64 déclaré malgré un autre fichier x86_64", () => {
+      const run = checkApp({ archs: ["arm64"], helperArchs: ["x86_64"] });
+      expect(run.stderr).toBe("");
+      expect(run.status).toBe(0);
+    });
+
+    it("échoue quand l'icône du bundle est une icône de remplacement", () => {
+      const run = checkApp({ icon: "remplacement" });
+      expect(run.status).not.toBe(0);
+      expect(run.stderr).toMatch(/icon\.icns/);
+    });
+
+    it("échoue quand l'icône du bundle est absente", () => {
+      const run = checkApp({ icon: "absente" });
+      expect(run.status).not.toBe(0);
+      expect(run.stderr).toMatch(/icon\.icns/);
+    });
+
+    it("accepte LSMinimumSystemVersion à 13 (sans .0) et à 14", () => {
+      for (const v of ["13", "14"]) {
+        const run = checkApp({ minVersion: v });
+        expect(run.stderr).toBe("");
+        expect(run.status).toBe(0);
+      }
+    });
+  },
+);
+
+describeOnMac("livraison : scripts/check-bundle.sh, montage du .dmg", { timeout: 120_000 }, () => {
   it("échoue quand le .dmg et Octogit.app sont absents", () => {
     const empty = mkdtempSync(join(work, "empty-"));
     const run = check(empty);
@@ -246,105 +393,46 @@ describeOnMac("livraison : scripts/check-bundle.sh", { timeout: 120_000 }, () =>
   });
 
   it("échoue sur un .dmg vide (0 octet)", () => {
-    const run = check(fakeBundle({ dmg: "empty" }));
+    const run = check(fakeBundle("empty"));
     expect(run.status).not.toBe(0);
     expect(run.stderr).toMatch(/absent ou vide/);
   });
 
   it("échoue quand le .dmg ne contient pas Octogit.app", () => {
-    const run = check(fakeBundle({ app: false }));
+    const hdiutil = fakeHdiutil({ failures: 0, content: emptySrc() });
+    const run = check(fakeBundle("stub"), { path: hdiutil.path });
+    expect(hdiutil.attaches()).toBe(1);
     expect(run.status).not.toBe(0);
     expect(run.stderr).toMatch(/Octogit\.app absent du \.dmg/);
   });
 
-  /** `PATH` avec un faux `hdiutil` dont les `failures` premiers montages échouent, et un `sleep` sans attente. */
-  function flakyHdiutil(failures: number) {
-    const bin = mkdtempSync(join(work, "hdiutil-"));
-    writeFileSync(
-      join(bin, "hdiutil"),
-      `#!/bin/bash
-if [ "$1" = attach ]; then
-  echo x >> "${bin}/calls"
-  [ "$(wc -l < "${bin}/calls")" -gt ${failures} ] || { echo "Resource busy" >&2; exit 1; }
-fi
-exec /usr/bin/hdiutil "$@"
-`,
-      { mode: 0o755 },
-    );
-    writeFileSync(join(bin, "sleep"), "#!/bin/bash\n", { mode: 0o755 });
-    return `${bin}:${process.env.PATH}`;
-  }
-
-  it("réessaie quand hdiutil échoue aux cinq premiers montages", () => {
-    const run = check(fakeBundle({}), flakyHdiutil(5));
+  it("réessaie quand hdiutil échoue aux cinq premiers montages, puis contrôle l'app montée", () => {
+    const hdiutil = fakeHdiutil({ failures: 5, content: fakeApp({}).src });
+    const run = check(fakeBundle("stub"), { path: hdiutil.path });
+    expect(hdiutil.attaches()).toBe(6);
     expect(run.stderr).toBe("");
     expect(run.status).toBe(0);
+    expect(run.stdout).toMatch(/^OK : .*\.dmg/);
   });
 
-  it("rend le message de hdiutil quand tous les montages échouent", () => {
-    const run = check(fakeBundle({}), flakyHdiutil(99));
-    expect(run.status).not.toBe(0);
-    expect(run.stderr).toMatch(/montage impossible.*Resource busy/);
-  });
-
-  it("échoue quand LSMinimumSystemVersion manque dans l'Info.plist", () => {
-    const run = check(fakeBundle({ minVersion: null }));
-    expect(run.status).not.toBe(0);
-    expect(run.stderr).toMatch(/LSMinimumSystemVersion/);
-  });
-
-  it("échoue quand LSMinimumSystemVersion est inférieure à 13.0", () => {
-    const run = check(fakeBundle({ minVersion: "12.6" }));
+  it("contrôle l'app montée : refuse une app du .dmg qui échoue à un contrôle", () => {
+    const hdiutil = fakeHdiutil({ failures: 0, content: fakeApp({ minVersion: "12.6" }).src });
+    const run = check(fakeBundle("stub"), { path: hdiutil.path });
     expect(run.status).not.toBe(0);
     expect(run.stderr).toMatch(/LSMinimumSystemVersion '12\.6'/);
   });
 
-  it("échoue quand l'app du .dmg n'est pas signée", () => {
-    const run = check(fakeBundle({ signed: false }));
+  it("rend le message de hdiutil quand les six montages échouent", () => {
+    const hdiutil = fakeHdiutil({ failures: 99, content: fakeApp({}).src });
+    const run = check(fakeBundle("stub"), { path: hdiutil.path });
+    expect(hdiutil.attaches()).toBe(6);
     expect(run.status).not.toBe(0);
-    expect(run.stderr).toMatch(/signature non ad hoc|not signed/i);
+    expect(run.stderr).toMatch(/montage impossible.*Resource temporarily unavailable/);
   });
 
-  it("échoue sur un binaire universel x86_64 + arm64", () => {
-    const run = check(fakeBundle({ archs: ["x86_64", "arm64"] }));
-    expect(run.status).not.toBe(0);
-    expect(run.stderr).toMatch(/architectures/);
-  });
-
-  it("contrôle l'exécutable déclaré par CFBundleExecutable : refuse un x86_64 déclaré malgré un autre fichier arm64", () => {
-    const run = check(fakeBundle({ archs: ["x86_64"], helperArchs: ["arm64"] }));
-    expect(run.status).not.toBe(0);
-    expect(run.stderr).toMatch(/architectures/);
-  });
-
-  it("contrôle l'exécutable déclaré par CFBundleExecutable : accepte un arm64 déclaré malgré un autre fichier x86_64", () => {
-    const run = check(fakeBundle({ archs: ["arm64"], helperArchs: ["x86_64"] }));
-    expect(run.stderr).toBe("");
-    expect(run.status).toBe(0);
-  });
-
-  it("échoue quand l'icône du bundle est une icône de remplacement", () => {
-    const run = check(fakeBundle({ icon: "remplacement" }));
-    expect(run.status).not.toBe(0);
-    expect(run.stderr).toMatch(/icon\.icns/);
-  });
-
-  it("échoue quand l'icône du bundle est absente", () => {
-    const run = check(fakeBundle({ icon: "absente" }));
-    expect(run.status).not.toBe(0);
-    expect(run.stderr).toMatch(/icon\.icns/);
-  });
-
-  it("accepte LSMinimumSystemVersion à 13 (sans .0) et à 14", () => {
-    for (const v of ["13", "14"]) {
-      const run = check(fakeBundle({ minVersion: v }));
-      expect(run.stderr).toBe("");
-      expect(run.status).toBe(0);
-    }
-  });
-
-  it("accepte un .dmg valide, signé ad hoc, arm64, macOS 13", () => {
-    const run = check(fakeBundle({ minVersion: "13.0" }));
+  // Seul cas qui crée et monte une vraie image disque avec hdiutil.
+  it("accepte un vrai .dmg valide, signé ad hoc, arm64, macOS 13", () => {
+    const run = check(fakeBundle("real", fakeApp({ minVersion: "13.0" }).src));
     expect(run.stderr).toBe("");
     expect(run.status).toBe(0);
     expect(run.stdout).toMatch(/^OK/);

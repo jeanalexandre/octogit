@@ -21,6 +21,8 @@ pnpm tauri build --bundles deb    # Ubuntu x64
 scripts/check-bundle.sh           # macOS only: mounts the .dmg (read-only) and checks Octogit.app: ad hoc signature, arm64, macOS 13 minimum, icon provided
 ```
 
+With an argument, `scripts/check-bundle.sh <path>/Octogit.app` runs the same checks on that app folder without the `.dmg` or any mount. The tests in `src/livraison.test.ts` use it for the app content checks: `hdiutil` sometimes refuses to mount on the CI runner. Only one test mounts a real `.dmg`.
+
 The installers are under `target/release/bundle/`:
 
 - `dmg/Octogit_<version>_aarch64.dmg`

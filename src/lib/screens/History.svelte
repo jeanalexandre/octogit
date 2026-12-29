@@ -36,6 +36,7 @@
   import { commandKey } from "../modifier";
   import { searchResults, shaTarget, stepPosition } from "../search";
   import { emit } from "../toasts.svelte";
+  import { wipCounts } from "../wipCounts";
   import StashButtons from "../components/StashButtons.svelte";
   import SyncButton from "../components/SyncButton.svelte";
   import ThemeSwitch from "../components/ThemeSwitch.svelte";
@@ -367,6 +368,9 @@
       ? null
       : new Set([...workingTree.unstaged, ...workingTree.staged].map((f) => f.path)).size,
   );
+
+  /** Compteurs par statut de la ligne WIP. */
+  const wipCountsOf = $derived(workingTree === null ? null : wipCounts(workingTree));
 
   const current = $derived(repository.refs.find((r) => r.kind === "branch" && r.current));
 
@@ -1042,7 +1046,7 @@
       highlighted={resultSet}
       matchesOnly={matchesOnly && results.length > 0}
       {reveal}
-      wip={showWip ? { count: changedFiles } : null}
+      wip={showWip ? { counts: wipCountsOf } : null}
       {wipSelected}
       onselectwip={selectWip}
       ondeselect={deselect}

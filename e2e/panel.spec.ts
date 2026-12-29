@@ -30,22 +30,33 @@ async function openRepo(page: Page, repos: string[]) {
   await expect(sidebar(page).locator("h2", { hasText: "Local" })).toHaveText("Local · 23");
 }
 
-/** Boîte du graphe et position de chaque cellule de sa première ligne. */
+/** Largeurs par défaut des colonnes refs, auteur, date et SHA (CA-14, CA-23). */
+const DEFAULT_WIDTHS = [180, 160, 110, 76];
+
+/** Boîte du graphe, position de chaque colonne (en-têtes) et de chaque cellule de sa première ligne. */
 async function graphGeometry(page: Page) {
   return page.locator("section.graph").evaluate((graph) => {
     const box = graph.getBoundingClientRect();
-    const row = graph.querySelector("[role=listitem]")!;
+    const spans = (parent: Element) =>
+      Array.from(parent.children).map((cell) => {
+        const r = cell.getBoundingClientRect();
+        return [r.x, r.width];
+      });
     return {
       x: box.x,
       y: box.y,
       width: box.width,
       height: box.height,
-      cells: Array.from(row.children).map((cell) => {
-        const r = cell.getBoundingClientRect();
-        return [r.x, r.width];
-      }),
+      columns: spans(graph.querySelector('[aria-label="Column headers"]')!),
+      cells: spans(graph.querySelector("[role=listitem]")!),
     };
   });
+}
+
+/** Largeurs affichées des colonnes refs, auteur, date et SHA (sans le graphe ni le message). */
+async function sizedWidths(page: Page) {
+  const [refs, , , ...others] = (await graphGeometry(page)).columns.map(([, width]) => width);
+  return [refs, ...others];
 }
 
 test("organiser-l-espace CA-9 : le bouton replie le panneau en bande d'icônes avec infobulle, un nouveau clic le rétablit, l'état survit à un relancement et vaut pour tous les dépôts", async ({
@@ -150,16 +161,11 @@ for (const size of sizes) {
     await expect(page.getByRole("region", { name: "Commit detail" })).toBeVisible();
     await sidebar(page).getByRole("button", { name: "Collapse branches panel" }).click();
     await expect(icon(page, "Local")).toBeVisible();
-    // Les largeurs des colonnes suivent la zone mesurée : on attend que la mesure ait rattrapé la mise en page.
-    let before = await graphGeometry(page);
-    await expect
-      .poll(async () => {
-        const next = await graphGeometry(page);
-        const same = JSON.stringify(next) === JSON.stringify(before);
-        before = next;
-        return same;
-      })
-      .toBe(true);
+    // Replier le panneau élargit le graphe aussitôt, mais les colonnes ne suivent qu'au passage du
+    // `ResizeObserver` de `CommitGraph`. On attend leur largeur finale, pas deux mesures égales : avant ce
+    // passage, elles sont égales et périmées. Panneau replié, les colonnes ont la place d'être à leur défaut.
+    await expect.poll(() => sizedWidths(page)).toEqual(DEFAULT_WIDTHS);
+    const before = await graphGeometry(page);
 
     await icon(page, "Local").click();
     await expect(pane(page, "Local")).toBeVisible();

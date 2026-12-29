@@ -31,6 +31,18 @@
   const branch = $derived(plan.branch ?? null);
   const withBranch = $derived(branch !== null && checked);
 
+  /** Ce qu'un lecteur d'écran annonce à l'ouverture, après le titre : les textes affichés, pertes comprises. */
+  const description = $derived(
+    [
+      "delete-worktree-path",
+      "delete-worktree-folder",
+      plan.uncommitted > 0 && "delete-worktree-uncommitted",
+      withBranch && plan.unmerged > 0 && "delete-worktree-unmerged",
+    ]
+      .filter(Boolean)
+      .join(" "),
+  );
+
   const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
   function focusOnMount(node: HTMLElement) {
@@ -73,16 +85,19 @@
     role="dialog"
     aria-modal="true"
     aria-labelledby="delete-worktree-title"
+    aria-describedby={description}
   >
     <h2 id="delete-worktree-title">Delete worktree {plan.name}?</h2>
-    <p class="muted">{plan.path}</p>
-    <p>
+    <p id="delete-worktree-path" class="muted">{plan.path}</p>
+    <p id="delete-worktree-folder">
       {plan.missing
         ? "Folder not found. Only its entry will be removed."
         : "The folder and its ignored files will be deleted. This cannot be undone."}
     </p>
     {#if plan.uncommitted > 0}
-      <p class="warning">{count(plan.uncommitted, "uncommitted file")} will be lost.</p>
+      <p id="delete-worktree-uncommitted" class="warning">
+        {count(plan.uncommitted, "uncommitted file")} will be lost.
+      </p>
     {/if}
     {#if branch !== null}
       <label>
@@ -90,7 +105,7 @@
         Also delete branch {branch}
       </label>
       {#if withBranch && plan.unmerged > 0}
-        <p class="warning">
+        <p id="delete-worktree-unmerged" class="warning">
           {branch} has {count(plan.unmerged, "commit")} not merged anywhere.
         </p>
       {/if}
@@ -199,5 +214,12 @@
     background: var(--danger);
     color: var(--on-label);
     font-weight: 600;
+  }
+
+  button[aria-disabled="true"] {
+    border-color: var(--border);
+    background: var(--surface-raised);
+    color: var(--muted);
+    cursor: default;
   }
 </style>

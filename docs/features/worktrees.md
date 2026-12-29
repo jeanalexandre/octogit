@@ -22,11 +22,11 @@ This page describes how `History` shows the worktrees of a repository, moves bet
 ## Deleting a worktree
 
 - **Delete worktree** is in the menu of a worktree row, of a detached label and of a local branch occupied by another worktree. It is disabled, with its reason, on the main worktree, the open one, a locked one, and when an operation is in progress in the open worktree or in the one to delete.
-- `DeleteWorktreeDialog` always asks first. What will be lost is read when it opens: number of uncommitted files, and commits of the branch that no other local or remote branch holds.
+- `DeleteWorktreeDialog` always asks first. What will be lost is read when it opens: number of uncommitted files (an untracked nested Git repository counts for one), and commits of the branch that no other local or remote branch holds.
 - "Also delete branch" deletes the local branch after the worktree, never the one on `origin`. Its state is saved in the profile of the repository when the deletion is confirmed (`delete_worktree_branch` in `profiles.json`), and has no field in `ProfileSettings`. Without a profile it is always checked.
 - When the folder is already gone, only its entry is removed. Other missing worktrees keep theirs.
 - A worktree whose folder holds another worktree is refused by a `Toast`: Git would delete both.
-- If Git fails, a `Toast` with "Details" says so, and the branch is kept when the worktree could not be deleted.
+- If Git fails, a `Toast` with "Details" says so, and the branch is kept when the worktree could not be deleted. Git can remove the worktree and still fail to delete its whole folder (a file held open, permissions): the `Toast` then gives the path of the folder to delete by hand, since Octogit no longer lists it.
 
 ## Profile and recent repositories
 

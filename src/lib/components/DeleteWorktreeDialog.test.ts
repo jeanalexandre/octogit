@@ -107,6 +107,17 @@ describe("DeleteWorktreeDialog", () => {
     expect(screen.queryByText(FOLDER)).toBeNull();
   });
 
+  it("utiliser-les-worktrees CA-11, CA-12, CA-16: a screen reader is told what is lost when the dialog opens", async () => {
+    open({ uncommitted: 3, unmerged: 2 });
+    const dialog = screen.getByRole("dialog");
+    const lost = `/work/slots/slot-1 ${FOLDER} 3 uncommitted files will be lost.`;
+    expect(dialog).toHaveAccessibleDescription(
+      `${lost} feature/graph has 2 commits not merged anywhere.`,
+    );
+    await fireEvent.click(box()!);
+    expect(dialog).toHaveAccessibleDescription(lost);
+  });
+
   it("utiliser-les-worktrees CA-13: while the folder is being deleted, nothing can be run again nor cancelled", async () => {
     const { ondelete, oncancel } = open({}, true);
     expect(button("Deleting…")).toHaveAttribute("aria-busy", "true");

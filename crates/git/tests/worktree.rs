@@ -442,6 +442,39 @@ fn utiliser_les_worktrees_ca_12_uncommitted_and_untracked_files_are_counted_once
 }
 
 #[test]
+fn utiliser_les_worktrees_ca_12_a_nested_repository_counts_for_one() {
+    let fx = Fixture::new();
+    let slot = fx.slot("slot-1");
+    let count = || plan_delete_worktree(&fx.repo(), &slot).unwrap().uncommitted;
+    // Avec un commit, dans un dossier non suivi, ses propres fichiers modifiés : une entrée, comme `git status`.
+    let nested = slot.join("deps/nested");
+    std::fs::create_dir_all(&nested).unwrap();
+    git(&nested, &["init", "-q"]);
+    std::fs::write(nested.join("a.txt"), "a\n").unwrap();
+    git(&nested, &["add", "a.txt"]);
+    git(
+        &nested,
+        &[
+            "-c",
+            "user.name=T",
+            "-c",
+            "user.email=t@example.org",
+            "commit",
+            "-q",
+            "-m",
+            "one",
+        ],
+    );
+    std::fs::write(nested.join("b.txt"), "b\n").unwrap();
+    assert_eq!(count(), 1);
+    std::fs::write(slot.join("new.txt"), "n\n").unwrap();
+    assert_eq!(count(), 2);
+    // Ignoré, il part avec les fichiers ignorés, que la confirmation annonce toujours.
+    std::fs::write(fx.repo().join(".git/info/exclude"), "deps/\n").unwrap();
+    assert_eq!(count(), 1);
+}
+
+#[test]
 fn utiliser_les_worktrees_ca_14_ca_16_the_plan_names_the_branch_and_its_commits_held_by_no_other() {
     let fx = Fixture::new();
     let plan = |name: &str| plan_delete_worktree(&fx.repo(), &fx.slot(name)).unwrap();
@@ -528,6 +561,29 @@ fn utiliser_les_worktrees_ca_18_a_missing_folder_loses_its_entry_and_the_others_
     // slot-2 a disparu aussi : son entrée n'est pas nettoyée au passage.
     assert_eq!(linked(&fx.repo()), ["slot-10", "slot-2"]);
     assert!(fx.slot("slot-10").join(".git").exists());
+}
+
+/// Git retire l'entrée même quand il n'a pas pu effacer tout le dossier.
+#[cfg(unix)]
+#[test]
+fn utiliser_les_worktrees_ca_19_a_folder_that_could_not_be_fully_deleted_is_told_apart() {
+    use std::os::unix::fs::PermissionsExt;
+    let fx = Fixture::new();
+    let slot = fx.slot("slot-1");
+    let locked = slot.join("ro");
+    std::fs::create_dir(&locked).unwrap();
+    std::fs::write(locked.join("kept.txt"), "k\n").unwrap();
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o555)).unwrap();
+    let result = delete_worktree(&fx.repo(), &slot);
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
+    match result {
+        Err(DeleteWorktreeError::FolderLeft { output }) => {
+            assert!(output.contains("failed to delete"), "{output}")
+        }
+        other => panic!("{other:?}"),
+    }
+    assert!(locked.join("kept.txt").exists());
+    assert_eq!(linked(&fx.repo()), ["slot-10", "slot-2"]);
 }
 
 #[test]

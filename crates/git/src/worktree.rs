@@ -9,7 +9,8 @@ use std::time::Duration;
 use crate::branch::unmerged_commits;
 use crate::fetch::{fetch_with, FetchError};
 use crate::operation::has_operation;
-use crate::{read_working_tree, GitError};
+use crate::working_tree::read_with_repositories;
+use crate::GitError;
 
 /// Délai d'une suppression : un dossier plein de dépendances et de fichiers compilés prend du temps, et tuer `git` en
 /// cours de route en laisserait la moitié.
@@ -248,6 +249,11 @@ pub enum DeleteWorktreeError {
     Failed {
         output: String,
     },
+    /// Git a retiré l'entrée du worktree sans pouvoir effacer tout son dossier (fichier tenu ouvert, droits) : ce qui
+    /// en reste n'est plus un worktree, seule une suppression à la main le retire. `output` est sa sortie brute.
+    FolderLeft {
+        output: String,
+    },
     TimedOut,
 }
 
@@ -269,6 +275,11 @@ impl fmt::Display for DeleteWorktreeError {
             DeleteWorktreeError::Failed { output } => {
                 write!(f, "git worktree remove failed: {}", output.trim())
             }
+            DeleteWorktreeError::FolderLeft { output } => write!(
+                f,
+                "Worktree removed, but its folder could not be fully deleted: {}",
+                output.trim()
+            ),
             DeleteWorktreeError::TimedOut => write!(f, "Worktree deletion timed out."),
         }
     }
@@ -317,7 +328,7 @@ pub struct WorktreeDeletion {
     pub branch: Option<String>,
     /// Commits de `branch` portés par aucune autre branche locale ou distante.
     pub unmerged: u32,
-    /// Fichiers modifiés, indexés ou non suivis, chacun compté une fois.
+    /// Fichiers modifiés, indexés ou non suivis, chacun compté une fois ; un dépôt Git imbriqué non suivi compte pour un.
     pub uncommitted: u32,
 }
 
@@ -330,15 +341,15 @@ pub fn plan_delete_worktree(
     let uncommitted = if worktree.missing {
         0
     } else {
-        let tree =
-            read_working_tree(target).map_err(|e| DeleteWorktreeError::Read(e.to_string()))?;
+        let (tree, repositories) =
+            read_with_repositories(target).map_err(|e| DeleteWorktreeError::Read(e.to_string()))?;
         let files: HashSet<&str> = tree
             .staged
             .iter()
             .chain(&tree.unstaged)
             .map(|f| f.path.as_str())
             .collect();
-        files.len() as u32
+        files.len() as u32 + repositories
     };
     let branch = worktree.branch.clone().filter(|_| worktree.head.is_some());
     let unmerged = match &branch {
@@ -369,9 +380,18 @@ pub fn delete_worktree(path: &Path, target: &Path) -> Result<(), DeleteWorktreeE
     .map(|_| ())
     .map_err(|e| match e {
         FetchError::Spawn(message) => DeleteWorktreeError::Spawn(message),
+        // L'effacement du dossier échoué, Git retire quand même l'entrée : seule une relecture dit ce qui reste.
+        FetchError::Failed { output } if target.exists() && !is_listed(path, target) => {
+            DeleteWorktreeError::FolderLeft { output }
+        }
         FetchError::Failed { output } => DeleteWorktreeError::Failed { output },
         FetchError::TimedOut { .. } => DeleteWorktreeError::TimedOut,
     })
+}
+
+/// Vrai si `target` est encore un worktree du dépôt de `path`, ou si la liste est illisible.
+fn is_listed(path: &Path, target: &Path) -> bool {
+    read_worktrees(path).map_or(true, |found| found.iter().any(|w| w.path == target))
 }
 
 /// Ce qui, dans la liste des worktrees, doit la faire relire : un worktree ajouté, retiré, disparu, ou un autre que celui

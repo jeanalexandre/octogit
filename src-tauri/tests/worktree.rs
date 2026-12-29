@@ -473,6 +473,40 @@ fn utiliser_les_worktrees_ca_19_the_branch_is_kept_when_the_worktree_is_not_dele
     assert!(sb.has_branch("feature/profiles") && slot.exists());
 }
 
+#[cfg(unix)]
+#[test]
+fn utiliser_les_worktrees_ca_19_a_folder_left_on_disk_is_named_with_the_branch_that_was_kept() {
+    use std::os::unix::fs::PermissionsExt;
+    let sb = Sandbox::new("delete-folder-left");
+    // La case cochée, la branche gardée est nommée ; décochée ou sans case, rien n'était à en attendre.
+    for (name, with_branch, kept) in [
+        ("slot-1", true, " Branch feature/profiles was kept."),
+        ("slot-10", false, ""),
+        ("slot-2", true, ""),
+    ] {
+        let slot = sb.slot(name);
+        let locked = slot.join("ro");
+        fs::create_dir(&locked).unwrap();
+        fs::write(locked.join("kept.txt"), "k\n").unwrap();
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o555)).unwrap();
+        let result = sb.delete(&slot, with_branch);
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
+        let error = result.unwrap_err();
+        let (message, details) = error.split_once('\n').expect("raw output");
+        assert_eq!(
+            message,
+            format!(
+                "Worktree {name} was removed, but its folder could not be fully deleted. Delete it by hand: {}.{kept}",
+                slot.display()
+            )
+        );
+        assert!(details.contains("failed to delete"), "{details}");
+        assert!(locked.join("kept.txt").exists());
+        assert!(!git(&sb.main(), &["worktree", "list"]).contains(&format!("{name} ")));
+    }
+    assert!(sb.has_branch("feature/profiles") && sb.has_branch("chore/ten"));
+}
+
 #[test]
 fn utiliser_les_worktrees_ca_19_a_branch_that_could_not_be_deleted_is_named() {
     let sb = Sandbox::new("delete-branch-refused");

@@ -98,7 +98,7 @@ pub struct DeleteWorktreePlanView {
     pub branch: Option<String>,
     /// Commits de `branch` portés par aucune autre branche.
     pub unmerged: u32,
-    /// Fichiers modifiés, indexés ou non suivis.
+    /// Fichiers modifiés, indexés ou non suivis ; un dépôt Git imbriqué non suivi compte pour un.
     pub uncommitted: u32,
     /// Son dossier a disparu : seule son entrée sera retirée.
     pub missing: bool,
@@ -122,6 +122,18 @@ fn delete_message(error: DeleteWorktreeError) -> String {
         }
         other => other.to_string(),
     }
+}
+
+/// Le worktree n'existe plus, une partie de son dossier si : le chemin à supprimer à la main, et `branch`, la branche
+/// qui devait partir aussi et reste. Puis la sortie de Git (« Details »).
+fn folder_left_message(target: &Path, branch: Option<&str>, output: &str) -> String {
+    let kept = branch.map_or_else(String::new, |b| format!(" Branch {b} was kept."));
+    format!(
+        "Worktree {} was removed, but its folder could not be fully deleted. Delete it by hand: {}.{kept}\n{}",
+        crate::launch::folder_name(target),
+        target.display(),
+        output.trim()
+    )
 }
 
 /// Lit ce que « Delete worktree » de `target` fera perdre, et l'état mémorisé de la case. N'écrit rien.
@@ -177,8 +189,12 @@ pub fn delete_worktree(
     }
     crate::working_tree::ensure_no_operation(path)?;
     let target = Path::new(target);
-    octogit_git::delete_worktree(path, target).map_err(delete_message)?;
-    let branch_error = branch.filter(|_| delete_branch).and_then(|branch| {
+    let branch = branch.filter(|_| delete_branch);
+    octogit_git::delete_worktree(path, target).map_err(|error| match error {
+        DeleteWorktreeError::FolderLeft { output } => folder_left_message(target, branch, &output),
+        other => delete_message(other),
+    })?;
+    let branch_error = branch.and_then(|branch| {
         let error = octogit_git::delete_branch(path, branch, octogit_git::FETCH_TIMEOUT).err()?;
         Some(format!(
             "Worktree {} was deleted, but branch {branch} could not be deleted: {}",

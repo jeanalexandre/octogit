@@ -754,7 +754,7 @@ export type DeleteWorktreePlanView_Deserialize = {
 	branch?: string | null,
 	/**  Commits de `branch` portés par aucune autre branche. */
 	unmerged: number,
-	/**  Fichiers modifiés, indexés ou non suivis. */
+	/**  Fichiers modifiés, indexés ou non suivis ; un dépôt Git imbriqué non suivi compte pour un. */
 	uncommitted: number,
 	/**  Son dossier a disparu : seule son entrée sera retirée. */
 	missing: boolean,
@@ -770,7 +770,7 @@ export type DeleteWorktreePlanView_Serialize = {
 	branch: string | null,
 	/**  Commits de `branch` portés par aucune autre branche. */
 	unmerged: number,
-	/**  Fichiers modifiés, indexés ou non suivis. */
+	/**  Fichiers modifiés, indexés ou non suivis ; un dépôt Git imbriqué non suivi compte pour un. */
 	uncommitted: number,
 	/**  Son dossier a disparu : seule son entrée sera retirée. */
 	missing: boolean,

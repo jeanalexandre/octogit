@@ -187,6 +187,17 @@ pub fn read_operation(path: &Path) -> Result<Option<OperationState>, GitError> {
     Ok(None)
 }
 
+/// Une opération est en cours dans le worktree dont `git_dir` est le dossier Git : les marqueurs que lit
+/// `read_operation`, sans lancer `git`.
+pub(crate) fn has_operation(git_dir: &Path) -> bool {
+    let apply = git_dir.join("rebase-apply");
+    git_dir.join("rebase-merge").is_dir()
+        || (apply.is_dir() && !apply.join("applying").exists())
+        || ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD"]
+            .iter()
+            .any(|marker| git_dir.join(marker).exists())
+}
+
 /// Continue de l'opération en cours, une fois tout résolu : merge `git commit --no-edit`, rebase, cherry-pick et
 /// revert `--continue` (message proposé par Git). Un rebase qui s'arrête sur le conflit suivant rend `conflict`
 /// vrai (étape suivante, nouveaux fichiers) ; un refus de Git rend sa sortie brute et ne change rien.

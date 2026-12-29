@@ -17,6 +17,9 @@ use octogit_app::open::{
 use octogit_app::profiles::ProfileView;
 use octogit_app::propagate::{attached_repositories, save_and_propagate};
 use octogit_app::working_tree::{commit_checked, pop_stash, stash_changes, working_tree};
+use octogit_app::worktree::{
+    delete_worktree, plan_delete_worktree, DeleteWorktreePlanView, DeletedWorktreeView,
+};
 use octogit_identity::{MatchingRule, Profile, RuleKind};
 use octogit_store::Store;
 
@@ -75,6 +78,34 @@ impl Sandbox {
         open_worktree_in(&self.store, path, now, &self.home).unwrap()
     }
 
+    /// Confirmation de « Delete worktree » pour `target`, le principal étant ouvert.
+    fn plan(&self, target: &Path) -> DeleteWorktreePlanView {
+        plan_delete_worktree(
+            &self.store,
+            &self.home,
+            &self.main(),
+            &target.to_string_lossy(),
+        )
+        .unwrap()
+    }
+
+    /// Confirme la suppression de `target`, la case dans l'état `with_branch`.
+    fn delete(&self, target: &Path, with_branch: bool) -> Result<DeletedWorktreeView, String> {
+        let plan = self.plan(target);
+        delete_worktree(
+            &self.store,
+            &self.home,
+            &self.main(),
+            &plan.path,
+            plan.branch.as_deref(),
+            with_branch,
+        )
+    }
+
+    fn has_branch(&self, name: &str) -> bool {
+        !git(&self.main(), &["branch", "--list", name]).is_empty()
+    }
+
     fn recent(&self) -> Vec<PathBuf> {
         self.store
             .recent_repositories()
@@ -99,6 +130,7 @@ fn profile(id: &str, name: &str, pattern: &str) -> Profile {
         user_email: format!("{id}@example.org"),
         sign_commits: false,
         ssh_key_path: "~/.ssh/id_test".into(),
+        delete_worktree_branch: true,
         rules: vec![MatchingRule {
             kind: RuleKind::Path,
             pattern: pattern.into(),
@@ -319,4 +351,187 @@ fn utiliser_les_worktrees_ca_4_the_wip_of_a_detached_worktree_reserves_the_lane_
     assert_eq!(lane, clean[index].lane);
     assert!(clean[..index].iter().any(|c| c.lane == lane));
     assert!(wip[..index].iter().all(|c| c.lane != lane));
+}
+
+#[test]
+fn utiliser_les_worktrees_ca_13_ca_14_the_branch_goes_with_its_worktree_only_when_asked() {
+    let sb = Sandbox::new("delete-branch");
+    sb.open(&sb.main(), 1);
+    let plan = sb.plan(&sb.slot("slot-1"));
+    assert_eq!(plan.name, "slot-1");
+    assert_eq!(plan.path, sb.slot("slot-1").to_string_lossy());
+    assert_eq!(plan.branch.as_deref(), Some("feature/profiles"));
+    assert_eq!((plan.unmerged, plan.uncommitted), (1, 0));
+    assert!(plan.delete_branch && !plan.missing);
+    // Lire la confirmation ne change rien.
+    assert!(sb.slot("slot-1").exists() && sb.has_branch("feature/profiles"));
+
+    let deleted = sb.delete(&sb.slot("slot-1"), true).unwrap();
+    assert_eq!(deleted.branch_error, None);
+    assert!(!sb.slot("slot-1").exists());
+    assert!(!sb.has_branch("feature/profiles"));
+    let names: Vec<&str> = deleted
+        .repository
+        .worktrees
+        .iter()
+        .map(|w| w.name.as_str())
+        .collect();
+    assert!(!names.contains(&"slot-1") && names.contains(&"slot-10"));
+    assert!(!deleted
+        .repository
+        .refs
+        .iter()
+        .any(|r| r.name == "feature/profiles"));
+    // La branche sur `origin` n'est jamais touchée.
+    let origin = PathBuf::from(format!("{}-origin.git", sb.main().display()));
+    assert!(!git(&origin, &["branch", "--list", "feature/profiles"]).is_empty());
+    assert!(!git(
+        &sb.main(),
+        &["branch", "-r", "--list", "origin/feature/profiles"]
+    )
+    .is_empty());
+
+    sb.delete(&sb.slot("slot-10"), false).unwrap();
+    assert!(!sb.slot("slot-10").exists() && sb.has_branch("chore/ten"));
+
+    // HEAD détachée : pas de case.
+    assert_eq!(sb.plan(&sb.slot("slot-2")).branch, None);
+    let deleted = sb.delete(&sb.slot("slot-2"), true).unwrap();
+    assert_eq!(deleted.branch_error, None);
+}
+
+#[test]
+fn utiliser_les_worktrees_ca_15_the_box_is_remembered_by_the_profile_of_the_repository() {
+    let sb = Sandbox::new("delete-memory");
+    let checked = || {
+        let store = Store::new(sb.store.dir());
+        plan_delete_worktree(
+            &store,
+            &sb.home,
+            &sb.main(),
+            &sb.slot("slot-10").to_string_lossy(),
+        )
+        .unwrap()
+        .delete_branch
+    };
+    let stored = || -> Vec<bool> {
+        sb.store
+            .profiles()
+            .iter()
+            .map(|p| p.delete_worktree_branch)
+            .collect()
+    };
+    assert!(checked());
+    // Sans case (HEAD détachée), rien n'est mémorisé.
+    sb.delete(&sb.slot("slot-2"), false).unwrap();
+    assert_eq!(stored(), [true, true]);
+
+    // Confirmée décochée : reprise à la suivante, y compris après relance, dans Work seulement.
+    sb.delete(&sb.slot("slot-1"), false).unwrap();
+    assert!(!checked());
+    assert_eq!(stored(), [false, true]);
+
+    // Enregistrer le profil dans `ProfileSettings` ne la remet pas à cochée.
+    let mut edited: ProfileView = sb.store.profiles()[0].clone().into();
+    edited.name = "Work 2".into();
+    save_and_propagate(&sb.store, edited, &sb.home).unwrap();
+    assert_eq!(stored(), [false, true]);
+
+    // L'autre profil garde son propre choix.
+    choose_profile(&sb.store, &sb.main(), "p2", &sb.home).unwrap();
+    assert!(checked());
+
+    // « No profile » : toujours cochée, rien n'est mémorisé.
+    sb.store.set_manual_profile(&sb.main(), None).unwrap();
+    let mut profiles = sb.store.profiles();
+    profiles[0].rules.clear();
+    sb.store.set_profiles(&profiles).unwrap();
+    assert!(checked());
+    sb.delete(&sb.slot("slot-10"), false).unwrap();
+    assert_eq!(stored(), [false, true]);
+}
+
+#[test]
+fn utiliser_les_worktrees_ca_19_the_branch_is_kept_when_the_worktree_is_not_deleted() {
+    let sb = Sandbox::new("delete-refused");
+    let slot = sb.slot("slot-1");
+    let plan = sb.plan(&slot);
+    fs::write(slot.join(".git"), "gitdir: /nowhere\n").unwrap();
+    let error = delete_worktree(
+        &sb.store,
+        &sb.home,
+        &sb.main(),
+        &plan.path,
+        plan.branch.as_deref(),
+        true,
+    )
+    .unwrap_err();
+    // Une ligne, puis la sortie de Git (« Details »).
+    let (message, details) = error.split_once('\n').expect("raw output");
+    assert!(message.starts_with("The worktree could not be deleted: "));
+    assert!(details.contains("validation failed"), "{details}");
+    assert!(sb.has_branch("feature/profiles") && slot.exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn utiliser_les_worktrees_ca_19_a_folder_left_on_disk_is_named_with_the_branch_that_was_kept() {
+    use std::os::unix::fs::PermissionsExt;
+    let sb = Sandbox::new("delete-folder-left");
+    // La case cochée, la branche gardée est nommée ; décochée ou sans case, rien n'était à en attendre.
+    for (name, with_branch, kept) in [
+        ("slot-1", true, " Branch feature/profiles was kept."),
+        ("slot-10", false, ""),
+        ("slot-2", true, ""),
+    ] {
+        let slot = sb.slot(name);
+        let locked = slot.join("ro");
+        fs::create_dir(&locked).unwrap();
+        fs::write(locked.join("kept.txt"), "k\n").unwrap();
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o555)).unwrap();
+        let result = sb.delete(&slot, with_branch);
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
+        let error = result.unwrap_err();
+        let (message, details) = error.split_once('\n').expect("raw output");
+        assert_eq!(
+            message,
+            format!(
+                "Worktree {name} was removed, but its folder could not be fully deleted. Delete it by hand: {}.{kept}",
+                slot.display()
+            )
+        );
+        assert!(details.contains("failed to delete"), "{details}");
+        assert!(locked.join("kept.txt").exists());
+        assert!(!git(&sb.main(), &["worktree", "list"]).contains(&format!("{name} ")));
+    }
+    assert!(sb.has_branch("feature/profiles") && sb.has_branch("chore/ten"));
+}
+
+#[test]
+fn utiliser_les_worktrees_ca_19_a_branch_that_could_not_be_deleted_is_named() {
+    let sb = Sandbox::new("delete-branch-refused");
+    let lock = sb.main().join(".git/refs/heads/feature/profiles.lock");
+    fs::write(&lock, "").unwrap();
+    let deleted = sb.delete(&sb.slot("slot-1"), true).unwrap();
+    assert!(!sb.slot("slot-1").exists() && sb.has_branch("feature/profiles"));
+    let error = deleted.branch_error.expect("the branch was kept");
+    let (message, details) = error.split_once('\n').expect("raw output");
+    assert!(
+        message.starts_with(
+            "Worktree slot-1 was deleted, but branch feature/profiles could not be deleted: "
+        ),
+        "{message}"
+    );
+    assert!(details.contains("feature/profiles.lock"), "{details}");
+}
+
+#[test]
+fn utiliser_les_worktrees_ca_17_an_operation_in_the_open_worktree_refuses_the_deletion() {
+    let sb = Sandbox::new("delete-operation");
+    let plan = sb.plan(&sb.slot("slot-1"));
+    let head = git(&sb.main(), &["rev-parse", "HEAD"]);
+    fs::write(sb.main().join(".git/MERGE_HEAD"), head).unwrap();
+    let error = delete_worktree(&sb.store, &sb.home, &sb.main(), &plan.path, None, false);
+    assert_eq!(error.unwrap_err(), "Operation in progress.");
+    assert!(sb.slot("slot-1").exists());
 }

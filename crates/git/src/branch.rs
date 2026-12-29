@@ -142,34 +142,42 @@ fn deletable_branch(path: &Path, name: &str) -> Result<(), BranchError> {
     }
 }
 
+fn count(path: &Path, args: &[&str]) -> Result<u32, BranchError> {
+    let out = git(path, FETCH_TIMEOUT, args).map_err(map_fetch)?;
+    out.trim()
+        .parse()
+        .map_err(|_| BranchError::Read(format!("unexpected output: {out}")))
+}
+
+/// Commits de la branche locale `name` portés par aucune autre branche locale ou distante.
+pub(crate) fn unmerged_commits(path: &Path, name: &str) -> Result<u32, BranchError> {
+    // Le motif d'`--exclude` est relatif à `refs/heads/` (`--branches`) puis à `refs/remotes/` (`--remotes`).
+    count(
+        path,
+        &[
+            "rev-list",
+            "--count",
+            &format!("refs/heads/{name}"),
+            "--not",
+            &format!("--exclude={name}"),
+            "--branches",
+            "--exclude=*/HEAD",
+            "--remotes",
+        ],
+    )
+}
+
 /// Lit ce que « Delete local » de `name` demande, sans rien écrire : suppression directe si tous les commits de la
 /// branche sont dans la courante, sinon confirmation (commits portés par aucune autre ref, ou ref qui les porte).
 pub fn plan_delete_branch(path: &Path, name: &str) -> Result<DeletePlan, BranchError> {
     deletable_branch(path, name)?;
     let tip = format!("refs/heads/{name}");
-    let count = |args: &[&str]| -> Result<u32, BranchError> {
-        let out = git(path, FETCH_TIMEOUT, args).map_err(map_fetch)?;
-        out.trim()
-            .parse()
-            .map_err(|_| BranchError::Read(format!("unexpected output: {out}")))
-    };
-    if count(&["rev-list", "--count", &tip, "--not", "HEAD"])? == 0 {
+    if count(path, &["rev-list", "--count", &tip, "--not", "HEAD"])? == 0 {
         return Ok(DeletePlan::Direct);
     }
     let refs = read_refs(path).map_err(|e| BranchError::Read(e.to_string()))?;
     let current = refs.iter().find(|r| r.current).map(|r| r.name.clone());
-    // Le motif d'`--exclude` est relatif à `refs/heads/` (`--branches`) puis à `refs/remotes/` (`--remotes`).
-    let exclude = format!("--exclude={name}");
-    let unmerged = count(&[
-        "rev-list",
-        "--count",
-        &tip,
-        "--not",
-        &exclude,
-        "--branches",
-        "--exclude=*/HEAD",
-        "--remotes",
-    ])?;
+    let unmerged = unmerged_commits(path, name)?;
     if unmerged > 0 {
         return Ok(DeletePlan::Confirm {
             branch: name.to_string(),

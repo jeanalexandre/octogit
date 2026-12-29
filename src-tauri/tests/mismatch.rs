@@ -53,6 +53,7 @@ impl Sandbox {
             user_email: format!("{id}@example.org"),
             sign_commits: false,
             ssh_key_path: "~/.ssh/id_work".into(),
+            delete_worktree_branch: true,
             rules,
         }
     }

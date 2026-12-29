@@ -11,6 +11,7 @@ fn profile(id: &str, name: &str, user_name: &str, email: &str) -> Profile {
         user_email: email.into(),
         sign_commits: false,
         ssh_key_path: String::new(),
+        delete_worktree_branch: true,
         rules: Vec::new(),
     }
 }

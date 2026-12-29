@@ -324,6 +324,8 @@ describe("App, DiffView à la place du graphe", () => {
         main: name === "my-repo",
         current: name === open,
         missing: false,
+        locked: false,
+        operation: false,
       })),
     });
     mocks.defaults.getLaunchState = { screen: "history", repository: inWorktree("my-repo") };

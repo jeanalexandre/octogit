@@ -147,5 +147,5 @@ test("distribuer-et-mettre-a-jour CA-9 : un second pont relit sur le même dossi
 
   // Aucun changement de format : les fichiers n'ont ni copie `.bak` ni champ en plus.
   expect(ws.snapshot(ws.dataDir)).toEqual(saved);
-  expect(JSON.parse(readFileSync(join(ws.dataDir, "profiles.json"), "utf8")).version).toBe(2);
+  expect(JSON.parse(readFileSync(join(ws.dataDir, "profiles.json"), "utf8")).version).toBe(3);
 });

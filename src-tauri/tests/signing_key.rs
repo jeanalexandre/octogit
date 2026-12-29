@@ -48,6 +48,7 @@ impl Sandbox {
                     user_email: WORK.1.into(),
                     sign_commits: true,
                     ssh_key_path: "~/.ssh/id_work".into(),
+                    delete_worktree_branch: true,
                     rules: vec![MatchingRule {
                         kind: RuleKind::Path,
                         pattern: "~/Dev/work/**".into(),
@@ -61,6 +62,7 @@ impl Sandbox {
                     user_email: PERSO.1.into(),
                     sign_commits: false,
                     ssh_key_path: "~/.ssh/id_perso".into(),
+                    delete_worktree_branch: true,
                     rules: vec![],
                 },
             ])

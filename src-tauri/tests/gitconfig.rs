@@ -44,6 +44,7 @@ fn proteger_l_identite_ca_28_gitconfig_is_byte_identical_after_a_series_of_openi
             user_email: "work@example.org".into(),
             sign_commits: true,
             ssh_key_path: "~/.ssh/id_work".into(),
+            delete_worktree_branch: true,
             rules: vec![MatchingRule {
                 kind: RuleKind::Path,
                 pattern: "~/Dev/work/**".into(),

@@ -89,6 +89,8 @@ pub fn builder() -> Builder<tauri::Wry> {
             commands::open_repository,
             commands::open_worktree,
             commands::read_repository,
+            commands::plan_delete_worktree,
+            commands::delete_worktree,
             commands::locate_repository,
             commands::remove_recent_repository,
             commands::overwrite_identity,

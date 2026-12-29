@@ -35,6 +35,21 @@ struct OpenArgs {
 }
 
 #[derive(Deserialize)]
+struct WorktreeArgs {
+    path: String,
+    worktree: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct DeleteWorktreeArgs {
+    path: String,
+    worktree: String,
+    branch: Option<String>,
+    delete_branch: bool,
+}
+
+#[derive(Deserialize)]
 struct GraphArgs {
     path: String,
     wip: bool,
@@ -621,6 +636,30 @@ fn main() {
                 wait(octogit_app::commands::read_repository(args.path))
             };
             match result {
+                Ok(view) => (serde_json::to_string(&view), 0),
+                Err(error) => (serde_json::to_string(&error), 3),
+            }
+        }
+        "plan_delete_worktree" => {
+            let args: WorktreeArgs =
+                serde_json::from_str(&input).expect("arguments { path, worktree }");
+            match wait(octogit_app::commands::plan_delete_worktree(
+                args.path,
+                args.worktree,
+            )) {
+                Ok(view) => (serde_json::to_string(&view), 0),
+                Err(error) => (serde_json::to_string(&error), 3),
+            }
+        }
+        "delete_worktree" => {
+            let args: DeleteWorktreeArgs = serde_json::from_str(&input)
+                .expect("arguments { path, worktree, branch, deleteBranch }");
+            match wait(octogit_app::commands::delete_worktree(
+                args.path,
+                args.worktree,
+                args.branch,
+                args.delete_branch,
+            )) {
                 Ok(view) => (serde_json::to_string(&view), 0),
                 Err(error) => (serde_json::to_string(&error), 3),
             }

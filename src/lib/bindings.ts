@@ -67,6 +67,13 @@ export const commands = {
 	 *  vides, l'appelant garde les siens.
 	 */
 	readRepository: (path: string) => typedError<RepositoryView_Serialize, OpenError>(__TAURI_INVOKE("read_repository", { path })),
+	/**  Lit ce que « Delete worktree » du worktree `worktree` (son chemin) fera perdre. Lecture seule. */
+	planDeleteWorktree: (path: string, worktree: string) => typedError<DeleteWorktreePlanView_Serialize, string>(__TAURI_INVOKE("plan_delete_worktree", { path, worktree })),
+	/**
+	 *  Supprime le worktree `worktree`, puis `branch` (celle que la confirmation a proposée) si `delete_branch`, choix
+	 *  mémorisé par le profil du dépôt ; relit le dépôt.
+	 */
+	deleteWorktree: (path: string, worktree: string, branch: string | null, deleteBranch: boolean) => typedError<DeletedWorktreeView_Serialize, string>(__TAURI_INVOKE("delete_worktree", { path, worktree, branch, deleteBranch })),
 	/**
 	 *  Locate… : le dépôt mémorisé à `old_path` se trouve à `new_path` ; l'entrée de Recent, le rattachement
 	 *  manuel et les états par dépôt suivent, puis le dépôt s'ouvre.
@@ -735,6 +742,65 @@ export type DeletePlanView_Serialize =
 { kind: "confirm"; branch: string; 
 /**  Branche courante (`None` : HEAD détachée). */
 current: string | null; unmerged: number; mergedInto: string | null };
+
+/**  Ce que dit la confirmation de « Delete worktree ». */
+export type DeleteWorktreePlanView = DeleteWorktreePlanView_Serialize | DeleteWorktreePlanView_Deserialize;
+
+/**  Ce que dit la confirmation de « Delete worktree ». */
+export type DeleteWorktreePlanView_Deserialize = {
+	name: string,
+	path: string,
+	/**  Branche proposée à la suppression ; `None` : HEAD détachée, pas de case. */
+	branch?: string | null,
+	/**  Commits de `branch` portés par aucune autre branche. */
+	unmerged: number,
+	/**  Fichiers modifiés, indexés ou non suivis ; un dépôt Git imbriqué non suivi compte pour un. */
+	uncommitted: number,
+	/**  Son dossier a disparu : seule son entrée sera retirée. */
+	missing: boolean,
+	/**  État initial de la case : le dernier choix mémorisé par le profil du dépôt, cochée sans profil. */
+	deleteBranch: boolean,
+};
+
+/**  Ce que dit la confirmation de « Delete worktree ». */
+export type DeleteWorktreePlanView_Serialize = {
+	name: string,
+	path: string,
+	/**  Branche proposée à la suppression ; `None` : HEAD détachée, pas de case. */
+	branch: string | null,
+	/**  Commits de `branch` portés par aucune autre branche. */
+	unmerged: number,
+	/**  Fichiers modifiés, indexés ou non suivis ; un dépôt Git imbriqué non suivi compte pour un. */
+	uncommitted: number,
+	/**  Son dossier a disparu : seule son entrée sera retirée. */
+	missing: boolean,
+	/**  État initial de la case : le dernier choix mémorisé par le profil du dépôt, cochée sans profil. */
+	deleteBranch: boolean,
+};
+
+/**
+ *  Le worktree est supprimé. `branch_error` : sa branche devait l'être aussi et ne l'a pas été (message d'une ligne, puis
+ *  la sortie de Git).
+ */
+export type DeletedWorktreeView = DeletedWorktreeView_Serialize | DeletedWorktreeView_Deserialize;
+
+/**
+ *  Le worktree est supprimé. `branch_error` : sa branche devait l'être aussi et ne l'a pas été (message d'une ligne, puis
+ *  la sortie de Git).
+ */
+export type DeletedWorktreeView_Deserialize = {
+	repository: RepositoryView_Deserialize,
+	branchError?: string | null,
+};
+
+/**
+ *  Le worktree est supprimé. `branch_error` : sa branche devait l'être aussi et ne l'a pas été (message d'une ligne, puis
+ *  la sortie de Git).
+ */
+export type DeletedWorktreeView_Serialize = {
+	repository: RepositoryView_Serialize,
+	branchError: string | null,
+};
 
 /**  Affichage du diff d'un fichier de commit : unifié (défaut) ou côte à côte. */
 export type DiffLayout = "unified" | "split";
@@ -1491,6 +1557,10 @@ export type WorktreeView_Deserialize = {
 	current: boolean,
 	/**  Son dossier a disparu : il reste listé et ne s'ouvre pas. */
 	missing: boolean,
+	/**  Verrouillé (`git worktree lock`) : il ne se supprime pas. */
+	locked: boolean,
+	/**  Merge, rebase, cherry-pick ou revert en cours dans son dossier : il ne se supprime pas. */
+	operation: boolean,
 };
 
 /**  Un worktree du dépôt ouvert, principal ou lié. */
@@ -1508,6 +1578,10 @@ export type WorktreeView_Serialize = {
 	current: boolean,
 	/**  Son dossier a disparu : il reste listé et ne s'ouvre pas. */
 	missing: boolean,
+	/**  Verrouillé (`git worktree lock`) : il ne se supprime pas. */
+	locked: boolean,
+	/**  Merge, rebase, cherry-pick ou revert en cours dans son dossier : il ne se supprime pas. */
+	operation: boolean,
 };
 
 /**

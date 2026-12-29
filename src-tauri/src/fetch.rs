@@ -355,7 +355,7 @@ fn remote_delete_message(error: octogit_git::BranchError) -> String {
     }
 }
 
-fn branch_message(error: octogit_git::BranchError) -> String {
+pub(crate) fn branch_message(error: octogit_git::BranchError) -> String {
     match error {
         octogit_git::BranchError::TimedOut { .. } => "Branch operation timed out.".to_string(),
         octogit_git::BranchError::Failed { output } => {

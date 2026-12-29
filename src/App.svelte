@@ -5,6 +5,7 @@
     events,
     type CloneError,
     type CloneProgress,
+    type DeleteWorktreePlanView,
     type CommitView,
     type Column,
     type DiffLayout,
@@ -46,6 +47,7 @@
   import ToastLayer from "./lib/components/ToastLayer.svelte";
   import { parentCount } from "./lib/graphParents";
   import CloneDialog from "./lib/components/CloneDialog.svelte";
+  import DeleteWorktreeDialog from "./lib/components/DeleteWorktreeDialog.svelte";
   import DiscardDialog from "./lib/components/DiscardDialog.svelte";
   import { discardCounts, type DiscardCounts } from "./lib/discardCount";
   import ResetHardDialog from "./lib/components/ResetHardDialog.svelte";
@@ -1783,7 +1785,7 @@
     refMenu = { name, kind: found.kind, x: event.clientX, y: event.clientY };
   }
 
-  /** Ouvre le menu d'un worktree (section Worktrees, étiquette d'une HEAD détachée) : « Open worktree ». */
+  /** Ouvre le menu d'un worktree (section Worktrees, étiquette d'une HEAD détachée) : « Open worktree », « Delete worktree ». */
   function openWorktreeMenu(path: string, event: MouseEvent) {
     event.preventDefault();
     const name = worktrees().find((w) => w.path === path)?.name;
@@ -1802,6 +1804,73 @@
   $effect(() => {
     if (refMenu?.kind === "worktree" && menuWorktree === null) refMenu = null;
   });
+
+  /** Confirmation de « Delete worktree », figée à l'ouverture, avec le dépôt concerné. */
+  let worktreeDialog: { path: string; plan: DeleteWorktreePlanView; busy: boolean } | null =
+    $state.raw(null);
+
+  /**
+   * « Delete worktree » : ce qui sera perdu est lu d'abord (lecture seule), et la confirmation est toujours demandée.
+   * L'identité n'y entre pas : aucun commit n'est créé ni poussé.
+   */
+  async function askDeleteWorktree(worktree: string) {
+    const path = openPath;
+    if (path === null || checkoutPath !== null || operationBlocked) return;
+    checkoutNotice = null;
+    try {
+      const plan = await commands.planDeleteWorktree(path, worktree);
+      if (openPath !== path) return;
+      if (plan.status === "ok") worktreeDialog = { path, plan: plan.data, busy: false };
+      else emitGitError(plan.error);
+    } catch {
+      // Lecture impossible : rien n'est supprimé.
+    }
+  }
+
+  /**
+   * « Delete worktree » confirmé, sous la même garde que le checkout : le worktree, puis sa branche si la case est cochée.
+   * Un refus de Git est un `Toast` d'erreur et le dépôt est relu : Git a pu supprimer une partie du dossier.
+   */
+  async function deleteWorktree(withBranch: boolean) {
+    const asked = worktreeDialog;
+    if (asked === null || asked.busy || checkoutPath !== null || asked.path !== openPath) return;
+    const { path, plan } = asked;
+    worktreeDialog = { ...asked, busy: true };
+    checkoutPath = path;
+    try {
+      await runFetchNow(path, async () => {
+        const result = await commands.deleteWorktree(
+          path,
+          plan.path,
+          plan.branch ?? null,
+          withBranch,
+        );
+        if (result.status !== "ok") {
+          emitGitError(result.error);
+          if (openPath === path) await refreshRepository(path);
+          return;
+        }
+        const { repository, branchError } = result.data;
+        if (branchError) emitGitError(branchError);
+        if (screen?.screen !== "history" || screen.repository.path !== path) return;
+        // Une relecture lancée pendant la suppression montrerait encore le worktree.
+        repositorySeq++;
+        screen = {
+          screen: "history",
+          repository: {
+            ...repository,
+            profile: screen.repository.profile,
+            mismatch: screen.repository.mismatch,
+          } satisfies RepositoryView,
+        };
+      });
+    } catch {
+      // Échec inattendu : l'affichage garde l'état d'avant.
+    } finally {
+      checkoutPath = null;
+      worktreeDialog = null;
+    }
+  }
 
   /** Confirmation du Drop d'un stash, avec le dépôt concerné. */
   let dropDialog: {
@@ -3241,6 +3310,15 @@
   />
 {/if}
 
+{#if worktreeDialog && worktreeDialog.path === openPath}
+  <DeleteWorktreeDialog
+    plan={worktreeDialog.plan}
+    busy={worktreeDialog.busy}
+    ondelete={deleteWorktree}
+    oncancel={() => (worktreeDialog = null)}
+  />
+{/if}
+
 {#if resetHardDialog && resetHardDialog.path === openPath}
   <ResetHardDialog
     branch={resetHardDialog.branch}
@@ -3294,6 +3372,7 @@
     menu={refMenu}
     worktree={menuWorktree}
     onopenworktree={openWorktree}
+    ondeleteworktree={askDeleteWorktree}
     currentBranch={screen.repository.refs.find((r) => r.kind === "branch" && r.current)?.name ??
       null}
     onresetbranch={resetFromMenu}

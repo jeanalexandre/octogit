@@ -43,6 +43,12 @@ fn change(path: &gix::bstr::BStr, status: ChangeStatus) -> FileChange {
 /// détectés seulement dans l'index contre `HEAD` (un déplacement non indexé reste supprimé et non suivi),
 /// fichiers non suivis listés un à un.
 pub fn read_working_tree(path: &Path) -> Result<WorkingTree, GitError> {
+    read_with_repositories(path).map(|(tree, _)| tree)
+}
+
+/// Comme `read_working_tree`, avec le nombre de dépôts Git imbriqués non suivis : ils ne sont pas des fichiers à
+/// indexer, mais partent avec le dossier.
+pub(crate) fn read_with_repositories(path: &Path) -> Result<(WorkingTree, u32), GitError> {
     use gix::dir::entry::Status as DirStatus;
     use gix::status::index_worktree::Item as WorktreeItem;
     use gix::status::plumbing::index_as_worktree::{Change, EntryStatus};
@@ -58,6 +64,7 @@ pub fn read_working_tree(path: &Path) -> Result<WorkingTree, GitError> {
             gix::diff::Rewrites::default(),
         ));
     let mut tree = WorkingTree::default();
+    let mut repositories = 0;
     for item in platform
         .into_iter(Vec::<gix::bstr::BString>::new())
         .map_err(|e| read_error(&e))?
@@ -92,6 +99,10 @@ pub fn read_working_tree(path: &Path) -> Result<WorkingTree, GitError> {
                 if entry.status == DirStatus::Untracked && is_file {
                     tree.unstaged
                         .push(change(entry.rela_path.as_ref(), ChangeStatus::Untracked));
+                } else if entry.status == DirStatus::Untracked
+                    && entry.disk_kind == Some(gix::dir::entry::Kind::Repository)
+                {
+                    repositories += 1;
                 }
             }
             Item::IndexWorktree(WorktreeItem::Rewrite { .. }) => {}
@@ -135,7 +146,7 @@ pub fn read_working_tree(path: &Path) -> Result<WorkingTree, GitError> {
             && b.status == ChangeStatus::Conflicted
     });
     tree.staged.sort_by(|a, b| a.path.cmp(&b.path));
-    Ok(tree)
+    Ok((tree, repositories))
 }
 
 /// Dernier état connu par dépôt : ce que l'interface a reçu, que ce soit d'une écriture d'Octogit

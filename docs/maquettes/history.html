@@ -998,21 +998,46 @@ fatal: the remote end hung up unexpectedly</div></div>
   </div>
   <div class="state">
     <div class="label">Menus</div>
-    <div class="card" style="width:260px"><div><b>Open worktree</b></div></div>
-    <div class="muted small">Worktree row or detached label: this entry only.</div>
+    <div class="card" style="width:260px"><div><b>Open worktree</b></div><div>Delete worktree</div></div>
+    <div class="muted small">Worktree row or detached label: these entries only.</div>
     <div class="card" style="width:260px;margin-top:8px">
       <div><b>Open worktree</b></div>
       <div>Merge develop into feature/profils</div>
       <div>Rebase feature/profils onto develop</div>
       <div>Rename</div>
       <div class="muted">Delete local</div>
+      <div>Delete worktree</div>
     </div>
     <span class="tip flow">Checked out in worktree slot-1.</span>
     <div class="muted small">Occupied branch: « Open worktree » replaces Checkout.</div>
+    <div class="muted small" style="max-width:400px">« Delete worktree » dimmed, tooltip: « Main worktree cannot be deleted. », « Current worktree cannot be deleted. », « Worktree is locked. » or « Operation in progress. »</div>
   </div>
   <div class="state">
     <div class="label">Merge or rebase into an occupied branch</div>
     <div class="toast err"><span>Checked out in worktree slot-1.</span></div>
+  </div>
+  <div class="state">
+    <div class="label">DeleteWorktreeDialog — uncommitted files, box checked</div>
+    <div class="card panel">
+      <h3>Delete worktree slot-1?</h3>
+      <div class="muted small">~/Dev/Pro/client-git-slots/slot-1</div>
+      <div class="small">The folder and its ignored files will be deleted. This cannot be undone.</div>
+      <div class="warn small">3 uncommitted files will be lost.</div>
+      <div class="small">☑ Also delete branch feature/graph</div>
+      <div class="warn small">feature/graph has 3 commits not merged anywhere.</div>
+      <div style="text-align:right"><span class="btn">Cancel</span> <span class="btn primary">Delete worktree</span></div>
+    </div>
+    <div class="muted small" style="max-width:400px">Warnings in danger. Cancel (Esc) is the default focus. Box state remembered per profile, on confirm. Unchecked: no commit warning. Detached HEAD: no box.</div>
+  </div>
+  <div class="state">
+    <div class="label">DeleteWorktreeDialog — missing folder</div>
+    <div class="card panel">
+      <h3>Delete worktree slot-3?</h3>
+      <div class="muted small">~/Dev/Pro/client-git-slots/slot-3</div>
+      <div class="small">Folder not found. Only its entry will be removed.</div>
+      <div class="small">☑ Also delete branch fix/graph</div>
+      <div style="text-align:right"><span class="btn">Cancel</span> <span class="btn primary">Delete worktree</span></div>
+    </div>
   </div>
 </div>
 </body>

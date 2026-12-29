@@ -47,6 +47,7 @@ fn focus_return_launches_at_most_eight_git_processes() {
         user_email: "alice@example.com".into(),
         sign_commits: false,
         ssh_key_path: "~/.ssh/id_work".into(),
+        delete_worktree_branch: true,
         rules: vec![MatchingRule {
             kind: RuleKind::Path,
             pattern: "~/Dev/work/**".into(),

@@ -11,6 +11,8 @@ const slot: WorktreeView = {
   main: false,
   current: false,
   missing: false,
+  locked: false,
+  operation: false,
 };
 
 function props(overrides = {}) {
@@ -20,6 +22,7 @@ function props(overrides = {}) {
     oncheckout: vi.fn(),
     onclose: vi.fn(),
     onopenworktree: vi.fn(),
+    ondeleteworktree: vi.fn(),
     ondeletebranch: vi.fn(),
     oninteractiverebase: vi.fn(),
     oncreatetag: vi.fn(),
@@ -37,14 +40,15 @@ const entry = (name: string) => screen.getByRole("menuitem", { name });
 
 async function tipOf(name: string) {
   await fireEvent.mouseEnter(entry(name).parentElement as HTMLElement);
-  return screen.getByRole("tooltip").textContent?.trim();
+  // La première entrée, désactivée aussi, a le focus et montre sa propre raison : l'infobulle est lue par son lien.
+  return document.getElementById(entry(name).getAttribute("aria-describedby")!)?.textContent.trim();
 }
 
 describe("RefContextMenu and worktrees", () => {
-  it("utiliser-les-worktrees CA-3, CA-4: the menu of a worktree has only Open worktree, focused, run by Enter or a click", async () => {
+  it("utiliser-les-worktrees CA-3, CA-4, CA-11: the menu of a worktree has only Open worktree, focused, and Delete worktree, run by Enter or a click", async () => {
     const p = props({ menu: worktree });
     render(RefContextMenu, p);
-    expect(labels()).toEqual(["Open worktree"]);
+    expect(labels()).toEqual(["Open worktree", "Delete worktree"]);
     expect(entry("Open worktree")).toHaveFocus();
     await fireEvent.click(entry("Open worktree"));
     expect(p.onopenworktree).toHaveBeenCalledWith("/dev/slot-1");
@@ -88,6 +92,46 @@ describe("RefContextMenu and worktrees", () => {
       await fireEvent.click(entry("Open worktree"));
       expect(p.onopenworktree).not.toHaveBeenCalled();
       expect(await tipOf("Open worktree")).toBe(reason);
+      unmount();
+    }
+  });
+
+  it("utiliser-les-worktrees CA-11: Delete worktree is in the menu of a worktree and of the branch it occupies, folder gone or not", async () => {
+    for (const over of [
+      { menu: worktree },
+      { menu: branch },
+      { menu: worktree, worktree: { ...slot, missing: true } },
+    ]) {
+      const p = props(over);
+      const { unmount } = render(RefContextMenu, p);
+      await fireEvent.click(entry("Delete worktree"));
+      expect(p.ondeleteworktree).toHaveBeenCalledExactlyOnceWith("/dev/slot-1");
+      expect(p.onclose).toHaveBeenCalledTimes(1);
+      unmount();
+    }
+    // Ni sur une branche libre, ni sur une `origin/…` : leur étiquette n'a pas l'icône d'arbre.
+    for (const over of [{ menu: branch, worktree: null }, { menu: remote }]) {
+      const { unmount } = render(RefContextMenu, props(over));
+      expect(labels()).not.toContain("Delete worktree");
+      unmount();
+    }
+  });
+
+  it("utiliser-les-worktrees CA-17: Delete worktree is disabled with its reason: main, open, locked, operation in progress", async () => {
+    for (const [over, reason] of [
+      [{ worktree: { ...slot, main: true, current: true } }, "Main worktree cannot be deleted."],
+      [{ worktree: { ...slot, main: true }, menu: branch }, "Main worktree cannot be deleted."],
+      [{ worktree: { ...slot, current: true } }, "Current worktree cannot be deleted."],
+      [{ worktree: { ...slot, locked: true } }, "Worktree is locked."],
+      [{ worktree: { ...slot, operation: true } }, "Operation in progress."],
+      [{ operationBlocked: true }, "Operation in progress."],
+    ] as const) {
+      const p = props({ menu: worktree, ...over });
+      const { unmount } = render(RefContextMenu, p);
+      expect(entry("Delete worktree")).toHaveAttribute("aria-disabled", "true");
+      await fireEvent.click(entry("Delete worktree"));
+      expect(p.ondeleteworktree).not.toHaveBeenCalled();
+      expect(await tipOf("Delete worktree")).toBe(reason);
       unmount();
     }
   });

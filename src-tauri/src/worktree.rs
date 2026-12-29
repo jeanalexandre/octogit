@@ -1,11 +1,14 @@
 //! Worktrees du dépôt ouvert, tels que `BranchSidebar` et le graphe les montrent, et dépôt dont un worktree dépend
-//! (son profil, l'entrée de Recent). Aucune dépendance au runtime Tauri.
+//! (son profil, l'entrée de Recent). Suppression d'un worktree. Aucune dépendance au runtime Tauri.
 
 use std::path::{Path, PathBuf};
 
+use octogit_git::DeleteWorktreeError;
 use octogit_store::Store;
 use serde::{Deserialize, Serialize};
 use specta::Type;
+
+use crate::launch::{repository_view, RepositoryView};
 
 /// Un worktree du dépôt ouvert, principal ou lié.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
@@ -24,6 +27,10 @@ pub struct WorktreeView {
     pub current: bool,
     /// Son dossier a disparu : il reste listé et ne s'ouvre pas.
     pub missing: bool,
+    /// Verrouillé (`git worktree lock`) : il ne se supprime pas.
+    pub locked: bool,
+    /// Merge, rebase, cherry-pick ou revert en cours dans son dossier : il ne se supprime pas.
+    pub operation: bool,
 }
 
 /// Événement `worktrees-changed` (typé par tauri-specta) : les worktrees du dépôt surveillé ont changé au terminal, le
@@ -48,6 +55,8 @@ pub fn worktree_views(path: &Path) -> Vec<WorktreeView> {
             main: w.main,
             current: w.current,
             missing: w.missing,
+            locked: w.locked,
+            operation: w.operation,
         })
         .collect()
 }
@@ -77,4 +86,110 @@ pub fn owner(store: &Store, repo: &Path) -> PathBuf {
         return root;
     }
     known_path(store, &root)
+}
+
+/// Ce que dit la confirmation de « Delete worktree ».
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct DeleteWorktreePlanView {
+    pub name: String,
+    pub path: String,
+    /// Branche proposée à la suppression ; `None` : HEAD détachée, pas de case.
+    pub branch: Option<String>,
+    /// Commits de `branch` portés par aucune autre branche.
+    pub unmerged: u32,
+    /// Fichiers modifiés, indexés ou non suivis.
+    pub uncommitted: u32,
+    /// Son dossier a disparu : seule son entrée sera retirée.
+    pub missing: bool,
+    /// État initial de la case : le dernier choix mémorisé par le profil du dépôt, cochée sans profil.
+    pub delete_branch: bool,
+}
+
+/// Le worktree est supprimé. `branch_error` : sa branche devait l'être aussi et ne l'a pas été (message d'une ligne, puis
+/// la sortie de Git).
+#[derive(Debug, Clone, PartialEq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct DeletedWorktreeView {
+    pub repository: RepositoryView,
+    pub branch_error: Option<String>,
+}
+
+fn delete_message(error: DeleteWorktreeError) -> String {
+    match error {
+        DeleteWorktreeError::Failed { output } => {
+            octogit_git::failure_text("The worktree could not be deleted.", &output)
+        }
+        other => other.to_string(),
+    }
+}
+
+/// Lit ce que « Delete worktree » de `target` fera perdre, et l'état mémorisé de la case. N'écrit rien.
+pub fn plan_delete_worktree(
+    store: &Store,
+    home: &Path,
+    path: &Path,
+    target: &str,
+) -> Result<DeleteWorktreePlanView, String> {
+    let deletion =
+        octogit_git::plan_delete_worktree(path, Path::new(target)).map_err(delete_message)?;
+    let profile = crate::attach::resolve(store, &store.profiles(), path, home);
+    Ok(DeleteWorktreePlanView {
+        name: deletion.worktree.name,
+        path: target.to_string(),
+        branch: deletion.branch,
+        unmerged: deletion.unmerged,
+        uncommitted: deletion.uncommitted,
+        missing: deletion.worktree.missing,
+        delete_branch: profile.is_none_or(|(profile, _)| profile.delete_worktree_branch),
+    })
+}
+
+/// Mémorise l'état de la case dans le profil de `path` ; rien sans profil. Un échec d'écriture est ignoré : la
+/// suppression confirmée a lieu quand même.
+fn remember_choice(store: &Store, home: &Path, path: &Path, delete_branch: bool) {
+    let mut profiles = store.profiles();
+    let Some((attached, _)) = crate::attach::resolve(store, &profiles, path, home) else {
+        return;
+    };
+    if attached.delete_worktree_branch == delete_branch {
+        return;
+    }
+    if let Some(profile) = profiles.iter_mut().find(|p| p.id == attached.id) {
+        profile.delete_worktree_branch = delete_branch;
+        let _ = store.set_profiles(&profiles);
+    }
+}
+
+/// « Delete worktree » confirmé dans le dépôt `path` : supprime le worktree `target`, puis `branch`, celle que la
+/// confirmation a proposée, si `delete_branch` ; relit le dépôt. Le worktree gardé, la branche l'est aussi. L'identité
+/// n'entre pas en jeu : aucun commit, rien sur `origin`.
+pub fn delete_worktree(
+    store: &Store,
+    home: &Path,
+    path: &Path,
+    target: &str,
+    branch: Option<&str>,
+    delete_branch: bool,
+) -> Result<DeletedWorktreeView, String> {
+    if branch.is_some() {
+        remember_choice(store, home, path, delete_branch);
+    }
+    crate::working_tree::ensure_no_operation(path)?;
+    let target = Path::new(target);
+    octogit_git::delete_worktree(path, target).map_err(delete_message)?;
+    let branch_error = branch.filter(|_| delete_branch).and_then(|branch| {
+        let error = octogit_git::delete_branch(path, branch, octogit_git::FETCH_TIMEOUT).err()?;
+        Some(format!(
+            "Worktree {} was deleted, but branch {branch} could not be deleted: {}",
+            crate::launch::folder_name(target),
+            crate::fetch::branch_message(error)
+        ))
+    });
+    let repository =
+        repository_view(path).ok_or_else(|| "Could not read the repository.".to_string())?;
+    Ok(DeletedWorktreeView {
+        repository,
+        branch_error,
+    })
 }

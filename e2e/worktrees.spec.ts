@@ -23,6 +23,18 @@ const entry = (page: Page, name: string) => page.getByRole("menuitem", { name, e
 const detail = (page: Page) => page.getByRole("region", { name: "Commit detail" });
 const changes = (page: Page) => page.getByRole("region", { name: "Working changes" });
 
+/** Confirmation de « Delete worktree ». */
+const confirmation = (page: Page, name: string) =>
+  page.getByRole("dialog", { name: `Delete worktree ${name}?` });
+const confirmDelete = (page: Page, name: string) =>
+  confirmation(page, name).getByRole("button", { name: "Delete worktree" }).click();
+/** Ouvre la confirmation depuis la ligne de la section. */
+async function askDelete(page: Page, name: string) {
+  await worktree(page, name).click({ button: "right", force: true });
+  await entry(page, "Delete worktree").click();
+  await expect(confirmation(page, name)).toBeVisible();
+}
+
 const slot = (repo: string, name: string) => join(`${repo}-slots`, name);
 
 /** Dépôt de `fixtures/worktrees.sh`, rattaché à un profil dont l'identité est celle de ses commits. */
@@ -71,7 +83,7 @@ test("utiliser-les-worktrees CA-1, CA-2, CA-3 : la section suit Local, le graphe
   await expect(icon("main")).toHaveAttribute("data-icon", "current");
   await expect(icon("slot-2")).toHaveAttribute("data-icon", "worktree");
   await label(page, "slot-2").click({ button: "right" });
-  await expect(page.getByRole("menuitem")).toHaveText(["Open worktree"]);
+  await expect(page.getByRole("menuitem")).toHaveText(["Open worktree", "Delete worktree"]);
 });
 
 test("utiliser-les-worktrees CA-4, CA-8 : ouvrir un worktree montre sa branche et ses modifications, on revient au principal, qui se rouvre au relancement", async ({
@@ -306,4 +318,119 @@ test("utiliser-les-worktrees CA-10 : sur une ligne à plusieurs étiquettes, Tab
   expect(await focusRingProblem(page)).toBeNull();
   await page.keyboard.press("Enter");
   await shows(page, "beside");
+});
+
+test("utiliser-les-worktrees CA-11 à CA-16 : supprimer un worktree et sa branche, après une confirmation qui dit ce qui est perdu", async ({
+  page,
+}) => {
+  const repo = await open(page);
+  const path = slot(repo, "slot-1");
+  const originBranch = () => ws.git(ws.originOf(repo), "rev-parse", "feature/profiles");
+  const origin = originBranch();
+  writeFileSync(join(path, "one.txt"), "1\n");
+  writeFileSync(join(path, "two.txt"), "2\n");
+
+  // Depuis l'étiquette à icône d'arbre : Échap ne change rien, Cancel a le focus.
+  await label(page, "feature/profiles").first().click({ button: "right" });
+  await entry(page, "Delete worktree").click();
+  const dialog = confirmation(page, "slot-1");
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+  // Tab mène au bouton de suppression, puis à la case.
+  for (const control of [
+    dialog.getByRole("button", { name: "Delete worktree" }),
+    dialog.getByRole("checkbox"),
+  ]) {
+    await page.keyboard.press("Tab");
+    await expect(control).toBeFocused();
+    expect(await focusRingProblem(page)).toBeNull();
+  }
+  await expect(dialog).toContainText(/\/my-repo-slots\/slot-1/);
+  await expect(dialog).toContainText("2 uncommitted files will be lost.");
+  await expect(dialog).toContainText("feature/profiles has 1 commit not merged anywhere.");
+  await dialog.getByLabel("Also delete branch feature/profiles").uncheck();
+  await expect(dialog).not.toContainText("not merged anywhere");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  expect(existsSync(join(path, "one.txt"))).toBe(true);
+
+  // Annulée décochée : la case n'est pas mémorisée.
+  await askDelete(page, "slot-1");
+  await expect(dialog.getByLabel("Also delete branch feature/profiles")).toBeChecked();
+  await confirmDelete(page, "slot-1");
+  await expect(worktree(page, "slot-1")).toHaveCount(0);
+  await expect(dialog).toHaveCount(0);
+  await expect(heading(page)).toHaveText("Worktrees · 3");
+  await expect(branch(page, "feature/profiles")).toHaveCount(0);
+  await expect(branch(page, "origin/feature/profiles")).toBeVisible();
+  await expect(toasts(page)).toHaveCount(0);
+  expect(existsSync(path)).toBe(false);
+  expect(ws.git(repo, "worktree", "list")).not.toContain("slot-1 ");
+  expect(ws.git(repo, "branch", "--list", "feature/profiles")).toBe("");
+  expect(originBranch()).toBe(origin);
+
+  // Décochée puis confirmée : la branche reste, le profil le retient, y compris après relance.
+  await askDelete(page, "slot-10");
+  await confirmation(page, "slot-10").getByRole("checkbox").uncheck();
+  await confirmDelete(page, "slot-10");
+  await expect(worktree(page, "slot-10")).toHaveCount(0);
+  await expect(branch(page, "chore/ten")).toBeVisible();
+  expect(ws.readProfilesFile().profiles[0].delete_worktree_branch).toBe(false);
+  ws.git(repo, "worktree", "add", "-q", slot(repo, "again"), "chore/ten");
+  await page.reload();
+  await askDelete(page, "again");
+  await expect(confirmation(page, "again").getByRole("checkbox")).not.toBeChecked();
+  await page.keyboard.press("Escape");
+
+  // HEAD détachée : pas de case.
+  await label(page, "slot-2").click({ button: "right" });
+  await entry(page, "Delete worktree").click();
+  await expect(confirmation(page, "slot-2").getByRole("checkbox")).toHaveCount(0);
+});
+
+test("utiliser-les-worktrees CA-17 : « Delete worktree » est désactivé avec sa raison", async ({
+  page,
+}) => {
+  const repo = await open(page);
+  const reason = async (name: string, text: string) => {
+    await worktree(page, name).click({ button: "right" });
+    await expect(entry(page, "Delete worktree")).toHaveAttribute("aria-disabled", "true");
+    await entry(page, "Delete worktree").hover();
+    await expect(page.getByRole("tooltip").filter({ hasText: text })).toBeVisible();
+    await page.keyboard.press("Escape");
+  };
+  await reason("my-repo", "Main worktree cannot be deleted.");
+  ws.git(repo, "worktree", "lock", slot(repo, "slot-1"));
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(async () => reason("slot-1", "Worktree is locked.")).toPass();
+  await worktree(page, "slot-10").dblclick();
+  await shows(page, "slot-10");
+  await reason("slot-10", "Current worktree cannot be deleted.");
+});
+
+test("utiliser-les-worktrees CA-18, CA-19 : un dossier disparu perd son entrée seule, un refus de Git est un Toast avec « Details »", async ({
+  page,
+}) => {
+  const repo = await open(page);
+  rmSync(slot(repo, "slot-10"), { recursive: true });
+  rmSync(slot(repo, "slot-2"), { recursive: true });
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(worktree(page, "slot-10")).toHaveAttribute("aria-disabled", "true");
+  await askDelete(page, "slot-10");
+  await expect(confirmation(page, "slot-10")).toContainText(
+    "Folder not found. Only its entry will be removed.",
+  );
+  await confirmDelete(page, "slot-10");
+  await expect(worktree(page, "slot-10")).toHaveCount(0);
+  await expect(worktree(page, "slot-2")).toHaveCount(1);
+  await expect(toasts(page)).toHaveCount(0);
+
+  await askDelete(page, "slot-1");
+  // Entre-temps, son `.git` ne mène plus au dépôt : Git refuse.
+  writeFileSync(join(slot(repo, "slot-1"), ".git"), "gitdir: /nowhere\n");
+  await confirmDelete(page, "slot-1");
+  await expect(toasts(page)).toHaveText([/The worktree could not be deleted: /]);
+  await expect(toasts(page).getByRole("button", { name: "Details" })).toBeVisible();
+  await expect(confirmation(page, "slot-1")).toHaveCount(0);
+  expect(ws.git(repo, "branch", "--list", "feature/profiles")).toContain("feature/profiles");
+  expect(existsSync(slot(repo, "slot-1"))).toBe(true);
 });

@@ -86,7 +86,8 @@ pub use working_tree::{
     WorkingTreeWatcher,
 };
 pub use worktree::{
-    head_commit, is_gone, main_worktree, read_worktrees, repository_root, worktree_using, Worktree,
+    delete_worktree, head_commit, is_gone, main_worktree, plan_delete_worktree, read_worktrees,
+    repository_root, worktree_using, DeleteWorktreeError, Worktree, WorktreeDeletion,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]

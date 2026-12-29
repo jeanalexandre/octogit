@@ -60,7 +60,7 @@
 
 <script lang="ts">
   import { restoreFocus } from "../restoreFocus";
-  import { checkedOutText, worktreeTitle } from "../worktrees";
+  import { checkedOutText, deleteWorktreeTip, worktreeTitle } from "../worktrees";
   import ReasonTip from "./ReasonTip.svelte";
   import ListOrdered from "@lucide/svelte/icons/list-ordered";
   import Trash2 from "@lucide/svelte/icons/trash-2";
@@ -74,6 +74,7 @@
     menu = null,
     worktree = null,
     onopenworktree,
+    ondeleteworktree,
     oncheckout,
     oncreatebranch,
     ondiscard,
@@ -118,6 +119,8 @@
     worktree?: WorktreeView | null;
     /** Entrée « Open worktree » : le chemin du worktree. */
     onopenworktree?: (path: string) => void;
+    /** Entrée « Delete worktree » : le chemin du worktree (le parent lit ce qui sera perdu et ouvre la confirmation). */
+    ondeleteworktree?: (path: string) => void;
     /** Le commit visé par le menu (le commit lui-même, ou celui vers lequel pointe l'`origin/…`) est un commit de merge. */
     mergeTarget?: boolean;
     /** Le commit du menu est le commit racine (sans parent) : « Interactive rebase from here » désactivée avec sa raison. */
@@ -313,7 +316,18 @@
               tip: worktreeTip(worktree),
             },
           ];
-    if (menu.kind === "worktree") return open;
+    const remove: Entry[] =
+      worktree === null
+        ? []
+        : [
+            {
+              id: "delete-worktree",
+              label: "Delete worktree",
+              run: () => ondeleteworktree?.(path),
+              tip: deleteWorktreeTip(worktree, operationBlocked),
+            },
+          ];
+    if (menu.kind === "worktree") return [...open, ...remove];
     if (menu.kind === "stash") {
       return [
         { id: "apply", label: "Apply", run: () => onapplystash?.(name) },
@@ -413,6 +427,7 @@
               ? `${checkedOutText(worktree)}.`
               : undefined,
       },
+      ...remove,
     ];
   });
 

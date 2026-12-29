@@ -34,6 +34,8 @@ const worktree = (name: string, over: Partial<WorktreeView> = {}): WorktreeView 
   main: false,
   current: false,
   missing: false,
+  locked: false,
+  operation: false,
   ...over,
 });
 const main = worktree("repo", { main: true, current: true, branch: "main", head: "a".repeat(40) });

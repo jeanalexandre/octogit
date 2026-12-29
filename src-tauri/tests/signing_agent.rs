@@ -92,6 +92,7 @@ fn a_passphrase_key_loaded_in_the_agent_still_signs() {
             user_email: "jag@work.fr".into(),
             sign_commits: true,
             ssh_key_path: "~/.ssh/id_work".into(),
+            delete_worktree_branch: true,
             rules: vec![MatchingRule {
                 kind: RuleKind::Path,
                 pattern: "~/Dev/work/**".into(),

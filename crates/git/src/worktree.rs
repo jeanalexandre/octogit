@@ -1,9 +1,19 @@
-//! Worktrees d'un dépôt : lecture seule avec `gix` et les fichiers de `.git/worktrees/`. Une entrée illisible ou un
-//! dossier disparu n'empêche jamais de lire le reste du dépôt.
+//! Worktrees d'un dépôt : lecture avec `gix` et les fichiers de `.git/worktrees/`, suppression par le binaire `git`.
+//! Une entrée illisible ou un dossier disparu n'empêche jamais de lire le reste du dépôt.
 
+use std::collections::HashSet;
+use std::fmt;
 use std::path::{Component, Path, PathBuf};
+use std::time::Duration;
 
-use crate::GitError;
+use crate::branch::unmerged_commits;
+use crate::fetch::{fetch_with, FetchError};
+use crate::operation::has_operation;
+use crate::{read_working_tree, GitError};
+
+/// Délai d'une suppression : un dossier plein de dépendances et de fichiers compilés prend du temps, et tuer `git` en
+/// cours de route en laisserait la moitié.
+const DELETE_TIMEOUT: Duration = Duration::from_secs(600);
 
 /// Un worktree du dépôt, principal ou lié.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -21,6 +31,10 @@ pub struct Worktree {
     pub current: bool,
     /// Son dossier a disparu : il ne s'ouvre pas.
     pub missing: bool,
+    /// Verrouillé (`git worktree lock`) : il ne se supprime pas.
+    pub locked: bool,
+    /// Merge, rebase, cherry-pick ou revert en cours dans son dossier ; jamais quand il a disparu.
+    pub operation: bool,
 }
 
 /// `path` sans `.` ni `..` : Git écrit des chemins relatifs (`commondir`, `gitdir`) dans ses dossiers.
@@ -142,6 +156,11 @@ fn list(repo: &gix::Repository, opened: &Path) -> Vec<Worktree> {
         let current = same_folder(&path, opened);
         // Le worktree ouvert garde le chemin sous lequel il l'a été.
         let path = if current { opened.to_path_buf() } else { path };
+        let missing = if main {
+            !path.is_dir()
+        } else {
+            !path.join(".git").exists()
+        };
         Worktree {
             name: path.file_name().map_or_else(
                 || path.to_string_lossy().into_owned(),
@@ -151,11 +170,9 @@ fn list(repo: &gix::Repository, opened: &Path) -> Vec<Worktree> {
             head: head.map(|id| id.to_string()),
             main,
             current,
-            missing: if main {
-                !path.is_dir()
-            } else {
-                !path.join(".git").exists()
-            },
+            missing,
+            locked: !main && git_dir.join("locked").exists(),
+            operation: !missing && has_operation(git_dir),
             path,
         }
     };
@@ -210,22 +227,172 @@ pub fn worktree_using(path: &Path, branch: &str) -> Result<Option<String>, GitEr
         .map(|w| w.name))
 }
 
+/// Pourquoi un worktree n'est pas supprimé.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DeleteWorktreeError {
+    /// Aucun worktree du dépôt à ce chemin.
+    NotFound(PathBuf),
+    Main,
+    Current,
+    Locked,
+    /// Une opération est en cours dans son dossier.
+    Operation,
+    /// Son dossier contient celui d'un autre worktree, qui partirait avec lui.
+    Contains {
+        name: String,
+        inner: String,
+    },
+    Read(String),
+    Spawn(String),
+    /// Git a refusé ou échoué ; `output` est sa sortie brute.
+    Failed {
+        output: String,
+    },
+    TimedOut,
+}
+
+impl fmt::Display for DeleteWorktreeError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            DeleteWorktreeError::NotFound(path) => {
+                write!(f, "Worktree not found: {}", path.display())
+            }
+            DeleteWorktreeError::Main => write!(f, "Main worktree cannot be deleted."),
+            DeleteWorktreeError::Current => write!(f, "Current worktree cannot be deleted."),
+            DeleteWorktreeError::Locked => write!(f, "Worktree is locked."),
+            DeleteWorktreeError::Operation => write!(f, "Operation in progress."),
+            DeleteWorktreeError::Contains { name, inner } => {
+                write!(f, "Worktree {name} contains worktree {inner}.")
+            }
+            DeleteWorktreeError::Read(_) => write!(f, "Could not read the worktree."),
+            DeleteWorktreeError::Spawn(_) => write!(f, "Git could not run."),
+            DeleteWorktreeError::Failed { output } => {
+                write!(f, "git worktree remove failed: {}", output.trim())
+            }
+            DeleteWorktreeError::TimedOut => write!(f, "Worktree deletion timed out."),
+        }
+    }
+}
+
+impl std::error::Error for DeleteWorktreeError {}
+
+/// Worktree `target` du dépôt de `path`, s'il peut être supprimé.
+fn deletable(path: &Path, target: &Path) -> Result<Worktree, DeleteWorktreeError> {
+    let worktrees = read_worktrees(path).map_err(|e| DeleteWorktreeError::Read(e.to_string()))?;
+    let Some(found) = worktrees.iter().find(|w| w.path == target) else {
+        return Err(DeleteWorktreeError::NotFound(target.to_path_buf()));
+    };
+    if found.main {
+        return Err(DeleteWorktreeError::Main);
+    }
+    if found.current {
+        return Err(DeleteWorktreeError::Current);
+    }
+    if found.locked {
+        return Err(DeleteWorktreeError::Locked);
+    }
+    if found.operation {
+        return Err(DeleteWorktreeError::Operation);
+    }
+    // Git ne le vérifie pas : il supprimerait l'autre worktree et ses modifications sans rien dire.
+    let real = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+    let folder = real(target);
+    if let Some(inner) = worktrees
+        .iter()
+        .find(|w| w.path != target && !w.missing && real(&w.path).starts_with(&folder))
+    {
+        return Err(DeleteWorktreeError::Contains {
+            name: found.name.clone(),
+            inner: inner.name.clone(),
+        });
+    }
+    Ok(found.clone())
+}
+
+/// Ce que la suppression d'un worktree fera perdre, lu sans rien écrire.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WorktreeDeletion {
+    pub worktree: Worktree,
+    /// Branche à proposer à la suppression ; `None` : HEAD détachée, ou branche sans commit (elle n'existe pas).
+    pub branch: Option<String>,
+    /// Commits de `branch` portés par aucune autre branche locale ou distante.
+    pub unmerged: u32,
+    /// Fichiers modifiés, indexés ou non suivis, chacun compté une fois.
+    pub uncommitted: u32,
+}
+
+/// Lit ce que « Delete worktree » de `target` (son chemin dans `read_worktrees`) fera perdre.
+pub fn plan_delete_worktree(
+    path: &Path,
+    target: &Path,
+) -> Result<WorktreeDeletion, DeleteWorktreeError> {
+    let worktree = deletable(path, target)?;
+    let uncommitted = if worktree.missing {
+        0
+    } else {
+        let tree =
+            read_working_tree(target).map_err(|e| DeleteWorktreeError::Read(e.to_string()))?;
+        let files: HashSet<&str> = tree
+            .staged
+            .iter()
+            .chain(&tree.unstaged)
+            .map(|f| f.path.as_str())
+            .collect();
+        files.len() as u32
+    };
+    let branch = worktree.branch.clone().filter(|_| worktree.head.is_some());
+    let unmerged = match &branch {
+        Some(name) => {
+            unmerged_commits(path, name).map_err(|e| DeleteWorktreeError::Read(e.to_string()))?
+        }
+        None => 0,
+    };
+    Ok(WorktreeDeletion {
+        worktree,
+        branch,
+        unmerged,
+        uncommitted,
+    })
+}
+
+/// Supprime le worktree `target` : son dossier, modifications et fichiers ignorés compris, et son entrée ; son entrée
+/// seule si le dossier a disparu. `git worktree remove`, jamais `prune`, qui nettoierait aussi les autres. Sa branche
+/// reste.
+pub fn delete_worktree(path: &Path, target: &Path) -> Result<(), DeleteWorktreeError> {
+    deletable(path, target)?;
+    let folder = target.to_string_lossy();
+    fetch_with(
+        path,
+        DELETE_TIMEOUT,
+        &["worktree", "remove", "--force", &folder],
+    )
+    .map(|_| ())
+    .map_err(|e| match e {
+        FetchError::Spawn(message) => DeleteWorktreeError::Spawn(message),
+        FetchError::Failed { output } => DeleteWorktreeError::Failed { output },
+        FetchError::TimedOut { .. } => DeleteWorktreeError::TimedOut,
+    })
+}
+
 /// Ce qui, dans la liste des worktrees, doit la faire relire : un worktree ajouté, retiré, disparu, ou un autre que celui
-/// de `path` qui change de branche ou de commit détaché. Les gestes faits dans `path` n'y comptent pas.
-pub(crate) type Snapshot = Vec<(PathBuf, bool, Option<String>, Option<String>)>;
+/// de `path` qui change de branche, de commit détaché, de verrou ou d'opération en cours. Les gestes faits dans `path`
+/// n'y comptent pas.
+pub(crate) type Snapshot = Vec<Worktree>;
 
 pub(crate) fn snapshot(path: &Path) -> Option<Snapshot> {
     let worktrees = read_worktrees(path).ok()?;
     Some(
         worktrees
             .into_iter()
-            .map(|w| {
-                let detached = if w.branch.is_none() { w.head } else { None };
+            .map(|mut w| {
                 if w.current {
-                    (w.path, w.missing, None, None)
-                } else {
-                    (w.path, w.missing, w.branch, detached)
+                    w.branch = None;
+                    w.operation = false;
                 }
+                if w.current || w.branch.is_some() {
+                    w.head = None;
+                }
+                w
             })
             .collect(),
     )

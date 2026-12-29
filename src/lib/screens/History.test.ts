@@ -441,6 +441,8 @@ describe("History", () => {
           main: false,
           current: true,
           missing: false,
+          locked: false,
+          operation: false,
         },
       ],
     };

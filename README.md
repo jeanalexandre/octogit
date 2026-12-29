@@ -30,7 +30,7 @@ The installers are not signed: the first launch needs a manual authorization on 
 - [Opening a repository](docs/features/opening-a-repository.md): Welcome, Git not found, recent repositories, clone.
 - [Appearance and keyboard](docs/features/appearance-and-keyboard.md): theme, palette, halo, keyboard use and contrast.
 - [History graph and repository actions](docs/features/history-graph.md): graph, columns, working changes, branches, diffs, staging, reset, cherry-pick, merge, rebase, tags.
-- [Worktrees](docs/features/worktrees.md): list, open and switch between the worktrees of a repository.
+- [Worktrees](docs/features/worktrees.md): list, open, switch between and delete the worktrees of a repository.
 - [Automatic fetch](docs/features/fetch.md)
 - [Update check](docs/features/update-check.md)
 - [Push](docs/features/push.md)

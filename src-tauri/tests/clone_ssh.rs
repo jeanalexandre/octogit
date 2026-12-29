@@ -94,6 +94,7 @@ impl Sandbox {
             user_email: format!("{id}@example.org"),
             sign_commits: false,
             ssh_key_path: format!("~/.ssh/{key}"),
+            delete_worktree_branch: true,
             rules: Vec::new(),
         }
     }

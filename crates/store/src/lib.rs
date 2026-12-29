@@ -15,7 +15,7 @@ pub const PREFERENCES_FILE: &str = "preferences.json";
 pub const PREFERENCES_VERSION: u32 = 8;
 
 pub const PROFILES_FILE: &str = "profiles.json";
-pub const PROFILES_VERSION: u32 = 2;
+pub const PROFILES_VERSION: u32 = 3;
 
 /// Nombre de copies `<nom>.v<n>.bak` gardées par fichier (les `n` les plus grands).
 pub const BACKUPS_KEPT: usize = 4;
@@ -58,7 +58,8 @@ impl From<DataTooNew> for io::Error {
 }
 
 /// Profils dans l'ordre de `ProfileSettings`, chacun avec ses règles de rattachement. La version 1
-/// n'a pas de règles : elle est lue avec des règles vides et passe en version 2 à la prochaine écriture.
+/// n'a pas de règles : elle est lue avec des règles vides. La version 3 ajoute `delete_worktree_branch`, vrai avant elle.
+/// Un fichier plus ancien passe à la version courante à la prochaine écriture.
 #[derive(Debug, Serialize, Deserialize)]
 struct ProfilesFile {
     version: u32,
@@ -1213,6 +1214,7 @@ mod tests {
             user_email: format!("{id}@pro-company.fr"),
             sign_commits: true,
             ssh_key_path: "~/.ssh/id_ed25519_pro".into(),
+            delete_worktree_branch: true,
             rules: vec![],
         }
     }
@@ -1268,7 +1270,7 @@ mod tests {
     }
 
     #[test]
-    fn version_1_profiles_have_no_rules_and_are_upgraded_to_version_2_on_write() {
+    fn version_1_profiles_have_no_rules_and_are_upgraded_to_the_current_version_on_write() {
         let tmp = TempDir::new();
         let store = Store::new(&tmp.0);
         fs::write(
@@ -1281,7 +1283,35 @@ mod tests {
         store.set_profiles(&profiles).unwrap();
         let json: serde_json::Value =
             serde_json::from_str(&fs::read_to_string(tmp.0.join(PROFILES_FILE)).unwrap()).unwrap();
-        assert_eq!(json["version"], 2);
+        assert_eq!(json["version"], PROFILES_VERSION);
+    }
+
+    #[test]
+    fn utiliser_les_worktrees_ca_15_version_2_profiles_are_kept_as_they_are_with_the_box_checked() {
+        let tmp = TempDir::new();
+        let store = Store::new(&tmp.0);
+        let old = include_str!("../tests-data/profiles-v2.json");
+        fs::write(tmp.0.join(PROFILES_FILE), old).unwrap();
+        let mut profiles = store.profiles();
+        assert_eq!(profiles.len(), 2);
+        assert!(profiles.iter().all(|p| p.delete_worktree_branch));
+        profiles[1].delete_worktree_branch = false;
+        store.set_profiles(&profiles).unwrap();
+        assert_eq!(Store::new(&tmp.0).profiles(), profiles);
+
+        // Hors du champ ajouté, chaque profil est celui du fichier d'avant.
+        let mut json: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(tmp.0.join(PROFILES_FILE)).unwrap()).unwrap();
+        assert_eq!(json["version"], PROFILES_VERSION);
+        for profile in json["profiles"].as_array_mut().unwrap() {
+            let removed = profile
+                .as_object_mut()
+                .unwrap()
+                .remove("delete_worktree_branch");
+            assert!(removed.is_some());
+        }
+        let old: serde_json::Value = serde_json::from_str(old).unwrap();
+        assert_eq!(json["profiles"], old["profiles"]);
     }
 
     #[test]
@@ -1643,6 +1673,7 @@ mod tests {
             user_email: "jean@example.org".to_string(),
             sign_commits: false,
             ssh_key_path: "~/.ssh/id".to_string(),
+            delete_worktree_branch: true,
             rules: Vec::new(),
         }
     }
@@ -1751,12 +1782,12 @@ mod tests {
         let tmp = TempDir::new();
         let store = Store::new(&tmp.0);
         let profiles_before: serde_json::Value =
-            serde_json::from_str(include_str!("../tests-data/profiles-v2.json")).unwrap();
+            serde_json::from_str(include_str!("../tests-data/profiles-v3.json")).unwrap();
         let repositories_before: serde_json::Value =
             serde_json::from_str(include_str!("../tests-data/repositories-v6.json")).unwrap();
         fs::write(
             tmp.0.join(PROFILES_FILE),
-            include_str!("../tests-data/profiles-v2.json"),
+            include_str!("../tests-data/profiles-v3.json"),
         )
         .unwrap();
         fs::write(

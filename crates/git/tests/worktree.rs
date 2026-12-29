@@ -9,10 +9,10 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use octogit_git::{
-    checkout, commit, delete_branch, fetch_all, head_commit, main_worktree, plan_delete_branch,
-    push, read_commits, read_refs, read_working_tree, read_working_tree_shown, read_worktrees,
-    stash_pop, stash_push, BranchError, CheckoutError, RefKind, WorkingTreeWatcher, Worktree,
-    FETCH_TIMEOUT,
+    checkout, commit, delete_branch, delete_worktree, fetch_all, head_commit, main_worktree,
+    plan_delete_branch, plan_delete_worktree, push, read_commits, read_refs, read_working_tree,
+    read_working_tree_shown, read_worktrees, stash_pop, stash_push, BranchError, CheckoutError,
+    DeleteWorktreeError, RefKind, WorkingTreeWatcher, Worktree, FETCH_TIMEOUT,
 };
 
 struct Fixture(PathBuf);
@@ -315,7 +315,16 @@ fn utiliser_les_worktrees_ca_10_a_worktree_added_or_removed_at_the_terminal_is_r
             .iter()
             .any(|w| w.name == "added"));
         // Une rafale peut être rapportée en deux fois : elle est vidée avant le geste suivant.
-        while rx.recv_timeout(Duration::from_millis(600)).is_ok() {}
+        let drain = || while rx.recv_timeout(Duration::from_millis(600)).is_ok() {};
+        drain();
+        git(&fx.repo(), &["worktree", "lock", added.to_str().unwrap()]);
+        rx.recv_timeout(EVENT)
+            .expect("the locked worktree is reported");
+        drain();
+        git(&fx.repo(), &["worktree", "unlock", added.to_str().unwrap()]);
+        rx.recv_timeout(EVENT)
+            .expect("the unlocked worktree is reported");
+        drain();
         git(
             &fx.repo(),
             &["worktree", "remove", "--force", added.to_str().unwrap()],
@@ -383,4 +392,156 @@ fn utiliser_les_worktrees_ca_10_the_open_worktree_removed_or_deleted_is_reported
     let left = read_worktrees(&fx.repo()).unwrap();
     assert!(left.iter().all(|w| w.name != "slot-10"));
     assert!(named(&left, "slot-1").missing);
+}
+
+/// `git worktree list` sans le worktree principal.
+fn linked(repo: &Path) -> Vec<String> {
+    git(repo, &["worktree", "list", "--porcelain"])
+        .lines()
+        .filter_map(|line| line.strip_prefix("worktree "))
+        .skip(1)
+        .map(|path| path.rsplit('/').next().unwrap().to_string())
+        .collect()
+}
+
+#[test]
+fn utiliser_les_worktrees_ca_13_deleting_a_worktree_removes_its_folder_and_its_entry_only() {
+    let fx = Fixture::new();
+    let slot = fx.slot("slot-1");
+    std::fs::write(fx.repo().join(".git/info/exclude"), "ignored.log\n").unwrap();
+    std::fs::write(slot.join("ignored.log"), "x\n").unwrap();
+    let refs = git(&fx.repo(), &["for-each-ref"]);
+    delete_worktree(&fx.repo(), &slot).unwrap();
+    assert!(!slot.exists());
+    assert_eq!(linked(&fx.repo()), ["slot-10", "slot-2"]);
+    assert_eq!(names(&read_worktrees(&fx.repo()).unwrap()).len(), 3);
+    assert_eq!(git(&fx.repo(), &["for-each-ref"]), refs);
+}
+
+#[test]
+fn utiliser_les_worktrees_ca_12_uncommitted_and_untracked_files_are_counted_once_then_deleted() {
+    let fx = Fixture::new();
+    let slot = fx.slot("slot-1");
+    let deletion = plan_delete_worktree(&fx.repo(), &slot).unwrap();
+    assert_eq!(deletion.uncommitted, 0);
+    assert_eq!(deletion.worktree.name, "slot-1");
+    let tracked = git(&slot, &["ls-files"]);
+    let tracked = tracked.lines().next().unwrap();
+    // Indexé puis modifié de nouveau : un seul fichier.
+    std::fs::write(slot.join(tracked), "staged\n").unwrap();
+    git(&slot, &["add", tracked]);
+    std::fs::write(slot.join(tracked), "again\n").unwrap();
+    std::fs::create_dir(slot.join("new")).unwrap();
+    std::fs::write(slot.join("new/a.txt"), "a\n").unwrap();
+    std::fs::write(slot.join("new/b.txt"), "b\n").unwrap();
+    let deletion = plan_delete_worktree(&fx.repo(), &slot).unwrap();
+    assert_eq!(deletion.uncommitted, 3);
+    assert!(slot.exists());
+    delete_worktree(&fx.repo(), &slot).unwrap();
+    assert!(!slot.exists());
+}
+
+#[test]
+fn utiliser_les_worktrees_ca_14_ca_16_the_plan_names_the_branch_and_its_commits_held_by_no_other() {
+    let fx = Fixture::new();
+    let plan = |name: &str| plan_delete_worktree(&fx.repo(), &fx.slot(name)).unwrap();
+    // « Slot work » n'est que dans feature/profiles ; chore/ten est sur le commit de main.
+    assert_eq!(plan("slot-1").branch.as_deref(), Some("feature/profiles"));
+    assert_eq!(plan("slot-1").unmerged, 1);
+    assert_eq!(plan("slot-10").branch.as_deref(), Some("chore/ten"));
+    assert_eq!(plan("slot-10").unmerged, 0);
+    // Une branche distante qui les porte suffit.
+    git(&fx.slot("slot-1"), &["push", "-q", "origin", "HEAD"]);
+    assert_eq!(plan("slot-1").unmerged, 0);
+    assert_eq!(plan("slot-2").branch, None);
+    assert_eq!(plan("slot-2").unmerged, 0);
+}
+
+#[test]
+fn utiliser_les_worktrees_ca_17_main_current_locked_or_busy_worktrees_are_refused_and_kept() {
+    let fx = Fixture::new();
+    let (repo, slot) = (fx.repo(), fx.slot("slot-1"));
+    let refused = |opened: &Path, target: &Path| {
+        let error = plan_delete_worktree(opened, target).unwrap_err();
+        assert_eq!(delete_worktree(opened, target).unwrap_err(), error);
+        assert!(target.join(".git").exists());
+        error.to_string()
+    };
+    assert_eq!(refused(&repo, &repo), "Main worktree cannot be deleted.");
+    assert_eq!(refused(&slot, &repo), "Main worktree cannot be deleted.");
+    assert_eq!(refused(&slot, &slot), "Current worktree cannot be deleted.");
+
+    git(&repo, &["worktree", "lock", slot.to_str().unwrap()]);
+    assert!(named(&read_worktrees(&repo).unwrap(), "slot-1").locked);
+    assert_eq!(refused(&repo, &slot), "Worktree is locked.");
+    git(&repo, &["worktree", "unlock", slot.to_str().unwrap()]);
+    assert!(!named(&read_worktrees(&repo).unwrap(), "slot-1").locked);
+
+    let own = PathBuf::from(git(&slot, &["rev-parse", "--absolute-git-dir"]));
+    for marker in ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD"] {
+        std::fs::write(own.join(marker), git(&repo, &["rev-parse", "HEAD"])).unwrap();
+        assert!(named(&read_worktrees(&repo).unwrap(), "slot-1").operation);
+        assert_eq!(refused(&repo, &slot), "Operation in progress.");
+        std::fs::remove_file(own.join(marker)).unwrap();
+    }
+    std::fs::create_dir(own.join("rebase-merge")).unwrap();
+    assert_eq!(refused(&repo, &slot), "Operation in progress.");
+    std::fs::remove_dir(own.join("rebase-merge")).unwrap();
+    assert!(!named(&read_worktrees(&repo).unwrap(), "slot-1").operation);
+
+    let gone = fx.slot("unknown");
+    assert!(matches!(
+        delete_worktree(&repo, &gone),
+        Err(DeleteWorktreeError::NotFound(_))
+    ));
+}
+
+#[test]
+fn utiliser_les_worktrees_ca_17_a_worktree_that_holds_another_one_is_refused() {
+    let fx = Fixture::new();
+    let inner = fx.slot("slot-1").join(".worktrees/inner");
+    git(
+        &fx.repo(),
+        &["worktree", "add", "-q", "--detach", inner.to_str().unwrap()],
+    );
+    let error = delete_worktree(&fx.repo(), &fx.slot("slot-1")).unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "Worktree slot-1 contains worktree inner."
+    );
+    assert!(inner.join(".git").exists());
+    delete_worktree(&fx.repo(), &inner).unwrap();
+    delete_worktree(&fx.repo(), &fx.slot("slot-1")).unwrap();
+}
+
+#[test]
+fn utiliser_les_worktrees_ca_18_a_missing_folder_loses_its_entry_and_the_others_are_kept() {
+    let fx = Fixture::new();
+    for name in ["slot-1", "slot-2"] {
+        std::fs::remove_dir_all(fx.slot(name)).unwrap();
+    }
+    let deletion = plan_delete_worktree(&fx.repo(), &fx.slot("slot-1")).unwrap();
+    assert!(deletion.worktree.missing);
+    assert_eq!(deletion.uncommitted, 0);
+    assert_eq!(deletion.branch.as_deref(), Some("feature/profiles"));
+    delete_worktree(&fx.repo(), &fx.slot("slot-1")).unwrap();
+    // slot-2 a disparu aussi : son entrée n'est pas nettoyée au passage.
+    assert_eq!(linked(&fx.repo()), ["slot-10", "slot-2"]);
+    assert!(fx.slot("slot-10").join(".git").exists());
+}
+
+#[test]
+fn utiliser_les_worktrees_ca_19_a_refusal_of_git_gives_its_raw_output() {
+    let fx = Fixture::new();
+    let slot = fx.slot("slot-1");
+    // Un `.git` qui ne mène plus à l'entrée : Git refuse de supprimer ce dossier.
+    std::fs::write(slot.join(".git"), "gitdir: /nowhere\n").unwrap();
+    match delete_worktree(&fx.repo(), &slot) {
+        Err(DeleteWorktreeError::Failed { output }) => {
+            assert!(output.contains("validation failed"), "{output}")
+        }
+        other => panic!("{other:?}"),
+    }
+    assert!(slot.exists());
+    assert_eq!(linked(&fx.repo()), ["slot-1", "slot-10", "slot-2"]);
 }

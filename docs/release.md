@@ -59,7 +59,7 @@ Releases are published on `jeanalexandre/octogit`. The workflow [`.github/workfl
 4. Have colleagues run the [manual verification checklist](#manual-verification-checklist) below on the pre-release.
 5. Once the verification passes, promote by hand: release page › Edit › untick "Set as a pre-release" (or tick "Set as the latest release"), then Update release.
 
-Project rule: for each story, `dev` adds its user-visible changes under "Unreleased" in `CHANGELOG.md`.
+Project rule: each pull request adds its user-visible changes under "Unreleased" in `CHANGELOG.md`.
 
 ## Release retention
 

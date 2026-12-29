@@ -45,7 +45,7 @@ describe("runIntegrate (CA-5)", () => {
     expect(t.calls).toEqual(["integrate"]);
   });
 
-  it("checkout refusé, confirmé ou échoué : aucune intégration", async () => {
+  it("checkout refusé ou échoué : aucune intégration", async () => {
     const t = setup("main", "main");
     await t.run();
     expect(t.calls).toEqual(["checkout feature/profiles"]);

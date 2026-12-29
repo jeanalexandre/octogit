@@ -33,9 +33,7 @@ pub use branch::{
     check_branch_name, create_branch, delete_branch, delete_remote_branch, plan_delete_branch,
     plan_delete_remote_branch, rename_branch, BranchError, BranchNameCheck, DeletePlan,
 };
-pub use checkout::{
-    checkout, plan_checkout, CheckoutChoice, CheckoutError, CheckoutPlan, LocalCommit,
-};
+pub use checkout::{checkout, CheckoutError};
 pub use cherry_pick::{
     cherry_pick, cherry_pick_with_home, current_branch, refuse_merge_commit, revert,
     revert_with_home,

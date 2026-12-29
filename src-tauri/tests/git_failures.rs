@@ -141,9 +141,7 @@ fn gerer_les_branches_ca_22_checkout_create_rename_and_delete_refused_by_git_giv
 
     // Checkout : l'index est verrouillé.
     fs::write(repo.join(".git/index.lock"), "").unwrap();
-    let error = checkout_repository(&repo, "side", None)
-        .map(|_| ())
-        .unwrap_err();
+    let error = checkout_repository(&repo, "side").map(|_| ()).unwrap_err();
     let (_, raw) = split(&error, "Checkout");
     assert!(raw.contains("index.lock"), "{raw}");
     fs::remove_file(repo.join(".git/index.lock")).unwrap();

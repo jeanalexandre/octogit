@@ -107,7 +107,6 @@ struct PullArgs {
 struct CheckoutArgs {
     path: String,
     name: String,
-    choice: Option<octogit_app::fetch::CheckoutChoiceView>,
 }
 
 #[derive(Deserialize)]
@@ -1203,11 +1202,10 @@ fn main() {
         }
         "checkout_repository" => {
             let args: CheckoutArgs =
-                serde_json::from_str(&input).expect("arguments { path, name, choice }");
+                serde_json::from_str(&input).expect("arguments { path, name }");
             match octogit_app::fetch::checkout_repository(
                 std::path::Path::new(&args.path),
                 &args.name,
-                args.choice,
             ) {
                 Ok(view) => (serde_json::to_string(&view), 0),
                 Err(error) => (serde_json::to_string(&error), 3),

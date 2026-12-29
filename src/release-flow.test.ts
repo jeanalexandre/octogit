@@ -106,6 +106,9 @@ describe("release:prepare : numéro de version", () => {
     ["v0.2.0", ["fix: a", "docs: b"], "v0.2.1"],
     ["v0.2.0", ["fix: a", "feat(ui): b", "chore: c"], "v0.3.0"],
     ["v0.2.0", ["feat!: a"], "v0.3.0"],
+    ["v0.2.0", ["fix!: a"], "v0.3.0"],
+    ["v0.2.0", ["refactor(git)!: a"], "v0.3.0"],
+    ["v0.2.0", ["chore: a\n\nBREAKING CHANGE: b"], "v0.3.0"],
     ["v1.4.2", ["fix(git)!: a"], "v2.0.0"],
     ["v1.4.2", ["refactor: a\n\nBREAKING CHANGE: b"], "v2.0.0"],
     ["v1.9.0", ["feat: a"], "v1.10.0"],
@@ -130,11 +133,14 @@ describe("release:prepare : numéro de version", () => {
     expect(repo.branches()).toEqual(["release/v1.0.0"]);
   });
 
-  it.each(["0.2.0", "0.1.9", "1.0", "v1.0.0", "minor"])("CA-17 : refuse %s", (version) => {
-    const repo = setup({ commits: ["feat: a"] });
-    expect(repo.prepare(version).status).toBe(1);
-    expect(repo.branches()).toEqual([""]);
-  });
+  it.each(["0.2.0", "0.1.9", "1.0", "v1.0.0", "minor", "0.03.0", "01.0.0", "1.0.00"])(
+    "CA-17 : refuse %s",
+    (version) => {
+      const repo = setup({ commits: ["feat: a"] });
+      expect(repo.prepare(version).status).toBe(1);
+      expect(repo.branches()).toEqual([""]);
+    },
+  );
 });
 
 describe("release:prepare : changelog et PR", () => {

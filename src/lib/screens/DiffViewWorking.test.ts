@@ -300,6 +300,36 @@ describe("DiffView, working modes", () => {
     await screen.findByText("Diff too large to display (5 001 lines).");
   }, 20_000);
 
+  for (const mode of ["work", "staged"] as const) {
+    it(`explorer-l-historique CA-61: in ${mode} mode the changed words are marked and the lines are still chosen by their rank`, async () => {
+      const verb = mode === "work" ? "Stage" : "Unstage";
+      const loadDiff = vi.fn(async () => ({
+        ...lines,
+        lines: [ctx(1, "top"), del(2, "  if getUser(id)"), add(2, "    if getUsers(id)")],
+      }));
+      const { apply } = open(mode, 0, { loadDiff });
+      await screen.findByText("top");
+      const texts = [...document.querySelectorAll(".t")];
+      expect(texts.map((t) => t.textContent)).toEqual([
+        "top",
+        "  if getUser(id)",
+        "    if getUsers(id)",
+      ]);
+      expect(texts.map((t) => [...t.querySelectorAll(".word")].map((w) => w.textContent))).toEqual([
+        [],
+        ["getUser"],
+        ["  ", "getUsers"],
+      ]);
+
+      await fireEvent.pointerDown(line(2), { button: 0 });
+      await fireEvent.click(screen.getByRole("button", { name: `${verb} selected lines` }));
+      expect(apply).toHaveBeenLastCalledWith({ file: "lines.txt", lines: [2] });
+      await waitFor(() => expect(loadDiff).toHaveBeenCalledTimes(2));
+      await fireEvent.click(screen.getByRole("button", { name: `${verb} hunk` }));
+      expect(apply).toHaveBeenLastCalledWith({ file: "lines.txt", lines: [1, 2] });
+    });
+  }
+
   it("preparer-un-commit CA-7: once the last block is moved the view stays open on an empty state", async () => {
     let remaining = lines;
     const loadDiff = vi.fn(async () => remaining);

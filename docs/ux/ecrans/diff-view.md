@@ -9,6 +9,8 @@
 - **Clavier** : tant que le diff est ouvert, ↑ et ↓ ne changent pas la sélection du graphe
 - **Affichage** : unifié par défaut en mode commit ; le choix entre unifié et côte à côte est mémorisé pour tous les dépôts ; modes travail et indexé toujours en unifié
 - **Contenu et actions** : Diff de travail (Stage file, Stage hunk par bloc, Stage selected lines), indexé (Unstage file, Unstage hunk, Unstage selected lines) ou de commit ; unifié ou côte à côte (commit seulement) ; « File i / n », fichier précédent / suivant ; Échap
+- **Mots modifiés** : quand une ligne ajoutée remplace une ligne supprimée (même rang dans le bloc, comme côte à côte), les mots retirés sont surlignés dans la ligne rouge et les mots ajoutés dans la ligne verte, d'un fond plus soutenu de la même couleur (`docs/ux/tokens.md`, « Dérivés ») ; le reste de la ligne garde son fond, les signes + et − restent affichés. Un mot ou un identifiant est surligné en entier, une ponctuation ou une espace seule, indentation comprise. Même surlignage en travail, indexé et commit, en unifié et côte à côte
+- **Sans surlignage** : ligne seulement ajoutée ou seulement supprimée · ligne presque entièrement réécrite · ligne de plus de 1 000 caractères, d'un côté ou de l'autre · diff trop gros, tant qu'il est replié
 - **États** : binaire (« Binary file », tailles avant et après, Stage file disponible) · trop gros (plus de 5 000 lignes : replié, Show diff, Stage file disponible) · ajout / suppression (un seul côté)
 - **Maquette** : `docs/maquettes/diff-view.html`
 

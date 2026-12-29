@@ -66,7 +66,7 @@ for (const size of [
     await expect(view.locator("[data-kind]")).toHaveCount(0);
 
     await view.getByRole("button", { name: "Show diff" }).click();
-    await expect(view.locator("[data-side=after] [data-kind=added]")).toHaveCount(6214);
+    await expect(view.locator("[data-layout=unified] [data-kind=added]")).toHaveCount(6214);
     await expect(view).not.toContainText("Diff too large");
   });
 }

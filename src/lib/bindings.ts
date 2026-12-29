@@ -410,6 +410,10 @@ export const commands = {
 	getSyncAction: () => __TAURI_INVOKE<SyncAction>("get_sync_action"),
 	/**  Mémorise l'action par défaut de `SyncButton`. Un échec d'écriture est ignoré. */
 	setSyncAction: (action: SyncAction) => __TAURI_INVOKE<void>("set_sync_action", { action }),
+	/**  Affichage du diff d'un fichier de commit, commun à tous les dépôts (unifié au premier lancement). */
+	getDiffLayout: () => __TAURI_INVOKE<DiffLayout>("get_diff_layout"),
+	/**  Mémorise l'affichage du diff d'un fichier de commit. Un échec d'écriture est ignoré. */
+	setDiffLayout: (layout: DiffLayout) => __TAURI_INVOKE<void>("set_diff_layout", { layout }),
 	/**  Thème de l'interface, commun à tous les dépôts (System au premier lancement). */
 	getTheme: () => __TAURI_INVOKE<Theme>("get_theme"),
 	/**  Mémorise le thème de l'interface. Un échec d'écriture est ignoré. */
@@ -723,6 +727,9 @@ export type DeletePlanView_Serialize =
 { kind: "confirm"; branch: string; 
 /**  Branche courante (`None` : HEAD détachée). */
 current: string | null; unmerged: number; mergedInto: string | null };
+
+/**  Affichage du diff d'un fichier de commit : unifié (défaut) ou côte à côte. */
+export type DiffLayout = "unified" | "split";
 
 export type DiffLineKindView = "context" | "added" | "removed";
 

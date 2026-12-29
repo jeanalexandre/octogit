@@ -9,11 +9,14 @@
   import Rows2 from "@lucide/svelte/icons/rows-2";
   import { untrack } from "svelte";
   import type {
+    DiffLayout,
     DiffLineView_Serialize as DiffLineView,
     FileChangeView,
     FileDiffView_Serialize as FileDiffView,
   } from "../bindings";
   import FileStatusIcon from "../components/FileStatusIcon.svelte";
+  import TruncatedText from "../components/TruncatedText.svelte";
+  import { OVERLAYS, TEXT_FIELDS } from "../overlays";
 
   let {
     mode = "commit",
@@ -22,6 +25,10 @@
     summary = "",
     files,
     start,
+    onindex,
+    revision = null,
+    layout: saved = "unified",
+    onlayout,
     loadDiff,
     apply,
     onclose,
@@ -39,8 +46,16 @@
     summary?: string;
     /** Fichiers du commit (ordre de `CommitDetail`) ou du groupe de `WorkingChanges` : « File i / n » les parcourt. */
     files: FileChangeView[];
-    /** Rang (depuis 0) du fichier ouvert. */
+    /** Rang (depuis 0) du fichier ouvert ; suit le parent, qui le change quand un autre fichier est choisi ailleurs. */
     start: number;
+    /** Previous file ou Next file : le rang du fichier maintenant affiché. */
+    onindex?: (index: number) => void;
+    /** Change quand l'arbre de travail a changé (modes travail et indexé) : le diff du fichier est relu. */
+    revision?: unknown;
+    /** Affichage mémorisé du mode commit ; les modes travail et indexé restent en unifié. */
+    layout?: DiffLayout;
+    /** L'autre affichage est choisi : à mémoriser. */
+    onlayout?: (layout: DiffLayout) => void;
     /** Lit le diff d'un fichier ; rejette avec un message si la lecture échoue. */
     loadDiff: (file: string) => Promise<FileDiffView>;
     /**
@@ -57,12 +72,13 @@
     | { kind: "error"; message: string }
     | { kind: "ready"; diff: FileDiffView };
 
-  let index = $state(untrack(() => start));
-  let layout: "split" | "unified" = $state("split");
+  /** Repart du parent, puis suit Previous file et Next file (le parent les reçoit aussi). */
+  let index = $derived(start);
+  let layout: DiffLayout = $derived(saved);
   let loaded: Loaded = $state({ kind: "loading" });
   /** Incrémenté après chaque Stage / Unstage : le diff du fichier est relu. */
   let reloads = $state(0);
-  let loadedPath = "";
+  let loadedKey = "";
   /** Rangs des lignes choisies (modes travail et indexé), triés. */
   let selected: number[] = $state([]);
   let anchor: number | null = null;
@@ -77,7 +93,7 @@
 
   /** Au-delà de ce nombre de lignes rendues, le diff est replié : rien n'est rendu avant « Show diff ». */
   const LINE_LIMIT = 5000;
-  /** Fichier dont le diff replié a été affiché par « Show diff » (replié de nouveau en changeant de fichier). */
+  /** Diff (clé `opened`) dont l'état replié a été affiché par « Show diff » (replié de nouveau en changeant de fichier). */
   let revealed: string | null = $state(null);
   /** Le diff lu est trop gros et n'a pas été demandé : replié, sans aucune ligne rendue. */
   const folded = $derived.by(() => {
@@ -86,7 +102,7 @@
       read.kind === "ready" &&
       !read.diff.binary &&
       read.diff.lines.length > LINE_LIMIT &&
-      revealed !== files[index].path
+      revealed !== opened
     );
   });
 
@@ -94,22 +110,36 @@
   const grouped = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
 
   const file = $derived(files[index]);
+  /** Ce qui est ouvert : le même chemin est un autre diff dans un autre commit, ou entre Unstaged et Staged. */
+  const opened = $derived([mode, commit, file.path].join("\n"));
 
   $effect(() => {
-    const path = file.path;
+    const key = opened;
+    const path = untrack(() => file.path);
     void reloads;
+    void revision;
     let stale = false;
-    // Une relecture après Stage / Unstage garde le diff affiché jusqu'à l'arrivée du nouveau.
-    if (loadedPath !== path) {
+    // Une relecture (Stage / Unstage, arbre changé) garde le diff affiché jusqu'à l'arrivée du nouveau.
+    if (loadedKey !== key) {
       loaded = { kind: "loading" };
       selected = [];
       anchor = null;
       actionError = null;
-      loadedPath = path;
+      loadedKey = key;
     }
     untrack(() => loadDiff(path))
       .then((diff) => {
-        if (!stale) loaded = { kind: "ready", diff };
+        if (stale) return;
+        // Les lignes choisies sont des rangs : dans un autre diff du même fichier, elles en désigneraient d'autres.
+        if (
+          selected.length > 0 &&
+          loaded.kind === "ready" &&
+          JSON.stringify(loaded.diff.lines) !== JSON.stringify(diff.lines)
+        ) {
+          selected = [];
+          anchor = null;
+        }
+        loaded = { kind: "ready", diff };
       })
       .catch((e: unknown) => {
         if (!stale)
@@ -125,14 +155,37 @@
 
   function step(delta: number) {
     const next = index + delta;
-    if (next >= 0 && next < files.length) index = next;
+    if (next < 0 || next >= files.length) return;
+    index = next;
+    onindex?.(next);
   }
 
+  let section: HTMLElement | undefined = $state();
+  /**
+   * Un menu, un sélecteur, un dialogue ou le volet flottant était ouvert quand Échap a été pressé : lu en phase de
+   * capture, avant que son propre écouteur ne le ferme (tous n'appellent pas `preventDefault`).
+   */
+  let overlayOpen = false;
+
+  function onkeydowncapture(event: KeyboardEvent) {
+    if (event.key === "Escape") overlayOpen = document.querySelector(OVERLAYS) !== null;
+  }
+
+  /** Échap ferme d'abord ce qui est ouvert ailleurs ; dans un champ, il quitte la saisie (gardée) pour le diff. */
   function onkeydown(event: KeyboardEvent) {
-    if (event.key === "Escape" && !event.defaultPrevented) {
-      event.preventDefault();
-      onclose(index);
+    if (event.key !== "Escape" || event.defaultPrevented || overlayOpen) return;
+    if (event.target instanceof Element && event.target.closest(TEXT_FIELDS)) {
+      section?.focus();
+      return;
     }
+    event.preventDefault();
+    onclose(index);
+  }
+
+  function chooseLayout(next: DiffLayout) {
+    if (next === layout) return;
+    layout = next;
+    onlayout?.(next);
   }
 
   function focusOnMount(node: HTMLElement) {
@@ -251,12 +304,18 @@
     if (!apply || busy) return;
     busy = true;
     actionError = null;
+    const key = opened;
+    const before = revision;
     try {
       await apply({ file: file.path, lines });
+      // Un autre fichier a été ouvert pendant l'écriture : rien à relire ni à dire ici.
+      if (opened !== key) return;
       selected = [];
       anchor = null;
-      reloads++;
+      // Le parent a déjà publié le nouvel arbre : la relecture est lancée par `revision`.
+      if (revision === before) reloads++;
     } catch (e) {
+      if (opened !== key) return;
       actionError = typeof e === "string" ? e : "Git refused this change.";
     } finally {
       busy = false;
@@ -264,7 +323,7 @@
   }
 </script>
 
-<svelte:window {onkeydown} onpointerup={() => (dragFrom = null)} />
+<svelte:window {onkeydowncapture} {onkeydown} onpointerup={() => (dragFrom = null)} />
 
 {#snippet verbIcon()}
   {#if mode === "staged"}
@@ -274,84 +333,92 @@
   {/if}
 {/snippet}
 
-<section class="diff" aria-label="File diff" tabindex="-1" use:focusOnMount>
+<section class="diff" aria-label="File diff" tabindex="-1" bind:this={section} use:focusOnMount>
+  <!-- Deux lignes, quelle que soit la largeur : à 1 280 px, la zone du graphe n'a qu'environ 710 px. -->
   <header>
-    <button type="button" class="control back" onclick={() => onclose(index)}>
-      <ChevronLeft size={16} strokeWidth={1.8} /> Back to graph <kbd>Esc</kbd>
-    </button>
-    {#if working}
-      <span class="summary">{mode === "staged" ? "Staged changes" : "Working changes"}</span>
-    {:else}
-      <span class="sha">{commit.slice(0, 7)}</span>
-      <span class="summary">{summary}</span>
-    {/if}
-    <span class="grow"></span>
-    <FileStatusIcon status={file.status} />
-    <span class="path">{file.path}</span>
-    {#if loaded.kind === "ready" && !loaded.diff.binary}
-      {@const total = counts(loaded.diff.lines)}
-      <span class="stats">+{total.added} −{total.removed}</span>
-    {/if}
-    <span class="pager">
-      <button
-        type="button"
-        class="control icon"
-        aria-label="Previous file"
-        disabled={index === 0}
-        onclick={() => step(-1)}
-      >
-        <ChevronLeft size={16} strokeWidth={1.8} />
+    <div class="line">
+      <button type="button" class="control back" onclick={() => onclose(index)}>
+        <ChevronLeft size={16} strokeWidth={1.8} /> Back to graph <kbd>Esc</kbd>
       </button>
-      <span class="position">File {index + 1} / {files.length}</span>
-      <button
-        type="button"
-        class="control icon"
-        aria-label="Next file"
-        disabled={index === files.length - 1}
-        onclick={() => step(1)}
-      >
-        <ChevronRight size={16} strokeWidth={1.8} />
-      </button>
-    </span>
-    {#if working && loaded.kind === "ready"}
-      {#if !loaded.diff.binary && !folded}
+      {#if working}
+        <span class="summary">{mode === "staged" ? "Staged changes" : "Working changes"}</span>
+      {:else}
+        <span class="sha">{commit.slice(0, 7)}</span>
+        <span class="summary"><TruncatedText text={summary} /></span>
+      {/if}
+      <span class="grow"></span>
+      <span class="pager">
         <button
           type="button"
-          class="control"
-          disabled={selected.length === 0 || busy || wholeFileOnly}
-          onclick={() => run(selected)}
+          class="control icon"
+          aria-label="Previous file"
+          disabled={index === 0}
+          onclick={() => step(-1)}
         >
-          {@render verbIcon()}{verb} selected lines
+          <ChevronLeft size={16} strokeWidth={1.8} />
+        </button>
+        <span class="position">File {index + 1} / {files.length}</span>
+        <button
+          type="button"
+          class="control icon"
+          aria-label="Next file"
+          disabled={index === files.length - 1}
+          onclick={() => step(1)}
+        >
+          <ChevronRight size={16} strokeWidth={1.8} />
+        </button>
+      </span>
+      {#if !working}
+        <span class="segmented" role="radiogroup" aria-label="Diff layout">
+          <button
+            type="button"
+            role="radio"
+            class="control icon"
+            aria-checked={layout === "split"}
+            aria-label="Side by side"
+            title="Side by side"
+            onclick={() => chooseLayout("split")}
+          >
+            <Columns2 size={16} strokeWidth={1.8} />
+          </button>
+          <button
+            type="button"
+            role="radio"
+            class="control icon"
+            aria-checked={layout === "unified"}
+            aria-label="Unified"
+            title="Unified"
+            onclick={() => chooseLayout("unified")}
+          >
+            <Rows2 size={16} strokeWidth={1.8} />
+          </button>
+        </span>
+      {/if}
+    </div>
+    <div class="line">
+      <FileStatusIcon status={file.status} />
+      <TruncatedText text={file.path} class="path" mono />
+      {#if loaded.kind === "ready" && !loaded.diff.binary}
+        {@const total = counts(loaded.diff.lines)}
+        <span class="stats">+{total.added} −{total.removed}</span>
+      {/if}
+      <span class="grow"></span>
+      {#if working && loaded.kind === "ready"}
+        {#if !loaded.diff.binary && !folded}
+          <button
+            type="button"
+            class="control"
+            disabled={selected.length === 0 || busy || wholeFileOnly}
+            onclick={() => run(selected)}
+          >
+            {@render verbIcon()}{verb} selected lines
+          </button>
+        {/if}
+        <button type="button" class="control primary" disabled={busy} onclick={() => run(null)}>
+          {@render verbIcon()}{verb} file
         </button>
       {/if}
-      <button type="button" class="control primary" disabled={busy} onclick={() => run(null)}>
-        {@render verbIcon()}{verb} file
-      </button>
-    {/if}
-    <span class="segmented" role="radiogroup" aria-label="Diff layout" hidden={working}>
-      <button
-        type="button"
-        role="radio"
-        class="control icon"
-        aria-checked={layout === "split"}
-        aria-label="Side by side"
-        title="Side by side"
-        onclick={() => (layout = "split")}
-      >
-        <Columns2 size={16} strokeWidth={1.8} />
-      </button>
-      <button
-        type="button"
-        role="radio"
-        class="control icon"
-        aria-checked={layout === "unified"}
-        aria-label="Unified"
-        title="Unified"
-        onclick={() => (layout = "unified")}
-      >
-        <Rows2 size={16} strokeWidth={1.8} />
-      </button>
-    </span>
+    </div>
   </header>
 
   {#if actionError}
@@ -368,7 +435,7 @@
     {:else if folded}
       <div class="notice big">
         <p>Diff too large to display ({grouped(diff.lines.length)} lines).</p>
-        <button type="button" class="control" onclick={() => (revealed = file.path)}>
+        <button type="button" class="control" onclick={() => (revealed = opened)}>
           <Eye size={16} strokeWidth={1.8} aria-hidden="true" />
           Show diff
         </button>
@@ -444,38 +511,42 @@
           <div class="split">
             {#if diff.status !== "added"}
               <div class="pane" data-side="before">
-                <div class="hunk">
-                  {diff.status === "deleted" ? "deleted" : side(parent, "before")}
+                <div class="lines">
+                  <div class="hunk">
+                    {diff.status === "deleted" ? "deleted" : side(parent, "before")}
+                  </div>
+                  {#each rows as row, i (i)}
+                    {#if row.before}
+                      <div class="ln" data-kind={row.before.kind}>
+                        <span class="n">{row.before.oldNumber ?? ""}</span>
+                        <span class="mark">{MARKS[row.before.kind]}</span>
+                        <span class="t">{row.before.text}</span>
+                      </div>
+                    {:else}
+                      <div class="ln filler" aria-hidden="true"></div>
+                    {/if}
+                  {/each}
                 </div>
-                {#each rows as row, i (i)}
-                  {#if row.before}
-                    <div class="ln" data-kind={row.before.kind}>
-                      <span class="n">{row.before.oldNumber ?? ""}</span>
-                      <span class="mark">{MARKS[row.before.kind]}</span>
-                      <span class="t">{row.before.text}</span>
-                    </div>
-                  {:else}
-                    <div class="ln filler" aria-hidden="true"></div>
-                  {/if}
-                {/each}
               </div>
             {/if}
             {#if diff.status !== "deleted"}
               <div class="pane" data-side="after">
-                <div class="hunk">
-                  {diff.status === "added" ? "new" : side(commit, "after")}
+                <div class="lines">
+                  <div class="hunk">
+                    {diff.status === "added" ? "new" : side(commit, "after")}
+                  </div>
+                  {#each rows as row, i (i)}
+                    {#if row.after}
+                      <div class="ln" data-kind={row.after.kind}>
+                        <span class="n">{row.after.newNumber ?? ""}</span>
+                        <span class="mark">{MARKS[row.after.kind]}</span>
+                        <span class="t">{row.after.text}</span>
+                      </div>
+                    {:else}
+                      <div class="ln filler" aria-hidden="true"></div>
+                    {/if}
+                  {/each}
                 </div>
-                {#each rows as row, i (i)}
-                  {#if row.after}
-                    <div class="ln" data-kind={row.after.kind}>
-                      <span class="n">{row.after.newNumber ?? ""}</span>
-                      <span class="mark">{MARKS[row.after.kind]}</span>
-                      <span class="t">{row.after.text}</span>
-                    </div>
-                  {:else}
-                    <div class="ln filler" aria-hidden="true"></div>
-                  {/if}
-                {/each}
               </div>
             {/if}
           </div>
@@ -489,7 +560,7 @@
   .diff {
     display: flex;
     flex-direction: column;
-    height: calc(100vh - var(--banner-h, 0px));
+    height: 100%;
     background: var(--surface);
     color: var(--ink);
     outline: none;
@@ -497,16 +568,34 @@
 
   header {
     display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 10px 16px;
+    flex-direction: column;
+    gap: 8px;
+    padding: 8px 12px;
     background: var(--surface-raised);
     border-bottom: 1px solid var(--border);
     font-size: 13px;
   }
 
+  /* Hauteur fixe : la ligne ne bouge pas quand les boutons Stage arrivent avec le diff. */
+  .line {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 26px;
+  }
+
   .grow {
     flex: 1;
+  }
+
+  /* Seuls le titre et le chemin cèdent de la place. */
+  .control,
+  .sha,
+  .stats,
+  .pager,
+  .segmented {
+    flex: none;
+    white-space: nowrap;
   }
 
   .control {
@@ -564,7 +653,6 @@
   }
 
   .sha,
-  .path,
   .stats {
     font-family: var(--font-mono);
     font-size: 12px;
@@ -579,9 +667,6 @@
 
   .summary {
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
   .error {
@@ -605,7 +690,9 @@
   .scroller {
     flex: 1;
     min-height: 0;
-    overflow-y: auto;
+    /* Une ligne trop longue défile ici, dans les deux sens ; la largeur de la zone ne dépend jamais de son contenu. */
+    overflow: auto;
+    container-type: inline-size;
   }
 
   .split {
@@ -626,6 +713,13 @@
   .pane {
     font-family: var(--font-mono);
     font-size: 12px;
+  }
+
+  /* Aussi large que la plus longue ligne : le fond des lignes suit le défilement horizontal. */
+  .pane[data-layout="unified"],
+  .lines {
+    width: max-content;
+    min-width: 100%;
   }
 
   .hunk {
@@ -651,7 +745,12 @@
     grid-template-columns: 24px 48px 48px 16px 1fr;
   }
 
+  /* La barre d'un bloc garde la largeur visible : son bouton reste à l'écran quand le code défile. */
   .hunk.bar {
+    position: sticky;
+    left: 0;
+    box-sizing: border-box;
+    width: 100cqi;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -702,10 +801,6 @@
 
   .ln[data-selected="true"] {
     box-shadow: inset 3px 0 0 var(--focus);
-  }
-
-  [hidden] {
-    display: none;
   }
 
   .n {

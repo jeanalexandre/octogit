@@ -29,6 +29,7 @@
     ondiscardall,
     onfix,
     onopenfile,
+    openFile = null,
     onfilecontextmenu,
   }: {
     /** Une opération est en cours (merge, rebase, cherry-pick, revert, conflit de Pop ou d'Apply) : « Discard all » est atténué. */
@@ -37,6 +38,8 @@
     ondiscardall?: () => void;
     /** Clic sur un fichier d'un groupe : ouvre `DiffView` (mode travail ou indexé) à son rang dans le groupe. */
     onopenfile?: (group: "unstaged" | "staged", index: number) => void;
+    /** Fichier affiché dans `DiffView`, marqué dans son groupe, ou `null`. */
+    openFile?: { group: "unstaged" | "staged"; path: string } | null;
     /** Clic droit, touche menu ou Maj+F10 sur un fichier de l'un des deux groupes : son menu (Discard this file). */
     onfilecontextmenu?: (
       group: "unstaged" | "staged",
@@ -307,6 +310,7 @@
           class="file"
           data-file={file.path}
           data-group={id}
+          aria-current={openFile?.group === id && openFile.path === file.path ? "true" : undefined}
           onclick={() => onopenfile?.(id, i)}
           oncontextmenu={(event) => onfilecontextmenu?.(id, file, event)}
           onkeydown={(event) => {
@@ -570,8 +574,14 @@
     text-align: left;
   }
 
-  .files .file:hover {
+  .files .file:hover,
+  .files .file[aria-current="true"] {
     background: var(--selection);
+  }
+
+  /* Fichier ouvert dans `DiffView` : un trait à gauche, pas seulement le fond. */
+  .files .file[aria-current="true"] {
+    box-shadow: inset 3px 0 0 var(--focus);
   }
 
   .path {

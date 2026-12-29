@@ -180,6 +180,8 @@ pub fn builder() -> Builder<tauri::Wry> {
             commands::fix_commit_identity,
             commands::get_sync_action,
             commands::set_sync_action,
+            commands::get_diff_layout,
+            commands::set_diff_layout,
             commands::get_theme,
             commands::set_theme,
             commands::get_palette,

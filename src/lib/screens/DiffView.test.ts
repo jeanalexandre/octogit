@@ -76,8 +76,8 @@ const rows = (container: Element) =>
   }));
 
 describe("DiffView", () => {
-  it("explorer-l-historique CA-26: shows the diff of the file, side by side first, and a command switches to unified", async () => {
-    open(3);
+  it("explorer-l-historique CA-26: shows the diff of the file, side by side, and a command switches to unified", async () => {
+    open(3, { layout: "split" });
     await screen.findByText("TWO");
     expect(screen.getByText("notes.txt")).toBeInTheDocument();
     const before = document.querySelector("[data-side=before]")!;
@@ -172,7 +172,7 @@ describe("DiffView", () => {
   });
 
   it("explorer-l-historique CA-28: an added file shows only its after side, a deleted one only its before side", async () => {
-    open(0);
+    open(0, { layout: "split" });
     await screen.findByText("alpha");
     expect(document.querySelector("[data-side=before]")).toBeNull();
     expect(document.querySelector("[data-side=after]")).not.toBeNull();
@@ -221,6 +221,71 @@ describe("DiffView", () => {
     expect(onclose).toHaveBeenCalledTimes(1);
     await fireEvent.click(screen.getByRole("button", { name: /Back to graph/ }));
     expect(onclose).toHaveBeenCalledTimes(2);
+  });
+
+  it("explorer-l-historique CA-29: Escape with a menu open, a dialog open or a field focused does not ask to close", async () => {
+    const { onclose } = open(3);
+    await screen.findByText("TWO");
+    for (const role of ["menu", "listbox", "dialog"]) {
+      const overlay = document.createElement("div");
+      overlay.setAttribute("role", role);
+      document.body.appendChild(overlay);
+      // Le menu se ferme pendant l'événement, sans `preventDefault` : comme `RepoPicker` ou `SyncButton`.
+      const close = () => overlay.remove();
+      document.body.addEventListener("keydown", close, { once: true });
+      await fireEvent.keyDown(document.body, { key: "Escape" });
+      expect(onclose).not.toHaveBeenCalled();
+    }
+    const field = document.createElement("textarea");
+    document.body.appendChild(field);
+    field.focus();
+    await fireEvent.keyDown(field, { key: "Escape" });
+    field.remove();
+    expect(onclose).not.toHaveBeenCalled();
+    expect(screen.getByRole("region", { name: "File diff" })).toHaveFocus();
+    await fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(onclose).toHaveBeenCalledTimes(1);
+  });
+
+  it("explorer-l-historique CA-60: unified by default, a click on the other layout is reported", async () => {
+    const onlayout = vi.fn();
+    open(3, { onlayout });
+    await screen.findByText("TWO");
+    expect(screen.getByRole("radio", { name: "Unified" })).toBeChecked();
+    expect(document.querySelector("[data-side]")).toBeNull();
+    await fireEvent.click(screen.getByRole("radio", { name: "Side by side" }));
+    expect(onlayout).toHaveBeenCalledWith("split");
+    expect(document.querySelector("[data-side=before]")).not.toBeNull();
+  });
+
+  it("explorer-l-historique CA-61: a title or a path that is cut can be read whole on hover and on focus", async () => {
+    const cut = vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(900);
+    try {
+      open(3);
+      await screen.findByText("TWO");
+      for (const text of ["Rework notes and logo", "notes.txt"]) {
+        const shown = screen.getByText(text);
+        expect(shown).toHaveAttribute("tabindex", "0");
+        await fireEvent.focus(shown);
+        expect(screen.getByRole("tooltip")).toHaveTextContent(text);
+        await fireEvent.blur(shown);
+        expect(screen.queryByRole("tooltip")).toBeNull();
+        await fireEvent.mouseEnter(shown);
+        expect(screen.getByRole("tooltip")).toHaveTextContent(text);
+        await fireEvent.mouseLeave(shown);
+      }
+    } finally {
+      cut.mockRestore();
+    }
+  });
+
+  it("explorer-l-historique CA-61: a title that fits has no tooltip and is not a tab stop", async () => {
+    open(3);
+    await screen.findByText("TWO");
+    const shown = screen.getByText("Rework notes and logo");
+    expect(shown).not.toHaveAttribute("tabindex");
+    await fireEvent.mouseEnter(shown);
+    expect(screen.queryByRole("tooltip")).toBeNull();
   });
 
   it("a diff that cannot be read says so", async () => {

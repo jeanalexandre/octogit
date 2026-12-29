@@ -22,6 +22,7 @@
     oncherrypick,
     onrevert,
     onopenfile,
+    openFile = null,
     editable = false,
     onamend,
     identity = null,
@@ -49,6 +50,8 @@
     onfix?: () => Promise<void>;
     /** Clic sur un fichier de la liste : rang (depuis 0) du fichier, pour ouvrir `DiffView`. */
     onopenfile?: (index: number) => void;
+    /** Chemin du fichier affiché dans `DiffView`, marqué dans la liste, ou `null`. */
+    openFile?: string | null;
     detail: CommitDetailView;
     /** Refs que désigne ce commit (lues avec le dépôt) : seules les branches comptent pour Checkout. */
     refs?: RefView[];
@@ -386,7 +389,13 @@
   <ul class="files">
     {#each detail.files as file, i (file.path)}
       <li>
-        <button type="button" class="file" data-file={file.path} onclick={() => onopenfile?.(i)}>
+        <button
+          type="button"
+          class="file"
+          data-file={file.path}
+          aria-current={openFile === file.path ? "true" : undefined}
+          onclick={() => onopenfile?.(i)}
+        >
           <FileStatusIcon status={file.status} />
           <span class="path">{file.path}</span>
         </button>
@@ -679,8 +688,14 @@
     cursor: pointer;
   }
 
-  .file:hover {
+  .file:hover,
+  .file[aria-current="true"] {
     background: var(--selection);
+  }
+
+  /* Fichier ouvert dans `DiffView` : un trait à gauche, pas seulement le fond. */
+  .file[aria-current="true"] {
+    box-shadow: inset 3px 0 0 var(--focus);
   }
 
   .file:focus-visible {

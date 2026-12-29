@@ -198,6 +198,22 @@ describe("DiffView, working modes", () => {
     expect(onclose).toHaveBeenCalledWith(1);
   });
 
+  it("preparer-un-commit CA-51: when the tree changes the diff is read again, and chosen lines are dropped if it is another diff", async () => {
+    let shown = lines;
+    const loadDiff = vi.fn(async () => shown);
+    const props = { mode: "work" as const, files, start: 0, loadDiff, onclose: vi.fn() };
+    const { rerender } = render(DiffView, { ...props, revision: 1 });
+    await screen.findByText("L02");
+    await fireEvent.click(line(1), { detail: 0 });
+    await rerender({ revision: 2 });
+    await waitFor(() => expect(loadDiff).toHaveBeenCalledTimes(2));
+    expect(line(1)).toHaveAttribute("aria-pressed", "true");
+    shown = { ...lines, lines: [add(1, "l00"), ...lines.lines] };
+    await rerender({ revision: 3 });
+    await screen.findByText("l00");
+    expect(document.querySelector("[aria-pressed=true]")).toBeNull();
+  });
+
   it("preparer-un-commit CA-24: the staged mode offers Unstage file, Unstage hunk and Unstage selected lines", async () => {
     const { apply } = open("staged");
     await screen.findByText("L02");

@@ -110,7 +110,7 @@ describePrepare("release:prepare : numéro de version", () => {
     ["v0.2.0", ["fix: a", "feat(ui): b", "chore: c"], "v0.3.0"],
     ["v0.2.0", ["feat!: a"], "v0.3.0"],
     ["v0.2.0", ["fix!: a"], "v0.3.0"],
-    ["v0.2.0", ["refactor!: a"], "v0.3.0"],
+    ["v0.2.0", ["refactor(git)!: a"], "v0.3.0"],
     ["v0.2.0", ["chore: a\n\nBREAKING CHANGE: b"], "v0.3.0"],
     ["v1.4.2", ["fix(git)!: a"], "v2.0.0"],
     ["v1.4.2", ["refactor: a\n\nBREAKING CHANGE: b"], "v2.0.0"],
@@ -136,7 +136,7 @@ describePrepare("release:prepare : numéro de version", () => {
     expect(repo.branches()).toEqual(["release/v1.0.0"]);
   });
 
-  it.each(["0.2.0", "0.1.9", "1.0", "v1.0.0", "minor", "0.03.0", "01.0.0"])(
+  it.each(["0.2.0", "0.1.9", "1.0", "v1.0.0", "minor", "0.03.0", "01.0.0", "1.0.00"])(
     "CA-17 : refuse %s",
     (version) => {
       const repo = setup({ commits: ["feat: a"] });

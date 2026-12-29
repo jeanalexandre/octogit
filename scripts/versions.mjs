@@ -1,6 +1,6 @@
 // Outils communs aux scripts de release : tags vX.Y.Z, ordre des versions, sections de CHANGELOG.md.
 
-// Sans zéro de tête, comme le demande SemVer : 0.03.0 est mal formée.
+// Comme en SemVer, aucun nombre n'a de zéro de tête : 0.03.0 est mal formée.
 const TAG = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 
 /** [majeur, mineur, correctif] d'un tag vX.Y.Z, sinon undefined. */

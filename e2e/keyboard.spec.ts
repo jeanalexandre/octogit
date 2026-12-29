@@ -800,6 +800,10 @@ test("choisir-l-apparence CA-13 (report S-48) : en sombre avec Halo, le focus cl
   for (const halo of [true, false]) {
     ws.rememberAppearance({ theme: "dark", palette: "neon", halo });
     const repo = ws.repo("wip", `halo-${halo}`);
+    // Un commit propre à `spare` : sa suppression demande confirmation.
+    const carol = ["-c", "user.name=Carol Dev", "-c", "user.email=carol@example.com"];
+    const own = ["commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "Spare work"];
+    ws.git(repo, "branch", "spare", ws.git(repo, ...carol, ...own).trim());
     ws.rememberLastRepository(repo);
     await page.goto(ws.url);
     await expect(page.locator("[data-node][data-wip]")).toBeVisible();
@@ -829,22 +833,14 @@ test("choisir-l-apparence CA-13 (report S-48) : en sombre avec Halo, le focus cl
     await page.keyboard.press("Escape");
     await expect(dialog(page)).toHaveCount(0);
 
-    // .primary : « Force push » de ForcePushDialog (bouton de confirmation, classe `primary`).
-    const forceRepo = ws.forcePushRepo("squash", `force-${halo}`);
-    ws.attachWork(forceRepo, FIXTURE_IDENTITY);
-    ws.rememberLastRepository(forceRepo);
-    await page.goto(ws.urlWithFetchInterval(3_600_000));
-    await expect
-      .poll(() => page.evaluate(() => document.documentElement.dataset.halo))
-      .toBe(halo ? "on" : "off");
-    const forceButton = page
-      .locator("[data-rewrite]")
-      .getByRole("button", { name: "Push", exact: true });
-    await expect(forceButton).toBeVisible();
-    await focusByKeyboard(page, forceButton);
+    // .primary : « Delete local » de sa confirmation.
+    const spare = sidebar(page).getByRole("button", { name: "spare" });
+    await focusByKeyboard(page, spare);
+    await page.keyboard.press("Shift+F10");
+    await arrowTo(page, /^Delete local/);
     await page.keyboard.press("Enter");
     await expect(dialog(page)).toBeVisible();
-    const primary = dialog(page).getByRole("button", { name: "Force push", exact: true });
+    const primary = dialog(page).getByRole("button", { name: "Delete local", exact: true });
     await expect(primary).toHaveClass(/\bprimary\b/);
     await focusByKeyboard(page, primary);
     if (halo) {
@@ -857,6 +853,24 @@ test("choisir-l-apparence CA-13 (report S-48) : en sombre avec Halo, le focus cl
     }
     await page.keyboard.press("Escape");
     await expect(dialog(page)).toHaveCount(0);
+
+    // Bouton armé de la `Toolbar` : « Force push ».
+    const forceRepo = ws.forcePushRepo("squash", `force-${halo}`);
+    ws.attachWork(forceRepo, FIXTURE_IDENTITY);
+    ws.rememberLastRepository(forceRepo);
+    await page.goto(ws.urlWithFetchInterval(3_600_000));
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.dataset.halo))
+      .toBe(halo ? "on" : "off");
+    const rest = page.locator("[data-rewrite]").getByRole("button", { name: "Push", exact: true });
+    await expect(rest).toBeVisible();
+    await focusByKeyboard(page, rest);
+    await page.keyboard.press("Enter");
+    const armed = page.getByRole("button", { name: "Force push", exact: true });
+    await expect(armed).toBeFocused();
+    expect(await shadowOn(armed)).toBe(
+      halo ? await shadowOf(page, "var(--halo-danger), var(--halo-focus)") : "none",
+    );
   }
 });
 
@@ -1291,35 +1305,33 @@ test("gerer-les-branches CA-24 : DropStashDialog s'ouvre au clavier depuis un st
   await expect.poll(() => ws.git(repo, "stash", "list")).toBe("");
 });
 
-test("gerer-les-branches CA-24 : ForcePushDialog s'ouvre à Entrée sur Force push, Tab piégé, Échap annule et rend le focus, Force push à Entrée confirme", async ({
+test("gerer-les-branches CA-24, synchroniser CA-17, CA-30 : Force push se confirme au clavier par deux activations de Push, Échap annule et garde le focus", async ({
   page,
 }) => {
   const repo = ws.forcePushRepo("squash");
   ws.attachWork(repo, FIXTURE_IDENTITY);
   ws.rememberRecent([repo]);
   await page.goto(ws.urlWithFetchInterval(3_600_000));
-  const force = page.locator("[data-rewrite]").getByRole("button", { name: "Push", exact: true });
-  await expect(force).toBeVisible();
+  const rest = page.locator("[data-rewrite]").getByRole("button", { name: "Push", exact: true });
+  const armed = page.getByRole("button", { name: "Force push", exact: true });
+  await expect(rest).toBeVisible();
   const originHead = () => ws.git(`${repo}-origin.git`, "rev-parse", "refs/heads/develop");
   const remote = originHead();
 
-  await focusByKeyboard(page, force);
+  await focusByKeyboard(page, rest);
   await page.keyboard.press("Enter");
-  await expect(dialog(page)).toBeVisible();
-  await expect(dialog(page).getByRole("button", { name: "Cancel" })).toBeFocused();
-  await expectTrapped(page, ["Cancel", "Force push"]);
-  await page.keyboard.press("Escape");
-  await expect(dialog(page)).toHaveCount(0);
-  expect(originHead()).toBe(remote);
-  await expect(force).toBeFocused();
+  await expect(armed).toBeFocused();
   await expectRing(page);
+  await page.keyboard.press("Escape");
+  await expect(rest).toBeFocused();
+  await expectRing(page);
+  expect(originHead()).toBe(remote);
 
   await page.keyboard.press("Enter");
-  await expect(dialog(page).getByRole("button", { name: "Cancel" })).toBeFocused();
-  await page.keyboard.press("Tab");
-  await expect(dialog(page).getByRole("button", { name: "Force push" })).toBeFocused();
-  await expectRing(page);
-  await page.keyboard.press("Enter");
+  await expect(armed).toBeFocused();
+  // Au-delà du délai qui sépare une confirmation d'un double-clic (500 ms).
+  await page.waitForTimeout(600);
+  await page.keyboard.press("Space");
   await expect.poll(originHead).not.toBe(remote);
 });
 

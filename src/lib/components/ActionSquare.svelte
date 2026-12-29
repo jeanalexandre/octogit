@@ -18,6 +18,7 @@
     busy = false,
     reason = null,
     danger = false,
+    armed = false,
     onclick,
     ...rest
   }: Omit<HTMLButtonAttributes, "children" | "onclick" | "class"> & {
@@ -34,7 +35,9 @@
     reason?: string | null;
     /** Bouton bloqué : un point `danger` sur son coin (décoratif, jamais la seule indication). */
     danger?: boolean;
-    onclick?: () => void;
+    /** Le prochain clic lance un geste destructeur : fond `danger`, texte `on-label`. */
+    armed?: boolean;
+    onclick?: (event: MouseEvent) => void;
   } = $props();
 
   const uid = $props.id();
@@ -53,14 +56,15 @@
     type="button"
     class="square"
     class:with-badge={!!badge}
+    class:armed
     {...rest}
     aria-disabled={inactive}
     aria-busy={busy}
     aria-describedby={showTip ? `square-tip-${uid}` : undefined}
     onfocus={() => (focused = true)}
     onblur={() => (focused = false)}
-    onclick={() => {
-      if (!inactive) onclick?.();
+    onclick={(event) => {
+      if (!inactive) onclick?.(event);
     }}
   >
     <span class="icon" aria-hidden="true">
@@ -120,6 +124,19 @@
     outline: 2px solid var(--focus);
     outline-offset: 2px;
     box-shadow: var(--halo-brand), var(--halo-focus);
+  }
+
+  /* Aussi sous la souris, qui n'a pas quitté le bouton depuis le premier clic. */
+  .square.armed,
+  .square.armed:hover {
+    border-color: var(--danger);
+    background: var(--danger);
+    color: var(--on-label);
+    box-shadow: var(--halo-danger);
+  }
+
+  .square.armed:focus-visible {
+    box-shadow: var(--halo-danger), var(--halo-focus);
   }
 
   .square[aria-disabled="true"] {

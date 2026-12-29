@@ -106,6 +106,9 @@
   .abtn.disabled { color: #aaa; border-color: #ccc; background: #f4f4f4; }
   .abtn.disabled small { color: #aaa; }
   .abtn.danger { border: 2px solid #333; background: #ddd; }
+  .abtn.armed { background: #333; border-color: #333; color: #fff; }
+  .abtn.armed small { color: #fff; }
+  .fpbar { border-bottom: 2px solid #333; background: #e0e0e0; padding: 8px; text-align: center; font-weight: 600; }
   .abtn.busy .ab { border-radius: 50%; border: 2px dotted #555; padding: 3px; }
   .abtn.dot::after { content: ""; position: absolute; right: 3px; top: 3px; width: 8px; height: 8px; border-radius: 50%; background: #333; }
   .search.compact { justify-self: end; display: inline-flex; align-items: center; gap: 4px; width: 170px; padding: 3px 7px; font-size: 12px; }
@@ -347,10 +350,12 @@
     <div class="stage"><div class="toasts"><div class="toast err"><span>Branch has diverged: 2 local, 3 on origin. Pull (fast-forward only) not possible. <u>Details</u></span><span class="x"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6 6 18"/></svg></span></div></div></div>
   </div>
   <div class="state">
-    <div class="label">Push after rewrite → same Push button, opens ForcePushDialog</div>
+    <div class="label">Push after rewrite → same Push button, second click to confirm</div>
     <div class="card panel">
-      <span class="abtn "><small>Push</small><svg class="ab" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V9M7 14l5-5 5 5M5 4h14"/></svg></span>
-      <div class="muted small">Opens ForcePushDialog: lists the 2 remote commits that will be overwritten. Always --force-with-lease.</div>
+      <div><span class="abtn "><small>Push</small><svg class="ab" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V9M7 14l5-5 5 5M5 4h14"/></svg></span> <span class="muted small">at rest: same label, same colour as a normal push</span></div>
+      <div><span class="abtn armed"><small>Force push</small><svg class="ab" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V9M7 14l5-5 5 5M5 4h14"/></svg></span> <span class="muted small">after the first click: danger fill, nothing pushed yet</span></div>
+      <div class="fpbar small">⚠ 2 commits on origin/feature/profiles will be overwritten.</div>
+      <div class="muted small">No dialog, no list of commits. The bar sits right under the Toolbar, over the top of the graph; nothing moves. Second click: force push, always --force-with-lease. Esc, a click or the focus elsewhere: back to rest. A double click does not push.</div>
     </div>
   </div>
   <div class="state">
@@ -612,24 +617,18 @@
 </div>
 <div class="row" style="margin-top:24px">
   <div class="state">
-    <div class="label">ForcePushDialog — after amend or rebase</div>
-    <div class="card panel">
-      <h3>Force push feature/profiles to origin?</h3>
-      <div class="warn small">2 commits on origin/feature/profiles will be overwritten:</div>
-      <div class="mono small">a91f3c2 &nbsp;ajout du badge de profil</div>
-      <div class="mono small">7be04d1 &nbsp;corrige l'ordre des règles</div>
-      <div class="muted small">Protected: refused if origin received a commit since the last fetch.</div>
-      <div style="text-align:right"><span class="btn">Cancel</span> <span class="btn primary">Force push</span></div>
+    <div class="label">Force push to confirm — armed button and warning bar</div>
+    <div class="card" style="width:520px;padding:0">
+      <div style="padding:8px;display:flex;justify-content:center;gap:6px"><span class="abtn "><small>Fetch</small></span> <span class="abtn armed"><small>Force push</small><svg class="ab" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V9M7 14l5-5 5 5M5 4h14"/></svg></span> <span class="abtn "><small>Branch</small></span> <span class="abtn "><small>Stash</small></span> <span class="abtn "><small>Pop</small></span></div>
+      <div class="fpbar small">⚠ 2 commits on origin/feature/profiles will be overwritten.</div>
+      <div class="mono small" style="padding:8px">● feature/profiles &nbsp;feat(profiles): inject core.sshCommand per profile<br>● develop &nbsp;Merge pull request #41</div>
     </div>
+    <div class="muted small">The bar covers the top of the graph. While pushing: the bar is gone, the button keeps « Force push » with the wait indicator.</div>
   </div>
   <div class="state">
-    <div class="label">ForcePushDialog — refused</div>
-    <div class="card panel">
-      <h3>Force push refused</h3>
-      <div class="warn small">origin/feature/profiles received a commit since the last fetch. Nothing was overwritten.</div>
-      <div class="muted small">Fetch, then decide again. <u>Details</u></div>
-      <div style="text-align:right"><span class="btn primary">Close</span></div>
-    </div>
+    <div class="label">Force push refused → Toast, stays until closed</div>
+    <div class="stage"><div class="toasts"><div class="toast err"><span>Force push refused. origin/feature/profiles received a commit since the last fetch. Nothing was overwritten. <u>Details</u></span><span class="x"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6 6 18"/></svg></span></div></div></div>
+    <div class="muted small">The button is back to rest: fetch, then decide again.</div>
   </div>
 </div>
 

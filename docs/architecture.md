@@ -75,3 +75,13 @@ L'état du diff (`diff`) vit dans `App.svelte`. Un nouveau geste n'a pas à ferm
 ### Glisser un élément à la souris
 
 Un glisser de l'interface passe par les événements `pointer*` et `setPointerCapture` (`RebaseTodoList.svelte`, `BranchSidebar.svelte`, `CommitGraph.svelte`), jamais par le glisser-déposer HTML5 (`draggable`, `drag*`) : dans Tauri, celui-ci ne fonctionne pas sous Windows tant que `dragDropEnabled` garde sa valeur par défaut, et les e2e, joués dans Chromium, ne le montreraient pas.
+
+### Confirmer un force push
+
+La confirmation est un état d'`App.svelte` (`forcePush` : `reading`, `armed`, `sending`), pas un dialogue. Trois règles la protègent :
+
+- Le bail de `--force-with-lease` est `view.expected`, lu au premier clic et jamais relu pour l'envoi. Au second clic, `get_force_push_check` est relu seulement pour comparer (`sameRewrite`) : une différence annule, elle ne met pas le bail à jour.
+- `forceKey` résume ce dont la confirmation dépend (ouverture du dépôt, écran, diff ouvert ou non, branche courante, sommets local et distant, blocages). Un nouvel écran posé par-dessus `History`, ou un nouveau blocage de Push, s'ajoute à `forceKey`.
+- Rien ne bouge entre les deux clics : `ForcePushWarning` se pose par-dessus le contenu, jamais par `--banner-h`, et `PushButton` élargi couvre toujours sa place au repos : il s'étend des deux côtés quand le groupe de boutons de la `Toolbar` est centré, vers la gauche seulement quand la largeur manque (1280×720).
+
+`PushButton` écoute Échap, les clics et le focus sur la fenêtre, en capture, tant que la confirmation est en attente : sous WebKit, un clic ne donne pas le focus au bouton.

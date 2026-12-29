@@ -1,5 +1,5 @@
 #!/bin/sh
-# Dépôts de ForcePushDialog. Usage : force-push.sh <dossier> [scénario] (crée aussi <dossier>-origin.git et <dossier>-other)
+# Dépôts du force push de PushButton. Usage : force-push.sh <dossier> [scénario] (crée aussi <dossier>-origin.git et <dossier>-other)
 # Part de push.sh « ahead », puis pousse les 2 commits locaux (« Local one », « Local two ») sur origin/develop :
 # la branche develop est alignée sur sa distante (0 / 0). Selon le scénario, ces 2 commits déjà poussés sont ensuite
 # réécrits en local (identité d'Alice, celle du `.git/config`) :

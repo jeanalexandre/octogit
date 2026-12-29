@@ -40,6 +40,7 @@ Lance-les sous cette forme exacte. Les tests n'affichent que les échecs et un r
 | Audit               | `pnpm audit:deps`                                   | oui                  | Linux                              |
 | Build               | `pnpm build` (interface), puis `pnpm tauri build`   | `pnpm build` seul    | les trois systèmes                 |
 | Types générés       | `pnpm gen:bindings`, après un changement du contrat | oui                  | non                                |
+| Version             | `pnpm release:prepare [X.Y.Z]`, par l'humain        | non                  | non                                |
 
 - Sous Windows, `pnpm test:rs --workspace --no-fail-fast` et `pnpm test:js` tournent dans la CI sans la bloquer, jusqu'à l'issue de portabilité des tests. Lis quand même leurs journaux quand tu touches à du code propre à Windows.
 - Trois e2e sensibles au temps ont échoué sous Linux : `e2e/graph-width.spec.ts`, `e2e/git-absent.spec.ts` (CA-23), `e2e/graph.spec.ts` (10 000 commits). Leur échec dans le conteneur ne prouve pas un défaut : la CI sur macOS tranche.

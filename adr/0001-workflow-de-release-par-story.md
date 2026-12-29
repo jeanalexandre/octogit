@@ -1,7 +1,7 @@
 # ADR 0001 : workflow de release écrit par une story
 
 - Date : 19/12/2026
-- Statut : validé par l'humain
+- Statut : validé par l'humain ; déclenchement par tag remplacé par l'ADR 0002
 
 ## Contexte
 

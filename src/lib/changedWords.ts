@@ -27,11 +27,9 @@ const WORDS_LIMIT = 10_000;
 /** Parties surlignées qu'une ligne peut garder dans un diff qui dépasse `WORDS_LIMIT`. */
 const FEW_WORDS = 2;
 
-/**
- * Décalage exploré de part et d'autre, en morceaux, quand deux lignes sont comparées : le coût d'une longue ligne suit
- * sa longueur, pas son carré. Au-delà, un texte déplacé compte comme modifié.
- */
-const SHIFT_LIMIT = 32;
+/** Positions comparées d'un coup dans `heaviest` : 30 bits, pour que l'addition avec retenue tienne dans un entier. */
+const BITS = 30;
+const ALL = 2 ** BITS - 1;
 
 const graphemes = new Intl.Segmenter("en", { granularity: "grapheme" });
 const ASCII_ONLY = /^[\0-\x7f]*$/;
@@ -82,10 +80,17 @@ function tokens(text: string): string[] {
   return out;
 }
 
+const classify = (token: string) => (BLANK.test(token) ? 0 : STARTS_WORD.test(token) ? 2 : 1);
+
+/** Poids des morceaux qui commencent en ASCII, presque tous : relu des millions de fois sur un gros diff. */
+const ASCII_WEIGHTS = Uint8Array.from({ length: 128 }, (_, code) =>
+  classify(String.fromCharCode(code)),
+);
+
 /** Poids dans la part commune : un mot compte double d'une ponctuation, une espace ne compte pas. */
 function weight(token: string): number {
-  if (BLANK.test(token)) return 0;
-  return STARTS_WORD.test(token) ? 2 : 1;
+  const code = token.charCodeAt(0);
+  return code < 128 ? ASCII_WEIGHTS[code] : classify(token);
 }
 
 const total = (list: string[]) => list.reduce((sum, token) => sum + weight(token), 0);
@@ -110,48 +115,107 @@ function commonAtMost(a: string[], b: string[]): number {
   return sum;
 }
 
-/** Suite commune de `a` et `b` la plus longue à `SHIFT_LIMIT` près, les mots d'abord : les rangs gardés de chaque côté. */
-function common(a: string[], b: string[]): { a: Set<number>; b: Set<number> } {
-  const kept = { a: new Set<number>(), b: new Set<number>() };
-  // Des nombres au lieu des textes : la table compte des dizaines de milliers de cases pour une longue ligne.
+/**
+ * Suite commune de `a` et `b` la plus lourde, exacte : les couples de rangs, dans l'ordre.
+ *
+ * Plus longue suite commune par vecteurs de bits (Hyyrö, 2004), en partant de la fin : le poids commun ne change que
+ * d'une unité au plus d'une position à la suivante, donc un bit par position suffit et une ligne de la table se calcule
+ * par paquets de `BITS`. Un morceau de poids 2 occupe deux positions, ce qui donne le même résultat que de le peser.
+ */
+function heaviest(a: string[], b: string[]): [number, number][] {
+  if (a.length === 0 || b.length === 0) return [];
+  const units = (token: string) => weight(token) || 1;
+  // Un numéro par texte de `a`, et la première position de chaque morceau, comptée depuis la fin.
   const ids = new Map<string, number>();
-  const idOf = (token: string) => {
-    const id = ids.get(token) ?? ids.size;
-    ids.set(token, id);
-    return id;
-  };
-  const x = Int32Array.from(a, idOf);
-  const y = Int32Array.from(b, idOf);
-  // Seuls les décalages `j - i` de `low` à `high` ont une case ; une case vide de chaque côté borde la bande.
-  const low = Math.min(0, b.length - a.length) - SHIFT_LIMIT;
-  const high = Math.max(0, b.length - a.length) + SHIFT_LIMIT;
-  const width = high - low + 3;
-  const cell = (i: number, j: number) => i * width + j - i - low + 1;
-  const best = new Int32Array((a.length + 1) * width);
+  const x = new Int32Array(a.length);
+  const start = new Int32Array(a.length);
+  let positions = 0;
   for (let i = a.length - 1; i >= 0; i--) {
-    // Toutes les espaces d'une ligne (1 000 au plus) pèsent moins qu'une seule ponctuation.
-    const value = weight(a[i]) * 1024 || 1;
-    const id = x[i];
-    const first = Math.max(0, i + low);
-    const row = cell(i, 0);
-    const below = cell(i + 1, 0);
-    let right = 0;
-    for (let j = Math.min(b.length - 1, i + high); j >= first; j--) {
-      const down = best[below + j];
-      if (id === y[j]) right = best[below + j + 1] + value;
-      else if (down > right) right = down;
-      best[row + j] = right;
+    const id = ids.get(a[i]) ?? ids.size;
+    if (id === ids.size) ids.set(a[i], id);
+    x[i] = id;
+    start[i] = positions;
+    positions += units(a[i]);
+  }
+  const width = Math.ceil(positions / BITS);
+
+  // Pour chaque texte de `a`, les positions où il se trouve.
+  const places = new Int32Array(ids.size * width);
+  for (let i = 0; i < a.length; i++)
+    for (let p = start[i]; p < start[i] + units(a[i]); p++)
+      places[x[i] * width + Math.floor(p / BITS)] |= 1 << (p % BITS);
+
+  // Ligne `j` : bit à 0 quand cette position de `a` ajoute une unité au poids commun avec la fin de `b` depuis `j`.
+  const rows = new Int32Array((b.length + 1) * width).fill(ALL, b.length * width);
+  const y = new Int32Array(b.length);
+  for (let j = b.length - 1; j >= 0; j--) {
+    const row = j * width;
+    // Le premier passage part de la ligne `j + 1`, le second de ce que le premier a écrit.
+    let from = row + width;
+    y[j] = ids.get(b[j]) ?? -1;
+    if (y[j] < 0) {
+      rows.copyWithin(row, from, from + width);
+      continue;
+    }
+    const place = y[j] * width;
+    for (let pass = units(b[j]); pass > 0; pass--) {
+      let carry = 0;
+      for (let k = 0; k < width; k++) {
+        const bits = rows[from + k];
+        const hit = bits & places[place + k];
+        const sum = bits + hit + carry;
+        carry = sum >>> BITS;
+        rows[row + k] = (sum & ALL) | (bits & ~hit);
+      }
+      from = row;
     }
   }
+
+  /** Le morceau `i` de `a` n'ajoute rien au poids commun avec `b` depuis `j`. */
+  const useless = (i: number, j: number) => {
+    for (let p = start[i]; p < start[i] + units(a[i]); p++)
+      if (!(rows[j * width + Math.floor(p / BITS)] & (1 << (p % BITS)))) return false;
+    return true;
+  };
+  const out: [number, number][] = [];
   let i = 0;
   let j = 0;
-  // Une case à zéro : plus rien de commun. Le parcours s'arrête là, donc ne sort jamais de la bande.
-  while (best[cell(i, j)] > 0) {
-    if (x[i] === y[j]) {
-      kept.a.add(i++);
-      kept.b.add(j++);
-    } else if (best[cell(i + 1, j)] >= best[cell(i, j + 1)]) i++;
+  while (i < a.length && j < b.length) {
+    if (x[i] === y[j]) out.push([i++, j++]);
+    else if (useless(i, j)) i++;
     else j++;
+  }
+  return out;
+}
+
+/** Les rangs communs de `a` et `b` (à 1) : les mots et ponctuations d'abord, puis les espaces entre eux. */
+function common(a: string[], b: string[]): { a: Uint8Array; b: Uint8Array } {
+  const kept = { a: new Uint8Array(a.length), b: new Uint8Array(b.length) };
+  const ranks = (list: string[], from: number, to: number, blank: boolean) => {
+    const out: number[] = [];
+    for (let i = from; i < to; i++) if ((weight(list[i]) === 0) === blank) out.push(i);
+    return out;
+  };
+  const keep = (inA: number[], inB: number[]) => {
+    const textsA = inA.map((i) => a[i]);
+    const textsB = inB.map((j) => b[j]);
+    for (const [i, j] of heaviest(textsA, textsB)) {
+      kept.a[inA[i]] = 1;
+      kept.b[inB[j]] = 1;
+    }
+  };
+  keep(ranks(a, 0, a.length, false), ranks(b, 0, b.length, false));
+
+  let i = 0;
+  let j = 0;
+  while (i <= a.length && j <= b.length) {
+    let endA = i;
+    while (endA < a.length && !kept.a[endA]) endA++;
+    let endB = j;
+    while (endB < b.length && !kept.b[endB]) endB++;
+    keep(ranks(a, i, endA, true), ranks(b, j, endB, true));
+    i = endA + 1;
+    j = endB + 1;
   }
   return kept;
 }
@@ -191,12 +255,12 @@ export function changedWords(before: string, after: string): Words | null {
   const rewritten = (shared: number) => all > 0 && (2 * (edges + shared)) / all <= COMMON_SHARE;
   if (rewritten(commonAtMost(middleA, middleB))) return null;
   const kept = common(middleA, middleB);
-  if (rewritten(total(middleA.filter((_, i) => kept.a.has(i))))) return null;
+  if (rewritten(total(middleA.filter((_, i) => kept.a[i])))) return null;
 
   const outside = (i: number, list: string[]) => i < head || i >= list.length - tail;
   return {
-    before: segmentsOf(a, (i) => !outside(i, a) && !kept.a.has(i - head)),
-    after: segmentsOf(b, (i) => !outside(i, b) && !kept.b.has(i - head)),
+    before: segmentsOf(a, (i) => !outside(i, a) && !kept.a[i - head]),
+    after: segmentsOf(b, (i) => !outside(i, b) && !kept.b[i - head]),
   };
 }
 
@@ -217,7 +281,10 @@ export function wordSegments(lines: DiffLineView[]): Map<DiffLineView, Segment[]
     const removed = changedCount(words.before);
     const added = changedCount(words.after);
     count += removed + added;
-    pairs.push({ before, after, words, most: Math.max(removed, added) });
+    const most = Math.max(removed, added);
+    // Limite déjà dépassée : inutile de garder en mémoire ce qui ne sera pas surligné.
+    if (count > WORDS_LIMIT && most > FEW_WORDS) continue;
+    pairs.push({ before, after, words, most });
   }
   const out = new Map<DiffLineView, Segment[]>();
   for (const { before, after, words, most } of pairs) {

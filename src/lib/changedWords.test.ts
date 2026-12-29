@@ -120,6 +120,43 @@ describe("changedWords", () => {
     ]);
   });
 
+  it("explorer-l-historique CA-57: a long run removed at one place and added at another marks only that run", () => {
+    const list = (name: string, from: number, to: number) =>
+      Array.from({ length: to - from }, (_, i) => `${name}${from + i}`).join(", ");
+    expect(
+      compare(
+        `call(${list("name", 0, 35)}, ${list("old", 0, 14)}, end);`,
+        `call(${list("name", 0, 5)}, ${list("new", 0, 14)}, ${list("name", 5, 35)}, end);`,
+      ),
+    ).toEqual([
+      `call(${list("name", 0, 35)}[, ${list("old", 0, 14)}], end);`,
+      `call(${list("name", 0, 5)}, [${list("new", 0, 14)}, ]${list("name", 5, 35)}, end);`,
+    ]);
+    expect(
+      compare(
+        `import { ${list("name", 0, 30)} } from "x";`,
+        `import { ${list("name", 11, 41)} } from "x";`,
+      ),
+    ).toEqual([
+      `import { [${list("name", 0, 11)}, ]${list("name", 11, 30)} } from "x";`,
+      `import { ${list("name", 11, 30)}[, ${list("name", 30, 41)}] } from "x";`,
+    ]);
+  });
+
+  it("explorer-l-historique CA-57: a word in common is kept rather than a punctuation mark", () => {
+    expect(compare("run(key, one +foo two)", "run(key, six foo+ ten)")).toEqual([
+      "run(key, [one] [+]foo [two])",
+      "run(key, [six] foo[+] [ten])",
+    ]);
+  });
+
+  it("explorer-l-historique CA-58: changed indentation mixing tabs and spaces marks only what differs", () => {
+    expect(compare("\t  \trun(a)", "  \t  run(b)")).toEqual([
+      "[\t]  \trun([a])",
+      "  \t[  ]run([b])",
+    ]);
+  });
+
   it("two identical texts (only the line ending changed) have no marked word", () => {
     expect(compare("same", "same")).toBeNull();
   });
@@ -193,6 +230,16 @@ describe("wordSegments", () => {
     expect([...wordSegments([...three, ctx(""), ...uneven]).keys()]).toEqual([...three, ...uneven]);
     expect([...wordSegments(lines).keys()]).toEqual([...one, ...two]);
   });
+
+  // Le délai fait partie du test : une comparaison au coût carré prend ici plusieurs fois ce temps.
+  it("explorer-l-historique CA-63: thousands of long lines of different lengths are compared quickly", () => {
+    const lines = Array.from({ length: 2500 }, (_, row) => {
+      const values = Array.from({ length: 495 }, (_, i) => (row + i * i) % 10);
+      const half = values.filter((_, i) => i % 2 === 0);
+      return [del(values.join(",")), add(half.join(",")), ctx("")];
+    }).flat();
+    expect(markedCount(lines)).toBe(0);
+  }, 5000);
 });
 
 describe("pairLines", () => {

@@ -6,8 +6,8 @@ use std::process::Command;
 
 use octogit_app::attach::overwrite_identity;
 use octogit_app::fetch::{
-    fetch_all_repository, fetch_repository, force_push_repository, pull_repository,
-    push_remote_choices, push_repository, push_repository_to, push_tag_repository,
+    fetch_all_repository, fetch_repository, force_push_check, force_push_repository,
+    pull_repository, push_remote_choices, push_repository, push_repository_to, push_tag_repository,
     FetchFailureView,
 };
 use octogit_app::open::open_repository_in;
@@ -257,6 +257,10 @@ fn synchroniser_ca_20_push_force_push_and_push_tag_on_an_unreachable_origin_are_
         .map(|_| ())
         .unwrap_err();
     assert!(is_offline(&force), "{force:?}");
+    let message = force.message();
+    let (line, raw) = message.split_once('\n').expect("a raw output follows");
+    assert!(line.starts_with("Force push failed: "), "{line}");
+    assert!(raw.contains("Could not resolve hostname"), "{raw}");
     let tag = push_tag_repository(&sb.store, &sb.home, &repo, "v9.0.0")
         .map(|_| ())
         .unwrap_err();
@@ -282,10 +286,32 @@ fn synchroniser_ca_20_push_force_push_and_push_tag_refused_by_the_key_are_failur
         .map(|_| ())
         .unwrap_err();
     assert!(!is_offline(&force), "{force:?}");
+    let message = force.message();
+    let (line, raw) = message.split_once('\n').expect("a raw output follows");
+    assert!(line.starts_with("Force push failed: "), "{line}");
+    assert!(raw.contains("Permission denied (publickey)."), "{raw}");
     let tag = push_tag_repository(&sb.store, &sb.home, &repo, "v9.0.0")
         .map(|_| ())
         .unwrap_err();
     assert!(!is_offline(&tag), "{tag:?}");
+}
+
+#[test]
+fn synchroniser_ca_16_the_check_gives_the_lease_the_local_head_and_the_number_of_overwritten_commits(
+) {
+    let sb = Sandbox::new("force-check");
+    let repo = sb.repo_from("force-push.sh", "squash");
+
+    let view = force_push_check(&repo).expect("a rewrite");
+
+    assert_eq!(view.branch, "develop");
+    assert_eq!(view.upstream, "origin/develop");
+    assert_eq!(view.count, 2);
+    assert_eq!(view.head, git(&repo, &["rev-parse", "HEAD"]));
+    assert_eq!(
+        view.expected,
+        git(&repo, &["rev-parse", "refs/remotes/origin/develop"])
+    );
 }
 
 fn state(repo: &Path) -> (String, String, String, String, Vec<u8>) {

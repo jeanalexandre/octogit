@@ -1,3 +1,5 @@
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { FIXTURE_IDENTITY, isOnTop, Workspace } from "./helpers";
 
@@ -278,17 +280,16 @@ test("synchroniser CA-20, suivre-les-resultats CA-4, CA-6, CA-13, CA-14 : un Fet
 test("suivre-les-resultats CA-15 : un Toast s'affiche par-dessus un dialogue ouvert, qui garde le focus", async ({
   page,
 }) => {
-  const repo = ws.forcePushRepo("squash");
+  const repo = ws.forcePushRepo("pushed");
   ws.attachWork(repo, FIXTURE_IDENTITY);
+  writeFileSync(join(repo, "file.txt"), "changed\n");
   ws.setOrigin(repo, "git@github.com:org/app.git");
   ws.rememberRecent([repo]);
   await page.goto(ws.urlWith({ fake_ssh_mode: "denied", fetch_interval_ms: "3600000" }));
   await fetchAll(page).click();
   await expect(toasts(page)).toHaveCount(1);
-  // Le Toast peut venir du fetch automatique : Push ignore le clic tant que Fetch All n'est pas fini.
-  await expect(fetchAll(page)).toHaveAttribute("aria-busy", "false");
 
-  await page.locator("[data-rewrite]").getByRole("button", { name: "Push", exact: true }).click();
+  await page.getByRole("button", { name: "Discard all changes" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
 

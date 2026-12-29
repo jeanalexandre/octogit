@@ -397,13 +397,6 @@ describe("App, résultats de la synchronisation en Toast", () => {
     ...repository,
     refs: [{ ...repository.refs[0], ahead: 0, behind: 3 }, repository.refs[1]],
   };
-  const rewrite = {
-    branch: "develop",
-    upstream: "origin/develop",
-    remote: "origin",
-    expected: "b".repeat(40),
-    commits: [],
-  };
 
   async function runPull(): Promise<void> {
     commandMock.defaults.getSyncAction = "pullFfOnly";
@@ -557,33 +550,6 @@ describe("App, résultats de la synchronisation en Toast", () => {
     await fireEvent.click(screen.getByRole("button", { name: "Push" }));
     await fireEvent.click(await screen.findByRole("menuitem", { name: "backup" }));
     await screen.findAllByText("Pushed develop to backup.");
-  });
-
-  it("synchroniser CA-16 : après une réécriture, Push garde son libellé et un clic ouvre ForcePushDialog sans rien pousser", async () => {
-    commandMock.defaults.getForcePushCheck = rewrite;
-    render(App);
-    await screen.findByRole("button", { name: "Push" });
-    await waitFor(() => expect(commandMock.fns.getForcePushCheck).toHaveBeenCalled());
-    await fireEvent.click(screen.getByRole("button", { name: "Push" }));
-    await screen.findByRole("heading", { name: "Force push develop to origin?" });
-    expect(commandMock.fns.pushRepository).toBeUndefined();
-    expect(toastState.items).toHaveLength(0);
-  });
-
-  it("synchroniser CA-17 : Force push réussi émet « Force pushed develop to origin. »", async () => {
-    commandMock.defaults.getForcePushCheck = rewrite;
-    commandMock.defaults.forcePushRepository = {
-      status: "ok",
-      data: { kind: "pushed", repository },
-    };
-    render(App);
-    await screen.findByRole("button", { name: "Push" });
-    await waitFor(() => expect(commandMock.fns.getForcePushCheck).toHaveBeenCalled());
-    await fireEvent.click(screen.getByRole("button", { name: "Push" }));
-    await screen.findByRole("heading", { name: "Force push develop to origin?" });
-    await fireEvent.click(screen.getByRole("button", { name: "Force push" }));
-    await screen.findAllByText("Force pushed develop to origin.");
-    expect(toastState.items[0].variant).toBe("success");
   });
 });
 

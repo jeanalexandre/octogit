@@ -9,6 +9,7 @@ import {
   setCombined,
   setNewMessage,
   startBlocker,
+  moveLine,
   swapLines,
   todoEntries,
   type RebaseCommit,
@@ -85,6 +86,24 @@ describe("rebasePlan", () => {
     expect(up.lines.map((l) => l.id)).toEqual(commits.map((c) => c.id));
     expect(swapLines(state, id(1), -1)).toBe(state);
     expect(swapLines(state, id(5), 1)).toBe(state);
+  });
+
+  it("nettoyer-une-branche CA-21: moveLine puts a line at any place, the others keep their relative order", () => {
+    const state = openState(commits);
+    const ids = (s: typeof state) => s.lines.map((l) => l.id);
+    expect(ids(moveLine(state, id(2), 3))).toEqual([id(1), id(3), id(4), id(2), id(5)]);
+    expect(ids(moveLine(state, id(4), 1))).toEqual([id(1), id(4), id(2), id(3), id(5)]);
+    expect(ids(moveLine(state, id(1), 4))).toEqual([id(2), id(3), id(4), id(5), id(1)]);
+    expect(ids(moveLine(state, id(5), 0))).toEqual([id(5), id(1), id(2), id(3), id(4)]);
+    expect(ids(state)).toEqual(commits.map((c) => c.id));
+  });
+
+  it("nettoyer-une-branche CA-26: moveLine to the same place, out of the list or for an unknown line changes nothing", () => {
+    const state = openState(commits);
+    expect(moveLine(state, id(3), 2)).toBe(state);
+    expect(moveLine(state, id(3), -1)).toBe(state);
+    expect(moveLine(state, id(3), 5)).toBe(state);
+    expect(moveLine(state, "unknown", 0)).toBe(state);
   });
 
   it("nettoyer-une-branche CA-8: the preview of an untouched list is Before = After, base last", () => {

@@ -118,8 +118,8 @@
           </p>
         {/if}
         <p class="hint">
-          Oldest at the top. Arrow keys select a commit; Alt+Arrow keys or the row buttons move it.
-          Action shortcuts: p r s f d.
+          Oldest at the top. Arrow keys select a commit; drag it, or use Alt+Arrow keys or the row
+          buttons, to move it. Action shortcuts: p r s f d.
         </p>
         <RebaseTodoList
           {plan}

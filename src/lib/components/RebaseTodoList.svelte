@@ -9,6 +9,7 @@
     groupsOf,
     hasSquash,
     isIndented,
+    moveLine,
     setAction,
     setCombined,
     setNewMessage,
@@ -19,8 +20,8 @@
 
   /**
    * Actions du rebase, du plus ancien commit (en haut) au plus récent. Le parent garde l'état : `plan` et la ligne
-   * `selected` ; chaque geste lui rend un nouvel état par `onchange`. Pas de glisser-déposer : ni `draggable`, ni
-   * gestionnaire `drag*`.
+   * `selected` ; chaque geste lui rend un nouvel état par `onchange`. Une ligne se glisse avec les événements
+   * `pointer*`, jamais `draggable` ni `drag*` : ceux-ci ne fonctionnent pas dans Tauri sous Windows.
    */
   let {
     plan,
@@ -63,14 +64,165 @@
     void keepFocus(() => onchange(swapLines(plan, id, delta)));
   }
 
-  function focusRow(id: string) {
-    listEl?.querySelector<HTMLElement>(`[data-id="${id}"] .pick`)?.focus();
+  function focusRow(id: string, options?: { preventScroll: boolean }) {
+    listEl?.querySelector<HTMLElement>(`[data-id="${id}"] .pick`)?.focus(options);
   }
 
   /** Le focus entre dans une ligne : elle est sélectionnée. */
   function onfocusin(event: FocusEvent) {
     const id = rowId(event.target);
     if (id !== null && id !== selected) onselect(id);
+  }
+
+  /** Déplacement de la souris, en pixels, à partir duquel un appui devient un glisser. */
+  const DRAG_THRESHOLD = 4;
+  /** Hauteur de la bande, en haut et en bas de la zone visible, où le glisser fait défiler la liste. */
+  const SCROLL_EDGE = 40;
+  /** Vitesse du défilement, en pixels par seconde : à l'entrée de la bande, puis au bord de la zone et au-delà. */
+  const SCROLL_SPEED = { min: 120, max: 900 };
+
+  /** Bouton de la souris enfoncé sur une ligne, pas encore glissée. */
+  let press: { id: string; x: number; y: number; target: Element } | null = null;
+  /** Glisser en cours : la ligne prise, la souris, et la place visée (`slot`), ou `null` si lâcher ne change rien. */
+  let drag: { id: string; x: number; y: number; slot: number | null } | null = $state(null);
+  let frame = 0;
+
+  /** Le conteneur qui fait défiler la liste. */
+  function scroller(): HTMLElement | null {
+    let el = listEl?.parentElement ?? null;
+    while (el !== null && !["auto", "scroll"].includes(getComputedStyle(el).overflowY)) {
+      el = el.parentElement;
+    }
+    return el;
+  }
+
+  /**
+   * Place visée par la souris : `k`, avant la ligne `k` ; le nombre de lignes, après la dernière. `null` hors de la
+   * partie visible de la liste, et contre la ligne prise, qui resterait où elle est.
+   */
+  function slotAt(id: string, x: number, y: number): number | null {
+    if (listEl === undefined) return null;
+    const box = listEl.getBoundingClientRect();
+    const zone = scroller()?.getBoundingClientRect() ?? box;
+    const top = Math.max(box.top, zone.top);
+    const bottom = Math.min(box.bottom, zone.bottom);
+    if (x < box.left || x > box.right || y < top || y > bottom) return null;
+    const slot = [...listEl.children].filter((row) => {
+      const { top, height } = row.getBoundingClientRect();
+      return top + height / 2 < y;
+    }).length;
+    const from = plan.lines.findIndex((l) => l.id === id);
+    return slot === from || slot === from + 1 ? null : slot;
+  }
+
+  /** Défile tant que la souris reste près d'un bord, même immobile, et tient la place visée à jour. */
+  function autoScroll(last: number) {
+    frame = requestAnimationFrame((now) => {
+      if (drag === null) return;
+      const zone = scroller();
+      if (zone !== null) {
+        const { top, bottom } = zone.getBoundingClientRect();
+        const up = top + SCROLL_EDGE - drag.y;
+        const down = drag.y - (bottom - SCROLL_EDGE);
+        const depth = Math.min(Math.max(up, down) / SCROLL_EDGE, 1);
+        if (depth > 0) {
+          const speed = SCROLL_SPEED.min + depth * (SCROLL_SPEED.max - SCROLL_SPEED.min);
+          // Au moins un pixel : une fraction serait perdue à chaque image.
+          const step = Math.max(1, Math.round((speed * Math.max(0, now - last)) / 1000));
+          zone.scrollTop += up > down ? -step : step;
+        }
+      }
+      drag.slot = slotAt(drag.id, drag.x, drag.y);
+      autoScroll(now);
+    });
+  }
+
+  /** Côté de la ligne `i` qui porte le trait d'insertion. */
+  function insertAt(i: number): "before" | "after" | undefined {
+    if (drag === null || drag.slot === null) return undefined;
+    if (drag.slot === i) return "before";
+    return drag.slot === plan.lines.length && i === plan.lines.length - 1 ? "after" : undefined;
+  }
+
+  function endDrag() {
+    press = null;
+    drag = null;
+    cancelAnimationFrame(frame);
+  }
+
+  $effect(() => endDrag);
+
+  function onpointerdown(event: PointerEvent) {
+    // Au doigt, le geste reste le défilement de la page.
+    if (event.button !== 0 || event.pointerType === "touch") return;
+    const target = event.target as Element;
+    const id = rowId(target);
+    if (id === null || target.closest(".move, .action, textarea") !== null) return;
+    press = { id, x: event.clientX, y: event.clientY, target };
+  }
+
+  function onpointermove(event: PointerEvent) {
+    if (press === null && drag === null) return;
+    // Bouton relâché sans que la fenêtre l'ait su : le geste est abandonné.
+    if ((event.buttons & 1) === 0) {
+      endDrag();
+      return;
+    }
+    const { clientX: x, clientY: y } = event;
+    if (press !== null) {
+      if (Math.hypot(x - press.x, y - press.y) < DRAG_THRESHOLD) return;
+      const { id } = press;
+      press = null;
+      // La liste, et non la ligne, capture la souris : aucun contrôle ne reçoit de clic au lâcher.
+      listEl?.setPointerCapture(event.pointerId);
+      focusRow(id, { preventScroll: true });
+      drag = { id, x, y, slot: null };
+      autoScroll(performance.now());
+    }
+    if (drag !== null) {
+      drag.x = x;
+      drag.y = y;
+      drag.slot = slotAt(drag.id, x, y);
+    }
+  }
+
+  function onpointerup(event: PointerEvent) {
+    if (event.button !== 0) return;
+    if (press !== null) {
+      // Un clic simple. Sur la légende d'un message, il garde son sens : le champ prend le focus.
+      const { id, target } = press;
+      endDrag();
+      if (target.closest("label") === null) {
+        onselect(id);
+        focusRow(id, { preventScroll: true });
+      }
+      return;
+    }
+    if (drag === null) return;
+    const { id } = drag;
+    const slot = slotAt(id, event.clientX, event.clientY);
+    endDrag();
+    if (slot === null) return;
+    const from = plan.lines.findIndex((l) => l.id === id);
+    onselect(id);
+    void keepFocus(() => onchange(moveLine(plan, id, slot > from ? slot - 1 : slot)));
+  }
+
+  /**
+   * Avant tout autre gestionnaire de la fenêtre : pendant un glisser, Échap l'annule et aucune touche ne change la
+   * liste ni ne quitte l'écran. Échap gardé enfoncé se répète après l'annulation : ces répétitions sont ignorées.
+   */
+  function onkeydowncapture(event: KeyboardEvent) {
+    const escape = event.key === "Escape";
+    if (drag === null && !(escape && event.repeat)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (escape) endDrag();
+  }
+
+  /** Aucun texte n'est surligné par le geste, même au-dessus d'un champ de message. */
+  function onselectstart(event: Event) {
+    if (press !== null || drag !== null) event.preventDefault();
   }
 
   function onkeydown(event: KeyboardEvent) {
@@ -103,16 +255,30 @@
   }
 </script>
 
+<svelte:window {onpointermove} {onpointerup} onpointercancel={endDrag} {onkeydowncapture} />
+<svelte:document {onselectstart} />
+
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<ul class="todo" aria-label="Commits to rebase" bind:this={listEl} {onkeydown} {onfocusin}>
+<ul
+  class="todo"
+  class:grabbing={drag !== null}
+  aria-label="Commits to rebase"
+  bind:this={listEl}
+  {onkeydown}
+  {onfocusin}
+  {onpointerdown}
+  onlostpointercapture={endDrag}
+>
   {#each plan.lines as line, i (line.id)}
     {@const combined = combinedAfter.get(line.id)}
     <li
       class="row"
       class:selected={selected === line.id}
+      class:dragging={drag?.id === line.id}
       data-id={line.id}
       data-action={line.action}
       data-indented={isIndented(plan, line.id) ? "" : undefined}
+      data-insert={insertAt(i)}
     >
       <div class="line">
         <span class="moves">
@@ -249,6 +415,37 @@
   .row.selected {
     background: var(--selection);
     outline: 1px solid var(--border-strong);
+  }
+
+  .row.dragging {
+    opacity: 0.5;
+  }
+
+  /* La capture de la souris donne le curseur de la liste à tout le geste. */
+  .todo.grabbing {
+    cursor: grabbing;
+  }
+
+  /* Trait d'insertion, au milieu des 4 px entre deux lignes ; il part du bord de la liste, même sur une ligne indentée. */
+  .row[data-insert]::after {
+    content: "";
+    position: absolute;
+    right: 0;
+    left: -3px;
+    height: 2px;
+    background: var(--focus);
+  }
+
+  .row[data-insert="before"]::after {
+    top: -3px;
+  }
+
+  .row[data-insert="after"]::after {
+    bottom: -3px;
+  }
+
+  .row[data-indented][data-insert]::after {
+    left: -31px;
   }
 
   .line {

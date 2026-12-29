@@ -118,7 +118,7 @@ jobs:
           tail -n 80 "$log"
 
   # Trois parts en parallèle, un seul worker chacune : la suite entière serait trop longue pour un seul job.
-  # Sous Ubuntu, système macOS simulé par les tests : GitHub ne donne que cinq machines macOS à la fois au compte.
+  # Sous Ubuntu : GitHub ne donne que cinq machines macOS à la fois au compte.
   e2e:
     runs-on: ubuntu-24.04
     timeout-minutes: 60

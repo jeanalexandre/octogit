@@ -459,6 +459,7 @@
   async function select(id: string) {
     // Un choix fait avant la lecture de l'arbre n'est pas écrasé par la sélection initiale.
     initialPending = false;
+    const opened = repository.path;
     const before = { wipSelected, selected, amendable, detail };
     const rememberedRow = deselectedRow;
     deselectedRow = undefined;
@@ -471,7 +472,8 @@
       const loaded = await loadDetail(id);
       if (selected === id) detail = loaded;
     } catch (e) {
-      if (selected !== id) return;
+      // Un autre commit choisi, ou un autre dépôt affiché depuis : cet échec ne les concerne pas.
+      if (selected !== id || repository.path !== opened) return;
       // Lecture en échec : `Toast` d'erreur, la sélection et le détail d'avant restent affichés.
       ({ wipSelected, selected, amendable, detail } = before);
       deselectedRow = rememberedRow;

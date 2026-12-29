@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const commit = (letter: string, summary: string) => ({
@@ -429,6 +429,95 @@ describe("App, worktrees", () => {
         details: "raw",
       }),
     ]);
+  });
+
+  /** Le fetch automatique de `slot-1` reste en cours jusqu'à `fail(message)` ; celui des autres worktrees réussit. */
+  function pendingFetch() {
+    let settle: (result: unknown) => void = () => undefined;
+    const pending = new Promise((resolve) => (settle = resolve));
+    bindings.fns.fetchRepository = vi.fn((path: string) =>
+      path === "/work/slot-1" ? pending : Promise.resolve({ status: "ok", data: null }),
+    );
+    return {
+      fail: (message: string) => settle({ status: "error", error: { kind: "failed", message } }),
+    };
+  }
+
+  it.each([
+    ["retiré par Git", withoutSlot1, "Could not read the repository."],
+    ["au dossier supprimé", () => view("my-repo", ["slot-1"]), "Could not read the repository."],
+    ["disparu avant la fin de git", withoutSlot1, "Fetch failed: not a git repository"],
+  ])(
+    "utiliser-les-worktrees CA-10 : le worktree affiché, %s pendant un fetch automatique, n'annonce que sa disparition, une fois",
+    async (_, after, message) => {
+      const fetching = pendingFetch();
+      await openThenLose(after());
+      // L'échec du fetch arrive avant l'événement de la surveillance : c'est l'ordre qui donnait deux Toasts.
+      fetching.fail(message);
+      await waitFor(() => expect(texts()).not.toEqual([]));
+      bindings.listeners.worktreesChanged({ payload: { path: "/work/slot-1" } });
+      await shows("my-repo");
+      expect(toastState.items.map((t) => [t.text, t.count])).toEqual([
+        ["Folder not found: /work/slot-1", 1],
+      ]);
+    },
+  );
+
+  it("utiliser-les-worktrees CA-10 : le fetch automatique et la surveillance voient la disparition en même temps, elle n'est annoncée qu'une fois", async () => {
+    const fetching = pendingFetch();
+    await openThenLose(withoutSlot1());
+    bindings.listeners.worktreesChanged({ payload: { path: "/work/slot-1" } });
+    fetching.fail("Could not read the repository.");
+    await shows("my-repo");
+    // Le fetch d'ouverture du principal part une fois l'affichage remplacé : les deux retours sont alors finis.
+    await waitFor(() =>
+      expect(bindings.commands.fetchRepository).toHaveBeenCalledWith("/work/my-repo"),
+    );
+    expect(toastState.items.map((t) => [t.text, t.count])).toEqual([
+      ["Folder not found: /work/slot-1", 1],
+    ]);
+  });
+
+  it("utiliser-les-worktrees CA-10 : le worktree affiché, disparu pendant la lecture d'un commit, n'annonce que sa disparition", async () => {
+    let settle: (result: unknown) => void = () => undefined;
+    const pending = new Promise((resolve) => (settle = resolve));
+    bindings.fns.getCommitDetail = vi.fn((path: string) =>
+      path === "/work/slot-1" ? pending : new Promise(() => undefined),
+    );
+    // Le principal est sur le même commit : sa sélection initiale ne distingue pas les deux lectures.
+    const after = withoutSlot1();
+    after.refs[0].target = "b".repeat(40);
+    await openThenLose(after);
+    await waitFor(() =>
+      expect(bindings.commands.getCommitDetail).toHaveBeenCalledWith(
+        "/work/slot-1",
+        "b".repeat(40),
+      ),
+    );
+    settle({ status: "error", error: "Not a Git repository." });
+    await waitFor(() => expect(texts()).not.toEqual([]));
+    bindings.listeners.worktreesChanged({ payload: { path: "/work/slot-1" } });
+    await shows("my-repo");
+    await waitFor(() =>
+      expect(bindings.commands.getCommitDetail).toHaveBeenCalledWith(
+        "/work/my-repo",
+        "b".repeat(40),
+      ),
+    );
+    expect(texts()).toEqual(["Folder not found: /work/slot-1"]);
+  });
+
+  it("utiliser-les-worktrees CA-10 : l'échec du fetch automatique d'un worktree toujours là, lisible ou non, est annoncé", async () => {
+    for (const readable of [true, false]) {
+      resetToasts();
+      const fetching = pendingFetch();
+      await openThenLose(view("my-repo"));
+      if (readable) bindings.defaults.readRepository = { status: "ok", data: view("slot-1") };
+      fetching.fail("Could not read the repository.");
+      await waitFor(() => expect(texts()).toEqual(["Could not read the repository."]));
+      await shows("slot-1");
+      cleanup();
+    }
   });
 
   // En dernier : son merge ne finit jamais et garde `/work/my-repo` occupé pour les tests suivants.

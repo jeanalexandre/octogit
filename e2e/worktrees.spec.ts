@@ -281,6 +281,35 @@ test("utiliser-les-worktrees CA-9, CA-10 : le worktree affiché, retiré ou supp
   await expect(worktree(page, "slot-1")).toHaveAttribute("aria-disabled", "true");
 });
 
+for (const [how, remove] of [
+  ["retiré par Git", 'git -C "$1" worktree remove --force "$2"'],
+  ["au dossier supprimé", 'rm -rf "$2"'],
+]) {
+  test(`utiliser-les-worktrees CA-10 : le worktree affiché, ${how} pendant son fetch automatique, n'annonce que sa disparition`, async ({
+    page,
+  }) => {
+    const repo = await open(page);
+    await expect(page.getByRole("status")).toHaveText(/^fetched just now$/);
+    // Le fetch d'ouverture de slot-1 le fait disparaître lui-même, juste avant de finir : son échec précède la surveillance.
+    const script = join(ws.root, "upload-pack.sh");
+    writeFileSync(
+      script,
+      `cd /\ngit-upload-pack "$3"\nunset GIT_DIR GIT_WORK_TREE GIT_PREFIX\n${remove}\n`,
+    );
+    ws.git(
+      repo,
+      "config",
+      "remote.origin.uploadpack",
+      `sh '${script}' '${repo}' '${slot(repo, "slot-1")}'`,
+    );
+    await worktree(page, "slot-1").dblclick();
+    await expect(toasts(page)).toHaveText([/Folder not found: .*\/slot-1/]);
+    await shows(page, "my-repo");
+    expect(existsSync(slot(repo, "slot-1"))).toBe(false);
+    await expect(toasts(page)).toHaveCount(1);
+  });
+}
+
 test("utiliser-les-worktrees CA-10 : la section, l'étiquette et le menu s'utilisent au clavier", async ({
   page,
 }) => {

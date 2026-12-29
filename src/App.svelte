@@ -552,6 +552,8 @@
         const result = await commands.fetchRepository(path);
         if (screen?.screen !== "history" || screen.repository.path !== path) return;
         if (result.status !== "ok") {
+          // Le worktree a disparu pendant le fetch : c'est sa disparition qui est annoncée, pas l'échec.
+          if (await leftMissingWorktree(path)) return;
           // Réseau coupé : « offline » seul, le dernier âge est gardé ; un autre échec (le réseau répond) garde
           // l'affichage normal. Dans les deux cas un seul `Toast` d'erreur tant qu'aucun fetch n'a réussi.
           fetchOffline = result.error.kind === "offline";
@@ -1649,6 +1651,19 @@
     return true;
   }
 
+  /**
+   * Une lecture ou un fetch automatique de `path` a échoué : si c'est un worktree lié qui n'est plus là, le principal
+   * prend sa place. `true` : `path` n'est plus affiché, l'échec ne s'annonce pas. L'échec arrive souvent avant
+   * l'événement de la surveillance ; `path` est donc relu ici, sans rien écrire.
+   */
+  async function leftMissingWorktree(path: string): Promise<boolean> {
+    if (openPath === path && worktrees().some((w) => w.current && !w.main)) {
+      const read = await commands.readRepository(path);
+      if (openPath === path && read.status !== "ok") return leaveMissingWorktree(path);
+    }
+    return openPath !== path;
+  }
+
   /** Dépôt dont un checkout est en cours (`null` : aucun) : un seul à la fois. */
   let checkoutPath: string | null = $state(null);
   /** Nombre de checkouts lancés : `BranchSidebar` s'en sert pour fermer son volet flottant. */
@@ -2699,8 +2714,11 @@
 
   async function loadDetail(id: string) {
     if (screen?.screen !== "history") throw "No repository is open.";
-    const result = await commands.getCommitDetail(screen.repository.path, id);
+    const path = screen.repository.path;
+    const result = await commands.getCommitDetail(path, id);
     if (result.status === "ok") return result.data;
+    // Worktree disparu : `History` montre déjà un autre dépôt quand l'échec lui arrive, et l'ignore.
+    await leftMissingWorktree(path);
     throw result.error;
   }
 

@@ -16,6 +16,7 @@ use serde::Serialize;
 use specta::Type;
 
 use crate::profiles::ProfileView;
+use crate::worktree::owner;
 
 /// Profil rattaché à un dépôt, tel que `ProfileBadge` l'affiche.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
@@ -76,7 +77,8 @@ fn badge(profile: &Profile, conform: bool) -> ProfileBadgeView {
 
 /// Profil du dépôt et origine du rattachement : le choix manuel mémorisé (prioritaire sur les règles ; s'il
 /// désigne un profil supprimé : aucun profil, « No profile »), sinon le profil dont les règles correspondent,
-/// seulement si ce sont celles d'un seul profil (plusieurs : « No profile », l'ordre ne départage rien).
+/// seulement si ce sont celles d'un seul profil (plusieurs : « No profile », l'ordre ne départage rien). Pour un
+/// worktree lié, le choix et les règles sont ceux du dépôt principal (`worktree::owner`) : ils partagent un `.git/config`.
 pub(crate) fn resolve(
     store: &Store,
     profiles: &[Profile],
@@ -94,6 +96,7 @@ fn resolve_with(
     home: &Path,
     origin: impl FnOnce() -> Option<String>,
 ) -> Option<(Profile, OriginView)> {
+    let repo = &owner(store, repo);
     if let Some(id) = store.manual_profile(repo) {
         return profiles
             .iter()
@@ -479,7 +482,7 @@ fn attachment_view(store: &Store, repo: &Path, home: &Path) -> AttachmentView {
 
 /// Un choix manuel est-il mémorisé pour `repo` ? (« Reset to rules » n'est actif que dans ce cas.)
 pub fn has_manual_profile(store: &Store, repo: &Path) -> bool {
-    store.manual_profile(repo).is_some()
+    store.manual_profile(&owner(store, repo)).is_some()
 }
 
 /// Menu de `ProfileBadge`, choix d'un profil : mémorisé par dépôt (prioritaire sur les règles), puis
@@ -495,7 +498,7 @@ pub fn choose_profile(
         return Err("This profile no longer exists.".to_string());
     }
     store
-        .set_manual_profile(repo, Some(profile_id))
+        .set_manual_profile(&owner(store, repo), Some(profile_id))
         .map_err(|e| format!("The attachment could not be saved: {e}"))?;
     Ok(attachment_view(store, repo, home))
 }
@@ -504,7 +507,7 @@ pub fn choose_profile(
 /// règles, avec l'écriture ou l'écart de l'ouverture.
 pub fn reset_to_rules(store: &Store, repo: &Path, home: &Path) -> Result<AttachmentView, String> {
     store
-        .set_manual_profile(repo, None)
+        .set_manual_profile(&owner(store, repo), None)
         .map_err(|e| format!("The attachment could not be saved: {e}"))?;
     Ok(attachment_view(store, repo, home))
 }
@@ -565,7 +568,7 @@ pub fn attach_manually(
         .ok_or_else(|| "This profile no longer exists.".to_string())?;
     overwrite_profile(repo, &profile, home)?;
     store
-        .set_manual_profile(repo, Some(profile_id))
+        .set_manual_profile(&owner(store, repo), Some(profile_id))
         .map_err(|e| format!("The attachment could not be saved: {e}"))?;
     Ok(badge(&profile, true))
 }

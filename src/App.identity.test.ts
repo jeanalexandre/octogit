@@ -41,6 +41,7 @@ function repository(identity: "mismatch" | "none") {
       ref("origin/feature", "remote", "c"),
     ],
     commits: [commit("b", "Second", true), commit("c", "Feature", true), commit("a", "First")],
+    worktrees: [],
     profile: identity === "none" ? null : work,
     mismatch: identity === "mismatch" ? mismatch : null,
   };
@@ -307,7 +308,7 @@ describe("proteger-l-identite CA-11 : choix d'un profil pendant une relecture de
       },
     };
     render(App);
-    const badge = await screen.findByRole("button", { name: /Work/ });
+    const badge = await screen.findByRole("button", { name: /^Work\b/ });
     await waitFor(() => expect(commandMock.fns.getIdentityMismatch).toHaveBeenCalled());
 
     // Relecture lancée par le retour dans la fenêtre, encore en vol quand le profil est choisi.

@@ -22,12 +22,22 @@ Tout processus lancé hors des tests (`git`, `ssh`, `ssh-keygen`, `reg`…) pass
 
 ### Commandes Tauri hors du fil principal
 
-Une commande Tauri `pub fn` synchrone s'exécute sur le fil principal : la fenêtre ne répond plus tant qu'elle n'a pas fini. Les commandes de lecture appelées au retour dans la fenêtre et au clic sur un commit (`open_repository`, `get_identity_mismatch`, `get_commit_detail`, `get_commit_email`, `commit_file_diff`, `working_file_diff`, `get_working_tree`, `get_graph`, et celles déjà asynchrones) sont `pub async fn` et confient leur travail à `spawn_blocking` (`off_main_thread` dans `commands.rs`). `src-tauri/tests/main_thread.rs` le vérifie pour les huit premières. Le pont de test (`examples/octogit-bridge.rs`) attend leur résultat par `block_on`.
+Une commande Tauri `pub fn` synchrone s'exécute sur le fil principal : la fenêtre ne répond plus tant qu'elle n'a pas fini. Les commandes de lecture appelées au retour dans la fenêtre et au clic sur un commit (`open_repository`, `open_worktree`, `read_repository`, `get_identity_mismatch`, `get_commit_detail`, `get_commit_email`, `commit_file_diff`, `working_file_diff`, `get_working_tree`, `get_graph`, et celles déjà asynchrones) sont `pub async fn` et confient leur travail à `spawn_blocking` (`off_main_thread` dans `commands.rs`). `src-tauri/tests/main_thread.rs` le vérifie pour les dix premières. Le pont de test (`examples/octogit-bridge.rs`) attend leur résultat par `block_on`.
 
 Conséquences :
 
-- `open_repository` écrit (dépôts récents, identité à la première ouverture) : un verrou (`OPENING`) fait passer deux ouvertures l'une après l'autre.
+- `open_repository` et `open_worktree` écrivent (dépôts récents, identité à la première ouverture) : un verrou (`OPENING`) fait passer deux ouvertures l'une après l'autre.
 - Les réponses peuvent arriver dans le désordre. Côté interface, chaque lecture garde un numéro de demande ou vérifie que le dépôt et la sélection n'ont pas changé avant d'écrire l'état : `openSeq` (ouverture d'un dépôt), `repositorySeq` (relecture au retour), `identitySeq`, `pushCheckSeq`, `rewriteSeq`, `graphAsked`, `selected === id` (détail d'un commit).
+
+### Worktrees
+
+Un worktree lié partage avec le principal `.git/config`, les refs, les stashes et les objets ; son index, sa HEAD et l'état d'une opération sont à lui, dans `.git/worktrees/<nom>/`. Aucun code ne suppose donc que `<dépôt>/.git` est un dossier : passer par `git_dirs` (`crates/git/src/worktree.rs`) ou par `git rev-parse`.
+
+- **Lecture** : `read_worktrees` lit les fichiers de `.git/worktrees/` sans ouvrir chaque worktree : une entrée illisible ou un dossier disparu ne doit jamais empêcher d'afficher le dépôt. `RepositoryView.worktrees` en est la seule source pour l'interface ; `src/lib/worktrees.ts` en déduit quel worktree occupe une branche (`occupantOf`).
+- **Branche occupée** : l'interface ouvre le worktree au lieu de faire le checkout, et le cœur refuse de son côté (`CheckoutError::InWorktree`, `BranchError::InWorktree`). Ce refus n'est pas redondant : `git switch -C`, utilisé pour une `origin/…`, déplace sans rien dire une branche courante ailleurs avec d'anciennes versions de Git. Un nouveau geste qui déplace ou supprime une branche locale non courante appelle `worktree_using` d'abord.
+- **Profil** : ce qui rattache un dépôt à un profil (règles, choix manuel) passe par `worktree::owner` (`src-tauri/src/worktree.rs`), qui rend le dépôt principal, jamais par le chemin ouvert. Les états d'affichage par dépôt (dossiers repliés, largeur du graphe) restent propres au chemin ouvert.
+- **Recent** : `open_worktree` met le dépôt principal en tête de Recent, jamais le worktree ; `open_repository` (« Open folder… », `RepoPicker`) y met le dossier ouvert. Comme `open_repository` écrit Recent, le retour dans la fenêtre sur un worktree lié passe par `read_repository`, qui n'écrit rien.
+- **Surveillance** : `WorkingTreeWatcher` surveille aussi les dossiers de Git hors du worktree ouvert, et émet `worktrees-changed` quand la liste change ; l'interface relit alors le dépôt.
 
 ### Lire le `.git/config` local
 

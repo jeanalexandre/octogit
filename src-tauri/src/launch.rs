@@ -8,6 +8,7 @@ use serde::Serialize;
 use specta::Type;
 
 use crate::attach::{attach_profile, MismatchView, ProfileBadgeView};
+use crate::worktree::{worktree_views, WorktreeView};
 
 /// Nombre de commits lus pour le graphe (liste virtualisée : 10 000 commits tiennent).
 ///
@@ -65,6 +66,8 @@ pub struct RepositoryView {
     pub commits: Vec<CommitView>,
     /// Branches locales, `origin/…`, tags et stashes ; chacune désigne un commit de `commits`.
     pub refs: Vec<RefView>,
+    /// Worktrees du dépôt : le principal d'abord (sauf dépôt bare), puis les liés.
+    pub worktrees: Vec<WorktreeView>,
     /// Profil rattaché par les règles à l'ouverture ; `None` : aucune règle ne correspond (ou lecture seule,
     /// comme après un fetch : l'appelant garde alors le profil déjà connu).
     pub profile: Option<ProfileBadgeView>,
@@ -170,6 +173,7 @@ fn repository_view_with_limit(path: &Path, limit: usize) -> Option<RepositoryVie
                 behind: r.behind,
             })
             .collect(),
+        worktrees: worktree_views(path),
         profile: None,
         mismatch: None,
     })
@@ -210,16 +214,12 @@ fn commit_views(commits: Vec<octogit_git::CommitInfo>, wip_head: Option<&str>) -
 }
 
 /// Mise en page du graphe de `path` avec ou sans la ligne WIP : recalculée par `History` quand la ligne WIP
-/// apparaît ou disparaît (la lane de la courante est réservée tant qu'elle existe). Les mêmes commits que
-/// `repository_view`, même limite.
+/// apparaît ou disparaît (la lane de la courante, ou celle du commit d'une HEAD détachée, est réservée tant qu'elle
+/// existe). Les mêmes commits que `repository_view`, même limite.
 pub fn graph_view(path: &Path, wip: bool) -> Option<Vec<CommitView>> {
     let commits = octogit_git::read_commits(path, COMMIT_LIMIT).ok()?;
     let head = if wip {
-        octogit_git::read_refs(path)
-            .ok()?
-            .into_iter()
-            .find(|r| r.kind == octogit_git::RefKind::Branch && r.current)
-            .map(|r| r.target)
+        octogit_git::head_commit(path)
     } else {
         None
     };

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { RefView } from "./bindings";
-import { displayName, labelsByCommit } from "./refLabels";
+import type { RefView, WorktreeView } from "./bindings";
+import { accessibleName, displayName, labelsByCommit } from "./refLabels";
 
 describe("displayName", () => {
   it("explorer-l-historique CA-8: a remote-only label of origin loses its first origin/ segment only", () => {
@@ -28,6 +28,49 @@ const ref = (overrides: Partial<RefView>): RefView => ({
 });
 
 const names = (refs: RefView[]) => labelsByCommit(refs)["a".repeat(40)].map((l) => l.name);
+
+describe("labelsByCommit with worktrees", () => {
+  const at = "a".repeat(40);
+  const worktree = (name: string, over: Partial<WorktreeView> = {}): WorktreeView => ({
+    name,
+    path: `/dev/${name}`,
+    branch: null,
+    head: at,
+    main: false,
+    current: false,
+    missing: false,
+    ...over,
+  });
+  const main = worktree("repo", { main: true, current: true, branch: "main" });
+
+  it("utiliser-les-worktrees CA-2: a branch checked out in another worktree names it, the current branch does not", () => {
+    const slot = worktree("slot-1", { branch: "feat" });
+    const refs = [ref({ name: "main", current: true, upstream: "x" }), ref({ name: "feat" })];
+    const labels = labelsByCommit(refs, [main, slot])[at];
+    expect(labels.map((l) => [l.name, l.worktree])).toEqual([
+      ["main", undefined],
+      ["feat", slot],
+    ]);
+    expect(labels.map(accessibleName)).toEqual(["main", "feat (Checked out in worktree slot-1)"]);
+  });
+
+  it("utiliser-les-worktrees CA-3: detached worktrees have a label on their commit, after the local branches, in alphabetical order", () => {
+    const refs = [
+      ref({ name: "v1", kind: "tag" }),
+      ref({ name: "origin/x", kind: "remote" }),
+      ref({ name: "main", current: true }),
+    ];
+    const labels = labelsByCommit(refs, [main, worktree("slot-10"), worktree("slot-2")])[at];
+    expect(labels.map((l) => l.name)).toEqual(["main", "slot-2", "slot-10", "origin/x", "v1"]);
+    expect(labels[1]).toMatchObject({ variant: "worktree", current: false });
+    expect(accessibleName(labels[1])).toBe("slot-2 (detached worktree)");
+  });
+
+  it("utiliser-les-worktrees CA-3: a repository without linked worktree has no such label, even detached", () => {
+    expect(labelsByCommit([], [{ ...main, branch: null }])).toEqual({});
+    expect(labelsByCommit([], [main, worktree("slot", { head: null })])).toEqual({});
+  });
+});
 
 describe("labelsByCommit", () => {
   it("organiser-l-espace CA-15: the current branch comes first, then locals, remote-only, tags, stashes", () => {

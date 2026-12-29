@@ -60,6 +60,13 @@ export const commands = {
 	recheckGit: () => __TAURI_INVOKE<LaunchState_Serialize>("recheck_git"),
 	listRecentRepositories: () => __TAURI_INVOKE<RecentView_Serialize[]>("list_recent_repositories"),
 	openRepository: (path: string) => typedError<RepositoryView_Serialize, OpenError>(__TAURI_INVOKE("open_repository", { path })),
+	/**  « Open worktree » : ouvre un worktree du dépôt (lié ou principal) avec le profil du dépôt, sans l'ajouter à Recent. */
+	openWorktree: (path: string) => typedError<RepositoryView_Serialize, OpenError>(__TAURI_INVOKE("open_worktree", { path })),
+	/**
+	 *  Relit le dépôt affiché sans rien écrire (retour dans la fenêtre sur un worktree lié) : `profile` et `mismatch` sont
+	 *  vides, l'appelant garde les siens.
+	 */
+	readRepository: (path: string) => typedError<RepositoryView_Serialize, OpenError>(__TAURI_INVOKE("read_repository", { path })),
 	/**
 	 *  Locate… : le dépôt mémorisé à `old_path` se trouve à `new_path` ; l'entrée de Recent, le rattachement
 	 *  manuel et les états par dépôt suivent, puis le dépôt s'ouvre.
@@ -463,6 +470,7 @@ export const events = {
 	reportBugRequested: makeEvent<ReportBugRequested, ReportBugRequested>("report-bug-requested"),
 	updateAvailable: makeEvent<UpdateAvailable, UpdateAvailable>("update-available"),
 	workingTreeChanged: makeEvent<WorkingTreeChanged_Serialize, WorkingTreeChanged_Deserialize>("working-tree-changed"),
+	worktreesChanged: makeEvent<WorktreesChanged, WorktreesChanged>("worktrees-changed"),
 };
 
 /* Types */
@@ -1248,6 +1256,8 @@ export type RepositoryView_Deserialize = {
 	commits: CommitView[],
 	/**  Branches locales, `origin/…`, tags et stashes ; chacune désigne un commit de `commits`. */
 	refs: RefView_Deserialize[],
+	/**  Worktrees du dépôt : le principal d'abord (sauf dépôt bare), puis les liés. */
+	worktrees: WorktreeView_Deserialize[],
 	/**
 	 *  Profil rattaché par les règles à l'ouverture ; `None` : aucune règle ne correspond (ou lecture seule,
 	 *  comme après un fetch : l'appelant garde alors le profil déjà connu).
@@ -1266,6 +1276,8 @@ export type RepositoryView_Serialize = {
 	commits: CommitView[],
 	/**  Branches locales, `origin/…`, tags et stashes ; chacune désigne un commit de `commits`. */
 	refs: RefView_Serialize[],
+	/**  Worktrees du dépôt : le principal d'abord (sauf dépôt bare), puis les liés. */
+	worktrees: WorktreeView_Serialize[],
 	/**
 	 *  Profil rattaché par les règles à l'ouverture ; `None` : aucune règle ne correspond (ou lecture seule,
 	 *  comme après un fetch : l'appelant garde alors le profil déjà connu).
@@ -1465,6 +1477,51 @@ export type WorkingTreeView_Serialize = {
 	unstaged: FileChangeView_Serialize[],
 	/**  Différences entre l'index et `HEAD`, triées par chemin. */
 	staged: FileChangeView_Serialize[],
+};
+
+/**  Un worktree du dépôt ouvert, principal ou lié. */
+export type WorktreeView = WorktreeView_Serialize | WorktreeView_Deserialize;
+
+/**  Un worktree du dépôt ouvert, principal ou lié. */
+export type WorktreeView_Deserialize = {
+	/**  Nom du dossier. */
+	name: string,
+	path: string,
+	/**  Branche courante du worktree ; `None` : HEAD détachée (ou illisible). */
+	branch?: string | null,
+	/**  Commit que désigne sa HEAD ; `None` : branche sans commit, ou HEAD illisible. */
+	head?: string | null,
+	/**  Worktree principal du dépôt. */
+	main: boolean,
+	/**  Worktree affiché dans `History`. */
+	current: boolean,
+	/**  Son dossier a disparu : il reste listé et ne s'ouvre pas. */
+	missing: boolean,
+};
+
+/**  Un worktree du dépôt ouvert, principal ou lié. */
+export type WorktreeView_Serialize = {
+	/**  Nom du dossier. */
+	name: string,
+	path: string,
+	/**  Branche courante du worktree ; `None` : HEAD détachée (ou illisible). */
+	branch: string | null,
+	/**  Commit que désigne sa HEAD ; `None` : branche sans commit, ou HEAD illisible. */
+	head: string | null,
+	/**  Worktree principal du dépôt. */
+	main: boolean,
+	/**  Worktree affiché dans `History`. */
+	current: boolean,
+	/**  Son dossier a disparu : il reste listé et ne s'ouvre pas. */
+	missing: boolean,
+};
+
+/**
+ *  Événement `worktrees-changed` (typé par tauri-specta) : les worktrees du dépôt surveillé ont changé au terminal, le
+ *  dépôt est à relire.
+ */
+export type WorktreesChanged = {
+	path: string,
 };
 
 /* Tauri Specta runtime */

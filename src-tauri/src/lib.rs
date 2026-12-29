@@ -19,6 +19,7 @@ pub mod report_bug;
 pub mod ssh_keys;
 pub mod update;
 pub mod working_tree;
+pub mod worktree;
 
 use std::path::PathBuf;
 
@@ -65,6 +66,7 @@ pub fn builder() -> Builder<tauri::Wry> {
             report_bug::ReportBugRequested,
             update::UpdateAvailable,
             working_tree::RepoConfigChanged,
+            worktree::WorktreesChanged,
             clone::CloneProgress
         ])
         .commands(collect_commands![
@@ -85,6 +87,8 @@ pub fn builder() -> Builder<tauri::Wry> {
             commands::recheck_git,
             commands::list_recent_repositories,
             commands::open_repository,
+            commands::open_worktree,
+            commands::read_repository,
             commands::locate_repository,
             commands::remove_recent_repository,
             commands::overwrite_identity,

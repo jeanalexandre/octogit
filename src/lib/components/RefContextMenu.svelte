@@ -1,5 +1,5 @@
 <script module lang="ts">
-  import type { ChangeStatusView } from "../bindings";
+  import type { ChangeStatusView, WorktreeView } from "../bindings";
 
   /** Branche (locale ou `origin/…`) dont le menu est ouvert, avec l'endroit du clic droit (ou de la touche menu). */
   export type RefMenuTarget =
@@ -18,7 +18,9 @@
     /** Clic droit sur un stash (`BranchSidebar`, graphe) : `name` est `stash@{n}`. */
     | { name: string; kind: "stash"; x: number; y: number }
     /** Clic droit sur un tag (graphe, `BranchSidebar`) : `name` est le nom du tag. */
-    | { name: string; kind: "tag"; x: number; y: number };
+    | { name: string; kind: "tag"; x: number; y: number }
+    /** Clic droit sur un worktree (`BranchSidebar`, étiquette d'une HEAD détachée) : `name` est son dossier. */
+    | { name: string; kind: "worktree"; path: string; x: number; y: number };
 
   /** Delete tag : le tag et s'il est sur `origin` (la confirmation le dit et la suppression l'y retire aussi). */
   export type TagDeleteConfirm = { name: string; onOrigin: boolean };
@@ -58,6 +60,7 @@
 
 <script lang="ts">
   import { restoreFocus } from "../restoreFocus";
+  import { checkedOutText, worktreeTitle } from "../worktrees";
   import ReasonTip from "./ReasonTip.svelte";
   import ListOrdered from "@lucide/svelte/icons/list-ordered";
   import Trash2 from "@lucide/svelte/icons/trash-2";
@@ -69,6 +72,8 @@
    */
   let {
     menu = null,
+    worktree = null,
+    onopenworktree,
     oncheckout,
     oncreatebranch,
     ondiscard,
@@ -106,6 +111,13 @@
     mergeTarget = false,
     rootCommit = false,
   }: {
+    /**
+     * Worktree du menu, ou celui, autre que l'ouvert, qui occupe la branche du menu (la locale de même nom pour une
+     * `origin/…`) : « Open worktree » remplace alors Checkout, et « Delete local » est désactivé.
+     */
+    worktree?: WorktreeView | null;
+    /** Entrée « Open worktree » : le chemin du worktree. */
+    onopenworktree?: (path: string) => void;
     /** Le commit visé par le menu (le commit lui-même, ou celui vers lequel pointe l'`origin/…`) est un commit de merge. */
     mergeTarget?: boolean;
     /** Le commit du menu est le commit racine (sans parent) : « Interactive rebase from here » désactivée avec sa raison. */
@@ -235,10 +247,19 @@
           : undefined,
   );
 
+  /** Pourquoi « Open worktree » est désactivé, ou `undefined`. */
+  function worktreeTip(target: WorktreeView): string | undefined {
+    if (operationBlocked) return OPERATION_REASON;
+    if (target.missing) return worktreeTitle(target);
+    return target.current ? "This worktree is already open." : undefined;
+  }
+
   /** Le nom de la ref est figé avec l'entrée : le menu se ferme (`menu` repasse à `null`) avant qu'elle ne s'exécute. */
   const entries: Entry[] = $derived.by(() => {
     if (menu === null) return [];
     const target = menu;
+    // Figé avec l'entrée, comme le nom.
+    const path = worktree?.path ?? "";
     const pick: Entry[] = [
       {
         id: "cherry-pick",
@@ -281,6 +302,18 @@
       ];
     }
     const { name } = menu;
+    const open: Entry[] =
+      worktree === null
+        ? []
+        : [
+            {
+              id: "open-worktree",
+              label: "Open worktree",
+              run: () => onopenworktree?.(path),
+              tip: worktreeTip(worktree),
+            },
+          ];
+    if (menu.kind === "worktree") return open;
     if (menu.kind === "stash") {
       return [
         { id: "apply", label: "Apply", run: () => onapplystash?.(name) },
@@ -315,12 +348,17 @@
         },
       ];
     }
-    const checkout: Entry = {
-      id: "checkout",
-      label: "Checkout",
-      run: () => oncheckout(name),
-      tip: operationBlocked ? OPERATION_REASON : undefined,
-    };
+    const checkout: Entry[] =
+      open.length > 0
+        ? open
+        : [
+            {
+              id: "checkout",
+              label: "Checkout",
+              run: () => oncheckout(name),
+              tip: operationBlocked ? OPERATION_REASON : undefined,
+            },
+          ];
     const integrate: Entry[] =
       into !== null && into !== name
         ? [
@@ -351,11 +389,11 @@
             },
           ]
         : [];
-      return [checkout, ...integrate, ...pick, ...fromOrigin];
+      return [...checkout, ...integrate, ...pick, ...fromOrigin];
     }
     const isCurrent = currentBranch === name;
     return [
-      checkout,
+      ...checkout,
       ...integrate,
       {
         id: "rename",
@@ -371,7 +409,9 @@
           ? OPERATION_REASON
           : isCurrent
             ? "Current branch cannot be deleted."
-            : undefined,
+            : worktree !== null
+              ? `${checkedOutText(worktree)}.`
+              : undefined,
       },
     ];
   });

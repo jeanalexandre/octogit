@@ -136,8 +136,10 @@ function watchWorkingTree(path: unknown): Promise<null> {
   watching = source;
   source.onmessage = (message) => {
     const payload = JSON.parse(message.data) as Record<string, unknown>;
-    // Seul l'événement de l'arbre de travail porte `tree` ; l'autre est le changement de `.git/config`.
-    emit("tree" in payload ? "working-tree-changed" : "repo-config-changed", payload);
+    // L'événement de l'arbre de travail porte `tree`, celui des worktrees `worktrees` ; l'autre est le changement de
+    // `.git/config`.
+    if ("tree" in payload) emit("working-tree-changed", payload);
+    else emit("worktrees" in payload ? "worktrees-changed" : "repo-config-changed", payload);
   };
   return new Promise((resolve, reject) => {
     source.addEventListener("ready", () => resolve(null), { once: true });

@@ -38,6 +38,7 @@ const repository = {
     },
   ],
   profile: { id: "p1", name: "Work", color: 0, conform: true },
+  worktrees: [],
   mismatch: null,
 };
 

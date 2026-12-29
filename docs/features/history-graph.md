@@ -134,7 +134,7 @@ This page describes the `History` screen: the commit graph, its columns, the WIP
 
 ## Branch sidebar
 
-- `BranchSidebar` shows its sections in the fixed order Local, `origin`, the other remotes in alphabetical order, Tags, Stashes.
+- `BranchSidebar` shows its sections in the fixed order Local, Worktrees (see [Worktrees](worktrees.md)), `origin`, the other remotes in alphabetical order, Tags, Stashes.
   - Names are grouped by path into expandable folders (`feat/ui/x`: folder "feat · 3" containing folder "ui · 1"), with the count of all the refs below; at each level, folders come before names.
   - Only the folders are sorted alphanumerically, ignoring case; all the other items (local and remote branches, tags, stashes) go from most recent to oldest (date of the commit pointed to, by name on equal dates), the current branch in its place in that order. A folder does not take the date of its most recent item. Stashes are not grouped.
   - Folders are expanded by default; a click collapses or expands them.
@@ -147,7 +147,7 @@ This page describes the `History` screen: the commit graph, its columns, the WIP
   - Collapsing a section or a folder removes no ref from the graph.
 - Section heights and collapsing are global (shared by all repositories), in `preferences.json`: `section_heights` (height in pixels per section identifier: `local`, `remote:<name>`, `tags`, `stashes`; absent means the default height) and `collapsed_sections` (identifiers of the collapsed sections), with `hidden_columns` and `column_widths` (column widths: see above).
   - The file goes to `version` 7 (`sync_action`: see "Automatic fetch" in [fetch](fetch.md); `theme`, `palette` and `halo`: see "Theme" in [appearance and keyboard](appearance-and-keyboard.md); `column_widths`); versions 1 (columns only) to 6 are migrated on read (versioned examples in `crates/store/tests-data/`). A write failure is ignored.
-- The button at the top of `BranchSidebar` collapses the panel into a strip with one icon per section (Local, each remote, Tags, Stashes; the section name is the tooltip and the accessible label); the strip's button restores it. No keyboard shortcut collapses it. The state is global (all repositories), written on click in `preferences.json` (`panel_collapsed`).
+- The button at the top of `BranchSidebar` collapses the panel into a strip with one icon per section (Local, Worktrees, each remote, Tags, Stashes; the section name is the tooltip and the accessible label); the strip's button restores it. No keyboard shortcut collapses it. The state is global (all repositories), written on click in `preferences.json` (`panel_collapsed`).
 - With the panel collapsed, a click on an icon opens the section in a floating pane placed over the graph (the graph neither moves nor changes size), with the same gestures as the panel.
   - Esc (focus returns to the icon) or a click outside the pane closes it, as does a checkout launched from the pane (focus also returns to the icon).
   - A checkout launched from the expanded panel neither closes nor collapses anything.

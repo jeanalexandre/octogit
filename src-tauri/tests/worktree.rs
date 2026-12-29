@@ -1,0 +1,303 @@
+//! Worktrees (utiliser-les-worktrees) : profil du dépôt principal, Recent et relancement, gestes dans un worktree lié.
+//! Dépôts de `fixtures/worktrees.sh`.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use octogit_app::attach::{
+    choose_profile, current_mismatch, has_manual_profile, reset_to_rules, OriginView,
+};
+use octogit_app::fetch::{fetch_all_repository, push_repository};
+use octogit_app::launch::{graph_view, launch_state_in, LaunchState, RepositoryView};
+use octogit_app::open::{
+    open_repository_in, open_worktree_in, read_repository, recent_repositories_in, OpenError,
+};
+use octogit_app::profiles::ProfileView;
+use octogit_app::propagate::{attached_repositories, save_and_propagate};
+use octogit_app::working_tree::{commit_checked, pop_stash, stash_changes, working_tree};
+use octogit_identity::{MatchingRule, Profile, RuleKind};
+use octogit_store::Store;
+
+struct Sandbox {
+    root: PathBuf,
+    home: PathBuf,
+    store: Store,
+}
+
+impl Sandbox {
+    /// Dépôt `~/Dev/app` et ses worktrees `~/Dev/app-slots/…`. Work a une règle sur le dépôt principal seul, Perso sur
+    /// le dossier des worktrees : le chemin d'un worktree correspond donc à la règle d'un autre profil.
+    fn new(name: &str) -> Self {
+        let root = std::env::temp_dir().join(format!(
+            "octogit-app-worktree-{}-{name}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        let root = root.canonicalize().unwrap();
+        let home = root.join("home");
+        fs::create_dir_all(home.join(".ssh")).unwrap();
+        let store = Store::new(root.join("data"));
+        let sb = Sandbox { root, home, store };
+        let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures/worktrees.sh");
+        assert!(Command::new("sh")
+            .arg(script)
+            .arg(sb.main())
+            .status()
+            .unwrap()
+            .success());
+        git(&sb.main(), &["config", "--local", "--unset", "user.name"]);
+        git(&sb.main(), &["config", "--local", "--unset", "user.email"]);
+        sb.store
+            .set_profiles(&[
+                profile("p1", "Work", "~/Dev/app"),
+                profile("p2", "Perso", "~/Dev/app-slots/**"),
+            ])
+            .unwrap();
+        sb
+    }
+
+    fn main(&self) -> PathBuf {
+        self.home.join("Dev/app")
+    }
+
+    fn slot(&self, name: &str) -> PathBuf {
+        self.home.join("Dev/app-slots").join(name)
+    }
+
+    fn open(&self, path: &Path, now: u64) -> RepositoryView {
+        open_repository_in(&self.store, path, now, &self.home).unwrap()
+    }
+
+    fn open_worktree(&self, path: &Path, now: u64) -> RepositoryView {
+        open_worktree_in(&self.store, path, now, &self.home).unwrap()
+    }
+
+    fn recent(&self) -> Vec<PathBuf> {
+        self.store
+            .recent_repositories()
+            .into_iter()
+            .map(|r| r.path)
+            .collect()
+    }
+}
+
+impl Drop for Sandbox {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.root);
+    }
+}
+
+fn profile(id: &str, name: &str, pattern: &str) -> Profile {
+    Profile {
+        id: id.into(),
+        name: name.into(),
+        color: 2,
+        user_name: format!("{name} User"),
+        user_email: format!("{id}@example.org"),
+        sign_commits: false,
+        ssh_key_path: "~/.ssh/id_test".into(),
+        rules: vec![MatchingRule {
+            kind: RuleKind::Path,
+            pattern: pattern.into(),
+        }],
+    }
+}
+
+fn git(repo: &Path, args: &[&str]) -> String {
+    let out = Command::new("git")
+        .arg("-C")
+        .arg(repo)
+        .args(args)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "git {args:?}: {out:?}");
+    String::from_utf8_lossy(&out.stdout).trim().to_string()
+}
+
+fn badge(view: &RepositoryView) -> (&str, bool) {
+    let badge = view.profile.as_ref().expect("a profile");
+    (badge.name.as_str(), badge.conform)
+}
+
+#[test]
+fn utiliser_les_worktrees_ca_7_a_worktree_has_the_profile_of_its_main_repository() {
+    let sb = Sandbox::new("profile");
+    // Première ouverture du dépôt, par « Open folder… » sur le worktree : l'identité écrite est celle de Work.
+    let opened = sb.open(&sb.slot("slot-1"), 1);
+    assert_eq!(badge(&opened), ("Work", true));
+    assert!(opened.mismatch.is_none());
+    let config = fs::read(sb.main().join(".git/config")).unwrap();
+    assert_eq!(
+        git(&sb.main(), &["config", "--local", "user.email"]),
+        "p1@example.org"
+    );
+
+    // « Open worktree », puis retour au principal : même profil, rien de réécrit.
+    assert_eq!(
+        badge(&sb.open_worktree(&sb.slot("slot-2"), 2)),
+        ("Work", true)
+    );
+    assert_eq!(badge(&sb.open_worktree(&sb.main(), 3)), ("Work", true));
+    assert!(current_mismatch(&sb.store, &sb.slot("slot-1"), &sb.home).is_none());
+    assert_eq!(fs::read(sb.main().join(".git/config")).unwrap(), config);
+
+    // Le badge de Recent aussi.
+    let recent = recent_repositories_in(&sb.store, &sb.home);
+    assert!(recent
+        .iter()
+        .all(|r| r.profile.as_ref().is_some_and(|p| p.name == "Work")));
+}
+
+#[test]
+fn utiliser_les_worktrees_ca_7_a_profile_chosen_in_a_worktree_is_the_one_of_the_whole_repository() {
+    let sb = Sandbox::new("choose");
+    sb.open(&sb.main(), 1);
+    let slot = sb.slot("slot-1");
+    let chosen = choose_profile(&sb.store, &slot, "p2", &sb.home).unwrap();
+    assert!(chosen.manual);
+    assert_eq!(chosen.profile.unwrap().name, "Perso");
+    for path in [sb.main(), sb.slot("slot-1"), sb.slot("slot-2")] {
+        assert!(has_manual_profile(&sb.store, &path));
+        let mismatch = current_mismatch(&sb.store, &path, &sb.home).unwrap();
+        assert_eq!(mismatch.profile_name, "Perso");
+        assert_eq!(mismatch.origin, OriginView::Manual);
+    }
+    reset_to_rules(&sb.store, &sb.slot("slot-2"), &sb.home).unwrap();
+    assert!(!has_manual_profile(&sb.store, &sb.main()));
+    assert_eq!(badge(&sb.open_worktree(&slot, 2)), ("Work", true));
+}
+
+#[test]
+fn utiliser_les_worktrees_ca_7_a_modified_profile_rewrites_a_repository_and_its_worktree_once() {
+    let sb = Sandbox::new("propagate");
+    sb.open(&sb.main(), 1);
+    sb.open(&sb.slot("slot-1"), 2);
+    assert_eq!(attached_repositories(&sb.store, "p1", &sb.home).len(), 1);
+    let mut work: ProfileView = sb.store.profiles()[0].clone().into();
+    work.user_email = "new@example.org".into();
+    let saved = save_and_propagate(&sb.store, work, &sb.home).unwrap();
+    assert!(saved.not_updated.is_empty() && saved.failed.is_empty());
+    assert_eq!(
+        git(&sb.main(), &["config", "--local", "user.email"]),
+        "new@example.org"
+    );
+}
+
+#[test]
+fn utiliser_les_worktrees_ca_8_a_worktree_stays_out_of_recent_and_the_main_repository_reopens() {
+    let sb = Sandbox::new("recent");
+    sb.open(&sb.main(), 1);
+    let view = sb.open_worktree(&sb.slot("slot-1"), 2);
+    assert_eq!(view.path, sb.slot("slot-1").to_string_lossy());
+    assert_eq!(sb.recent(), [sb.main()]);
+    read_repository(&sb.store, &sb.slot("slot-1")).unwrap();
+    assert_eq!(sb.recent(), [sb.main()]);
+    match launch_state_in(&sb.store, &sb.home) {
+        LaunchState::History { repository } => {
+            assert_eq!(repository.path, sb.main().to_string_lossy());
+        }
+        other => panic!("expected History, got {other:?}"),
+    }
+}
+
+#[test]
+fn utiliser_les_worktrees_ca_8_the_main_repository_reopens_even_from_a_worktree_opened_as_a_folder()
+{
+    let sb = Sandbox::new("folder");
+    sb.open(&sb.slot("slot-1"), 1);
+    sb.open_worktree(&sb.slot("slot-2"), 2);
+    assert_eq!(sb.recent(), [sb.main(), sb.slot("slot-1")]);
+}
+
+#[cfg(unix)]
+#[test]
+fn utiliser_les_worktrees_ca_8_a_repository_opened_through_a_link_keeps_its_recent_entry_and_profile(
+) {
+    let sb = Sandbox::new("link");
+    let link = sb.root.join("link");
+    std::os::unix::fs::symlink(sb.main(), &link).unwrap();
+    sb.open(&link, 1);
+    choose_profile(&sb.store, &link, "p2", &sb.home).unwrap();
+    assert!(has_manual_profile(&sb.store, &sb.slot("slot-1")));
+    sb.open_worktree(&sb.slot("slot-1"), 2);
+    // Le chemin réel, que Git a écrit, ramène à l'entrée connue.
+    let back = sb.open_worktree(&sb.main(), 3);
+    assert_eq!(back.path, link.to_string_lossy());
+    assert_eq!(sb.recent(), [link]);
+}
+
+#[test]
+fn utiliser_les_worktrees_ca_9_a_missing_worktree_does_not_open_and_nothing_is_written() {
+    let sb = Sandbox::new("missing");
+    sb.open(&sb.main(), 1);
+    fs::remove_dir_all(sb.slot("slot-1")).unwrap();
+    let before = fs::read(sb.root.join("data/repositories.json")).unwrap();
+    assert_eq!(
+        open_worktree_in(&sb.store, &sb.slot("slot-1"), 2, &sb.home).unwrap_err(),
+        OpenError::RepositoryNotFound {
+            path: sb.slot("slot-1").to_string_lossy().into_owned()
+        }
+    );
+    assert_eq!(
+        fs::read(sb.root.join("data/repositories.json")).unwrap(),
+        before
+    );
+    let view = sb.open(&sb.main(), 3);
+    let missing: Vec<&str> = view
+        .worktrees
+        .iter()
+        .filter(|w| w.missing)
+        .map(|w| w.name.as_str())
+        .collect();
+    assert_eq!(missing, ["slot-1"]);
+}
+
+#[test]
+fn utiliser_les_worktrees_ca_4_commit_stash_fetch_and_push_work_in_a_worktree() {
+    let sb = Sandbox::new("gestures");
+    sb.open(&sb.main(), 1);
+    let slot = sb.slot("slot-1");
+    sb.open_worktree(&slot, 2);
+    // Le commit de la fixture porte une autre identité que Work : la branche distante l'a déjà.
+    git(&slot, &["push", "-q"]);
+    fs::write(slot.join("new.txt"), "new\n").unwrap();
+    git(&slot, &["add", "new.txt"]);
+    let done = commit_checked(&sb.store, &sb.home, &slot, "From the slot", "", false).unwrap();
+    assert!(done.tree.staged.is_empty());
+    assert_eq!(
+        git(&slot, &["log", "-1", "--format=%s %ae"]),
+        "From the slot p1@example.org"
+    );
+    fs::write(slot.join("new.txt"), "changed\n").unwrap();
+    assert!(stash_changes(&slot, None).unwrap().tree.unstaged.is_empty());
+    assert_eq!(pop_stash(&slot, None).unwrap().tree.unstaged.len(), 1);
+    // Le worktree principal n'a rien reçu de ces gestes.
+    assert!(working_tree(&sb.main()).unwrap().unstaged.is_empty());
+    fetch_all_repository(&slot).unwrap();
+    let pushed = push_repository(&sb.store, &sb.home, &slot).unwrap();
+    let branch = pushed.refs.iter().find(|r| r.current).unwrap();
+    assert_eq!(
+        (branch.name.as_str(), branch.ahead),
+        ("feature/profiles", 0)
+    );
+}
+
+#[test]
+fn utiliser_les_worktrees_ca_4_the_wip_of_a_detached_worktree_reserves_the_lane_of_its_commit() {
+    let sb = Sandbox::new("detached");
+    // « Main work » a « Merge » au-dessus de lui dans sa lane : la ligne WIP la lui réserve.
+    let slot = sb.slot("slot-2");
+    git(&slot, &["checkout", "-q", "--detach", "main~1"]);
+    let at = git(&slot, &["rev-parse", "HEAD"]);
+    let clean = graph_view(&slot, false).unwrap();
+    let wip = graph_view(&slot, true).unwrap();
+    let index = wip.iter().position(|c| c.id == at).unwrap();
+    let lane = wip[index].lane;
+    assert_eq!(lane, clean[index].lane);
+    assert!(clean[..index].iter().any(|c| c.lane == lane));
+    assert!(wip[..index].iter().all(|c| c.lane != lane));
+}

@@ -6,7 +6,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use crate::fetch::{fetch_with, FetchError, FETCH_TIMEOUT};
-use crate::{read_refs, RefKind};
+use crate::{read_refs, worktree_using, RefKind};
 
 /// Verdict sur un nom de branche saisi, avant toute création.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -40,6 +40,8 @@ pub enum BranchError {
     NotABranch(String),
     /// La branche courante ne se supprime pas.
     Current,
+    /// La branche est la courante d'un autre worktree (son nom) : elle ne se supprime pas.
+    InWorktree(String),
 }
 
 impl fmt::Display for BranchError {
@@ -54,6 +56,7 @@ impl fmt::Display for BranchError {
             BranchError::TimedOut { .. } => write!(f, "git switch timed out"),
             BranchError::NotABranch(name) => write!(f, "{name} is not a local branch."),
             BranchError::Current => write!(f, "Current branch cannot be deleted."),
+            BranchError::InWorktree(name) => write!(f, "Checked out in worktree {name}."),
         }
     }
 }
@@ -127,13 +130,22 @@ fn local_branch(path: &Path, name: &str) -> Result<crate::RefInfo, BranchError> 
         .ok_or_else(|| BranchError::NotABranch(name.to_string()))
 }
 
+/// Branche locale `name`, si elle peut être supprimée : ni la courante, ni celle d'un autre worktree.
+fn deletable_branch(path: &Path, name: &str) -> Result<(), BranchError> {
+    if local_branch(path, name)?.current {
+        return Err(BranchError::Current);
+    }
+    match worktree_using(path, name) {
+        Ok(Some(worktree)) => Err(BranchError::InWorktree(worktree)),
+        Ok(None) => Ok(()),
+        Err(e) => Err(BranchError::Read(e.to_string())),
+    }
+}
+
 /// Lit ce que « Delete local » de `name` demande, sans rien écrire : suppression directe si tous les commits de la
 /// branche sont dans la courante, sinon confirmation (commits portés par aucune autre ref, ou ref qui les porte).
 pub fn plan_delete_branch(path: &Path, name: &str) -> Result<DeletePlan, BranchError> {
-    let branch = local_branch(path, name)?;
-    if branch.current {
-        return Err(BranchError::Current);
-    }
+    deletable_branch(path, name)?;
     let tip = format!("refs/heads/{name}");
     let count = |args: &[&str]| -> Result<u32, BranchError> {
         let out = git(path, FETCH_TIMEOUT, args).map_err(map_fetch)?;
@@ -212,11 +224,9 @@ pub fn plan_delete_branch(path: &Path, name: &str) -> Result<DeletePlan, BranchE
 }
 
 /// Supprime la branche locale `name` (`git branch -D`) ; la confirmation, s'il en faut une, est faite avant par
-/// `plan_delete_branch`. Refuse la courante. Ne touche ni `origin` ni aucun commit.
+/// `plan_delete_branch`. Refuse la courante et celle d'un autre worktree. Ne touche ni `origin` ni aucun commit.
 pub fn delete_branch(path: &Path, name: &str, timeout: Duration) -> Result<String, BranchError> {
-    if local_branch(path, name)?.current {
-        return Err(BranchError::Current);
-    }
+    deletable_branch(path, name)?;
     git(path, timeout, &["branch", "-D", name]).map_err(map_fetch)
 }
 

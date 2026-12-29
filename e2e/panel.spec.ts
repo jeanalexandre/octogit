@@ -68,7 +68,7 @@ test("organiser-l-espace CA-9 : le bouton replie le panneau en bande d'icônes a
 
   await sidebar(page).getByRole("button", { name: "Collapse branches panel" }).click();
   await expect(sidebar(page).locator("h2")).toHaveCount(0);
-  for (const title of ["Local", "origin", "Tags", "Stashes"]) {
+  for (const title of ["Local", "Worktrees", "origin", "Tags", "Stashes"]) {
     await expect(icon(page, title)).toHaveAttribute("title", title);
     await expect(icon(page, title).locator("svg")).toBeVisible();
   }

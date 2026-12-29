@@ -186,6 +186,34 @@ pub async fn open_repository(path: String) -> Result<RepositoryView, OpenError> 
     .await
 }
 
+/// « Open worktree » : ouvre un worktree du dépôt (lié ou principal) avec le profil du dépôt, sans l'ajouter à Recent.
+#[tauri::command]
+#[specta::specta]
+pub async fn open_worktree(path: String) -> Result<RepositoryView, OpenError> {
+    off_main_thread(move || {
+        // Écrit comme `open_repository` (Recent, identité à la première ouverture) : même verrou.
+        let _guard = OPENING.lock().unwrap_or_else(|e| e.into_inner());
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
+        open::open_worktree_in(
+            &Store::new(data_dir()),
+            Path::new(&path),
+            now,
+            &crate::home_dir(),
+        )
+    })
+    .await
+}
+
+/// Relit le dépôt affiché sans rien écrire (retour dans la fenêtre sur un worktree lié) : `profile` et `mismatch` sont
+/// vides, l'appelant garde les siens.
+#[tauri::command]
+#[specta::specta]
+pub async fn read_repository(path: String) -> Result<RepositoryView, OpenError> {
+    off_main_thread(move || open::read_repository(&Store::new(data_dir()), Path::new(&path))).await
+}
+
 /// Locate… : le dépôt mémorisé à `old_path` se trouve à `new_path` ; l'entrée de Recent, le rattachement
 /// manuel et les états par dépôt suivent, puis le dépôt s'ouvre.
 #[tauri::command]
@@ -1141,6 +1169,7 @@ pub async fn watch_working_tree(app: tauri::AppHandle, path: String) -> Result<(
         let state = app.state::<WatchState>();
         let emitter = app.clone();
         let config_emitter = app.clone();
+        let worktrees_emitter = app.clone();
         let mut slot = state.0.lock().map_err(|_| "Watching failed.".to_string())?;
         working_tree::replace_watch(
             &mut slot,
@@ -1150,6 +1179,9 @@ pub async fn watch_working_tree(app: tauri::AppHandle, path: String) -> Result<(
             },
             move |event| {
                 let _ = tauri_specta::Event::emit(&event, &config_emitter);
+            },
+            move |event| {
+                let _ = tauri_specta::Event::emit(&event, &worktrees_emitter);
             },
         )
     })

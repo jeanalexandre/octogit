@@ -138,6 +138,7 @@ describe("App, Report a bug", () => {
           },
         ],
         profile: null,
+        worktrees: [],
         mismatch: null,
       },
     };

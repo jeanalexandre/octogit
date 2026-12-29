@@ -41,6 +41,7 @@
   import { commandKey, currentOs } from "./lib/modifier";
   import { splitGitError } from "./lib/gitError";
   import { dismiss, emit, toastState } from "./lib/toasts.svelte";
+  import { checkedOutText, occupantOf } from "./lib/worktrees";
   import ToastLayer from "./lib/components/ToastLayer.svelte";
   import { parentCount } from "./lib/graphParents";
   import CloneDialog from "./lib/components/CloneDialog.svelte";
@@ -940,12 +941,14 @@
 
   /**
    * Relit le dépôt (refs, `ahead` / `behind`) au retour dans la fenêtre : un commit fait au terminal change le
-   * compteur de `PushButton`. L'affichage n'est remplacé que si les commits ou les refs ont changé ; profil et écart
-   * sont gardés.
+   * compteur de `PushButton`, un worktree ajouté ou retiré la section Worktrees (relu aussi dès l'événement du cœur).
+   * L'affichage n'est remplacé que si les commits, les refs ou les worktrees ont changé ; profil et écart
+   * sont gardés. Un worktree lié est relu sans rien écrire : il n'entre pas dans les dépôts récents.
    */
   async function refreshRepository(path: string) {
     const seq = ++repositorySeq;
-    const result = await commands.openRepository(path);
+    const linked = worktrees().some((w) => w.current && !w.main);
+    const result = await (linked ? commands.readRepository(path) : commands.openRepository(path));
     // Lectures hors du fil principal : une relecture plus récente, ou un dépôt affiché depuis, l'emporte.
     if (seq !== repositorySeq) return;
     if (result.status !== "ok") {
@@ -961,8 +964,8 @@
     if (openPath !== path || screen?.screen !== "history") return;
     const current = screen.repository;
     if (
-      JSON.stringify([result.data.refs, result.data.commits]) ===
-      JSON.stringify([current.refs, current.commits])
+      JSON.stringify([result.data.refs, result.data.commits, result.data.worktrees]) ===
+      JSON.stringify([current.refs, current.commits, current.worktrees])
     )
       return;
     screen = {
@@ -1019,6 +1022,7 @@
     if (path === null) return;
     let stale = false;
     let unlisten: (() => void) | undefined;
+    let unlistenWorktrees: (() => void) | undefined;
     const refresh = () => {
       if (stale) return;
       void refreshIdentity(path);
@@ -1041,10 +1045,19 @@
       unlisten = off;
       refresh();
     })();
+    void events.worktreesChanged
+      .listen((event) => {
+        if (!stale && event.payload.path === path) void refreshRepository(path);
+      })
+      .then((off) => {
+        if (stale) off();
+        else unlistenWorktrees = off;
+      });
     window.addEventListener("focus", onFocus);
     return () => {
       stale = true;
       unlisten?.();
+      unlistenWorktrees?.();
       window.removeEventListener("focus", onFocus);
     };
   });
@@ -1507,6 +1520,44 @@
     }
   }
 
+  /** Worktrees du dépôt ouvert. */
+  const worktrees = () => (screen?.screen === "history" ? screen.repository.worktrees : []);
+
+  /** Autre worktree qui occupe la branche `name` (ou la locale d'une `origin/…`), ou `null` si elle est libre. */
+  const occupant = (name: string) =>
+    screen?.screen === "history" ? occupantOf(worktrees(), screen.repository.refs, name) : null;
+
+  /**
+   * « Open worktree » (menu, double-clic, Entrée, ou tout checkout d'une branche occupée) : affiche ce worktree dans
+   * `History`, dans la même fenêtre, sans l'ajouter aux dépôts récents. Celui déjà ouvert : sans effet. Un dossier
+   * disparu : un `Toast` d'erreur, l'affichage reste.
+   */
+  async function openWorktree(path: string) {
+    const from = openPath;
+    if (from === null || checkoutPath !== null || operationBlocked) return;
+    const target = worktrees().find((w) => w.path === path);
+    if (target === undefined || target.current) return;
+    checkoutNotice = null;
+    checkoutStarts += 1;
+    const notFound = () => emit({ variant: "error", text: `Folder not found: ${path}` });
+    if (target.missing) {
+      notFound();
+      return;
+    }
+    const seq = ++openSeq;
+    const result = await commands.openWorktree(path);
+    if (seq !== openSeq) return;
+    if (result.status === "ok") {
+      // Le premier clic du double-clic a pu choisir la branche comme celle qui reçoit : au retour, elle ne l'est plus.
+      refSelection = null;
+      await show(result.data);
+      return;
+    }
+    notFound();
+    // Disparu depuis la dernière lecture : la section le montre atténué.
+    if (openPath === from) await refreshRepository(from);
+  }
+
   /** Dépôt dont un checkout est en cours (`null` : aucun) : un seul à la fois. */
   let checkoutPath: string | null = $state(null);
   /** Nombre de checkouts lancés : `BranchSidebar` s'en sert pour fermer son volet flottant. */
@@ -1597,7 +1648,8 @@
 
   /**
    * Entrée Merge ou Rebase du menu : checkout de la branche qui reçoit si elle n'est pas la courante (un refus, une
-   * confirmation ou un échec arrête là), puis l'opération.
+   * confirmation ou un échec arrête là), puis l'opération. Une branche qui reçoit occupée par un autre worktree ne peut
+   * pas devenir la courante : refus par un `Toast`, rien n'est lancé.
    */
   async function integrateFromMenu(
     kind: "merge" | "rebase",
@@ -1605,6 +1657,11 @@
     receivingName: string,
   ) {
     if (refuseIdentity()) return;
+    const occupied = occupant(receivingName);
+    if (occupied !== null) {
+      emit({ variant: "error", text: `${checkedOutText(occupied)}.` });
+      return;
+    }
     await runIntegrate({
       receiving: receivingName,
       currentBranch: currentBranchName,
@@ -1636,6 +1693,26 @@
       return;
     refMenu = { name, kind: found.kind, x: event.clientX, y: event.clientY };
   }
+
+  /** Ouvre le menu d'un worktree (section Worktrees, étiquette d'une HEAD détachée) : « Open worktree ». */
+  function openWorktreeMenu(path: string, event: MouseEvent) {
+    event.preventDefault();
+    const name = worktrees().find((w) => w.path === path)?.name;
+    if (name !== undefined)
+      refMenu = { name, kind: "worktree", path, x: event.clientX, y: event.clientY };
+  }
+
+  /** Worktree du menu ouvert, ou celui qui occupe sa branche. */
+  const menuWorktree = $derived.by(() => {
+    const menu = refMenu as RefMenuTarget | null;
+    if (menu?.kind === "worktree") return worktrees().find((w) => w.path === menu.path) ?? null;
+    return menu?.kind === "branch" || menu?.kind === "remote" ? occupant(menu.name) : null;
+  });
+
+  // Le worktree du menu a été retiré au terminal : plus rien à proposer.
+  $effect(() => {
+    if (refMenu?.kind === "worktree" && menuWorktree === null) refMenu = null;
+  });
 
   /** Confirmation du Drop d'un stash, avec le dépôt concerné. */
   let dropDialog: {
@@ -1845,9 +1922,15 @@
    * la même garde que le fetch (jamais en même temps qu'un fetch du même dépôt), un seul à la fois. Le dépôt relu
    * remplace l'affichage (profil et écart gardés) et l'arbre de travail est relu. Une locale de même nom sur un
    * autre commit que l'`origin/…` y est remise, sans confirmation. Un refus de Git laisse l'affichage tel quel et affiche
-   * son message d'une ligne. Aucun geste ne détache HEAD.
+   * son message d'une ligne. Aucun geste ne détache HEAD. Une branche occupée par un autre worktree (ou une `origin/…`
+   * dont la locale l'est) ouvre ce worktree, sans déplacer la branche.
    */
   async function checkout(name: string) {
+    const occupied = occupant(name);
+    if (occupied !== null) {
+      await openWorktree(occupied.path);
+      return;
+    }
     const path = openPath;
     if (path === null || checkoutPath !== null || operationBlocked || screen?.screen !== "history")
       return;
@@ -2878,6 +2961,8 @@
       {selectedRef}
       onrefdblclick={(name) => checkout(name)}
       onrefcontextmenu={openRefMenu}
+      onworktreeopen={openWorktree}
+      onworktreecontextmenu={openWorktreeMenu}
       oncommitcontextmenu={openCommitMenu}
       bind:branchInput
       {checkBranchName}
@@ -3123,6 +3208,8 @@
 {#if screen?.screen === "history"}
   <RefContextMenu
     menu={refMenu}
+    worktree={menuWorktree}
+    onopenworktree={openWorktree}
     currentBranch={screen.repository.refs.find((r) => r.kind === "branch" && r.current)?.name ??
       null}
     onresetbranch={resetFromMenu}

@@ -15,6 +15,7 @@ Chaque story ajoute ses changements visibles par l'utilisateur sous « Unrelease
 - Sous Windows, une règle Path rattache bien le dépôt à son profil, comme sous macOS et Linux : `~/Dev/Pro/**` correspond à `C:\Users\<nom>\Dev\Pro\app`, et un motif s’écrit avec `/` ou `\` (`C:\Work\**`, `~\Dev\**`) ; le chemin de la clé SSH accepte aussi `~\`.
 - La fenêtre « Local Git config differs from profile… » ne se referme plus toute seule après un choix de profil ou « Reset to rules », et le menu du badge de profil rouvert aussitôt reste ouvert.
 - Un Pop ou un Apply que Git refuse après avoir restauré une partie du stash (un fichier non suivi du même nom gêne, par exemple) affiche les fichiers restaurés dans `WorkingChanges` : ils n'apparaissaient qu'au changement suivant.
+- Pendant un commit ou un amend qui dure (hook long, signature qui attend une saisie), un fichier modifié dans un éditeur apparaît dans `WorkingChanges` et sur la ligne WIP à la fin du commit, et non plus pendant : les états passagers des hooks et le commit lui-même ne sont plus pris pour des changements extérieurs.
 
 ## 0.2.0
 

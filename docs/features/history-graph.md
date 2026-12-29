@@ -128,6 +128,7 @@ This page describes the `History` screen: the commit graph, its columns, the WIP
 - The working tree is watched by the `notify` crate (FSEvents) on the repository and its `.git/`.
   - A burst of writes (100 ms of calm, 400 ms at most) gives a single re-read, and the interface receives the `working-tree-changed` event (payload `WorkingTreeChanged`) if the file list has changed, in under 1 s, without a gesture.
   - Octogit's own writes in `WorkingChanges` (Stage, Unstage, Discard, commit, amend, Stash, Pop, Apply) are not signaled, however slow the machine: their result is already displayed. When Git refuses one, the tree it leaves is signaled if it changed.
+  - Nothing is signaled while a commit or an amend runs, hooks and signing included: a file changed outside Octogit meanwhile shows up with the result of the commit, or in under 1 s after its end when Git refuses it.
   - The same watching compares the content of `.git/config` after each burst and sends the `repo-config-changed` event (payload `RepoConfigChanged`, the repository path) when it has changed; the interface then re-reads the identity mismatch (`get_identity_mismatch`), as it does when returning to the window.
   - In `pnpm dev:web`, the bridge launches an `octogit-bridge watch_working_tree <repository>` process per page (stream `/__bridge-events/working-tree-changed`) that plays the role of the Tauri events: a payload without `tree` is `repo-config-changed`.
 

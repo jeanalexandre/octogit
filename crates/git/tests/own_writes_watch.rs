@@ -1,5 +1,5 @@
 //! Surveillance de l'arbre de travail pendant les écritures d'Octogit de `WorkingChanges` : Stage, Unstage,
-//! Discard, commit, amend, Stash et Pop (preparer-un-commit CA-4). La relecture qui suit l'écriture de Git est
+//! Discard, commit, amend, Stash et Pop (preparer-un-commit CA-4 et CA-51). La relecture qui suit l'écriture de Git est
 //! retenue 1 s, quelle que soit la machine : le watcher, qui relit après 100 ms de calme, a tout le temps de passer
 //! avant elle.
 
@@ -10,10 +10,10 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use octogit_git::{
-    commit, discard_all, discard_file, read_working_diff, read_working_tree,
-    read_working_tree_shown, stage_all, stage_file, stage_lines, stash_apply, stash_pop,
-    stash_push, unstage_all, unstage_file, unstage_lines, ChangeStatus, DiffLineKind,
-    FileDiffContent, GitError, WorkingTree, WorkingTreeWatcher,
+    amend_message, commit, discard_all, discard_file, read_working_diff, read_working_tree,
+    read_working_tree_shown, stage_all, stage_file, stage_lines, stash_apply, stash_conflict_abort,
+    stash_conflict_done, stash_pop, stash_push, unstage_all, unstage_file, unstage_lines,
+    ChangeStatus, DiffLineKind, FileDiffContent, GitError, WorkingTree, WorkingTreeWatcher,
 };
 
 /// `fixtures/wip.sh` : `file.txt` modifié et `notes.txt` non suivi (non indexés), `keep.txt` modifié (indexé).
@@ -100,6 +100,11 @@ fn assert_nothing_is_published(name: &str, hook: &str, prepare: &str, write: Wri
     let fx = Fixture::new();
     fx.sh(prepare);
     fx.slow_down_the_read_after(hook);
+    assert_nothing_is_published_in(&fx, name, write);
+}
+
+/// Comme `assert_nothing_is_published`, dans un dépôt dont la relecture est déjà ralentie.
+fn assert_nothing_is_published_in(fx: &Fixture, name: &str, write: Write) {
     let before = read_working_tree(&fx.repo()).unwrap();
     let (_watcher, rx) = watch(&fx.repo());
     let started = Instant::now();
@@ -198,6 +203,36 @@ fn preparer_un_commit_ca_4_a_stash_a_pop_or_an_apply_read_back_slowly_is_not_rep
     }
 }
 
+#[test]
+fn preparer_un_commit_ca_4_a_done_or_an_abort_of_a_conflicting_pop_read_back_slowly_is_not_reported(
+) {
+    let writes: [(&str, &str, Write); 2] = [
+        (
+            "Done",
+            "printf 'resolved\\n' > file.txt; git add file.txt",
+            stash_conflict_done,
+        ),
+        ("Abort", "", |repo| stash_conflict_abort(repo, "stash@{0}")),
+    ];
+    for (name, resolve, write) in writes {
+        let fx = Fixture::new();
+        fx.sh("git reset -q --hard
+            rm notes.txt
+            printf 'stashed\\n' > file.txt
+            git stash push -q
+            printf 'committed\\n' > file.txt
+            git commit -q -a -m 'Edit file'");
+        fx.slow_down_the_read_after("post-index-change");
+        // Le Pop en conflit a lui-même écrit l'index : la relecture lente est réarmée pour `write`.
+        fx.sh(&format!(
+            "if git stash pop -q > /dev/null 2>&1; then exit 1; fi
+            {resolve}
+            rm -rf ../written ../slowed"
+        ));
+        assert_nothing_is_published_in(&fx, name, write);
+    }
+}
+
 /// Modifie `outside.txt` hors d'Octogit : il est rapporté en moins de 1 s.
 fn assert_an_outside_change_is_reported(name: &str, repo: &Path, rx: &mpsc::Receiver<WorkingTree>) {
     // L'opération et sa fin sont passées : seul ce qui suit compte.
@@ -285,4 +320,85 @@ fn preparer_un_commit_ca_4_the_tree_left_by_a_refused_pop_is_reported() {
     assert_ne!(left, before, "Git restores the tracked files, then refuses");
     let published = std::iter::from_fn(|| rx.recv_timeout(Duration::from_millis(1500)).ok()).last();
     assert_eq!(published, Some(left));
+}
+
+/// Fait `write` avec un hook `pre-commit` qui attend, puis sort avec `exit` ; `outside.txt` est créé hors d'Octogit
+/// pendant l'attente, et rien n'est publié avant la fin du hook. Rend le résultat de `write`.
+fn change_a_file_during_the_hook(
+    name: &str,
+    fx: &Fixture,
+    rx: &mpsc::Receiver<WorkingTree>,
+    write: Write,
+) -> Result<WorkingTree, GitError> {
+    let repo = fx.repo();
+    std::thread::scope(|scope| {
+        let writing = scope.spawn(|| write(&repo));
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !fx.0.join("hook-started").exists() {
+            assert!(Instant::now() < deadline, "{name}: the hook starts");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        std::fs::write(repo.join("outside.txt"), "from an editor\n").unwrap();
+        let during = rx.recv_timeout(Duration::from_millis(1200)).ok();
+        std::fs::write(fx.0.join("hook-released"), "").unwrap();
+        assert_eq!(during, None, "{name}: nothing is published during the hook");
+        writing.join().unwrap()
+    })
+}
+
+fn has_outside_file(tree: &WorkingTree) -> bool {
+    tree.unstaged
+        .iter()
+        .any(|f| f.path == "outside.txt" && f.status == ChangeStatus::Untracked)
+}
+
+const COMMITS: [(&str, Write); 3] = [
+    ("Commit", |repo| commit(repo, "Edit keep", "", false)),
+    ("Amend", |repo| commit(repo, "Edit keep", "", true)),
+    ("Amend message", |repo| amend_message(repo, "Add keep!", "")),
+];
+
+/// Hook qui attend `hook-released` (au plus 20 s : un test en échec ne reste pas bloqué), puis sort avec `exit`.
+fn waiting_hook(exit: u8) -> String {
+    format!(
+        r#"mkdir -p .git/hooks
+cat > .git/hooks/pre-commit <<'END'
+#!/bin/sh
+: > ../hook-started
+n=0
+while [ ! -e ../hook-released ] && [ $n -lt 400 ]; do sleep 0.05; n=$((n + 1)); done
+exit {exit}
+END
+chmod +x .git/hooks/pre-commit"#
+    )
+}
+
+#[test]
+fn preparer_un_commit_ca_51_a_change_made_outside_octogit_during_a_commit_comes_with_its_result() {
+    for (name, write) in COMMITS {
+        let fx = Fixture::new();
+        fx.sh(&waiting_hook(0));
+        let (_watcher, rx) = watch(&fx.repo());
+        let tree = change_a_file_during_the_hook(name, &fx, &rx, write)
+            .unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert!(has_outside_file(&tree), "{name}: {tree:?}");
+        let after = rx.recv_timeout(Duration::from_millis(700)).ok();
+        assert_eq!(after, None, "{name}: the result is not published again");
+    }
+}
+
+#[test]
+fn preparer_un_commit_ca_51_a_change_made_outside_octogit_during_a_refused_commit_is_reported_in_under_a_second(
+) {
+    for (name, write) in COMMITS {
+        let fx = Fixture::new();
+        fx.sh(&waiting_hook(1));
+        let (_watcher, rx) = watch(&fx.repo());
+        let refused = change_a_file_during_the_hook(name, &fx, &rx, write);
+        assert!(refused.is_err(), "{name}: {refused:?}");
+        let tree = rx
+            .recv_timeout(Duration::from_secs(1))
+            .unwrap_or_else(|_| panic!("{name}: the change is reported in under a second"));
+        assert!(has_outside_file(&tree), "{name}: {tree:?}");
+    }
 }

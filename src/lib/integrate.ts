@@ -43,8 +43,8 @@ export function resolveReceiving(
 }
 
 /**
- * Checkout de la branche qui reçoit si elle n'est pas la courante (relue après le checkout : un refus, une
- * confirmation ou un échec arrête là), puis l'opération. Avec des modifications non commitées de fichiers suivis
+ * Checkout de la branche qui reçoit si elle n'est pas la courante (relue après le checkout : un refus ou un échec
+ * arrête là), puis l'opération. Avec des modifications non commitées de fichiers suivis
  * (`dirty`), aucun checkout n'est lancé : l'opération part seule et le cœur la refuse (« Commit or stash… »).
  */
 export async function runIntegrate(options: {

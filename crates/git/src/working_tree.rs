@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 
 use notify::{RecursiveMode, Watcher};
 
+use crate::worktree::{git_dirs, is_gone, outside_dirs, snapshot};
 use crate::{read_error, read_operation, ChangeStatus, FileChange, GitError};
 
 /// Fichiers modifiés de l'arbre de travail, triés par chemin.
@@ -163,6 +164,60 @@ pub(crate) fn remember(path: &Path, tree: &WorkingTree) {
     }
 }
 
+/// Écritures d'Octogit en cours, par dépôt : leur nombre et une génération, augmentée à chaque début et à
+/// chaque fin. Pendant une écriture (un `git switch` réécrit l'arbre avant l'index), l'état lu est passager :
+/// le watcher ne le publie pas, et jette une lecture qu'une écriture a chevauchée.
+fn writes() -> &'static Mutex<HashMap<PathBuf, (usize, u64)>> {
+    static WRITES: OnceLock<Mutex<HashMap<PathBuf, (usize, u64)>>> = OnceLock::new();
+    WRITES.get_or_init(Mutex::default)
+}
+
+/// Verrou qui survit à un fil paniqué : les compteurs restent justes, la surveillance continue.
+fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// Génération du dépôt, si aucune écriture d'Octogit n'y est en cours.
+fn idle_generation(map: &HashMap<PathBuf, (usize, u64)>, key: &Path) -> Option<u64> {
+    match map.get(key) {
+        Some((0, generation)) => Some(*generation),
+        Some(_) => None,
+        None => Some(0),
+    }
+}
+
+/// Écriture d'Octogit : tant qu'elle vit, le watcher ne publie rien ; à sa fin, même quand Git refuse ou échoue,
+/// il reprend et relit. Une écriture qui rend l'arbre relu le retient (`remember`) avant de finir : le watcher,
+/// aussi lente que soit la relecture, ne le prend pas pour un changement extérieur. Sur un échec, l'état laissé
+/// n'est pas retenu : l'interface ne relit pas l'arbre, seul le watcher le lui donne.
+pub(crate) struct OctogitWrite {
+    key: PathBuf,
+}
+
+impl OctogitWrite {
+    pub(crate) fn start(path: &Path) -> Self {
+        let key = key(path);
+        let mut map = lock(writes());
+        let entry = map.entry(key.clone()).or_insert((0, 0));
+        entry.0 += 1;
+        entry.1 += 1;
+        drop(map);
+        OctogitWrite { key }
+    }
+}
+
+impl Drop for OctogitWrite {
+    fn drop(&mut self) {
+        let mut map = lock(writes());
+        if let Some(entry) = map.get_mut(&self.key) {
+            entry.0 = entry.0.saturating_sub(1);
+            entry.1 += 1;
+        }
+    }
+}
+
 /// Lance `git` dans `path` ; ne demande jamais de saisie.
 fn run_git(path: &Path, args: &[&str]) -> Result<(), GitError> {
     let output = crate::process::command("git")
@@ -205,6 +260,7 @@ pub fn has_uncommitted_changes(path: &Path) -> Result<bool, GitError> {
 /// Stage all : tout l'arbre de travail passe dans l'index (fichiers non suivis compris), puis
 /// relit l'état. Écriture d'Octogit : le watcher ne la signale pas.
 pub fn stage_all(path: &Path) -> Result<WorkingTree, GitError> {
+    let _write = OctogitWrite::start(path);
     run_git(path, &["add", "--all"])?;
     let tree = read_working_tree(path)?;
     remember(path, &tree);
@@ -214,6 +270,7 @@ pub fn stage_all(path: &Path) -> Result<WorkingTree, GitError> {
 /// Unstage all : l'index revient à `HEAD` (sans `HEAD` : l'index est vidé), l'arbre de travail
 /// est intact. Écriture d'Octogit : le watcher ne la signale pas.
 pub fn unstage_all(path: &Path) -> Result<WorkingTree, GitError> {
+    let _write = OctogitWrite::start(path);
     run_git(path, &["reset", "--quiet"])?;
     let tree = read_working_tree(path)?;
     remember(path, &tree);
@@ -321,6 +378,8 @@ fn commit_in(
     if let Some(home) = home {
         command.env("HOME", home);
     }
+    // Hooks compris : ce qu'ils écrivent est passager jusqu'à la fin du commit.
+    let _write = OctogitWrite::start(path);
     let mut child = command
         .spawn()
         .map_err(|e| GitError::Read(format!("cannot run git: {e}")))?;
@@ -374,6 +433,20 @@ impl WorkingTreeWatcher {
         on_change: impl Fn(WorkingTree) + Send + 'static,
         on_config: impl Fn() + Send + 'static,
     ) -> Result<Self, GitError> {
+        Self::start_with_events(path, on_change, on_config, || {})
+    }
+
+    /// Comme `start_with_config`, et `on_worktrees` est appelé quand la liste des worktrees du dépôt a changé : un
+    /// worktree ajouté ou retiré (`path` lui-même, s'il est lié, compris), ou un autre que `path` qui change de branche ou
+    /// de commit détaché. Un worktree lié a son index, sa HEAD et le `.git/config` partagé hors de son dossier : ces
+    /// dossiers sont surveillés aussi.
+    pub fn start_with_events(
+        path: &Path,
+        on_change: impl Fn(WorkingTree) + Send + 'static,
+        on_config: impl Fn() + Send + 'static,
+        on_worktrees: impl Fn() + Send + 'static,
+    ) -> Result<Self, GitError> {
+        let dirs = git_dirs(path)?;
         // Surveillance d'abord, lecture ensuite : un changement fait pendant la mise en place n'est jamais
         // perdu (inotify, sous Linux, ne rapporte rien d'antérieur à la surveillance).
         let (tx, rx) = mpsc::channel();
@@ -381,23 +454,35 @@ impl WorkingTreeWatcher {
         watcher
             .watch(path, RecursiveMode::Recursive)
             .map_err(|e| read_error(&e))?;
+        for (dir, recursive) in outside_dirs(path, &dirs) {
+            let mode = if recursive {
+                RecursiveMode::Recursive
+            } else {
+                RecursiveMode::NonRecursive
+            };
+            watcher.watch(&dir, mode).map_err(|e| read_error(&e))?;
+        }
         let initial = read_working_tree(path)?;
         // L'interface a lu l'état avant la surveillance : s'il a changé depuis, il est rapporté aussitôt.
         let changed_since_read = known()
             .lock()
             .is_ok_and(|map| map.get(&key(path)).is_some_and(|read| read != &initial));
         remember(path, &initial);
-        let config_file = path.join(".git").join("config");
+        let config_file = dirs.common.join("config");
+        let linked = dirs.own != dirs.common;
         let mut last_config = std::fs::read(&config_file).ok();
+        let mut last_worktrees = snapshot(path);
         // Lue avant le fil : une opération commencée juste après `start` est ainsi toujours rapportée.
         let initial_operation = read_operation(path).ok().flatten();
         let stop = Arc::new(AtomicBool::new(false));
         let thread = {
             let stop = stop.clone();
             let path = path.to_path_buf();
-            let git_objects = path.join(".git").join("objects");
+            let git_objects = dirs.common.join("objects");
             std::thread::spawn(move || {
                 let mut last_operation = initial_operation;
+                let mut gone = false;
+                let repo_key = key(&path);
                 if changed_since_read {
                     on_change(initial);
                 }
@@ -420,15 +505,40 @@ impl WorkingTreeWatcher {
                     if last.elapsed() < QUIET && first.elapsed() < LONGEST_BURST {
                         continue;
                     }
+                    // Écriture d'Octogit en cours : l'arbre est passager, la rafale attend sa fin.
+                    let Some(generation) = idle_generation(&lock(writes()), &repo_key) else {
+                        continue;
+                    };
                     burst = None;
                     let config = std::fs::read(&config_file).ok();
                     if config != last_config {
                         last_config = config;
                         on_config();
                     }
+                    // Le worktree ouvert a disparu : annoncé une fois, il n'a plus d'arbre à lire.
+                    if linked && is_gone(&path) {
+                        if !std::mem::replace(&mut gone, true) {
+                            on_worktrees();
+                        }
+                        continue;
+                    }
+                    gone = false;
+                    let worktrees = snapshot(&path);
+                    if worktrees.is_some() && worktrees != last_worktrees {
+                        last_worktrees = worktrees;
+                        on_worktrees();
+                    }
                     let Ok(tree) = read_working_tree(&path) else {
                         continue;
                     };
+                    // Gardé jusqu'à la publication : aucune écriture ne commence entre la vérification et l'envoi.
+                    let writing = lock(writes());
+                    if idle_generation(&writing, &repo_key) != Some(generation) {
+                        // Une écriture a chevauché la lecture : relue une fois l'arbre au calme.
+                        let now = Instant::now();
+                        burst = Some((now, now));
+                        continue;
+                    }
                     let changed = known().lock().is_ok_and(|mut map| {
                         let same = map.get(&key(&path)) == Some(&tree);
                         if !same {
@@ -444,6 +554,7 @@ impl WorkingTreeWatcher {
                     if changed || operation_changed {
                         on_change(tree);
                     }
+                    drop(writing);
                 }
             })
         };

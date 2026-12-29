@@ -48,7 +48,7 @@ const openFile = (page: Page, file: string) =>
     .click();
 
 for (const size of sizes) {
-  test(`explorer-l-historique CA-26 : un clic sur un fichier ouvre son diff côte à côte, une commande bascule en unifié (${size.width}x${size.height})`, async ({
+  test(`explorer-l-historique CA-26 : un clic sur un fichier ouvre son diff, une commande bascule entre unifié et côte à côte (${size.width}x${size.height})`, async ({
     page,
   }) => {
     await page.setViewportSize(size);
@@ -57,6 +57,7 @@ for (const size of sizes) {
 
     await expect(diffView(page)).toBeVisible();
     await expect(diffView(page)).toContainText("notes.txt");
+    await page.getByRole("radio", { name: "Side by side" }).click();
     await expect(page.getByRole("radio", { name: "Side by side" })).toBeChecked();
     await expect(before(page).locator("[data-kind=removed]")).toHaveText(["2 − two", "4 − four"]);
     await expect(after(page).locator("[data-kind=added]")).toHaveText(["2 + TWO", "5 + six"]);
@@ -76,6 +77,7 @@ for (const size of sizes) {
 test("explorer-l-historique CA-27 : File i / n, suivant puis précédent affichent le fichier voisin du commit", async ({
   page,
 }) => {
+  ws.rememberDiffLayout("split");
   await openRework(page);
   await openFile(page, "gone.txt");
   const view = diffView(page);
@@ -103,6 +105,7 @@ test("explorer-l-historique CA-27 : File i / n, suivant puis précédent affiche
 test("explorer-l-historique CA-24 et CA-42 : un renommage est une seule ligne au nouveau chemin, avec l'icône Renamed dans CommitDetail et en tête de DiffView", async ({
   page,
 }) => {
+  ws.rememberDiffLayout("split");
   ws.rememberRecent([ws.repo("rename")]);
   await page.goto(ws.url);
   await page.getByRole("button", { name: "Move files" }).click();
@@ -132,6 +135,7 @@ test("explorer-l-historique CA-24 et CA-42 : un renommage est une seule ligne au
 test("explorer-l-historique CA-28 : un seul côté pour un ajout ou une suppression, l'état binaire pour un binaire", async ({
   page,
 }) => {
+  ws.rememberDiffLayout("split");
   await openRework(page);
   await openFile(page, "added.txt");
   await expect(after(page).locator("[data-kind=added]")).toHaveText(["1 + alpha", "2 + beta"]);

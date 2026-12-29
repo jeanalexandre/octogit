@@ -15,9 +15,11 @@ pub mod preferences;
 pub mod profiles;
 pub mod propagate;
 pub mod rebase_plan;
+pub mod report_bug;
 pub mod ssh_keys;
 pub mod update;
 pub mod working_tree;
+pub mod worktree;
 
 use std::path::PathBuf;
 
@@ -61,8 +63,10 @@ pub fn builder() -> Builder<tauri::Wry> {
         .events(collect_events![
             working_tree::WorkingTreeChanged,
             about::AboutRequested,
+            report_bug::ReportBugRequested,
             update::UpdateAvailable,
             working_tree::RepoConfigChanged,
+            worktree::WorktreesChanged,
             clone::CloneProgress
         ])
         .commands(collect_commands![
@@ -76,10 +80,15 @@ pub fn builder() -> Builder<tauri::Wry> {
             commands::open_release_page,
             commands::open_changelog_link,
             commands::copy_git_install_address,
+            commands::get_system_description,
+            commands::open_bug_report,
+            commands::copy_bug_report_address,
             commands::open_edit_menu,
             commands::recheck_git,
             commands::list_recent_repositories,
             commands::open_repository,
+            commands::open_worktree,
+            commands::read_repository,
             commands::locate_repository,
             commands::remove_recent_repository,
             commands::overwrite_identity,
@@ -175,6 +184,8 @@ pub fn builder() -> Builder<tauri::Wry> {
             commands::fix_commit_identity,
             commands::get_sync_action,
             commands::set_sync_action,
+            commands::get_diff_layout,
+            commands::set_diff_layout,
             commands::get_theme,
             commands::set_theme,
             commands::get_palette,
@@ -219,6 +230,8 @@ pub fn run() {
         .on_menu_event(|app, event| {
             if octogit_platform::is_about_menu_id(event.id().as_ref()) {
                 let _ = tauri_specta::Event::emit(&about::AboutRequested, app);
+            } else if octogit_platform::is_bug_report_menu_id(event.id().as_ref()) {
+                let _ = tauri_specta::Event::emit(&report_bug::ReportBugRequested, app);
             }
         })
         .plugin(octogit_platform::dialog_plugin())

@@ -9,6 +9,7 @@ use specta::Type;
 
 use crate::detail::{ChangeStatusView, FileChangeView};
 use crate::launch::{repository_view, RepositoryView};
+use crate::worktree::WorktreesChanged;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -488,15 +489,17 @@ pub struct RepoConfigChanged {
 }
 
 /// Surveille `path` : `on_change` reçoit l'événement à chaque changement hors d'Octogit, `on_config`
-/// quand le `.git/config` a changé.
+/// quand le `.git/config` a changé, `on_worktrees` quand un worktree a été ajouté, retiré ou a changé de branche.
 pub fn watch(
     path: &Path,
     on_change: impl Fn(WorkingTreeChanged) + Send + 'static,
     on_config: impl Fn(RepoConfigChanged) + Send + 'static,
+    on_worktrees: impl Fn(WorktreesChanged) + Send + 'static,
 ) -> Result<octogit_git::WorkingTreeWatcher, String> {
     let key = path.to_string_lossy().into_owned();
     let config_key = key.clone();
-    octogit_git::WorkingTreeWatcher::start_with_config(
+    let worktrees_key = key.clone();
+    octogit_git::WorkingTreeWatcher::start_with_events(
         path,
         move |tree| {
             on_change(WorkingTreeChanged {
@@ -507,6 +510,11 @@ pub fn watch(
         move || {
             on_config(RepoConfigChanged {
                 path: config_key.clone(),
+            });
+        },
+        move || {
+            on_worktrees(WorktreesChanged {
+                path: worktrees_key.clone(),
             });
         },
     )
@@ -520,10 +528,11 @@ pub fn replace_watch(
     path: &str,
     on_change: impl Fn(WorkingTreeChanged) + Send + 'static,
     on_config: impl Fn(RepoConfigChanged) + Send + 'static,
+    on_worktrees: impl Fn(WorktreesChanged) + Send + 'static,
 ) -> Result<(), String> {
     *slot = None;
     if !path.is_empty() {
-        *slot = Some(watch(Path::new(path), on_change, on_config)?);
+        *slot = Some(watch(Path::new(path), on_change, on_config, on_worktrees)?);
     }
     Ok(())
 }
@@ -641,10 +650,11 @@ mod tests {
                 let _ = tx.send(event);
             },
             |_| {},
+            |_| {},
         )
         .unwrap();
         assert!(slot.is_some());
-        replace_watch(&mut slot, "", |_| {}, |_| {}).unwrap();
+        replace_watch(&mut slot, "", |_| {}, |_| {}, |_| {}).unwrap();
         assert!(slot.is_none());
         std::fs::write(repo.join("after-stop.txt"), "x\n").unwrap();
         assert!(rx.recv_timeout(Duration::from_millis(1500)).is_err());
@@ -660,6 +670,7 @@ mod tests {
             move |event| {
                 let _ = tx.send(event);
             },
+            |_| {},
             |_| {},
         )
         .unwrap();

@@ -93,6 +93,7 @@ export class Workspace {
       | "wip-lanes"
       | "wip-lane-taken"
       | "wip-lane-above"
+      | "worktrees"
       | "rename"
       | "discard"
       | "discard-all"
@@ -503,6 +504,14 @@ export class Workspace {
     writeFileSync(
       join(this.dataDir, "preferences.json"),
       JSON.stringify({ version: 7, column_widths: widths }),
+    );
+  }
+
+  /** Mémorise l'affichage du diff d'un commit, comme une session précédente. */
+  rememberDiffLayout(layout: "unified" | "split"): void {
+    writeFileSync(
+      join(this.dataDir, "preferences.json"),
+      JSON.stringify({ version: 8, diff_layout: layout }),
     );
   }
 

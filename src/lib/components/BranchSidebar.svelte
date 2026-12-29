@@ -7,17 +7,28 @@
   import PanelLeftClose from "@lucide/svelte/icons/panel-left-close";
   import PanelLeftOpen from "@lucide/svelte/icons/panel-left-open";
   import Tag from "@lucide/svelte/icons/tag";
+  import TreePine from "@lucide/svelte/icons/tree-pine";
   import { untrack } from "svelte";
-  import type { CommitView, RefView } from "../bindings";
+  import type { CommitView, RefView, WorktreeView } from "../bindings";
   import type { InlineInput } from "../branchInput";
   import RefLabel from "./RefLabel.svelte";
   import { isMenuKey, menuEventAt } from "../menuKey";
   import { ROW_HEIGHT, clampHeight, defaultHeight, visibleRows } from "../sectionHeight";
-  import { buildSections, type RefNode, type SidebarSection, type TreeNode } from "../sidebarTree";
+  import {
+    buildSections,
+    type RefNode,
+    type SidebarSection,
+    type TreeNode,
+    type WorktreeNode,
+  } from "../sidebarTree";
+  import { worktreeHead, worktreeTitle } from "../worktrees";
 
   let {
     refs,
     commits = [],
+    worktrees = [],
+    onworktreeopen,
+    onworktreecontextmenu,
     stashTitles,
     collapsed = [],
     sectionHeights = {},
@@ -50,6 +61,12 @@
     refs: RefView[];
     /** Commits du graphe : leurs dates ordonnent les tags et les stashes. */
     commits?: Pick<CommitView, "id" | "timestamp">[];
+    /** Worktrees du dépôt, section Worktrees : vide quand le principal est seul. */
+    worktrees?: WorktreeView[];
+    /** Double-clic (ou Entrée) sur un worktree : son chemin ; il ferme le volet flottant. */
+    onworktreeopen?: (path: string) => void;
+    /** Clic droit, touche menu ou Maj+F10 sur un worktree : son chemin. */
+    onworktreecontextmenu?: (path: string, event: MouseEvent) => void;
     /** Résumé du commit de chaque stash, par nom de stash. */
     stashTitles: Record<string, string>;
     /** Clés des dossiers repliés (mémorisées par dépôt) ; les autres sont dépliés. */
@@ -72,7 +89,7 @@
     onpaneltoggle?: (collapsed: boolean) => void;
   } = $props();
 
-  const sections = $derived(buildSections(refs, commits));
+  const sections = $derived(buildSections(refs, commits, worktrees));
 
   /** Repart de la préférence, puis suit les clics (le parent la mémorise aussi). */
   let panelFolded = $derived(panelCollapsed);
@@ -87,8 +104,14 @@
     onpaneltoggle?.(next);
   }
 
+  function nodeKey(node: TreeNode): string {
+    if (node.type === "folder") return `d:${node.key}`;
+    return node.type === "worktree" ? `w:${node.worktree.path}` : `r:${node.ref.name}`;
+  }
+
   function iconOf(id: string) {
     if (id === "local") return GitBranch;
+    if (id === "worktrees") return TreePine;
     if (id === "tags") return Tag;
     if (id === "stashes") return Archive;
     return Cloud;
@@ -130,6 +153,22 @@
     } else if (isMenuKey(event)) {
       event.preventDefault();
       onrefcontextmenu?.(name, menuEventAt(event.currentTarget as Element));
+    }
+  }
+
+  function openWorktree(path: string) {
+    closeFly();
+    onworktreeopen?.(path);
+  }
+
+  /** Mêmes touches que la ligne d'une branche : Entrée ouvre le worktree, la touche menu ou Maj+F10 son menu. */
+  function onworktreekeydown(event: KeyboardEvent, path: string) {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      openWorktree(path);
+    } else if (isMenuKey(event)) {
+      event.preventDefault();
+      onworktreecontextmenu?.(path, menuEventAt(event.currentTarget as Element));
     }
   }
 
@@ -274,9 +313,32 @@
   {/if}
 {/snippet}
 
+{#snippet worktreeRow({ worktree, text }: WorktreeNode)}
+  <div
+    class="item branch"
+    class:current={worktree.current}
+    class:missing={worktree.missing}
+    role="button"
+    tabindex="0"
+    data-worktree={worktree.path}
+    title={worktreeTitle(worktree)}
+    aria-current={worktree.current ? "true" : undefined}
+    aria-disabled={worktree.missing ? "true" : undefined}
+    ondblclick={() => openWorktree(worktree.path)}
+    oncontextmenu={(event) => onworktreecontextmenu?.(worktree.path, event)}
+    onkeydown={(event) => onworktreekeydown(event, worktree.path)}
+  >
+    <span class="mark" aria-hidden="true">{worktree.current ? "●" : ""}</span>
+    <span class="name">{text}</span>
+    <span class="note">{worktreeHead(worktree)}</span>
+  </div>
+{/snippet}
+
 {#snippet nodes(list: TreeNode[], depth: number)}
-  {#each list as node (node.type === "folder" ? `d:${node.key}` : `r:${node.ref.name}`)}
-    {#if node.type === "folder"}
+  {#each list as node (nodeKey(node))}
+    {#if node.type === "worktree"}
+      {@render worktreeRow(node)}
+    {:else if node.type === "folder"}
       {@const open = !closed.includes(node.key)}
       <button
         type="button"
@@ -630,6 +692,11 @@
   .item.current {
     background: var(--selection);
     font-weight: 600;
+  }
+
+  /* Worktree dont le dossier a disparu : atténué, le contraste du texte reste tenu. */
+  .item.missing {
+    color: var(--muted);
   }
 
   /* Branche qui reçoit : contour et marqueur « ▸ », pas la couleur seule. */

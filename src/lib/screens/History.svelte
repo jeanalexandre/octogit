@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from "svelte";
+  import { untrack, type Snippet } from "svelte";
   import type {
     Column,
     CommitDetailView,
@@ -33,9 +33,11 @@
   import RepoPicker from "../components/RepoPicker.svelte";
   import SearchBox from "../components/SearchBox.svelte";
   import { splitGitError } from "../gitError";
+  import { OVERLAYS } from "../overlays";
   import { commandKey } from "../modifier";
   import { searchResults, shaTarget, stepPosition } from "../search";
   import { emit } from "../toasts.svelte";
+  import { wipCounts } from "../wipCounts";
   import StashButtons from "../components/StashButtons.svelte";
   import SyncButton from "../components/SyncButton.svelte";
   import ThemeSwitch from "../components/ThemeSwitch.svelte";
@@ -73,6 +75,8 @@
     selectedRef = null,
     onrefdblclick,
     onrefcontextmenu,
+    onworktreeopen,
+    onworktreecontextmenu,
     oncommitcontextmenu,
     branchInput = $bindable(null),
     checkBranchName = async () => "valid",
@@ -117,6 +121,9 @@
     onforcepush,
     onopendiff,
     onopenworking,
+    openDiff = null,
+    diffView,
+    onclosediff,
     onfilecontextmenu,
     onstash,
     onpopstash,
@@ -128,7 +135,10 @@
     onpalettechange,
     halo = true,
     onhalochange,
+    onreportbug,
   }: {
+    /** Icône « Report a bug » de la `Toolbar` : ouvre `ReportBugDialog`. */
+    onreportbug?: () => void;
     /** Palette et Halo choisis, globaux (menu de la flèche de `ThemeSwitch`). */
     palette?: Palette;
     onpalettechange?: (palette: Palette) => void;
@@ -164,7 +174,13 @@
      * quand la ligne WIP apparaît ; `null` si la lecture échoue. Sans elle, le graphe garde la mise en page de `repository`.
      */
     loadGraph?: (wip: boolean) => Promise<CommitView[] | null>;
-    /** Clic sur un fichier de `CommitDetail` : ouvre `DiffView` (mode commit) sur ce fichier, par-dessus `History`. */
+    /** Fichier ouvert dans `DiffView` (`commit` : identifiant complet, mode commit), ou `null` : le graphe est affiché. */
+    openDiff?: { mode: "commit" | "work" | "staged"; commit: string; path: string } | null;
+    /** `DiffView` de `openDiff`, rendu à la place du graphe. */
+    diffView?: Snippet;
+    /** Le graphe doit revenir (autre ligne sélectionnée, saisie ouverte dans le graphe) : le parent oublie `openDiff`. */
+    onclosediff?: () => void;
+    /** Clic sur un fichier de `CommitDetail` : ouvre `DiffView` (mode commit) sur ce fichier, à la place du graphe. */
     onopendiff?: (open: {
       commit: string;
       parent: string | null;
@@ -255,6 +271,10 @@
     selectedRef?: string | null;
     /** Clic droit, touche menu ou Maj+F10 sur une branche de `BranchSidebar` ou une étiquette du graphe : `RefContextMenu`. */
     onrefcontextmenu?: (name: string, event: MouseEvent) => void;
+    /** Double-clic ou Entrée sur un worktree (`BranchSidebar`, étiquette d'une HEAD détachée) : l'ouvre dans `History`. */
+    onworktreeopen?: (path: string) => void;
+    /** Clic droit, touche menu ou Maj+F10 sur un worktree : son menu. */
+    onworktreecontextmenu?: (path: string, event: MouseEvent) => void;
     /** Choix d'une branche dans le sélecteur de `Toolbar` : checkout. */
     oncheckout?: (name: string) => void;
     /** Message d'une ligne du dernier checkout refusé ou échoué (près de l'en-tête), ou `null`. */
@@ -365,13 +385,17 @@
       : new Set([...workingTree.unstaged, ...workingTree.staged].map((f) => f.path)).size,
   );
 
+  /** Compteurs par statut de la ligne WIP. */
+  const wipCountsOf = $derived(workingTree === null ? null : wipCounts(workingTree));
+
   const current = $derived(repository.refs.find((r) => r.kind === "branch" && r.current));
 
-  /** Dernier commit de la branche courante (à défaut, le premier du graphe). */
+  /** Commit de HEAD : le sommet de la branche courante, ou le commit d'une HEAD détachée. */
+  const headId = $derived(current?.target ?? repository.worktrees.find((w) => w.current)?.head);
+
+  /** Dernier commit de la branche courante ou de la HEAD détachée (à défaut, le premier du graphe). */
   const lastCommitId = $derived(
-    repository.commits.find((c) => c.id === current?.target)?.id ??
-      repository.commits[0]?.id ??
-      null,
+    repository.commits.find((c) => c.id === headId)?.id ?? repository.commits[0]?.id ?? null,
   );
 
   /** La ligne WIP n'existe que s'il y a des changements, ou seule dans un dépôt sans commit. */
@@ -530,9 +554,6 @@
   /** Champs de saisie, `BranchSidebar` : ils gardent leurs flèches. */
   const OWN_ARROWS =
     'input, textarea, select, [contenteditable]:not([contenteditable="false"]), nav';
-  /** Menus, sélecteurs, dialogues et volet flottant de `BranchSidebar` : ouverts, ils consomment les flèches. */
-  const OVERLAYS =
-    '[role="menu"], [role="listbox"], [role="dialog"], [aria-modal="true"], [data-flyout]';
 
   /** Lignes du graphe dans l'ordre affiché : `null` pour WIP, puis les commits et stashes montrés par `CommitGraph`. */
   const graphRows = $derived([
@@ -566,6 +587,8 @@
       return;
     }
     if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+    // Diff ouvert : le graphe est caché, les flèches ne changent pas sa sélection et gardent leur effet natif.
+    if (diffShown) return;
     if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
       return;
     const target = event.target instanceof Element ? event.target : null;
@@ -815,6 +838,42 @@
       : null,
   );
 
+  /**
+   * `DiffView` occupe la place du graphe tant que la ligne d'où il vient est sélectionnée et que rien ne se saisit dans
+   * le graphe : tout geste qui sélectionne une autre ligne, d'où qu'il vienne, le ferme. Le graphe reste monté dessous
+   * (sélection et défilement intacts).
+   */
+  const diffShown = $derived(
+    openDiff !== null &&
+      inline === null &&
+      (openDiff.mode === "commit" ? !wipSelected && selected === openDiff.commit : wipSelected),
+  );
+  $effect(() => {
+    if (openDiff !== null && !diffShown) untrack(() => onclosediff?.());
+  });
+
+  /** Ouvrir un fichier abandonne la saisie en cours dans le graphe, que le diff va cacher. */
+  function leaveInline() {
+    if (inline === null) return;
+    branchInput = null;
+    tagInput = null;
+  }
+
+  /**
+   * Clic sur une branche de `BranchSidebar` (un tag ou un stash n'a pas de clic) : la branche qui reçoit. Avec un diff ouvert, le clic montre aussi sa ligne : le
+   * commit qu'elle désigne est sélectionné, ce qui ferme le diff.
+   */
+  function clickSidebarRef(name: string) {
+    onrefclick?.(name);
+    if (!diffShown) return;
+    const tip = repository.refs.find((r) => r.name === name)?.target;
+    if (tip === undefined || tip === selected) return;
+    if (!repository.commits.some((c) => c.id === tip)) return;
+    if (matchesOnly && !resultSet.has(tip)) matchesOnly = false;
+    void select(tip);
+    reveal = { id: tip };
+  }
+
   /** Refs que désigne le commit du panneau de droite (Checkout de `CommitDetail`). */
   const detailRefs = $derived(
     detail === null ? [] : repository.refs.filter((r) => r.target === detail?.id),
@@ -890,11 +949,13 @@
       onselect={(name) => oncheckout?.(name)}
       onbranch={() => current && startBranch(current.target, "toolbar")}
       {operationBlocked}
+      {onreportbug}
     >
       {#snippet repo()}
         <RepoPicker
           {recent}
           current={repository.path}
+          currentName={repository.name}
           currentProfile={repository.profile ?? null}
           {profiles}
           {onopen}
@@ -999,6 +1060,9 @@
     <BranchSidebar
       refs={repository.refs}
       commits={repository.commits}
+      worktrees={repository.worktrees}
+      onworktreeopen={operationBlocked ? undefined : onworktreeopen}
+      {onworktreecontextmenu}
       {stashTitles}
       collapsed={collapsedFolders}
       ontoggle={ontogglefolder}
@@ -1009,40 +1073,51 @@
       {onpaneltoggle}
       onheight={onsectionheight}
       {onsectiontoggle}
-      {onrefclick}
+      onrefclick={clickSidebarRef}
       {selectedRef}
       onrefdblclick={operationBlocked ? undefined : onrefdblclick}
       onrefcontextmenu={fromSidebar}
       {renaming}
       {checkoutStarts}
     />
-    <CommitGraph
-      commits={graphCommits}
-      refs={repository.refs}
-      {selected}
-      {hiddenColumns}
-      {openId}
-      savedWidth={graphWidth}
-      settled={workingTree !== null}
-      onwidth={ongraphwidth}
-      {columnWidths}
-      {oncolumnwidth}
-      onselect={select}
-      {onhidecolumns}
-      {onrefclick}
-      onrefdblclick={operationBlocked ? undefined : onrefdblclick}
-      onrefcontextmenu={fromGraph}
-      {oncommitcontextmenu}
-      {inline}
-      {faults}
-      highlighted={resultSet}
-      matchesOnly={matchesOnly && results.length > 0}
-      {reveal}
-      wip={showWip ? { count: changedFiles } : null}
-      {wipSelected}
-      onselectwip={selectWip}
-      ondeselect={deselect}
-    />
+    <div class="center">
+      <!-- Caché sans être démonté ni sorti de la mise en page : il garde son défilement et ses largeurs mesurées. -->
+      <div class={["graph-slot", { covered: diffShown }]} data-graph-slot inert={diffShown}>
+        <CommitGraph
+          commits={graphCommits}
+          refs={repository.refs}
+          {selected}
+          {hiddenColumns}
+          {openId}
+          savedWidth={graphWidth}
+          settled={workingTree !== null}
+          onwidth={ongraphwidth}
+          {columnWidths}
+          {oncolumnwidth}
+          onselect={select}
+          {onhidecolumns}
+          {onrefclick}
+          onrefdblclick={operationBlocked ? undefined : onrefdblclick}
+          onrefcontextmenu={fromGraph}
+          worktrees={repository.worktrees}
+          onworktreeopen={operationBlocked ? undefined : onworktreeopen}
+          {onworktreecontextmenu}
+          {oncommitcontextmenu}
+          {inline}
+          {faults}
+          highlighted={resultSet}
+          matchesOnly={matchesOnly && results.length > 0}
+          {reveal}
+          wip={showWip ? { counts: wipCountsOf } : null}
+          {wipSelected}
+          onselectwip={selectWip}
+          ondeselect={deselect}
+        />
+      </div>
+      {#if diffShown}
+        <div class="diff-slot">{@render diffView?.()}</div>
+      {/if}
+    </div>
     {#if wipSelected}
       <!-- Le panneau tient sa place dès l'ouverture, même avant la lecture de l'arbre : la zone du graphe, mesurée pour sa largeur par défaut, ne rétrécit pas ensuite. -->
       <aside class="panel">
@@ -1054,8 +1129,13 @@
             onunstageall={() => onunstageall?.()}
             {operationBlocked}
             ondiscardall={() => ondiscardall?.()}
-            onopenfile={(group, start) =>
-              onopenworking?.({ group, files: workingTree?.[group] ?? [], start })}
+            onopenfile={(group, start) => {
+              leaveInline();
+              onopenworking?.({ group, files: workingTree?.[group] ?? [], start });
+            }}
+            openFile={diffShown && openDiff !== null && openDiff.mode !== "commit"
+              ? { group: openDiff.mode === "work" ? "unstaged" : "staged", path: openDiff.path }
+              : null}
             {onfilecontextmenu}
             oncommit={async (summary, description, amend) =>
               oncommit?.(summary, description, amend)}
@@ -1088,14 +1168,17 @@
             oncreatebranch={(commit) => startBranch(commit, "detail")}
             {oncherrypick}
             {onrevert}
-            onopenfile={(start) =>
+            onopenfile={(start) => {
+              leaveInline();
               onopendiff?.({
                 commit: shown.id,
                 parent: shown.parents[0] ?? null,
                 summary: shown.message.trim().split("\n")[0] ?? "",
                 files: shown.files,
                 start,
-              })}
+              });
+            }}
+            openFile={diffShown && openDiff?.mode === "commit" ? openDiff.path : null}
           />
         {/key}
       </aside>
@@ -1150,6 +1233,32 @@
     display: flex;
     flex: 1;
     min-height: 0;
+  }
+
+  /* Zone du graphe, qu'occupe aussi `DiffView` : jamais élargie par son contenu. */
+  .center {
+    position: relative;
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  .graph-slot {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  /* `visibility`, pas `display` : un élément retiré de la mise en page perd sa position de défilement. */
+  .graph-slot.covered {
+    visibility: hidden;
+  }
+
+  .diff-slot {
+    position: absolute;
+    inset: 0;
   }
 
   .panel {

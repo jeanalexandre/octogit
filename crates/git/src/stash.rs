@@ -6,7 +6,7 @@ use std::path::Path;
 use std::process::Stdio;
 
 use crate::conflict::{check_path, git, no_symlink, unmerged_files};
-use crate::working_tree::{read_working_tree, remember};
+use crate::working_tree::{read_working_tree, remember, OctogitWrite};
 use crate::{ChangeStatus, GitError, WorkingTree};
 
 /// Lance `git` dans `path` ; rend sa sortie brute (standard puis erreur) et si elle a réussi.
@@ -38,6 +38,7 @@ pub(crate) fn check_stash(name: &str) -> Result<(), GitError> {
     }
 }
 
+/// Fin d'une écriture réussie, à appeler tant que son `OctogitWrite` vit : l'état rendu est retenu.
 fn done(path: &Path) -> Result<WorkingTree, GitError> {
     let tree = read_working_tree(path)?;
     remember(path, &tree);
@@ -52,6 +53,7 @@ pub fn stash_push(path: &Path, message: Option<&str>) -> Result<WorkingTree, Git
     if let Some(message) = message {
         args.extend(["--message", message]);
     }
+    let _write = OctogitWrite::start(path);
     let (ok, raw) = run(path, &args)?;
     if !ok {
         return Err(GitError::Read(raw));
@@ -77,15 +79,18 @@ pub fn stash_apply(path: &Path, stash: &str) -> Result<WorkingTree, GitError> {
 }
 
 fn restore(path: &Path, args: &[&str]) -> Result<WorkingTree, GitError> {
+    let _write = OctogitWrite::start(path);
     let (ok, raw) = run(path, args)?;
-    let tree = done(path)?;
+    let tree = read_working_tree(path)?;
     let conflicted = tree
         .unstaged
         .iter()
         .any(|f| f.status == ChangeStatus::Conflicted);
     if ok || conflicted {
+        remember(path, &tree);
         Ok(tree)
     } else {
+        // Refus, parfois après avoir écrit une partie du stash : l'arbre laissé n'est pas rendu, le watcher le rapporte.
         Err(GitError::Read(raw))
     }
 }
@@ -96,6 +101,7 @@ pub fn stash_conflict_done(path: &Path) -> Result<WorkingTree, GitError> {
     if !unmerged_files(path)?.is_empty() {
         return Err(GitError::Read("Files are still in conflict.".into()));
     }
+    let _write = OctogitWrite::start(path);
     let (ok, raw) = run(path, &["reset", "-q"])?;
     if !ok {
         return Err(GitError::Read(raw));
@@ -131,6 +137,7 @@ pub fn stash_conflict_abort(path: &Path, stash: &str) -> Result<WorkingTree, Git
     touched.extend(unmerged_files(path)?);
     touched.sort();
     touched.dedup();
+    let _write = OctogitWrite::start(path);
     for file in &touched {
         if check_path(file).is_err() {
             continue;

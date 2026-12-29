@@ -22,7 +22,7 @@ const section = (refs: RefView[], id: string) =>
   buildSections(refs, commits).find((s) => s.id === id)!;
 
 describe("buildSections : ordre des sections (organiser-l-espace CA-1)", () => {
-  it("rend Local, origin, les autres remotes par ordre alphabétique, Tags puis Stashes", () => {
+  it("rend Local, Worktrees, origin, les autres remotes par ordre alphabétique, Tags puis Stashes", () => {
     const refs = [
       ref("upstream/main", "remote"),
       ref("main", "branch"),
@@ -33,6 +33,7 @@ describe("buildSections : ordre des sections (organiser-l-espace CA-1)", () => {
     ];
     expect(buildSections(refs, commits).map((s) => s.title)).toEqual([
       "Local",
+      "Worktrees",
       "origin",
       "backup",
       "upstream",
@@ -41,8 +42,31 @@ describe("buildSections : ordre des sections (organiser-l-espace CA-1)", () => {
     ]);
   });
 
-  it("garde Local, Tags et Stashes même vides, et n'invente pas de remote", () => {
-    expect(buildSections([], commits).map((s) => s.title)).toEqual(["Local", "Tags", "Stashes"]);
+  it("garde Local, Worktrees, Tags et Stashes même vides, et n'invente pas de remote", () => {
+    expect(buildSections([], commits).map((s) => s.title)).toEqual([
+      "Local",
+      "Worktrees",
+      "Tags",
+      "Stashes",
+    ]);
+  });
+
+  it("utiliser-les-worktrees CA-1 : Worktrees liste le principal puis les autres par nom, ou rien s'il est seul", () => {
+    const worktree = (name: string, main = false) => ({
+      name,
+      path: `/dev/${name}`,
+      branch: name,
+      head: "c1",
+      main,
+      current: main,
+      missing: false,
+    });
+    const found = (worktrees: ReturnType<typeof worktree>[]) =>
+      buildSections([], commits, worktrees).find((s) => s.id === "worktrees")!;
+    const listed = found([worktree("slot-2"), worktree("slot-1"), worktree("repo", true)]);
+    expect(outline(listed.nodes)).toEqual(["repo", "slot-1", "slot-2"]);
+    expect(listed.count).toBe(3);
+    expect(found([worktree("repo", true)])).toMatchObject({ count: 0, nodes: [] });
   });
 
   it("trie les branches du plus récent au plus ancien, la courante à sa place, à date égale par nom", () => {

@@ -1,5 +1,5 @@
 <script module lang="ts">
-  import type { ChangeStatusView, LocalCommitView } from "../bindings";
+  import type { ChangeStatusView, WorktreeView } from "../bindings";
 
   /** Branche (locale ou `origin/…`) dont le menu est ouvert, avec l'endroit du clic droit (ou de la touche menu). */
   export type RefMenuTarget =
@@ -18,12 +18,12 @@
     /** Clic droit sur un stash (`BranchSidebar`, graphe) : `name` est `stash@{n}`. */
     | { name: string; kind: "stash"; x: number; y: number }
     /** Clic droit sur un tag (graphe, `BranchSidebar`) : `name` est le nom du tag. */
-    | { name: string; kind: "tag"; x: number; y: number };
+    | { name: string; kind: "tag"; x: number; y: number }
+    /** Clic droit sur un worktree (`BranchSidebar`, étiquette d'une HEAD détachée) : `name` est son dossier. */
+    | { name: string; kind: "worktree"; path: string; x: number; y: number };
 
   /** Delete tag : le tag et s'il est sur `origin` (la confirmation le dit et la suppression l'y retire aussi). */
   export type TagDeleteConfirm = { name: string; onOrigin: boolean };
-  /** Une locale de même nom que l'`origin/…` choisie est sur un autre commit : le choix est à faire. */
-  export type CheckoutConfirm = { branch: string; remote: string; commits: LocalCommitView[] };
   /**
    * « Delete local » d'une branche dont des commits ne sont pas dans la courante : ce que la confirmation dit.
    * `unmerged` commits portés par aucune autre ref, ou (à 0) la première ref qui les porte (`mergedInto`).
@@ -59,22 +59,21 @@
 </script>
 
 <script lang="ts">
-  import Check from "@lucide/svelte/icons/check";
   import { restoreFocus } from "../restoreFocus";
+  import { checkedOutText, worktreeTitle } from "../worktrees";
   import ReasonTip from "./ReasonTip.svelte";
   import ListOrdered from "@lucide/svelte/icons/list-ordered";
-  import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
   import Trash2 from "@lucide/svelte/icons/trash-2";
   import X from "@lucide/svelte/icons/x";
 
   /**
-   * Menu d'une ref (clic droit, touche menu, Maj+F10) et confirmation du checkout d'une `origin/…` dont la locale
-   * diffère. Le menu n'a pour l'instant que Checkout ; la liste d'entrées est extensible (S-36 et suivantes).
-   * Le parent garde l'état : `menu` ouvert ou non, `confirm` à résoudre ou non, et fait les actions.
+   * Menu d'une ref (clic droit, touche menu, Maj+F10) et confirmations de ses suppressions. Le parent garde
+   * l'état : `menu` ouvert ou non, confirmations à résoudre ou non, et fait les actions.
    */
   let {
     menu = null,
-    confirm = null,
+    worktree = null,
+    onopenworktree,
     oncheckout,
     oncreatebranch,
     ondiscard,
@@ -82,9 +81,6 @@
     onpopstash,
     ondropstash,
     onclose,
-    onreset,
-    onasis,
-    oncancel,
     currentBranch = null,
     onresetbranch,
     oncherrypick,
@@ -115,6 +111,13 @@
     mergeTarget = false,
     rootCommit = false,
   }: {
+    /**
+     * Worktree du menu, ou celui, autre que l'ouvert, qui occupe la branche du menu (la locale de même nom pour une
+     * `origin/…`) : « Open worktree » remplace alors Checkout, et « Delete local » est désactivé.
+     */
+    worktree?: WorktreeView | null;
+    /** Entrée « Open worktree » : le chemin du worktree. */
+    onopenworktree?: (path: string) => void;
     /** Le commit visé par le menu (le commit lui-même, ou celui vers lequel pointe l'`origin/…`) est un commit de merge. */
     mergeTarget?: boolean;
     /** Le commit du menu est le commit racine (sans parent) : « Interactive rebase from here » désactivée avec sa raison. */
@@ -169,7 +172,6 @@
     /** Entrées Cherry-pick et Revert d'un commit ou d'une `origin/…` : la cible du menu (le parent trouve son commit). */
     oncherrypick?: (target: RefMenuTarget) => void;
     onrevert?: (target: RefMenuTarget) => void;
-    confirm?: CheckoutConfirm | null;
     /** Branche courante : titre du sous-menu « Reset <branche> to here › » ; sans elle, pas d'entrée Reset. */
     currentBranch?: string | null;
     /** Mode choisi dans le sous-menu Reset : la cible du menu (commit ou ref) et le mode (Hard : à confirmer). */
@@ -186,12 +188,6 @@
     ondropstash?: (name: string) => void;
     /** Le menu se ferme (entrée choisie, Échap, clic ailleurs). */
     onclose: () => void;
-    /** « Reset and checkout ». */
-    onreset: () => void;
-    /** « Checkout local as is ». */
-    onasis: () => void;
-    /** Cancel ou Échap : la confirmation se ferme sans rien changer. */
-    oncancel: () => void;
   } = $props();
 
   /**
@@ -251,10 +247,19 @@
           : undefined,
   );
 
+  /** Pourquoi « Open worktree » est désactivé, ou `undefined`. */
+  function worktreeTip(target: WorktreeView): string | undefined {
+    if (operationBlocked) return OPERATION_REASON;
+    if (target.missing) return worktreeTitle(target);
+    return target.current ? "This worktree is already open." : undefined;
+  }
+
   /** Le nom de la ref est figé avec l'entrée : le menu se ferme (`menu` repasse à `null`) avant qu'elle ne s'exécute. */
   const entries: Entry[] = $derived.by(() => {
     if (menu === null) return [];
     const target = menu;
+    // Figé avec l'entrée, comme le nom.
+    const path = worktree?.path ?? "";
     const pick: Entry[] = [
       {
         id: "cherry-pick",
@@ -297,6 +302,18 @@
       ];
     }
     const { name } = menu;
+    const open: Entry[] =
+      worktree === null
+        ? []
+        : [
+            {
+              id: "open-worktree",
+              label: "Open worktree",
+              run: () => onopenworktree?.(path),
+              tip: worktreeTip(worktree),
+            },
+          ];
+    if (menu.kind === "worktree") return open;
     if (menu.kind === "stash") {
       return [
         { id: "apply", label: "Apply", run: () => onapplystash?.(name) },
@@ -331,12 +348,17 @@
         },
       ];
     }
-    const checkout: Entry = {
-      id: "checkout",
-      label: "Checkout",
-      run: () => oncheckout(name),
-      tip: operationBlocked ? OPERATION_REASON : undefined,
-    };
+    const checkout: Entry[] =
+      open.length > 0
+        ? open
+        : [
+            {
+              id: "checkout",
+              label: "Checkout",
+              run: () => oncheckout(name),
+              tip: operationBlocked ? OPERATION_REASON : undefined,
+            },
+          ];
     const integrate: Entry[] =
       into !== null && into !== name
         ? [
@@ -367,11 +389,11 @@
             },
           ]
         : [];
-      return [checkout, ...integrate, ...pick, ...fromOrigin];
+      return [...checkout, ...integrate, ...pick, ...fromOrigin];
     }
     const isCurrent = currentBranch === name;
     return [
-      checkout,
+      ...checkout,
       ...integrate,
       {
         id: "rename",
@@ -387,7 +409,9 @@
           ? OPERATION_REASON
           : isCurrent
             ? "Current branch cannot be deleted."
-            : undefined,
+            : worktree !== null
+              ? `${checkedOutText(worktree)}.`
+              : undefined,
       },
     ];
   });
@@ -472,16 +496,10 @@
   }
 
   function onkeydown(event: KeyboardEvent) {
-    if (
-      confirm !== null ||
-      deleteConfirm !== null ||
-      remoteDeleteConfirm !== null ||
-      tagDeleteConfirm !== null
-    ) {
+    if (deleteConfirm !== null || remoteDeleteConfirm !== null || tagDeleteConfirm !== null) {
       if (event.key === "Escape") {
         event.preventDefault();
-        if (confirm !== null) oncancel();
-        else if (deleteConfirm !== null) ondeletecancel?.();
+        if (deleteConfirm !== null) ondeletecancel?.();
         else if (remoteDeleteConfirm !== null) ondeleteremotecancel?.();
         else ontagdeletecancel?.();
       } else if (event.key === "Tab") {
@@ -708,46 +726,6 @@
   </div>
 {/if}
 
-{#if confirm}
-  <div class="backdrop" use:restoreFocus>
-    <div
-      class="dialog"
-      bind:this={dialog}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="checkout-confirm-title"
-    >
-      <h2 id="checkout-confirm-title">
-        {confirm.branch} already exists locally. Reset it to {confirm.remote}?
-      </h2>
-      {#if confirm.commits.length > 0}
-        <p class="muted">
-          Commits of {confirm.branch} that {confirm.remote} does not have:
-        </p>
-        <ul class="commits" aria-label="Local commits not on {confirm.remote}">
-          {#each confirm.commits as commit (commit.id)}
-            <li>
-              <code>{commit.shortId}</code>
-              <span class="summary">{commit.summary}</span>
-            </li>
-          {/each}
-        </ul>
-      {/if}
-      <div class="choices">
-        <button type="button" use:focusOnMount onclick={oncancel}>
-          <X size={16} strokeWidth={1.8} aria-hidden="true" />Cancel
-        </button>
-        <button type="button" onclick={onasis}>
-          <Check size={16} strokeWidth={1.8} aria-hidden="true" />Checkout local as is
-        </button>
-        <button type="button" class="primary" onclick={onreset}>
-          <RotateCcw size={16} strokeWidth={1.8} aria-hidden="true" />Reset and checkout
-        </button>
-      </div>
-    </div>
-  </div>
-{/if}
-
 <style>
   .menu {
     position: fixed;
@@ -856,38 +834,6 @@
 
   .muted {
     color: var(--muted);
-  }
-
-  .commits {
-    max-height: 240px;
-    margin: 0;
-    padding: 8px;
-    overflow-y: auto;
-    list-style: none;
-    border: 1px solid var(--border-strong);
-    border-radius: 7px;
-    background: var(--surface-raised);
-  }
-
-  .commits li {
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-    padding: 2px 0;
-  }
-
-  code {
-    color: var(--muted);
-    font-family: var(--font-mono);
-    font-size: 12px;
-  }
-
-  .summary {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
   .choices {

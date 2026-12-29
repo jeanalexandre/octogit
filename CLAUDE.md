@@ -7,7 +7,8 @@ Client Git de bureau pour macOS (puces Apple), Windows x64 et Linux x64. Cœur e
 - Cadrage : `docs/brief.md`, `docs/ux.md` (détail dans `docs/ux/`), `docs/maquettes/`, `docs/stack.md`.
 - Comportement attendu : `docs/specs/`, un fichier par parcours, avec des critères d'acceptation numérotés (`CA-n`).
 - Documentation tenue par les agents : `README.md`, `docs/architecture.md` (à créer par la première issue qui touche au découpage), `docs/local-setup.md`, `docs/release.md`, `docs/features/`.
-- `plan.md`, `stories/`, `exploration.md`, `notes-production.md` et `.sbx/` viennent de l'ancienne méthode : historique, à ne pas mettre à jour.
+- Limites connues et risques acceptés : `docs/known-limits.md`.
+- Les numéros `S-n` du code et des specs sont les stories de l'ancienne méthode : issues fermées au label `story`, fiches et revues sous le tag `ksm-archive`.
 
 `docs/specs/explorer-l-historique.md`, `docs/ux.md` et `docs/stack.md` sont longs : cherche la section utile avant de lire.
 
@@ -39,6 +40,7 @@ Lance-les sous cette forme exacte. Les tests n'affichent que les échecs et un r
 | Audit               | `pnpm audit:deps`                                   | oui                  | Linux                              |
 | Build               | `pnpm build` (interface), puis `pnpm tauri build`   | `pnpm build` seul    | les trois systèmes                 |
 | Types générés       | `pnpm gen:bindings`, après un changement du contrat | oui                  | non                                |
+| Version             | `pnpm release:prepare [X.Y.Z]`, par l'humain        | non                  | non                                |
 
 - Sous Windows, `pnpm test:rs --workspace --no-fail-fast` et `pnpm test:js` tournent dans la CI sans la bloquer, jusqu'à l'issue de portabilité des tests. Lis quand même leurs journaux quand tu touches à du code propre à Windows.
 - Trois e2e sensibles au temps ont échoué sous Linux : `e2e/graph-width.spec.ts`, `e2e/git-absent.spec.ts` (CA-23), `e2e/graph.spec.ts` (10 000 commits). Leur échec dans le conteneur ne prouve pas un défaut : la CI sur macOS tranche.

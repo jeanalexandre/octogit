@@ -1,12 +1,13 @@
 <script lang="ts">
-  import { onMount, tick } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import {
     commands,
     events,
-    type CheckoutChoiceView,
     type CloneError,
     type CloneProgress,
+    type CommitView,
     type Column,
+    type DiffLayout,
     type ChangeStatusView,
     type FileChangeView,
     type ConflictListView,
@@ -40,6 +41,7 @@
   import { commandKey, currentOs } from "./lib/modifier";
   import { splitGitError } from "./lib/gitError";
   import { dismiss, emit, toastState } from "./lib/toasts.svelte";
+  import { checkedOutText, listedWorktrees, occupantOf } from "./lib/worktrees";
   import ToastLayer from "./lib/components/ToastLayer.svelte";
   import { parentCount } from "./lib/graphParents";
   import CloneDialog from "./lib/components/CloneDialog.svelte";
@@ -50,7 +52,6 @@
   import ForcePushDialog from "./lib/components/ForcePushDialog.svelte";
   import IdentityMismatch from "./lib/components/IdentityMismatch.svelte";
   import RefContextMenu, {
-    type CheckoutConfirm,
     type DeleteConfirm,
     type RefMenuTarget,
     type RemoteDeleteConfirm,
@@ -71,6 +72,9 @@
   import type { RebaseEnd, TodoEntry } from "./lib/rebasePlan";
   import AbortMergeDialog from "./lib/components/AbortMergeDialog.svelte";
   import AboutDialog from "./lib/components/AboutDialog.svelte";
+  import ReportBugDialog from "./lib/components/ReportBugDialog.svelte";
+  import { emptyBugDraft } from "./lib/bugReport";
+  import { getVersion } from "@tauri-apps/api/app";
   import DataVersionError from "./lib/components/DataVersionError.svelte";
   import ChangelogDialog from "./lib/components/ChangelogDialog.svelte";
   import DiffView from "./lib/screens/DiffView.svelte";
@@ -89,8 +93,9 @@
   /** `ProfileSettings` ouvert (Cmd+,) par-dessus l'écran d'origine, où Échap ramène. */
   let settingsOpen = $state(false);
   /**
-   * `DiffView` ouvert (mode commit) par-dessus `History`, qui reste monté sous lui (sélection et défilement du graphe
-   * intacts) : Échap le ferme et rend le même écran. `null` : fermé.
+   * `DiffView` ouvert dans `History`, à la place du graphe qui reste monté dessous (sélection et défilement intacts) :
+   * Échap le ferme et rend le même écran. `null` : fermé. `History` le ferme aussi quand une autre ligne est
+   * sélectionnée (`onclosediff`) ; ici, il se ferme quand son fichier ou son commit disparaît.
    */
   let diff: {
     /** `commit` : un fichier d'un commit ; `work` : un fichier non indexé ; `staged` : un fichier indexé. */
@@ -98,9 +103,52 @@
     commit: string;
     parent: string | null;
     summary: string;
+    /** Fichiers du commit, ou du groupe de `WorkingChanges` tel qu'il est maintenant. */
     files: FileChangeView[];
-    start: number;
+    /** Rang du fichier affiché. */
+    index: number;
+    /** Le fichier a quitté son groupe par un geste de `DiffView` : il reste affiché, sans changement à montrer. */
+    emptied: boolean;
   } | null = $state.raw(null);
+
+  /** Affichage du diff d'un commit (unifié ou côte à côte), commun à tous les dépôts. */
+  let diffLayout: DiffLayout = $state("unified");
+
+  async function chooseDiffLayout(layout: DiffLayout) {
+    diffLayout = layout;
+    await commands.setDiffLayout(layout);
+  }
+
+  /**
+   * L'arbre de travail a changé : le diff ouvert suit la liste de son groupe. Son fichier l'a quittée : le diff se
+   * ferme, sauf si c'est par un geste de `DiffView` (`byDiff`), qui reste alors sur « No more changes in this file ».
+   */
+  function followTree(tree: WorkingTreeView | null, byDiff = false) {
+    if (diff === null || diff.mode === "commit" || tree === null) return;
+    const live = diff.mode === "work" ? tree.unstaged : tree.staged;
+    const file = diff.files[diff.index];
+    const at = live.findIndex((f) => f.path === file.path);
+    if (at >= 0) {
+      diff = { ...diff, files: live, index: at, emptied: false };
+    } else if (byDiff || diff.emptied) {
+      const index = Math.min(diff.index, live.length);
+      const files = [...live.slice(0, index), file, ...live.slice(index)];
+      diff = { ...diff, files, index, emptied: true };
+    } else {
+      diff = null;
+    }
+  }
+
+  /** Previous file ou Next file. Un fichier vidé par `DiffView` sort de la liste dès qu'on le quitte. */
+  function stepDiff(index: number) {
+    if (diff === null) return;
+    const path = diff.files[index].path;
+    diff = { ...diff, index };
+    if (!diff.emptied) return;
+    const files = diff.mode === "work" ? workingTree?.unstaged : workingTree?.staged;
+    const at = files?.findIndex((f) => f.path === path) ?? -1;
+    if (files !== undefined && at >= 0) diff = { ...diff, files, index: at, emptied: false };
+  }
 
   /**
    * Opération en cours du dépôt (merge, rebase, cherry-pick, revert), lue de `.git` : lancée dans Octogit et arrêtée
@@ -122,7 +170,7 @@
     left: number | null;
     resolved: number;
   } | null = $state.raw(null);
-  /** `ConflictResolver` ouvert par-dessus `History` qui reste monté dessous (même patron que `diff`). */
+  /** `ConflictResolver` ouvert par-dessus `History` qui reste monté dessous (inerte). */
   let resolverOpen = $state(false);
   /** Confirmation d'Abort ouverte (au moins un fichier résolu). */
   let abortAsk = $state(false);
@@ -149,7 +197,6 @@
 
   /** Resolve du bandeau : `ConflictResolver` revient, avec les résolutions déjà marquées. */
   function resolveAgain() {
-    diff = null;
     settingsOpen = false;
     importDraft = null;
     resolverOpen = true;
@@ -356,13 +403,13 @@
     return result.data;
   }
 
-  // `ProfileSettings` remplace `History` (démonté) : le diff ouvert dessous n'a plus d'écran où revenir.
+  // Un autre écran prend la place de `History` ou le couvre : le diff se ferme, on revient au graphe.
   $effect(() => {
-    if (settingsOpen) diff = null;
+    if (settingsOpen || resolverShown || rebaseShown || openPath === null) diff = null;
   });
 
-  async function closeDiff(index: number) {
-    const file = diff?.files[index]?.path;
+  async function closeDiff() {
+    const file = diff?.files[diff.index]?.path;
     const group = diff?.mode === "work" ? "unstaged" : diff?.mode === "staged" ? "staged" : null;
     diff = null;
     await tick();
@@ -372,13 +419,15 @@
   }
 
   async function loadFileDiff(file: string) {
-    if (screen?.screen !== "history" || diff === null) throw "No file is open.";
+    const asked = diff;
+    if (screen?.screen !== "history" || asked === null) throw "No file is open.";
     const result =
-      diff.mode === "commit"
-        ? await commands.commitFileDiff(screen.repository.path, diff.commit, file)
-        : await commands.workingFileDiff(screen.repository.path, file, diff.mode === "staged");
+      asked.mode === "commit"
+        ? await commands.commitFileDiff(screen.repository.path, asked.commit, file)
+        : await commands.workingFileDiff(screen.repository.path, file, asked.mode === "staged");
     if (result.status === "ok") return result.data;
-    if (diff.mode === "commit") {
+    // Un autre fichier est ouvert depuis, ou plus aucun : cet échec ne le concerne pas.
+    if (asked.mode === "commit" && diff === asked) {
       // Lecture du diff d'un commit en échec : `Toast` d'erreur, la vue se ferme et le graphe reste tel quel.
       emitGitError(result.error);
       diff = null;
@@ -400,7 +449,11 @@
         ? await commands.moveFile(path, change.file, stage)
         : await commands.moveLines(path, change.file, change.lines, stage);
     if (result.status !== "ok") throw result.error;
-    if (openPath === path) workingTree = result.data;
+    if (openPath !== path) return;
+    // Un autre fichier ouvert pendant l'écriture : ce n'est pas lui que ce geste a vidé.
+    if (diff?.mode === mode && diff.files[diff.index].path === change.file)
+      followTree(result.data, true);
+    workingTree = result.data;
   }
 
   /** Confirmation de Discard this file d'un fichier de Unstaged ou de Staged, avec le dépôt concerné. */
@@ -519,7 +572,9 @@
         fetchFailureGate.succeeded();
         // `null` : les refs n'ont pas changé (cas courant), le graphe n'est pas redessiné.
         // Le fetch ne rattache rien : le profil reste celui de l'ouverture.
-        if (result.data !== null)
+        if (result.data !== null) {
+          if (!rewrittenLocally(screen.repository, result.data))
+            fetchedCommits = result.data.commits;
           screen = {
             screen: "history",
             repository: {
@@ -528,9 +583,73 @@
               mismatch: screen.repository.mismatch,
             } satisfies RepositoryView,
           };
+        }
         lastFetched = Date.now() / 1000;
       },
     });
+  });
+
+  /**
+   * `ReportBugDialog` ouvert (icône « Report a bug » de la `Toolbar`, ou « Report a Bug… » du menu natif, événement
+   * `ReportBugRequested`), sur tous les écrans. Les textes saisis restent en mémoire jusqu'à ce qu'Octogit quitte :
+   * jamais passés à une commande, sauf dans l'adresse ouverte ou copiée.
+   */
+  let reportBugOpen = $state(false);
+  let bugDraft = $state(emptyBugDraft());
+  /** Message brut du système quand l'ouverture de la page a échoué ; `null` sinon. */
+  let bugReportError: string | null = $state(null);
+  /** Version installée et système, lus une fois à la première ouverture du dialogue. */
+  let bugVersion = $state("");
+  let bugSystem = $state("");
+  let bugFactsAsked = false;
+
+  function openReportBug() {
+    reportBugOpen = true;
+    if (bugFactsAsked) return;
+    bugFactsAsked = true;
+    void getVersion().then(
+      (v) => (bugVersion = v),
+      () => undefined,
+    );
+    void commands.getSystemDescription().then(
+      (s) => (bugSystem = s),
+      () => undefined,
+    );
+  }
+
+  function closeReportBug() {
+    reportBugOpen = false;
+    bugReportError = null;
+  }
+
+  async function continueBugReport(address: string) {
+    const result = await commands.openBugReport(address);
+    if (result.status === "ok") {
+      bugDraft = emptyBugDraft();
+      closeReportBug();
+    } else {
+      bugReportError = result.error;
+    }
+  }
+
+  async function copyBugReportAddress(address: string) {
+    const result = await commands.copyBugReportAddress(address);
+    if (result.status !== "ok") emit({ variant: "error", text: result.error });
+  }
+
+  $effect(() => {
+    let stale = false;
+    let unlisten: (() => void) | undefined;
+    void events.reportBugRequested
+      .listen(() => openReportBug())
+      .then((off) => {
+        if (stale) off();
+        else unlisten = off;
+      });
+    return () => {
+      stale = true;
+      unlisten?.();
+    };
   });
 
   /** `AboutDialog` ouvert (« About Octogit » du menu natif, événement `AboutRequested`), sur tous les écrans. */
@@ -609,6 +728,43 @@
 
   /** Fichiers non indexés et indexés du dépôt ouvert : lus à l'ouverture, puis tenus à jour par la surveillance. */
   let workingTree: WorkingTreeView | null = $state(null);
+  // D'où que vienne le nouvel arbre (panneau de droite, terminal, commit) : avant le rendu, jamais un diff sans fichier.
+  $effect.pre(() => {
+    const tree = workingTree;
+    untrack(() => followTree(tree));
+  });
+
+  /** Commits rendus par le dernier fetch automatique : lui seul ne ferme pas le diff d'un commit sorti du graphe. */
+  let fetchedCommits: CommitView[] | null = null;
+  /**
+   * Un fetch ne déplace aucune branche locale : si l'une d'elles a bougé et que son ancien bout a quitté le graphe,
+   * elle a été réécrite au terminal (Amend, rebase) depuis la dernière lecture, et le diff se ferme comme pour toute
+   * réécriture. Un bout absent ne suffit pas : le graphe s'arrête à `COMMIT_LIMIT` commits, une branche plus ancienne
+   * n'y a pas de nœud.
+   */
+  function rewrittenLocally(before: RepositoryView, after: RepositoryView): boolean {
+    const shown = new Set(before.commits.map((c) => c.id));
+    const kept = new Set(after.commits.map((c) => c.id));
+    const tips = new Map(
+      after.refs.filter((r) => r.kind === "branch").map((r) => [r.name, r.target]),
+    );
+    return before.refs.some(
+      (r) =>
+        r.kind === "branch" &&
+        tips.get(r.name) !== r.target &&
+        shown.has(r.target) &&
+        !kept.has(r.target),
+    );
+  }
+  // Le commit affiché a été remplacé (Amend ici ou au terminal, réécriture) : son diff se ferme.
+  $effect.pre(() => {
+    const commits = screen?.screen === "history" ? screen.repository.commits : null;
+    untrack(() => {
+      const shown = diff?.mode === "commit" ? diff.commit : null;
+      if (shown === null || commits === null || commits === fetchedCommits) return;
+      if (!commits.some((c) => c.id === shown)) diff = null;
+    });
+  });
   $effect(() => {
     const path = openPath;
     workingTree = null;
@@ -717,7 +873,7 @@
    * reset, Fetch All, Pull et Push sont désactivés ; le cœur les refuse aussi.
    */
   const operationBlocked = $derived(merging);
-  /** `ConflictResolver` est l'écran visible (ni `DiffView` ni `ProfileSettings` par-dessus). */
+  /** `ConflictResolver` est l'écran visible (pas de `ProfileSettings` par-dessus). */
   const resolverShown = $derived(merging && resolverOpen && !settingsOpen);
 
   /** Hauteur mesurée d'`UpdateBanner`. */
@@ -785,15 +941,19 @@
 
   /**
    * Relit le dépôt (refs, `ahead` / `behind`) au retour dans la fenêtre : un commit fait au terminal change le
-   * compteur de `PushButton`. L'affichage n'est remplacé que si les commits ou les refs ont changé ; profil et écart
-   * sont gardés.
+   * compteur de `PushButton`, un worktree ajouté ou retiré la section Worktrees (relu aussi dès l'événement du cœur).
+   * L'affichage n'est remplacé que si les commits, les refs ou les worktrees ont changé ; profil et écart
+   * sont gardés. Un worktree lié est relu sans rien écrire : il n'entre pas dans les dépôts récents ; retiré ou
+   * supprimé, il laisse la place au principal.
    */
   async function refreshRepository(path: string) {
     const seq = ++repositorySeq;
-    const result = await commands.openRepository(path);
+    const linked = worktrees().some((w) => w.current && !w.main);
+    const result = await (linked ? commands.readRepository(path) : commands.openRepository(path));
     // Lectures hors du fil principal : une relecture plus récente, ou un dépôt affiché depuis, l'emporte.
     if (seq !== repositorySeq) return;
     if (result.status !== "ok") {
+      if (linked && openPath === path && (await leaveMissingWorktree(path))) return;
       // Lecture en échec : le graphe de la dernière lecture réussie reste affiché, un `Toast` d'erreur l'annonce.
       if (openPath === path)
         emitGitError(
@@ -806,8 +966,8 @@
     if (openPath !== path || screen?.screen !== "history") return;
     const current = screen.repository;
     if (
-      JSON.stringify([result.data.refs, result.data.commits]) ===
-      JSON.stringify([current.refs, current.commits])
+      JSON.stringify([result.data.refs, result.data.commits, result.data.worktrees]) ===
+      JSON.stringify([current.refs, current.commits, current.worktrees])
     )
       return;
     screen = {
@@ -864,6 +1024,7 @@
     if (path === null) return;
     let stale = false;
     let unlisten: (() => void) | undefined;
+    let unlistenWorktrees: (() => void) | undefined;
     const refresh = () => {
       if (stale) return;
       void refreshIdentity(path);
@@ -886,10 +1047,19 @@
       unlisten = off;
       refresh();
     })();
+    void events.worktreesChanged
+      .listen((event) => {
+        if (!stale && event.payload.path === path) void refreshRepository(path);
+      })
+      .then((off) => {
+        if (stale) off();
+        else unlistenWorktrees = off;
+      });
     window.addEventListener("focus", onFocus);
     return () => {
       stale = true;
       unlisten?.();
+      unlistenWorktrees?.();
       window.removeEventListener("focus", onFocus);
     };
   });
@@ -1352,6 +1522,68 @@
     }
   }
 
+  /** Worktrees du dépôt ouvert. */
+  const worktrees = () => (screen?.screen === "history" ? screen.repository.worktrees : []);
+
+  /** Autre worktree qui occupe la branche `name` (ou la locale d'une `origin/…`), ou `null` si elle est libre. */
+  const occupant = (name: string) =>
+    screen?.screen === "history" ? occupantOf(worktrees(), screen.repository.refs, name) : null;
+
+  /**
+   * « Open worktree » (menu, double-clic, Entrée, ou tout checkout d'une branche occupée) : affiche ce worktree dans
+   * `History`, dans la même fenêtre, sans l'ajouter aux dépôts récents. Celui déjà ouvert : sans effet. Un dossier
+   * disparu : un `Toast` d'erreur, l'affichage reste.
+   */
+  async function openWorktree(path: string) {
+    const from = openPath;
+    if (from === null || checkoutPath !== null || operationBlocked) return;
+    const target = worktrees().find((w) => w.path === path);
+    if (target === undefined || target.current) return;
+    checkoutNotice = null;
+    checkoutStarts += 1;
+    const notFound = () => emit({ variant: "error", text: `Folder not found: ${path}` });
+    if (target.missing) {
+      notFound();
+      return;
+    }
+    const seq = ++openSeq;
+    const result = await commands.openWorktree(path);
+    if (seq !== openSeq) return;
+    if (result.status === "ok") {
+      // Le premier clic du double-clic a pu choisir la branche comme celle qui reçoit : au retour, elle ne l'est plus.
+      refSelection = null;
+      await show(result.data);
+      return;
+    }
+    notFound();
+    // Disparu depuis la dernière lecture : la section le montre atténué.
+    if (openPath === from) await refreshRepository(from);
+  }
+
+  /**
+   * Le worktree lié affiché (`path`) n'est plus là, retiré au terminal ou supprimé à la main : le principal prend sa
+   * place (un autre worktree dans un dépôt bare), même pendant une opération, partie avec lui. Un `Toast` dit pourquoi
+   * l'affichage a changé. Rend `false` si aucun autre worktree ne s'ouvre : l'affichage reste.
+   */
+  async function leaveMissingWorktree(path: string): Promise<boolean> {
+    const next = listedWorktrees(worktrees()).find((w) => !w.current && !w.missing);
+    if (next === undefined) return false;
+    const seq = openSeq;
+    const result = await commands.openWorktree(next.path);
+    // Un autre dépôt demandé ou affiché depuis (ou ce même retour, déjà fait) l'emporte.
+    if (seq !== openSeq || openPath !== path) return true;
+    if (result.status !== "ok") return false;
+    // Toujours là, vu du principal : c'est sa lecture qui a échoué, il reste affiché.
+    if (result.data.worktrees.some((w) => w.path === path && !w.missing)) return false;
+    refSelection = null;
+    operation = null;
+    resolverOpen = false;
+    abortAsk = false;
+    emit({ variant: "error", text: `Folder not found: ${path}` });
+    await show(result.data, { keepSettings: true });
+    return true;
+  }
+
   /** Dépôt dont un checkout est en cours (`null` : aucun) : un seul à la fois. */
   let checkoutPath: string | null = $state(null);
   /** Nombre de checkouts lancés : `BranchSidebar` s'en sert pour fermer son volet flottant. */
@@ -1360,8 +1592,6 @@
   let checkoutNotice: { path: string; text: string } | null = $state(null);
   /** `RefContextMenu` ouvert sur une branche (clic droit, touche menu, Maj+F10). */
   let refMenu: RefMenuTarget | null = $state(null);
-  /** Confirmation du checkout d'une `origin/…` dont la locale de même nom diffère, avec le dépôt et la ref demandée. */
-  let checkoutConfirm: (CheckoutConfirm & { path: string; name: string }) | null = $state(null);
   /** Branche sélectionnée par un clic comme celle qui reçoit (merge, rebase), ou `null` ; vit jusqu'à un autre clic ou un autre dépôt. */
   let refSelection: RefSelection | null = $state(null);
 
@@ -1444,7 +1674,8 @@
 
   /**
    * Entrée Merge ou Rebase du menu : checkout de la branche qui reçoit si elle n'est pas la courante (un refus, une
-   * confirmation ou un échec arrête là), puis l'opération.
+   * confirmation ou un échec arrête là), puis l'opération. Une branche qui reçoit occupée par un autre worktree ne peut
+   * pas devenir la courante : refus par un `Toast`, rien n'est lancé.
    */
   async function integrateFromMenu(
     kind: "merge" | "rebase",
@@ -1452,6 +1683,11 @@
     receivingName: string,
   ) {
     if (refuseIdentity()) return;
+    const occupied = receivingName === currentBranchName() ? null : occupant(receivingName);
+    if (occupied !== null) {
+      emit({ variant: "error", text: `${checkedOutText(occupied)}.` });
+      return;
+    }
     await runIntegrate({
       receiving: receivingName,
       currentBranch: currentBranchName,
@@ -1483,6 +1719,26 @@
       return;
     refMenu = { name, kind: found.kind, x: event.clientX, y: event.clientY };
   }
+
+  /** Ouvre le menu d'un worktree (section Worktrees, étiquette d'une HEAD détachée) : « Open worktree ». */
+  function openWorktreeMenu(path: string, event: MouseEvent) {
+    event.preventDefault();
+    const name = worktrees().find((w) => w.path === path)?.name;
+    if (name !== undefined)
+      refMenu = { name, kind: "worktree", path, x: event.clientX, y: event.clientY };
+  }
+
+  /** Worktree du menu ouvert, ou celui qui occupe sa branche. */
+  const menuWorktree = $derived.by(() => {
+    const menu = refMenu as RefMenuTarget | null;
+    if (menu?.kind === "worktree") return worktrees().find((w) => w.path === menu.path) ?? null;
+    return menu?.kind === "branch" || menu?.kind === "remote" ? occupant(menu.name) : null;
+  });
+
+  // Le worktree du menu a été retiré au terminal : plus rien à proposer.
+  $effect(() => {
+    if (refMenu?.kind === "worktree" && menuWorktree === null) refMenu = null;
+  });
 
   /** Confirmation du Drop d'un stash, avec le dépôt concerné. */
   let dropDialog: {
@@ -1691,10 +1947,16 @@
    * Checkout d'une branche locale ou d'une `origin/…` (double-clic, sélecteur de `Toolbar`, `RefContextMenu`), sous
    * la même garde que le fetch (jamais en même temps qu'un fetch du même dépôt), un seul à la fois. Le dépôt relu
    * remplace l'affichage (profil et écart gardés) et l'arbre de travail est relu. Une locale de même nom sur un
-   * autre commit ouvre la confirmation, rien n'est écrit. Un refus de Git laisse l'affichage tel quel et affiche
-   * son message d'une ligne. Aucun geste ne détache HEAD.
+   * autre commit que l'`origin/…` y est remise, sans confirmation. Un refus de Git laisse l'affichage tel quel et affiche
+   * son message d'une ligne. Aucun geste ne détache HEAD. Une branche occupée par un autre worktree (ou une `origin/…`
+   * dont la locale l'est) ouvre ce worktree, sans déplacer la branche.
    */
-  async function checkout(name: string, choice: CheckoutChoiceView | null = null) {
+  async function checkout(name: string) {
+    const occupied = occupant(name);
+    if (occupied !== null) {
+      await openWorktree(occupied.path);
+      return;
+    }
     const path = openPath;
     if (path === null || checkoutPath !== null || operationBlocked || screen?.screen !== "history")
       return;
@@ -1705,21 +1967,16 @@
     checkoutStarts += 1;
     try {
       await runFetchNow(path, async () => {
-        const result = await commands.checkoutRepository(path, name, choice);
+        const result = await commands.checkoutRepository(path, name);
         if (screen?.screen !== "history" || screen.repository.path !== path) return;
         if (result.status !== "ok") {
           emitGitError(result.error);
           return;
         }
-        if (result.data.kind === "confirm") {
-          const { branch, remote, commits } = result.data;
-          checkoutConfirm = { path, name, branch, remote, commits };
-          return;
-        }
         screen = {
           screen: "history",
           repository: {
-            ...result.data.repository,
+            ...result.data,
             profile: screen.repository.profile,
             mismatch: screen.repository.mismatch,
           } satisfies RepositoryView,
@@ -1742,7 +1999,7 @@
    * (ou son sommet), et « Interactive rebase from here » l'ouvre sans nouvelle lecture. Lecture seule.
    */
   let menuPlan: { path: string; commit: string; plan: RebasePlanView } | null = $state.raw(null);
-  /** `InteractiveRebase` ouvert par-dessus `History` qui reste monté dessous (même patron que `diff`). */
+  /** `InteractiveRebase` ouvert par-dessus `History` qui reste monté dessous (inerte). */
   let rebase: {
     path: string;
     plan: RebasePlanView;
@@ -2122,13 +2379,6 @@
     }
   }
 
-  /** « Reset and checkout » ou « Checkout local as is » : lève la confirmation, puis le checkout a lieu. */
-  function resolveCheckout(choice: CheckoutChoiceView) {
-    const pending = checkoutConfirm;
-    checkoutConfirm = null;
-    if (pending !== null) void checkout(pending.name, choice);
-  }
-
   /** Panneau `BranchSidebar` replié en bande d'icônes, global : lu au lancement, écrit au clic. */
   let panelCollapsed = $state(false);
 
@@ -2157,6 +2407,7 @@
     sectionLayout = await commands.getSectionLayout();
     panelCollapsed = await commands.getPanelCollapsed();
     syncAction = await commands.getSyncAction();
+    diffLayout = await commands.getDiffLayout();
     profiles = await commands.listProfiles();
     screen = await commands.getLaunchState();
   });
@@ -2339,13 +2590,15 @@
     }
   }
 
-  async function show(repository: RepositoryView) {
+  async function show(repository: RepositoryView, { keepSettings = false } = {}) {
     openSeq++;
     repositorySeq++;
     error = null;
-    settingsOpen = false;
     diff = null;
-    importDraft = null;
+    if (!keepSettings) {
+      settingsOpen = false;
+      importDraft = null;
+    }
     mismatchHidden = false;
     openCount++;
     emptyProfile = null;
@@ -2629,8 +2882,8 @@
     reason={isStashOperation(operation.kind) ? null : continueReason}
     busy={operationBusy}
     bind:height={bannerHeight}
-    onresolve={(resolverShown && diff === null) || rebaseRunning ? undefined : resolveAgain}
-    onback={resolverShown && diff === null ? backToGraph : undefined}
+    onresolve={resolverShown || rebaseRunning ? undefined : resolveAgain}
+    onback={resolverShown ? backToGraph : undefined}
     oncontinue={continueOperation}
     onabort={abortOperation}
   />
@@ -2663,8 +2916,8 @@
     onclose={closeSettings}
   />
 {:else if screen?.screen === "history"}
-  <!-- `inert` sous DiffView : rien de History ne prend le focus ni les touches, mais son état reste. -->
-  <div class="stage" inert={diff !== null || resolverShown || rebaseShown}>
+  <!-- `inert` sous un écran plein : rien de History ne prend le focus, mais son état reste. -->
+  <div class="stage" inert={resolverShown || rebaseShown}>
     <History
       repository={screen.repository}
       {recent}
@@ -2718,6 +2971,7 @@
       onpalettechange={choosePalette}
       {halo}
       onhalochange={chooseHalo}
+      onreportbug={openReportBug}
       pushing={pushingPath !== null && pushingPath === openPath}
       {fetchOffline}
       pushRemotes={pushRemotes !== null && pushRemotes.path === openPath
@@ -2735,6 +2989,8 @@
       {selectedRef}
       onrefdblclick={(name) => checkout(name)}
       onrefcontextmenu={openRefMenu}
+      onworktreeopen={openWorktree}
+      onworktreecontextmenu={openWorktreeMenu}
       oncommitcontextmenu={openCommitMenu}
       bind:branchInput
       {checkBranchName}
@@ -2748,7 +3004,12 @@
       checkoutNotice={checkoutNotice !== null && checkoutNotice.path === openPath
         ? checkoutNotice.text
         : null}
-      onopendiff={(open) => (diff = { mode: "commit", ...open })}
+      openDiff={diff === null
+        ? null
+        : { mode: diff.mode, commit: diff.commit, path: diff.files[diff.index].path }}
+      onclosediff={() => (diff = null)}
+      onopendiff={({ start, ...open }) =>
+        (diff = { mode: "commit", ...open, index: start, emptied: false })}
       onopenworking={({ group, files, start }) =>
         (diff = {
           mode: group === "unstaged" ? "work" : "staged",
@@ -2756,18 +3017,39 @@
           parent: null,
           summary: "",
           files,
-          start,
+          index: start,
+          emptied: false,
         })}
       onfilecontextmenu={openFileMenu}
       onstash={stashStart}
       onpopstash={popStash}
       oncherrypick={(commit) => pickFromTarget(commit, false)}
       onrevert={(commit) => pickFromTarget(commit, true)}
-    />
+    >
+      {#snippet diffView()}
+        {#if diff !== null}
+          <DiffView
+            mode={diff.mode}
+            apply={applyChange}
+            commit={diff.commit}
+            parent={diff.parent}
+            summary={diff.summary}
+            files={diff.files}
+            start={diff.index}
+            onindex={stepDiff}
+            revision={diff.mode === "commit" ? null : workingTree}
+            layout={diffLayout}
+            onlayout={chooseDiffLayout}
+            loadDiff={loadFileDiff}
+            onclose={closeDiff}
+          />
+        {/if}
+      {/snippet}
+    </History>
   </div>
   {#if merging && resolverOpen && operation !== null}
     {@const op = operation}
-    <div class="diff-layer">
+    <div class="full-layer">
       <!-- Une nouvelle étape de rebase a de nouveaux fichiers : l'écran est relu de zéro. -->
       {#key `${op.kind}:${op.step?.current ?? 0}`}
         <ConflictResolver
@@ -2807,7 +3089,7 @@
     </div>
   {/if}
   {#if rebase !== null && rebaseShown}
-    <div class="diff-layer">
+    <div class="full-layer">
       {#key rebase.plan.base}
         <InteractiveRebase
           branch={rebase.plan.branch}
@@ -2818,21 +3100,6 @@
           onback={() => (rebase = null)}
         />
       {/key}
-    </div>
-  {/if}
-  {#if diff !== null}
-    <div class="diff-layer">
-      <DiffView
-        mode={diff.mode}
-        apply={applyChange}
-        commit={diff.commit}
-        parent={diff.parent}
-        summary={diff.summary}
-        files={diff.files}
-        start={diff.start}
-        loadDiff={loadFileDiff}
-        onclose={closeDiff}
-      />
     </div>
   {/if}
 {:else if screen?.screen === "gitMissing"}
@@ -2945,6 +3212,18 @@
   <AboutDialog onclose={() => (aboutOpen = false)} />
 {/if}
 
+{#if reportBugOpen && dataError === null}
+  <ReportBugDialog
+    bind:draft={bugDraft}
+    version={bugVersion}
+    system={bugSystem}
+    error={bugReportError}
+    oncontinue={continueBugReport}
+    oncopy={copyBugReportAddress}
+    oncancel={closeReportBug}
+  />
+{/if}
+
 {#if changelogOpen && latestUpdate !== null}
   <ChangelogDialog
     releases={latestUpdate.releases}
@@ -2957,6 +3236,8 @@
 {#if screen?.screen === "history"}
   <RefContextMenu
     menu={refMenu}
+    worktree={menuWorktree}
+    onopenworktree={openWorktree}
     currentBranch={screen.repository.refs.find((r) => r.kind === "branch" && r.current)?.name ??
       null}
     onresetbranch={resetFromMenu}
@@ -2973,7 +3254,6 @@
     onapplystash={(name) => stashFromMenu(() => restoreStash("apply", name))}
     onpopstash={(name) => stashFromMenu(() => restoreStash("pop", name))}
     ondropstash={askDropStash}
-    confirm={checkoutConfirm !== null && checkoutConfirm.path === openPath ? checkoutConfirm : null}
     oncheckout={(name) => checkout(name)}
     oncreatebranch={(commit) => {
       if (!operationBlocked) branchInput = { commit, source: "row" };
@@ -3014,9 +3294,6 @@
         };
     }}
     onclose={() => (refMenu = null)}
-    onreset={() => resolveCheckout("reset")}
-    onasis={() => resolveCheckout("asIs")}
-    oncancel={() => (checkoutConfirm = null)}
   />
 {/if}
 
@@ -3037,7 +3314,8 @@
     display: contents;
   }
 
-  .diff-layer {
+  /* Écran plein par-dessus `History` : `ConflictResolver`, `InteractiveRebase`. */
+  .full-layer {
     position: fixed;
     inset: var(--banner-h, 0px) 0 0 0;
     z-index: 10;

@@ -54,6 +54,7 @@
   .ln.add { background: #e4e4e4; } .ln.add::before { content: "+"; width: 12px; }
   .ln.del { background: #d0d0d0; text-decoration: line-through; text-decoration-color: #999; } .ln.del::before { content: "−"; width: 12px; }
   .ln.ctx::before { content: " "; width: 12px; }
+  .ln .w { border-radius: 2px; } .ln.add .w { background: #bdbdbd; } .ln.del .w { background: #a8a8a8; }
   .ln.hl { background: #e2e2e2; } .ln.conf { background: #ccc; font-weight: 600; }
   .ln.pick { outline: 2px solid #555; outline-offset: -2px; }
   .hunk { background: #eee; color: #666; padding: 3px 8px; font-family: ui-monospace, Menlo, monospace; font-size: 12px; display: flex; gap: 8px; align-items: center; }
@@ -63,13 +64,18 @@
   table { border-collapse: collapse; } td, th { border-bottom: 1px solid #ddd; padding: 4px 8px; text-align: left; }
 
   .dhead { display: flex; gap: 8px; align-items: center; padding: 8px 10px; border-bottom: 1px solid #bbb; background: #f7f7f7; }
+  .dhead + .dhead { padding-top: 0; margin-top: -1px; border-top: 0; } .dhead.first { border-bottom: 0; }
+  .cut { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .dhead > :not(.cut):not(.grow) { flex: none; white-space: nowrap; }
+  .history { display: grid; grid-template-columns: 230px minmax(0, 1fr) 340px; } .zone { min-width: 0; } .zone .code { overflow-x: auto; }
+  .panel { border-left: 1px solid #bbb; padding: 10px; background: #f7f7f7; display: flex; flex-direction: column; gap: 4px; }
+  .item.open { background: #ddd; box-shadow: inset 3px 0 0 #333; }
   .dcode { padding: 0 0 8px; }
   .split { display: grid; grid-template-columns: 1fr 1fr; } .split > div + div { border-left: 1px solid #bbb; }
 </style>
 </head>
 <body>
 <h1>DiffView</h1>
-<p class="note">Low fidelity (colours: <code>docs/ux/direction/neon.html</code>). Opened by clicking a file in WorkingChanges (working diff, staging) or in CommitDetail (commit diff, read only). Esc returns to the same place in the graph. Added / deleted lines carry a + / − sign, never colour alone.</p>
+<p class="note">Low fidelity (colours: <code>docs/ux/direction/neon.html</code>). Opened by clicking a file in WorkingChanges (working diff, staging) or in CommitDetail (commit diff, read only). It takes the place of the graph only: toolbar, BranchSidebar and right panel stay visible and usable, and the open file is marked in the right panel. Esc returns to the same place in the graph; selecting another row of the graph closes the diff. Added / deleted lines carry a + / − sign, never colour alone. When an added line replaces a deleted one, the changed words get a stronger background; no highlight on a line only added, only deleted or almost entirely rewritten.</p>
 
 <h2>1 · Working diff (unified): stage file, hunk or lines</h2>
 <div class="frame">
@@ -87,52 +93,111 @@
     <span class="seg"><span><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14A8 8 0 1 1 10 4a6 6 0 0 0 10 10z"/></svg></span><span class="on"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5M17.5 6.5 19 5"/></svg></span><span><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/></svg></span><span>▾</span></span>
     <span class="badge">● Pro · @compte-pro</span>
   </div>
-  <div class="dhead">
-    <span class="btn"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>Back to graph  Esc</span>
-    <span class="st" title="Modified">✎</span><span class="mono" style="font-weight:600">src-tauri/src/profile/inject.rs</span><span class="muted small">+12 −3 · unstaged</span>
+  <div class="history">
+    <div class="side">
+      <div class="sec">Local · 3</div>
+      <div class="item">develop</div><div class="item">feature/graph</div><div class="item current">● feature/profils ↑2</div>
+      <div class="sec">origin · 2</div>
+      <div class="item">develop</div><div class="item">feature/profils</div>
+      <div class="sec">Tags · 1</div><div class="item">v1.1.0</div>
+      <div class="sec">Stashes · 0</div>
+    </div>
+    <div class="zone">
+  <div class="dhead first">
+    <span class="btn"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>Back to graph  Esc</span><span class="muted">Working changes</span>
     <span class="grow"></span>
     <span class="btn sm"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></span><span class="muted small">File 1 / 3</span><span class="btn sm"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></span>
-    <span class="seg"><span class="on"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 12h18"/></svg></span><span><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M12 4v16"/></svg></span></span>
-    <span class="btn primary"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>Stage file</span>
+  </div>
+  <div class="dhead">
+    <span class="st" title="Modified">✎</span><span class="mono cut" style="font-weight:600">src-tauri/src/profile/inject.rs</span><span class="muted small">+12 −3</span>
+    <span class="grow"></span>
+    <span class="btn"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>Stage selected lines</span><span class="btn primary"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>Stage file</span>
   </div>
   <div class="code dcode">
     <div class="hunk">@@ -10,7 +10,16 @@ pub fn git_args(p: &amp;Profile) <span class="grow"></span><span class="btn sm"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>Stage hunk</span></div>
     <div class="ln ctx"><span class="n">10</span>use crate::profile::Profile;</div>
     <div class="ln ctx"><span class="n">11</span></div>
     <div class="ln del"><span class="n">12</span>pub fn git_args(p: &amp;Profile) -&gt; Vec&lt;String&gt; {</div>
-    <div class="ln add pick"><span class="n">12</span>pub fn git_args(p: &amp;Profile, repo: &amp;Repo) -&gt; Vec&lt;String&gt; {</div>
+    <div class="ln add pick"><span class="n">12</span>pub fn git_args(p: &amp;Profile<span class="w">, repo: &amp;Repo</span>) -&gt; Vec&lt;String&gt; {</div>
     <div class="ln add pick"><span class="n">13</span>    let key = p.ssh_key_path();</div>
     <div class="ln add"><span class="n">14</span>    let ssh = format!("ssh -i {} -o IdentitiesOnly=yes", key.display());</div>
     <div class="ln ctx"><span class="n">15</span>    let mut args = vec![];</div>
-    <div class="hunk">2 lines selected <span class="grow"></span><span class="btn sm"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>Stage selected lines</span><span class="muted small">Shift+click or drag in the gutter to select lines</span></div>
+    <div class="hunk">2 lines selected <span class="grow"></span><span class="btn sm"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>Stage selected lines</span><span class="muted small">Shift+click or drag in the gutter</span></div>
     <div class="hunk">@@ -40,4 +49,7 @@ fn ssh_cmd <span class="grow"></span><span class="btn sm"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>Stage hunk</span></div>
     <div class="ln ctx"><span class="n">49</span>fn ssh_cmd(p: &amp;Profile) -&gt; String {</div>
     <div class="ln del"><span class="n">50</span>    String::new()</div>
     <div class="ln add"><span class="n">50</span>    format!("ssh -i {}", p.ssh_key_path().display())</div>
     <div class="ln ctx"><span class="n">51</span>}</div>
   </div>
+    </div>
+    <div class="panel">
+      <h3>Working changes · 4 files</h3>
+      <div class="sec">Unstaged · 3</div>
+      <div class="item open"><span class="st" title="Modified">✎</span><span class="mono">src-tauri/src/profile/inject.rs</span></div>
+      <div class="item"><span class="st" title="Untracked">?</span><span class="mono">lib/ProfileBadge.svelte</span></div>
+      <div class="item"><span class="st" title="Modified">✎</span><span class="mono">Cargo.lock</span></div>
+      <div class="sec">Staged · 1</div>
+      <div class="item"><span class="st" title="Modified">✎</span><span class="mono">git/command.rs</span></div>
+      <span class="grow"></span>
+      <div class="input empty">Summary</div><div class="input empty">Description</div>
+      <span class="btn disabled">Commit to feature/profils</span>
+    </div>
+  </div>
 </div>
 
-<h2>2 · Commit diff (side by side), from CommitDetail</h2>
+<h2>2 · Commit diff (unified by default, choice remembered), from CommitDetail</h2>
 <div class="frame">
-  <div class="dhead">
-    <span class="btn"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>Back to graph  Esc</span>
-    <span class="node">VO</span><span class="mono">a3f9c21</span><span class="muted">feat(profils): injection de core.sshCommand par profil</span>
+  <div class="toolbar">
+    <span class="btn"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h6l2 2h10v11H3z"/></svg>client-git ▾</span>
+    <span class="btn"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="7" r="2"/><path d="M6 7v10M18 9v1a5 5 0 0 1-5 5H9a3 3 0 0 0-3 3"/></svg>feature/profils</span>
+    <span class="sep"></span>
+    <span class="btn"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Fetch All ▾</span>
+    <span class="btn"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V9M7 14l5-5 5 5M5 4h14"/></svg>Push 2</span>
+    <span class="btn"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="7" r="2"/><path d="M6 7v10M18 9v1a5 5 0 0 1-5 5H9a3 3 0 0 0-3 3"/></svg>Branch</span>
+    <span class="btn"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 13v6h16v-6M4 13h4l1 2h6l1-2h4M12 3v8M9 8l3 3 3-3"/></svg>Stash</span>
+    <span class="btn"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 13v6h16v-6M4 13h4l1 2h6l1-2h4M12 11V3M9 6l3-3 3 3"/></svg>Pop</span>
     <span class="grow"></span>
-    <span class="st" title="Modified">✎</span><span class="mono">git/command.rs</span><span class="muted small">+10 −9</span>
-    <span class="btn sm"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></span><span class="muted small">File 3 / 4</span><span class="btn sm"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></span>
-    <span class="seg"><span><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 12h18"/></svg></span><span class="on"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M12 4v16"/></svg></span></span>
+    <span class="muted small">fetched 2 min ago</span>
+    <span class="seg"><span><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14A8 8 0 1 1 10 4a6 6 0 0 0 10 10z"/></svg></span><span class="on"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5M17.5 6.5 19 5"/></svg></span><span><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/></svg></span><span>▾</span></span>
+    <span class="badge">● Pro · @compte-pro</span>
   </div>
-  <div class="split code">
-    <div><div class="hunk">c41d8e0 (before)</div>
-      <div class="ln ctx"><span class="n">20</span>let mut cmd = Command::new("git");</div>
-      <div class="ln del"><span class="n">21</span>cmd.args(args);</div>
-      <div class="ln ctx"><span class="n">22</span>cmd.current_dir(dir);</div></div>
-    <div><div class="hunk">a3f9c21 (after)</div>
-      <div class="ln ctx"><span class="n">20</span>let mut cmd = Command::new("git");</div>
-      <div class="ln add"><span class="n">21</span>cmd.args(profile::git_args(&amp;p, &amp;repo));</div>
-      <div class="ln add"><span class="n">22</span>cmd.args(args);</div>
-      <div class="ln ctx"><span class="n">23</span>cmd.current_dir(dir);</div></div>
+  <div class="history">
+    <div class="side">
+      <div class="sec">Local · 3</div>
+      <div class="item">develop</div><div class="item">feature/graph</div><div class="item current">● feature/profils ↑2</div>
+      <div class="sec">origin · 2</div>
+      <div class="item">develop</div><div class="item">feature/profils</div>
+      <div class="sec">Tags · 1</div><div class="item">v1.1.0</div>
+      <div class="sec">Stashes · 0</div>
+    </div>
+    <div class="zone">
+  <div class="dhead first">
+    <span class="btn"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>Back to graph  Esc</span><span class="mono">a3f9c21</span><span class="muted cut">feat(profils): injection de core.sshCommand par profil</span>
+    <span class="grow"></span>
+    <span class="btn sm"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></span><span class="muted small">File 3 / 4</span><span class="btn sm"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></span>
+    <span class="seg"><span><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M12 4v16"/></svg></span><span class="on"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 12h18"/></svg></span></span>
+  </div>
+  <div class="dhead">
+    <span class="st" title="Modified">✎</span><span class="mono cut" style="font-weight:600">git/command.rs</span><span class="muted small">+2 −1</span>
+  </div>
+  <div class="code dcode">
+    <div class="ln ctx"><span class="n">20</span>let mut cmd = Command::new("git");</div>
+    <div class="ln del"><span class="n">21</span>cmd.args(<span class="w">args</span>);</div>
+    <div class="ln add"><span class="n">21</span>cmd.args(<span class="w">profile::git_args(&amp;p, &amp;repo)</span>);</div>
+    <div class="ln add"><span class="n">22</span>cmd.args(args);</div>
+    <div class="ln ctx"><span class="n">23</span>cmd.current_dir(dir);</div>
+  </div>
+    </div>
+    <div class="panel">
+      <div><span class="mono">a3f9c21</span> <span class="muted small">Signed</span></div>
+      <h3>feat(profils): injection de core.sshCommand par profil</h3>
+      <div class="muted small">Author: Valérie Olivier · v.olivier@pro-company.fr</div>
+      <div class="sec">4 files changed</div>
+      <div class="item"><span class="st" title="Modified">✎</span><span class="mono">profile/inject.rs</span></div>
+      <div class="item"><span class="st" title="Added">+</span><span class="mono">lib/ProfileBadge.svelte</span></div>
+      <div class="item open"><span class="st" title="Modified">✎</span><span class="mono">git/command.rs</span></div>
+      <div class="item"><span class="st" title="Deleted">−</span><span class="mono">src/lib/OldBadge.svelte</span></div>
+    </div>
   </div>
 </div>
 

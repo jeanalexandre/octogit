@@ -4,15 +4,20 @@
   import Crosshair from "@lucide/svelte/icons/crosshair";
   import Monitor from "@lucide/svelte/icons/monitor";
   import Tag from "@lucide/svelte/icons/tag";
+  import TreePine from "@lucide/svelte/icons/tree-pine";
   import { untrack } from "svelte";
   import type { InlineInput } from "../branchInput";
+  import type { WorktreeView } from "../bindings";
   import { displayName } from "../refLabels";
+  import { checkedOutText, worktreeTitle } from "../worktrees";
 
   /**
    * Étiquette d'une ref. Le nom est toujours en texte ; la variante se lit aussi à sa forme et à son icône :
    * pleine avec ordinateur (branche locale synchronisée), pleine avec anneau (en avance), contour plein adouci avec nuage
    * (distante seule : lane à 50 %, sans remplissage ni lueur, nuage avant le nom, « origin/ » retiré du texte), contour fin avec
    * étiquette (tag), contour plein discret avec archive (stash).
+   * Une branche locale occupée par un autre worktree porte un arbre à la place de l'ordinateur ; un worktree en HEAD
+   * détachée a une étiquette à contour, avec le même arbre, au nom de son dossier.
    * Une locale dont la distante suivie est sur le même commit porte aussi le nuage (`published`).
    */
   let {
@@ -21,10 +26,12 @@
     color = 0,
     published = false,
     current = false,
+    worktree = null,
     full = false,
     ondblclick,
     oncontextmenu,
     onclick,
+    onkeydown: onlabelkeydown,
     input = null,
     flow = false,
     recall = false,
@@ -35,6 +42,10 @@
      * Pas une ref : aucun geste (ni clic, ni double-clic, ni clic droit).
      */
     recall?: boolean;
+    /** Worktree détaché de l'étiquette (`variant` `worktree`), ou autre worktree dont la branche est la courante. */
+    worktree?: WorktreeView | null;
+    /** L'étiquette prend elle-même le focus clavier et rappelle ses touches (worktree d'une ligne à plusieurs étiquettes). */
+    onkeydown?: (event: KeyboardEvent) => void;
     /** Saisie en ligne dans le flux (ligne de `BranchSidebar`) au lieu de flotter par-dessus le graphe. */
     flow?: boolean;
     /** Clic simple sur l'étiquette (pas ceux d'un double-clic) : rappel avec le nom de sa ref. */
@@ -46,7 +57,7 @@
      */
     input?: InlineInput | null;
     name: string;
-    variant: "synced" | "ahead" | "remote" | "tag" | "stash";
+    variant: "synced" | "ahead" | "remote" | "tag" | "stash" | "worktree";
     /** Indice de couleur de la lane du commit désigné, de 0 à 5. */
     color?: number;
     /** Branche locale dont la distante suivie désigne le même commit. */
@@ -64,6 +75,13 @@
   const local = $derived(variant === "synced" || variant === "ahead");
   /** Texte affiché : le nom complet reste celui des gestes, du `title` et du nom accessible. */
   const shown = $derived(displayName(name, variant));
+  const title = $derived(
+    worktree === null
+      ? name
+      : variant === "worktree"
+        ? worktreeTitle(worktree)
+        : checkedOutText(worktree),
+  );
 
   /** Largeur minimale du champ, en caractères : celle de la colonne des refs par défaut (180 px) à peu près ; la colonne garde sa largeur réglée. */
   const MIN_SIZE = 18;
@@ -90,6 +108,21 @@
     }
   }
 </script>
+
+{#snippet branchIcon()}
+  {#if current}<span class="icon" data-icon="current">
+      <Crosshair size={14} strokeWidth={1.8} />
+    </span>{:else if worktree}<span
+      class="icon"
+      data-icon="worktree"
+      role="img"
+      aria-label={checkedOutText(worktree)}
+    >
+      <TreePine size={14} strokeWidth={1.8} />
+    </span>{:else}<span class="icon" data-icon="local">
+      <Monitor size={14} strokeWidth={1.8} />
+    </span>{/if}
+{/snippet}
 
 {#if input}
   <span class="inline" class:flow data-inline-input>
@@ -132,27 +165,27 @@
   </span>
 {:else if recall}
   <span class="ref recall" data-ref-recall title={name} style="--lane: var(--lane-{color + 1})">
-    {#if local && current}<span class="icon" data-icon="current">
-        <Crosshair size={14} strokeWidth={1.8} />
-      </span>{:else if local}<span class="icon" data-icon="local">
-        <Monitor size={14} strokeWidth={1.8} />
-      </span>{/if}
+    {#if local}{@render branchIcon()}{/if}
     {#if published || variant === "remote"}<span class="icon" data-icon="remote">
         <Cloud size={14} strokeWidth={1.8} />
       </span>{/if}<span class="name">{shown}</span>
   </span>
 {:else}
   <!-- Les gestes sont ceux d'une ref, rappelés par ref ; le focus clavier est porté par la cellule des refs. -->
-  <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <span
     class="ref {variant}"
     class:full
-    class:current={current && local}
+    class:current={current && (local || variant === "worktree")}
+    class:missing={variant === "worktree" && worktree?.missing}
     data-ref
     data-current={current && local ? "" : undefined}
     data-variant={variant}
     data-full={full ? "" : undefined}
-    title={name}
+    {title}
+    role={onlabelkeydown ? "button" : undefined}
+    tabindex={onlabelkeydown ? 0 : undefined}
+    onkeydown={onlabelkeydown}
     style="--lane: var(--lane-{color + 1})"
     onclick={(event) => {
       if (event.detail <= 1) onclick?.(name);
@@ -163,16 +196,15 @@
     {#if variant === "remote"}<span class="icon" data-icon="remote">
         <Cloud size={14} strokeWidth={1.8} />
       </span>{/if}<span class="name">{shown}</span>
-    {#if local && current}<span class="icon" data-icon="current">
-        <Crosshair size={14} strokeWidth={1.8} />
-      </span>{:else if local}<span class="icon" data-icon="local">
-        <Monitor size={14} strokeWidth={1.8} />
-      </span>{/if}
+    {#if local}{@render branchIcon()}{/if}
     {#if published}<span class="icon" data-icon="remote">
         <Cloud size={14} strokeWidth={1.8} />
       </span>{/if}
     {#if variant === "tag"}<span class="icon" data-icon="tag">
         <Tag size={14} strokeWidth={1.8} />
+      </span>{/if}
+    {#if variant === "worktree"}<span class="icon" data-icon="worktree">
+        <TreePine size={14} strokeWidth={1.8} />
       </span>{/if}
     {#if variant === "stash"}<span class="icon" data-icon="stash">
         <Archive size={14} strokeWidth={1.8} />
@@ -270,6 +302,11 @@
     white-space: nowrap;
   }
 
+  .ref:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
+  }
+
   /* Nom en gras : la branche courante se lit aussi sans la couleur ni l'icône. */
   .current .name {
     font-weight: 700;
@@ -336,6 +373,19 @@
     border: 1px solid var(--border-strong);
     background: var(--surface);
     color: var(--ink);
+  }
+
+  /* Worktree détaché : contour plein de la lane, comme une branche, sans son remplissage : ce n'en est pas une. */
+  .worktree {
+    border-color: var(--lane);
+    background: var(--surface);
+    color: var(--ink);
+  }
+
+  /* Dossier disparu : atténué, le contraste du texte reste tenu. */
+  .worktree.missing {
+    border-color: var(--border);
+    color: var(--muted);
   }
 
   /* Rappel de la branche : contour de la lane à 25 %, sans remplissage ni lueur, nom en `muted` (contraste tenu sur le fond de la ligne). */

@@ -42,6 +42,15 @@ export const commands = {
 	openChangelogLink: (url: string) => typedError<null, string>(__TAURI_INVOKE("open_changelog_link", { url })),
 	/**  Copie l'adresse de la page de Git du système (la même que celle ouverte par le bouton) dans le presse-papiers. */
 	copyGitInstallAddress: () => typedError<null, string>(__TAURI_INVOKE("copy_git_install_address")),
+	/**  Système de ce poste et sa version (« macOS 15.2 »), affichés dans `ReportBugDialog`. */
+	getSystemDescription: () => __TAURI_INVOKE<string>("get_system_description"),
+	/**
+	 *  Ouvre dans le navigateur par défaut la page de nouvelle issue d'Octogit pré-remplie (adresse vérifiée par
+	 *  `octogit_platform::check_bug_report_address`). Erreur : le message brut du système, ou le refus de l'adresse.
+	 */
+	openBugReport: (url: string) => typedError<null, string>(__TAURI_INVOKE("open_bug_report", { url })),
+	/**  Copie l'adresse d'un signalement de bug (Copy après un échec d'ouverture), vérifiée comme à l'ouverture. */
+	copyBugReportAddress: (url: string) => typedError<null, string>(__TAURI_INVOKE("copy_bug_report_address", { url })),
 	/**  Ouvre le menu d'édition natif (Cut, Copy, Paste, Select All) sous le pointeur, dans un champ de saisie. */
 	openEditMenu: () => typedError<null, string>(__TAURI_INVOKE("open_edit_menu")),
 	/**
@@ -51,6 +60,13 @@ export const commands = {
 	recheckGit: () => __TAURI_INVOKE<LaunchState_Serialize>("recheck_git"),
 	listRecentRepositories: () => __TAURI_INVOKE<RecentView_Serialize[]>("list_recent_repositories"),
 	openRepository: (path: string) => typedError<RepositoryView_Serialize, OpenError>(__TAURI_INVOKE("open_repository", { path })),
+	/**  « Open worktree » : ouvre un worktree du dépôt (lié ou principal) avec le profil du dépôt, sans l'ajouter à Recent. */
+	openWorktree: (path: string) => typedError<RepositoryView_Serialize, OpenError>(__TAURI_INVOKE("open_worktree", { path })),
+	/**
+	 *  Relit le dépôt affiché sans rien écrire (retour dans la fenêtre sur un worktree lié) : `profile` et `mismatch` sont
+	 *  vides, l'appelant garde les siens.
+	 */
+	readRepository: (path: string) => typedError<RepositoryView_Serialize, OpenError>(__TAURI_INVOKE("read_repository", { path })),
 	/**
 	 *  Locate… : le dépôt mémorisé à `old_path` se trouve à `new_path` ; l'entrée de Recent, le rattachement
 	 *  manuel et les états par dépôt suivent, puis le dépôt s'ouvre.
@@ -310,10 +326,10 @@ export const commands = {
 	pullRepository: (path: string, rebase: boolean) => typedError<PullView_Serialize, FetchFailureView>(__TAURI_INVOKE("pull_repository", { path, rebase })),
 	/**
 	 *  Checkout d'une branche locale ou d'une `origin/…` (double-clic, sélecteur de `Toolbar`, `RefContextMenu`) en
-	 *  tâche de fond, puis relecture du dépôt. Sans `choice`, une locale de même nom sur un autre commit rend la valeur
-	 *  `confirm` (rien n'est écrit) ; `choice` (« Reset and checkout » ou « Checkout local as is ») lève la confirmation.
+	 *  tâche de fond, puis relecture du dépôt. Une locale de même nom sur un autre commit que l'`origin/…` y est remise,
+	 *  sans confirmation. L'erreur est un message d'une ligne.
 	 */
-	checkoutRepository: (path: string, name: string, choice: CheckoutChoiceView | null) => typedError<CheckoutOutcomeView_Serialize, string>(__TAURI_INVOKE("checkout_repository", { path, name, choice })),
+	checkoutRepository: (path: string, name: string) => typedError<RepositoryView_Serialize, string>(__TAURI_INVOKE("checkout_repository", { path, name })),
 	/**
 	 *  Verdict sur un nom de branche en cours de saisie (Branch, « Create branch here ») : valide, déjà pris par une
 	 *  branche locale, ou refusé par Git. Lecture seule.
@@ -401,6 +417,10 @@ export const commands = {
 	getSyncAction: () => __TAURI_INVOKE<SyncAction>("get_sync_action"),
 	/**  Mémorise l'action par défaut de `SyncButton`. Un échec d'écriture est ignoré. */
 	setSyncAction: (action: SyncAction) => __TAURI_INVOKE<void>("set_sync_action", { action }),
+	/**  Affichage du diff d'un fichier de commit, commun à tous les dépôts (unifié au premier lancement). */
+	getDiffLayout: () => __TAURI_INVOKE<DiffLayout>("get_diff_layout"),
+	/**  Mémorise l'affichage du diff d'un fichier de commit. Un échec d'écriture est ignoré. */
+	setDiffLayout: (layout: DiffLayout) => __TAURI_INVOKE<void>("set_diff_layout", { layout }),
 	/**  Thème de l'interface, commun à tous les dépôts (System au premier lancement). */
 	getTheme: () => __TAURI_INVOKE<Theme>("get_theme"),
 	/**  Mémorise le thème de l'interface. Un échec d'écriture est ignoré. */
@@ -447,8 +467,10 @@ export const events = {
 	aboutRequested: makeEvent<AboutRequested, AboutRequested>("about-requested"),
 	cloneProgress: makeEvent<CloneProgress, CloneProgress>("clone-progress"),
 	repoConfigChanged: makeEvent<RepoConfigChanged, RepoConfigChanged>("repo-config-changed"),
+	reportBugRequested: makeEvent<ReportBugRequested, ReportBugRequested>("report-bug-requested"),
 	updateAvailable: makeEvent<UpdateAvailable, UpdateAvailable>("update-available"),
 	workingTreeChanged: makeEvent<WorkingTreeChanged_Serialize, WorkingTreeChanged_Deserialize>("working-tree-changed"),
+	worktreesChanged: makeEvent<WorktreesChanged, WorktreesChanged>("worktrees-changed"),
 };
 
 /* Types */
@@ -492,34 +514,6 @@ export type ChangeStatusView = "modified" | "added" | "deleted" |
 "conflicted" | 
 /**  Fichier renommé (commit, ou index contre `HEAD`) : le nouveau chemin est celui de la ligne. */
 "renamed";
-
-/**  Choix de la confirmation du checkout d'une `origin/…` dont la locale diffère (Cancel : aucun appel). */
-export type CheckoutChoiceView = 
-/**  « Reset and checkout ». */
-"reset" | 
-/**  « Checkout local as is ». */
-"asIs";
-
-/**  Plan du checkout, valeur typée : fait (le dépôt relu), ou confirmation à trancher (rien n'a changé). */
-export type CheckoutOutcomeView = CheckoutOutcomeView_Serialize | CheckoutOutcomeView_Deserialize;
-
-/**  Plan du checkout, valeur typée : fait (le dépôt relu), ou confirmation à trancher (rien n'a changé). */
-export type CheckoutOutcomeView_Deserialize = { kind: "checkedOut"; repository: RepositoryView_Deserialize } | { kind: "confirm"; 
-/**  Branche locale (`feature/graph`). */
-branch: string; 
-/**  Branche distante (`origin/feature/graph`). */
-remote: string; 
-/**  Commits de la locale absents de la distante. */
-commits: LocalCommitView[] };
-
-/**  Plan du checkout, valeur typée : fait (le dépôt relu), ou confirmation à trancher (rien n'a changé). */
-export type CheckoutOutcomeView_Serialize = { kind: "checkedOut"; repository: RepositoryView_Serialize } | { kind: "confirm"; 
-/**  Branche locale (`feature/graph`). */
-branch: string; 
-/**  Branche distante (`origin/feature/graph`). */
-remote: string; 
-/**  Commits de la locale absents de la distante. */
-commits: LocalCommitView[] };
 
 export type CloneError = 
 /**  URL `http://` ou `https://` qui n'a pas de forme SSH (hôte autre que github.com) : refusée. Rien n'est écrit. */
@@ -742,6 +736,9 @@ export type DeletePlanView_Serialize =
 /**  Branche courante (`None` : HEAD détachée). */
 current: string | null; unmerged: number; mergedInto: string | null };
 
+/**  Affichage du diff d'un fichier de commit : unifié (défaut) ou côte à côte. */
+export type DiffLayout = "unified" | "split";
+
 export type DiffLineKindView = "context" | "added" | "removed";
 
 export type DiffLineView = DiffLineView_Serialize | DiffLineView_Deserialize;
@@ -917,13 +914,6 @@ export type LaunchState_Serialize = { screen: "history"; repository: RepositoryV
 { screen: "repositoryNotFound"; path: string } | 
 /**  Git n'est pas installé : `Welcome` propose l'installation des Command Line Tools. */
 { screen: "gitMissing" };
-
-/**  Un commit de la locale absent de la distante, listé dans la confirmation du checkout d'une `origin/…`. */
-export type LocalCommitView = {
-	id: string,
-	shortId: string,
-	summary: string,
-};
 
 /**  Commit retiré par un Hard reset : identifiant complet et résumé. */
 export type LostCommitView = {
@@ -1255,6 +1245,9 @@ export type RepoConfigChanged = {
 	path: string,
 };
 
+/**  Événement `report-bug-requested` (typé par tauri-specta) : l'utilisateur a choisi « Report a Bug… ». */
+export type ReportBugRequested = null;
+
 export type RepositoryView = RepositoryView_Serialize | RepositoryView_Deserialize;
 
 export type RepositoryView_Deserialize = {
@@ -1263,6 +1256,8 @@ export type RepositoryView_Deserialize = {
 	commits: CommitView[],
 	/**  Branches locales, `origin/…`, tags et stashes ; chacune désigne un commit de `commits`. */
 	refs: RefView_Deserialize[],
+	/**  Worktrees du dépôt : le principal d'abord (sauf dépôt bare), puis les liés. */
+	worktrees: WorktreeView_Deserialize[],
 	/**
 	 *  Profil rattaché par les règles à l'ouverture ; `None` : aucune règle ne correspond (ou lecture seule,
 	 *  comme après un fetch : l'appelant garde alors le profil déjà connu).
@@ -1281,6 +1276,8 @@ export type RepositoryView_Serialize = {
 	commits: CommitView[],
 	/**  Branches locales, `origin/…`, tags et stashes ; chacune désigne un commit de `commits`. */
 	refs: RefView_Serialize[],
+	/**  Worktrees du dépôt : le principal d'abord (sauf dépôt bare), puis les liés. */
+	worktrees: WorktreeView_Serialize[],
 	/**
 	 *  Profil rattaché par les règles à l'ouverture ; `None` : aucune règle ne correspond (ou lecture seule,
 	 *  comme après un fetch : l'appelant garde alors le profil déjà connu).
@@ -1480,6 +1477,51 @@ export type WorkingTreeView_Serialize = {
 	unstaged: FileChangeView_Serialize[],
 	/**  Différences entre l'index et `HEAD`, triées par chemin. */
 	staged: FileChangeView_Serialize[],
+};
+
+/**  Un worktree du dépôt ouvert, principal ou lié. */
+export type WorktreeView = WorktreeView_Serialize | WorktreeView_Deserialize;
+
+/**  Un worktree du dépôt ouvert, principal ou lié. */
+export type WorktreeView_Deserialize = {
+	/**  Nom du dossier. */
+	name: string,
+	path: string,
+	/**  Branche courante du worktree ; `None` : HEAD détachée (ou illisible). */
+	branch?: string | null,
+	/**  Commit que désigne sa HEAD ; `None` : branche sans commit, ou HEAD illisible. */
+	head?: string | null,
+	/**  Worktree principal du dépôt. */
+	main: boolean,
+	/**  Worktree affiché dans `History`. */
+	current: boolean,
+	/**  Son dossier a disparu : il reste listé et ne s'ouvre pas. */
+	missing: boolean,
+};
+
+/**  Un worktree du dépôt ouvert, principal ou lié. */
+export type WorktreeView_Serialize = {
+	/**  Nom du dossier. */
+	name: string,
+	path: string,
+	/**  Branche courante du worktree ; `None` : HEAD détachée (ou illisible). */
+	branch: string | null,
+	/**  Commit que désigne sa HEAD ; `None` : branche sans commit, ou HEAD illisible. */
+	head: string | null,
+	/**  Worktree principal du dépôt. */
+	main: boolean,
+	/**  Worktree affiché dans `History`. */
+	current: boolean,
+	/**  Son dossier a disparu : il reste listé et ne s'ouvre pas. */
+	missing: boolean,
+};
+
+/**
+ *  Événement `worktrees-changed` (typé par tauri-specta) : les worktrees du dépôt surveillé ont changé au terminal, le
+ *  dépôt est à relire.
+ */
+export type WorktreesChanged = {
+	path: string,
 };
 
 /* Tauri Specta runtime */

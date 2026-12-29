@@ -81,6 +81,15 @@ export function swapLines(state: RebaseState, id: string, delta: -1 | 1): Rebase
   return { ...state, lines };
 }
 
+/** Met la ligne à la place `to` (index final) ; les autres gardent leur ordre. Sans effet à la même place ou hors liste. */
+export function moveLine(state: RebaseState, id: string, to: number): RebaseState {
+  const index = state.lines.findIndex((l) => l.id === id);
+  if (index === -1 || to === index || to < 0 || to >= state.lines.length) return state;
+  const lines = [...state.lines];
+  lines.splice(to, 0, ...lines.splice(index, 1));
+  return { ...state, lines };
+}
+
 const joins = (action: RebaseAction) => action === "squash" || action === "fixup";
 
 /** Les commits produits, dans l'ordre : squash et fixup rejoignent le commit précédent non drop. */

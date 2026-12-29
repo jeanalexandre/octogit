@@ -22,13 +22,56 @@ Tout processus lancé hors des tests (`git`, `ssh`, `ssh-keygen`, `reg`…) pass
 
 ### Commandes Tauri hors du fil principal
 
-Une commande Tauri `pub fn` synchrone s'exécute sur le fil principal : la fenêtre ne répond plus tant qu'elle n'a pas fini. Les commandes de lecture appelées au retour dans la fenêtre et au clic sur un commit (`open_repository`, `get_identity_mismatch`, `get_commit_detail`, `get_commit_email`, `commit_file_diff`, `working_file_diff`, `get_working_tree`, `get_graph`, et celles déjà asynchrones) sont `pub async fn` et confient leur travail à `spawn_blocking` (`off_main_thread` dans `commands.rs`). `src-tauri/tests/main_thread.rs` le vérifie pour les huit premières. Le pont de test (`examples/octogit-bridge.rs`) attend leur résultat par `block_on`.
+Une commande Tauri `pub fn` synchrone s'exécute sur le fil principal : la fenêtre ne répond plus tant qu'elle n'a pas fini. Les commandes de lecture appelées au retour dans la fenêtre et au clic sur un commit (`open_repository`, `open_worktree`, `read_repository`, `get_identity_mismatch`, `get_commit_detail`, `get_commit_email`, `commit_file_diff`, `working_file_diff`, `get_working_tree`, `get_graph`, et celles déjà asynchrones) sont `pub async fn` et confient leur travail à `spawn_blocking` (`off_main_thread` dans `commands.rs`). `src-tauri/tests/main_thread.rs` le vérifie pour les dix premières. Le pont de test (`examples/octogit-bridge.rs`) attend leur résultat par `block_on`.
 
 Conséquences :
 
-- `open_repository` écrit (dépôts récents, identité à la première ouverture) : un verrou (`OPENING`) fait passer deux ouvertures l'une après l'autre.
+- `open_repository` et `open_worktree` écrivent (dépôts récents, identité à la première ouverture) : un verrou (`OPENING`) fait passer deux ouvertures l'une après l'autre.
 - Les réponses peuvent arriver dans le désordre. Côté interface, chaque lecture garde un numéro de demande ou vérifie que le dépôt et la sélection n'ont pas changé avant d'écrire l'état : `openSeq` (ouverture d'un dépôt), `repositorySeq` (relecture au retour), `identitySeq`, `pushCheckSeq`, `rewriteSeq`, `graphAsked`, `selected === id` (détail d'un commit).
+
+### Worktrees
+
+Un worktree lié partage avec le principal `.git/config`, les refs, les stashes et les objets ; son index, sa HEAD et l'état d'une opération sont à lui, dans `.git/worktrees/<nom>/`. Aucun code ne suppose donc que `<dépôt>/.git` est un dossier : passer par `git_dirs` (`crates/git/src/worktree.rs`) ou par `git rev-parse`.
+
+- **Lecture** : `read_worktrees` lit les fichiers de `.git/worktrees/` sans ouvrir chaque worktree : une entrée illisible ou un dossier disparu ne doit jamais empêcher d'afficher le dépôt. `RepositoryView.worktrees` en est la seule source pour l'interface ; `src/lib/worktrees.ts` en déduit quel worktree occupe une branche (`occupantOf`).
+- **Branche occupée** : l'interface ouvre le worktree au lieu de faire le checkout, et le cœur refuse de son côté (`CheckoutError::InWorktree`, `BranchError::InWorktree`). Ce refus n'est pas redondant : `git switch -C`, utilisé pour une `origin/…`, déplace sans rien dire une branche courante ailleurs avec d'anciennes versions de Git. Un nouveau geste qui déplace ou supprime une branche locale non courante appelle `worktree_using` d'abord.
+- **Profil** : ce qui rattache un dépôt à un profil (règles, choix manuel) passe par `worktree::owner` (`src-tauri/src/worktree.rs`), qui rend le dépôt principal, jamais par le chemin ouvert. Les états d'affichage par dépôt (dossiers repliés, largeur du graphe) restent propres au chemin ouvert.
+- **Recent** : `open_worktree` met le dépôt principal en tête de Recent, jamais le worktree ; `open_repository` (« Open folder… », `RepoPicker`) y met le dossier ouvert. Comme `open_repository` écrit Recent, le retour dans la fenêtre sur un worktree lié passe par `read_repository`, qui n'écrit rien.
+- **Surveillance** : `WorkingTreeWatcher` surveille aussi les dossiers de Git hors du worktree ouvert, et émet `worktrees-changed` quand la liste change, ou quand le worktree ouvert lui-même a disparu ; l'interface relit alors le dépôt, et si le worktree ouvert n'est plus là, `leaveMissingWorktree` (`src/App.svelte`) ouvre le principal. Un dossier disparu n'a pas de `.git/config` lisible : ce n'est pas un écart d'identité (`current_mismatch` rend `None`), mais `ensure_conform` y refuse toujours les commits.
 
 ### Lire le `.git/config` local
 
 `LocalConfig::read` (`crates/identity/src/local.rs`) lit tout le `.git/config` local en un seul `git config --local --null --list`, avec les règles de `git config --get` : dernière valeur d'une clé à plusieurs valeurs, section et nom sans casse, sous-section avec. `read_local` et `read_origin_url` passent par lui. Dans `attach.rs`, `resolve_and_read` lit une seule fois le fichier pour la règle (URL d'`origin`) et la conformité. Un retour dans la fenêtre lance au plus 8 processus `git` sur un dépôt conforme : `src-tauri/tests/git_process_count.rs` les compte.
+
+### Programme de signature SSH
+
+Un profil qui signe écrit `commit.gpgsign`, `gpg.format` et `user.signingkey` dans le `.git/config` local, mais `git` prend `gpg.ssh.program` dans toutes les portées. Une valeur effective vide (`program =` dans `~/.gitconfig`) fait échouer tout commit signé (« cannot run : »). `ensure_ssh_program` (`crates/identity/src/local.rs`) lit alors la valeur effective par `git config --get gpg.ssh.program` (seule lecture de `~/.gitconfig`) et, si elle est vide, écrit `gpg.ssh.program = ssh-keygen` en local ; une valeur non vide (programme d'un gestionnaire de mots de passe) ou absente reste celle de `git`. Il tourne après l'écriture du profil (`apply_profile_over`, `overwrite_profile`, donc la propagation) et sur un dépôt déjà conforme, ce qui complète sans dialogue les dépôts écrits avant lui ; un processus `git` de plus par rattachement, pour un profil qui signe seulement. `gpg.ssh.program` reste hors de `KEYS` et `GROUPS` : l'y ajouter rendrait non conformes les dépôts déjà écrits et ceux qui gardent le programme global.
+
+### Signature SSH
+
+`expected_values` (`crates/identity/src/local.rs`) écrit dans `user.signingkey` le chemin absolu du `.pub` de la clé du profil, jamais le texte de la clé publique : avec un texte, Git signe par `ssh-keygen -U` et exige que la clé soit dans `ssh-agent` ; avec un chemin, `ssh-keygen` essaie l'agent puis lit la clé privée à côté du `.pub`. L'ancienne valeur (le texte de la clé publique du même profil) compte comme conforme : `with_current_signing_key` la remplace pour les comparaisons (badge de Recent, propagation), `replace_former_signing_key` l'écrit (`resolve_and_read` de `attach.rs`, `apply_profile`). `src-tauri/tests/signing_key.rs` signe avec une vraie clé, sans agent.
+
+### Signaler un bug
+
+`src/lib/bugReport.ts` construit l'adresse de la page de nouvelle issue pré-remplie (paramètres `template`, `title`, puis l'`id` de chaque champ du formulaire `.github/ISSUE_TEMPLATE/signaler-un-bug.yml`) et juge sa longueur à chaque frappe ; `check_bug_report_address` (`crates/platform`) refuse, avant l'ouverture et la copie, toute adresse qui n'est pas exactement cette page avec ces paramètres. Ajouter un champ au signalement demande donc de le changer aux trois endroits : formulaire, `bugReport.ts`, `BUG_REPORT_PARAMS` ; `src/lib/bugReport.test.ts` vérifie que les champs remplis existent dans le formulaire. Les textes saisis vivent seulement dans l'état d'`App.svelte` (jamais passés à une commande hors de l'adresse).
+
+### Surveiller l'arbre de travail pendant une écriture d'Octogit
+
+`WorkingTreeWatcher` (`crates/git/src/working_tree.rs`) relit l'arbre après 100 ms de calme ou 400 ms de rafale, et ne publie que s'il diffère du dernier état montré (`remember`). Une écriture d'Octogit lui laisse deux occasions de publier à tort : un état passager (`git switch` réécrit l'arbre avant l'index : un faux WIP), et l'état final, s'il le lit avant que l'écriture ne l'ait relu et retenu. Une écriture se fait donc sous un `OctogitWrite` (aujourd'hui : `checkout`, commit et amend, Stage, Unstage et Discard de `stage.rs` et `working_tree.rs`, Stash, Pop et Apply de `stash.rs`) : tant qu'il vit, le watcher ne lit ni ne publie rien, et jette une lecture qu'il a chevauchée (compteur et génération par dépôt) ; à sa fin, même en échec, le watcher reprend et publie l'arbre s'il diffère du dernier état montré. Deux règles : une écriture qui rend l'arbre relu appelle `remember` avant la fin de son `OctogitWrite` ; une écriture qui rend une erreur, ou un checkout, n'appelle pas `remember` : l'interface n'a pas reçu l'arbre laissé (refus, hook, délai dépassé), seul le watcher le lui donne. Un commit garde son `OctogitWrite` pendant ses hooks et sa signature : un changement extérieur fait entre-temps est rapporté à la fin du commit (preparer-un-commit CA-51). Merge, rebase, pull, reset, cherry-pick, revert, le Continue et l'Abort de l'une de ces opérations, et la création d'une branche avec checkout écrivent encore sans `OctogitWrite` (le Done et l'Abort d'un Pop ou d'un Apply en conflit en ont un). `crates/git/tests/checkout_watch.rs` et `fixtures/slow-checkout.sh` (filtre `smudge` qui ralentit chaque fichier) le vérifient pour le checkout, `crates/git/tests/own_writes_watch.rs` (filtre `clean` qui retient la relecture) pour les autres écritures, sans dépendre de la vitesse de la machine.
+
+### Diff ouvert dans `History`
+
+`DiffView` n'est pas un écran plein : `History` le rend (snippet `diffView`) dans la zone du graphe, et `CommitGraph` reste monté dessous, `inert` et en `visibility: hidden`. Pas `display: none` : il perdrait son défilement et les largeurs qu'il mesure. `ConflictResolver` et `InteractiveRebase` restent des écrans pleins (`.full-layer`), qui ferment le diff.
+
+L'état du diff (`diff`) vit dans `App.svelte`. Un nouveau geste n'a pas à fermer le diff lui-même, deux règles s'en chargent :
+
+- **La ligne d'où il vient est sélectionnée.** `diffShown` de `History` exige que le commit du diff, ou la ligne WIP, soit la sélection, et qu'aucune saisie ne soit ouverte dans le graphe (`inline`). Tout geste qui passe par `select` ou `selectWip` ferme donc le diff.
+- **Son fichier et son commit existent encore.** `followTree` recale le diff sur la liste de son groupe à chaque nouvel arbre, et le ferme si le fichier l'a quittée, sauf par un geste de `DiffView` (`emptied`). Un commit absent du graphe relu ferme son diff, sauf après un fetch automatique (`fetchedCommits`) qui n'a pas aussi relu une réécriture locale (`rewrittenLocally`).
+
+`DiffView` indexe par rang de ligne : il relit le diff à chaque nouvel arbre (`revision`) et oublie les lignes choisies si le contenu a changé, sinon les rangs viseraient d'autres lignes.
+
+Échap : `DiffView` regarde en phase de capture si un élément de `OVERLAYS` (`src/lib/overlays.ts`) est ouvert, et ne se ferme pas dans ce cas. Un nouveau menu, sélecteur ou dialogue porte donc un des rôles de cette liste.
+
+### Glisser un élément à la souris
+
+Un glisser de l'interface passe par les événements `pointer*` et `setPointerCapture` (`RebaseTodoList.svelte`, `BranchSidebar.svelte`, `CommitGraph.svelte`), jamais par le glisser-déposer HTML5 (`draggable`, `drag*`) : dans Tauri, celui-ci ne fonctionne pas sous Windows tant que `dragDropEnabled` garde sa valeur par défaut, et les e2e, joués dans Chromium, ne le montreraient pas.

@@ -5,12 +5,8 @@ import RefContextMenu from "./RefContextMenu.svelte";
 function props(overrides = {}) {
   return {
     menu: null,
-    confirm: null,
     oncheckout: vi.fn(),
     onclose: vi.fn(),
-    onreset: vi.fn(),
-    onasis: vi.fn(),
-    oncancel: vi.fn(),
     ondeletebranch: vi.fn(),
     ondeleteremote: vi.fn(),
     ondeleteremoteconfirm: vi.fn(),

@@ -36,6 +36,9 @@ const repository: RepositoryView = {
   name: "my-repo",
   path: "/work/my-repo",
   refs,
+  worktrees: [],
+  profile: null,
+  mismatch: null,
   commits: [
     {
       id: "a".repeat(40),
@@ -225,12 +228,12 @@ describe("History", () => {
     expect(screen.getByText("Working tree clean.")).toBeInTheDocument();
   });
 
-  it("preparer-un-commit CA-1: the WIP row opens the graph, selected, with its changed file count, and WorkingChanges is on the right", () => {
+  it("preparer-un-commit CA-1: the WIP row opens the graph, selected, with its counters by status, and WorkingChanges is on the right", () => {
     render(History, props({ workingTree }));
     const wip = wipRow();
     expect(wip).toHaveAttribute("aria-current", "true");
-    expect(wip).toHaveTextContent("WIP");
-    expect(wip).toHaveTextContent("3 changed files");
+    expect(wip).toHaveAccessibleName("WIP, 2 modified, 1 added");
+    expect(wip).not.toHaveTextContent("changed file");
     const first = screen.getAllByRole("listitem")[0];
     expect(wip.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const panel = screen.getByRole("region", { name: "Working changes" });
@@ -239,27 +242,26 @@ describe("History", () => {
     expect(screen.getByRole("button", { name: /Main work/ })).not.toHaveAttribute("aria-current");
   });
 
-  it("preparer-un-commit CA-1: the count is singular for one file and counts a file once when it is on both sides", () => {
-    const one = { unstaged: [], staged: [{ path: "a.txt", status: "added" as const }] };
-    const { unmount } = render(History, props({ workingTree: one }));
-    expect(wipRow()).toHaveTextContent("1 changed file");
-    expect(wipRow()).not.toHaveTextContent("1 changed files");
+  it("preparer-un-commit CA-43, CA-46: an untracked file counts in +, and a file on both sides counts once with its Staged status", () => {
+    const untracked = { unstaged: [{ path: "a.txt", status: "untracked" as const }], staged: [] };
+    const { unmount } = render(History, props({ workingTree: untracked }));
+    expect(wipRow()).toHaveAccessibleName("WIP, 1 added");
     unmount();
     const both = {
       unstaged: [{ path: "a.txt", status: "modified" as const }],
-      staged: [{ path: "a.txt", status: "modified" as const }],
+      staged: [{ path: "a.txt", status: "added" as const }],
     };
     render(History, props({ workingTree: both }));
-    expect(wipRow()).toHaveTextContent("1 changed file");
+    expect(wipRow()).toHaveAccessibleName("WIP, 1 added");
   });
 
   it("preparer-un-commit CA-1: the count follows the working tree it is given, without any gesture", async () => {
     const view = render(History, props({ workingTree }));
-    expect(wipRow()).toHaveTextContent("3 changed files");
+    expect(wipRow()).toHaveAccessibleName("WIP, 2 modified, 1 added");
     await view.rerender({
       workingTree: { ...workingTree, unstaged: [...workingTree.unstaged, extra] },
     });
-    expect(wipRow()).toHaveTextContent("4 changed files");
+    expect(wipRow()).toHaveAccessibleName("WIP, 2 modified, 2 added");
     expect(screen.getByText("Unstaged · 3")).toBeInTheDocument();
   });
 
@@ -424,6 +426,35 @@ describe("History", () => {
     resetToasts();
   });
 
+  it("utiliser-les-worktrees CA-4: a detached worktree on a clean tree selects the commit of its HEAD", async () => {
+    const loadDetail = vi.fn(async () => detail());
+    const head = "c".repeat(40);
+    const detached = {
+      ...repository,
+      refs: refs.map((r) => ({ ...r, current: false })),
+      worktrees: [
+        {
+          name: "slot-2",
+          path: "/work/slot-2",
+          branch: null,
+          head,
+          main: false,
+          current: true,
+          missing: false,
+        },
+      ],
+    };
+    render(
+      History,
+      props({ repository: detached, loadDetail, workingTree: { unstaged: [], staged: [] } }),
+    );
+    await vi.waitFor(() => expect(loadDetail).toHaveBeenCalledWith(head));
+    expect(document.querySelector(`[data-commit="${head}"]`)).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
+  });
+
   it("explorer-l-historique CA-31: a commit chosen before the tree is read stays selected when the clean tree arrives", async () => {
     const view = render(History, props());
     await fireEvent.click(screen.getByRole("button", { name: /Main work/ }));
@@ -438,7 +469,7 @@ describe("History", () => {
     const view = render(History, props({ workingTree: clean }));
     await screen.findByRole("region", { name: "Commit detail" });
     await view.rerender({ workingTree: { unstaged: [extra], staged: [] } });
-    expect(wipRow()).toHaveTextContent("1 changed file");
+    expect(wipRow()).toHaveAccessibleName("WIP, 1 added");
     expect(wipRow()).not.toHaveAttribute("aria-current");
     expect(screen.getByRole("button", { name: /Merge feature\/profiles/ })).toHaveAttribute(
       "aria-current",
@@ -1619,7 +1650,7 @@ describe("History", () => {
         target: { value: "Typed" },
       });
       await view.rerender({ workingTree: { unstaged: [extra], staged: [] } });
-      expect(wipRow()).toHaveTextContent("1 changed file");
+      expect(wipRow()).toHaveAccessibleName("WIP, 1 added");
       expect(summaryField()).toHaveValue("Typed");
       expect(screen.getByRole("button", { name: "Amend aaaaaaa" })).toHaveAttribute(
         "aria-disabled",

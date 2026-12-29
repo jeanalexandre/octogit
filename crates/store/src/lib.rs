@@ -12,7 +12,7 @@ pub const REPOSITORIES_FILE: &str = "repositories.json";
 pub const REPOSITORIES_VERSION: u32 = 6;
 
 pub const PREFERENCES_FILE: &str = "preferences.json";
-pub const PREFERENCES_VERSION: u32 = 7;
+pub const PREFERENCES_VERSION: u32 = 8;
 
 pub const PROFILES_FILE: &str = "profiles.json";
 pub const PROFILES_VERSION: u32 = 2;
@@ -97,7 +97,13 @@ struct PreferencesFile {
     /// (`refs`, `author`, `date`, `sha`) ; version 7. Absent : largeurs par défaut.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     column_widths: BTreeMap<String, u32>,
+    /// Affichage du diff d'un commit : `unified` ou `split` (version 8 ; absent avant : unifié).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    diff_layout: Option<String>,
 }
+
+/// Affichage du diff d'un commit tant que rien n'est mémorisé.
+pub const DEFAULT_DIFF_LAYOUT: &str = "unified";
 
 /// Palette de l'interface tant que rien n'est mémorisé.
 pub const DEFAULT_PALETTE: &str = "neon";
@@ -502,6 +508,20 @@ impl Store {
         self.write_preferences(file)
     }
 
+    /// Affichage du diff d'un commit, commun à tous les dépôts ; absent : unifié.
+    pub fn diff_layout(&self) -> String {
+        self.read_preferences()
+            .diff_layout
+            .unwrap_or_else(|| DEFAULT_DIFF_LAYOUT.to_string())
+    }
+
+    /// Mémorise l'affichage du diff d'un commit.
+    pub fn set_diff_layout(&self, layout: &str) -> io::Result<()> {
+        let mut file = self.read_preferences();
+        file.diff_layout = Some(layout.to_string());
+        self.write_preferences(file)
+    }
+
     /// Halo coché ? Commun à tous les dépôts ; absent : coché.
     pub fn halo(&self) -> bool {
         self.read_preferences().halo.unwrap_or(true)
@@ -776,8 +796,7 @@ mod tests {
     }
 
     #[test]
-    fn organiser_l_espace_ca_19_column_widths_survive_a_new_store_in_version_7_and_keep_the_other_preferences(
-    ) {
+    fn organiser_l_espace_ca_19_column_widths_survive_a_new_store_and_keep_the_other_preferences() {
         let tmp = TempDir::new();
         let data = tmp.0.join("data");
         assert!(Store::new(&data).column_widths().is_empty());
@@ -792,8 +811,7 @@ mod tests {
         let json: serde_json::Value =
             serde_json::from_str(&fs::read_to_string(data.join(PREFERENCES_FILE)).unwrap())
                 .unwrap();
-        assert_eq!(PREFERENCES_VERSION, 7);
-        assert_eq!(json["version"], 7);
+        assert_eq!(json["version"], PREFERENCES_VERSION);
         assert_eq!(
             json["column_widths"],
             serde_json::json!({ "date": 90, "refs": 260 })
@@ -830,7 +848,7 @@ mod tests {
         let json: serde_json::Value =
             serde_json::from_str(&fs::read_to_string(tmp.0.join(PREFERENCES_FILE)).unwrap())
                 .unwrap();
-        assert_eq!(json["version"], 7);
+        assert_eq!(json["version"], PREFERENCES_VERSION);
         assert_eq!(store.column_widths()["author"], 200);
         assert_eq!(store.hidden_columns(), ["date"]);
         assert_eq!(store.section_layout().heights["local"], 192);
@@ -1054,6 +1072,45 @@ mod tests {
         assert!(store.panel_collapsed());
         assert_eq!(store.hidden_columns(), ["date"]);
         assert_eq!(store.section_layout().collapsed, ["tags"]);
+    }
+
+    #[test]
+    fn explorer_l_historique_ca_60_diff_layout_defaults_to_unified_and_survives_a_new_store() {
+        let tmp = TempDir::new();
+        let data = tmp.0.join("data");
+        assert_eq!(Store::new(&data).diff_layout(), "unified");
+        Store::new(&data).set_diff_layout("split").unwrap();
+        assert_eq!(Store::new(&data).diff_layout(), "split");
+        Store::new(&data).set_diff_layout("unified").unwrap();
+        assert_eq!(Store::new(&data).diff_layout(), "unified");
+    }
+
+    #[test]
+    fn explorer_l_historique_ca_60_version_7_preferences_are_read_without_loss_and_written_as_the_current_version(
+    ) {
+        let tmp = TempDir::new();
+        let store = Store::new(&tmp.0);
+        fs::write(
+            tmp.0.join(PREFERENCES_FILE),
+            include_str!("../tests-data/preferences-v7.json"),
+        )
+        .unwrap();
+        assert_eq!(store.diff_layout(), "unified");
+        store.set_diff_layout("split").unwrap();
+        let json: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(tmp.0.join(PREFERENCES_FILE)).unwrap())
+                .unwrap();
+        assert_eq!(json["version"], 8);
+        assert_eq!(json["diff_layout"], "split");
+        assert_eq!(store.hidden_columns(), ["date"]);
+        assert_eq!(store.section_layout().heights["local"], 192);
+        assert_eq!(store.section_layout().collapsed, ["tags"]);
+        assert!(store.panel_collapsed());
+        assert_eq!(store.sync_action(), "pull_rebase");
+        assert_eq!(store.theme(), "light");
+        assert_eq!(store.palette(), "kraken");
+        assert!(!store.halo());
+        assert_eq!(store.column_widths()["refs"], 260);
     }
 
     #[test]

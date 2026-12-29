@@ -195,7 +195,24 @@ describe("DiffView, working modes", () => {
     expect(screen.getByRole("button", { name: "Next file" })).toBeDisabled();
     await fireEvent.click(screen.getByRole("button", { name: "Previous file" }));
     await fireEvent.keyDown(window, { key: "Escape" });
-    expect(onclose).toHaveBeenCalledWith(1);
+    expect(onclose).toHaveBeenCalledOnce();
+    expect(screen.getByText("File 2 / 3")).toBeInTheDocument();
+  });
+
+  it("preparer-un-commit CA-52: when the tree changes the diff is read again, and chosen lines are dropped if it is another diff", async () => {
+    let shown = lines;
+    const loadDiff = vi.fn(async () => shown);
+    const props = { mode: "work" as const, files, start: 0, loadDiff, onclose: vi.fn() };
+    const { rerender } = render(DiffView, { ...props, revision: 1 });
+    await screen.findByText("L02");
+    await fireEvent.click(line(1), { detail: 0 });
+    await rerender({ revision: 2 });
+    await waitFor(() => expect(loadDiff).toHaveBeenCalledTimes(2));
+    expect(line(1)).toHaveAttribute("aria-pressed", "true");
+    shown = { ...lines, lines: [add(1, "l00"), ...lines.lines] };
+    await rerender({ revision: 3 });
+    await screen.findByText("l00");
+    expect(document.querySelector("[aria-pressed=true]")).toBeNull();
   });
 
   it("preparer-un-commit CA-24: the staged mode offers Unstage file, Unstage hunk and Unstage selected lines", async () => {
@@ -282,6 +299,36 @@ describe("DiffView, working modes", () => {
     });
     await screen.findByText("Diff too large to display (5 001 lines).");
   }, 20_000);
+
+  for (const mode of ["work", "staged"] as const) {
+    it(`explorer-l-historique CA-67: in ${mode} mode the changed words are marked and the lines are still chosen by their rank`, async () => {
+      const verb = mode === "work" ? "Stage" : "Unstage";
+      const loadDiff = vi.fn(async () => ({
+        ...lines,
+        lines: [ctx(1, "top"), del(2, "  if getUser(id)"), add(2, "    if getUsers(id)")],
+      }));
+      const { apply } = open(mode, 0, { loadDiff });
+      await screen.findByText("top");
+      const texts = [...document.querySelectorAll(".t")];
+      expect(texts.map((t) => t.textContent)).toEqual([
+        "top",
+        "  if getUser(id)",
+        "    if getUsers(id)",
+      ]);
+      expect(texts.map((t) => [...t.querySelectorAll(".word")].map((w) => w.textContent))).toEqual([
+        [],
+        ["getUser"],
+        ["  ", "getUsers"],
+      ]);
+
+      await fireEvent.pointerDown(line(2), { button: 0 });
+      await fireEvent.click(screen.getByRole("button", { name: `${verb} selected lines` }));
+      expect(apply).toHaveBeenLastCalledWith({ file: "lines.txt", lines: [2] });
+      await waitFor(() => expect(loadDiff).toHaveBeenCalledTimes(2));
+      await fireEvent.click(screen.getByRole("button", { name: `${verb} hunk` }));
+      expect(apply).toHaveBeenLastCalledWith({ file: "lines.txt", lines: [1, 2] });
+    });
+  }
 
   it("preparer-un-commit CA-7: once the last block is moved the view stays open on an empty state", async () => {
     let remaining = lines;

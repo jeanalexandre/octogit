@@ -86,7 +86,7 @@ describe("WCAG AA contrast of tokens.css", () => {
         check("on-brand on brand", c("on-brand"), c("brand"), 4.5);
       });
 
-      it("gives on-label 4.5:1 on every lane", () => {
+      it("explorer-l-historique CA-12, CA-30: gives on-label (labels, node initials and icon) 4.5:1 on every lane", () => {
         for (const lane of LANES) check(`on-label on ${lane}`, c("on-label"), c(lane), 4.5);
       });
 
@@ -109,13 +109,6 @@ describe("WCAG AA contrast of tokens.css", () => {
         const conforming = mix(c("success"), 0.12, c("surface-raised"));
         check("success on conforming banner", c("success"), conforming, 4.5);
         check("ink on conforming banner", c("ink"), conforming, 4.5);
-      });
-
-      it("keeps node-ink 4.5:1 on the node fill (lane at 40% on white)", () => {
-        for (const lane of LANES) {
-          const fill = mix(c(lane), 0.4, [255, 255, 255]);
-          check(`node-ink on ${lane} node`, c("node-ink"), fill, 4.5);
-        }
       });
 
       it("gives ink, muted and link 4.5:1, focus and border-strong 3:1 on selection", () => {

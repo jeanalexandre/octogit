@@ -13,7 +13,14 @@
   import Plus from "@lucide/svelte/icons/plus";
   import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
 
-  let { status }: { status: FileStatus } = $props();
+  let {
+    status,
+    decorative = false,
+  }: {
+    status: FileStatus;
+    /** Icône seule, sans nom ni infobulle : le nom est porté par l'élément qui la contient (compteurs de la ligne WIP). */
+    decorative?: boolean;
+  } = $props();
 
   const NAMES: Record<FileStatus, string> = {
     modified: "Modified",
@@ -38,9 +45,15 @@
   const Icon = $derived(ICONS[status]);
 </script>
 
-<span class="file-status {status}" role="img" aria-label={name} title={name}>
-  <Icon size={16} strokeWidth={1.8} aria-hidden="true" />
-</span>
+{#if decorative}
+  <span class="file-status {status}" aria-hidden="true">
+    <Icon size={16} strokeWidth={1.8} aria-hidden="true" />
+  </span>
+{:else}
+  <span class="file-status {status}" role="img" aria-label={name} title={name}>
+    <Icon size={16} strokeWidth={1.8} aria-hidden="true" />
+  </span>
+{/if}
 
 <style>
   .file-status {

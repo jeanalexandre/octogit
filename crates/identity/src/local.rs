@@ -1,11 +1,12 @@
 //! Identité d'un profil dans le `.git/config` local d'un dépôt. Tout passe par le binaire `git` avec
-//! `--local` : `~/.gitconfig` n'est jamais lu ni écrit. `home` fixe le `HOME` des sous-processus.
+//! `--local` : `~/.gitconfig` n'est jamais écrit, et n'est lu que pour la valeur effective de
+//! `gpg.ssh.program` (voir `ensure_ssh_program`). `home` fixe le `HOME` des sous-processus.
 
 use std::collections::BTreeMap;
 use std::path::Path;
 
 use crate::rules::expand_tilde;
-use crate::ssh::read_public_key_line;
+use crate::ssh::{public_key_path, read_public_key_line};
 use crate::Profile;
 
 /// Les six clés qui définissent « conforme » : nom, email, `core.sshCommand`, et la signature
@@ -67,19 +68,76 @@ pub fn expected_values(profile: &Profile, home: &Path) -> Result<Expected, Strin
         Some(ssh_command(&profile.ssh_key_path, home)),
     );
     if profile.sign_commits {
-        let key = expand_tilde(profile.ssh_key_path.trim(), home);
         values.insert("commit.gpgsign", Some("true".into()));
         values.insert("gpg.format", Some("ssh".into()));
-        values.insert(
-            "user.signingkey",
-            Some(read_public_key_line(Path::new(&key))?),
-        );
+        values.insert("user.signingkey", Some(signing_key(profile, home)?));
     } else {
         values.insert("commit.gpgsign", Some("false".into()));
         values.insert("gpg.format", None);
         values.insert("user.signingkey", None);
     }
     Ok(values)
+}
+
+/// `user.signingkey` d'un profil qui signe : le chemin du `.pub`, lu pour vérifier qu'il existe et n'est pas vide.
+/// Un chemin, et non le contenu de la clé publique : avec un contenu, Git demande la signature à `ssh-agent`
+/// (`ssh-keygen -U`) et échoue si la clé n'y est pas chargée ; avec le chemin, `ssh-keygen` essaie l'agent puis
+/// lit la clé privée à côté du `.pub`.
+fn signing_key(profile: &Profile, home: &Path) -> Result<String, String> {
+    let key = expand_tilde(profile.ssh_key_path.trim(), home);
+    read_public_key_line(Path::new(&key))?;
+    Ok(public_key_path(Path::new(&key))
+        .to_string_lossy()
+        .into_owned())
+}
+
+/// `local` où l'ancienne valeur de `user.signingkey` écrite par Octogit pour la clé de `profile` (le contenu de
+/// sa clé publique) est remplacée par la valeur actuelle (le chemin du `.pub`) ; `None` si `local` ne porte pas
+/// cette ancienne valeur (profil qui ne signe pas, autre clé, `.pub` illisible). Ne lit ni n'écrit rien d'autre
+/// que le `.pub`. Les comparaisons traitent ainsi l'ancienne valeur comme celle du profil.
+pub fn with_current_signing_key(
+    profile: &Profile,
+    home: &Path,
+    local: &LocalValues,
+) -> Option<LocalValues> {
+    if !profile.sign_commits {
+        return None;
+    }
+    let key = expand_tilde(profile.ssh_key_path.trim(), home);
+    let former = read_public_key_line(Path::new(&key)).ok()?;
+    if local.get("user.signingkey").map(|v| v.trim()) != Some(former.as_str()) {
+        return None;
+    }
+    let mut updated = local.clone();
+    updated.insert("user.signingkey", signing_key(profile, home).ok()?);
+    Some(updated)
+}
+
+/// Comme `with_current_signing_key`, et écrit la valeur actuelle de `user.signingkey` dans le `.git/config`
+/// local de `repo`, sans dialogue (seule cette clé change). Rend les valeurs locales après écriture, ou `local`
+/// tel quel s'il ne porte pas l'ancienne valeur.
+pub fn replace_former_signing_key(
+    repo: &Path,
+    profile: &Profile,
+    home: &Path,
+    local: LocalValues,
+) -> Result<LocalValues, String> {
+    let Some(updated) = with_current_signing_key(profile, home, &local) else {
+        return Ok(local);
+    };
+    let value = &updated["user.signingkey"];
+    let out = git(
+        repo,
+        home,
+        &["config", "--local", "user.signingkey", value.as_str()],
+    )?;
+    if !out.status.success() {
+        return Err(format!(
+            "user.signingkey could not be written: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        ));
+    }
+    Ok(updated)
 }
 
 fn git(repo: &Path, home: &Path, args: &[&str]) -> Result<std::process::Output, String> {
@@ -91,6 +149,38 @@ fn git(repo: &Path, home: &Path, args: &[&str]) -> Result<std::process::Output, 
         .stdin(std::process::Stdio::null())
         .output()
         .map_err(|e| format!("git could not be run: {e}"))
+}
+
+/// Programme de signature SSH écrit dans le `.git/config` local quand la valeur effective est vide : celui
+/// que `git` prend par défaut.
+const DEFAULT_SSH_PROGRAM: &str = "ssh-keygen";
+
+/// Profil qui signe : si la valeur effective de `gpg.ssh.program` (toutes portées, `~/.gitconfig` compris)
+/// est vide, `git` tente de lancer un programme vide et aucun commit signé n'aboutit ; `gpg.ssh.program` est
+/// alors écrit dans le `.git/config` local avec `ssh-keygen`. Une valeur non vide (programme d'un gestionnaire
+/// de mots de passe…) ou absente (défaut de `git`) est laissée telle quelle. Hors de `KEYS` : n'entre pas
+/// dans la conformité. Profil sans signature : rien.
+fn ensure_ssh_program(repo: &Path, profile: &Profile, home: &Path) -> Result<(), String> {
+    if !profile.sign_commits {
+        return Ok(());
+    }
+    let out = git(repo, home, &["config", "--get", "gpg.ssh.program"])?;
+    // Code 1 : clé absente, `git` prend `ssh-keygen`.
+    if !out.status.success() || !String::from_utf8_lossy(&out.stdout).trim().is_empty() {
+        return Ok(());
+    }
+    let out = git(
+        repo,
+        home,
+        &["config", "--local", "gpg.ssh.program", DEFAULT_SSH_PROGRAM],
+    )?;
+    if !out.status.success() {
+        return Err(format!(
+            "gpg.ssh.program could not be written: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        ));
+    }
+    Ok(())
 }
 
 /// Toutes les entrées du `.git/config` local, lues par un seul `git config --local --null --list` (un
@@ -392,7 +482,7 @@ pub fn overwrite_profile(repo: &Path, profile: &Profile, home: &Path) -> Result<
             None => {}
         }
     }
-    Ok(())
+    ensure_ssh_program(repo, profile, home)
 }
 
 /// Résultat de la propagation d'un profil modifié vers un dépôt (contrat interne).
@@ -419,6 +509,8 @@ pub fn propagate_profile(
     let (Ok(expected_old), local) = (expected_values(old, home), read_local(repo, home)?) else {
         return Ok(Propagation::ChangedByHand);
     };
+    // L'ancienne valeur de `user.signingkey` pour la clé de `old` vaut celle de `old` ; l'écriture de `new` la remplace.
+    let local = with_current_signing_key(old, home, &local).unwrap_or(local);
     match compare_for_attach(&expected_old, &local) {
         ApplyOutcome::Written => Ok(Propagation::NotTargeted),
         ApplyOutcome::Differs => Ok(Propagation::ChangedByHand),
@@ -431,11 +523,11 @@ pub fn propagate_profile(
 
 /// Écrit l'identité de `profile` dans le `.git/config` local de `repo`, sans dialogue, seulement si aucune de
 /// `user.name`, `user.email`, `core.sshCommand` n'existe : les clés absentes, une à une par
-/// `git config --local`, rien d'autre. Conforme : aucune écriture. Une valeur locale qui diffère du profil, ou
+/// `git config --local`, rien d'autre. Conforme : aucune écriture du profil. Une valeur locale qui diffère du profil, ou
 /// une de ces trois clés présente sans que les quatre valeurs soient celles du profil (valeur absente
-/// comprise) : `Differs`, aucune écriture non plus.
+/// comprise) : `Differs`, aucune écriture non plus. Écrit ou conforme : `ensure_ssh_program` passe ensuite.
 pub fn apply_profile(repo: &Path, profile: &Profile, home: &Path) -> Result<ApplyOutcome, String> {
-    let local = read_local(repo, home)?;
+    let local = replace_former_signing_key(repo, profile, home, read_local(repo, home)?)?;
     apply_profile_over(repo, profile, home, &local)
 }
 
@@ -448,6 +540,10 @@ pub fn apply_profile_over(
 ) -> Result<ApplyOutcome, String> {
     let expected = expected_values(profile, home)?;
     let outcome = compare_for_attach(&expected, local);
+    if outcome == ApplyOutcome::Conform {
+        // Dépôt conforme écrit avant `ensure_ssh_program` : complété sans dialogue.
+        ensure_ssh_program(repo, profile, home)?;
+    }
     if outcome != ApplyOutcome::Written {
         return Ok(outcome);
     }
@@ -464,6 +560,7 @@ pub fn apply_profile_over(
             ));
         }
     }
+    ensure_ssh_program(repo, profile, home)?;
     Ok(ApplyOutcome::Written)
 }
 

@@ -79,7 +79,7 @@ for (const size of sizes) {
       })
       .toBe(true);
 
-    for (const empty of ["Tags", "Stashes"]) {
+    for (const empty of ["Worktrees", "Tags", "Stashes"]) {
       await expect(heading(page, empty)).toHaveText(`${empty} · 0`);
       await expect(items(page, empty)).toHaveCount(0);
       await expect(grip(page, empty)).toHaveCount(0);
@@ -169,7 +169,7 @@ test("organiser-l-espace CA-7 : un clic sur l'en-tête replie ou déplie la sect
   await expect(heading(page, "Local")).toHaveText("Local · 23");
   // Écrit tout de suite, pas à la fin d'une session.
   await expect.poll(() => stored().collapsed_sections).toEqual(["local"]);
-  expect(stored().version).toBe(7);
+  expect(stored().version).toBe(8);
 
   await page.reload();
   await expect(heading(page, "Local")).toHaveText("Local · 23");

@@ -1,4 +1,5 @@
-import type { CommitView, RefView } from "./bindings";
+import type { CommitView, RefView, WorktreeView } from "./bindings";
+import { listedWorktrees } from "./worktrees";
 
 /** Dossier d'une section : `count` compte toutes les refs dessous, sous-dossiers compris. */
 export type FolderNode = {
@@ -17,10 +18,18 @@ export type RefNode = {
   text: string;
 };
 
-export type TreeNode = FolderNode | RefNode;
+/** Ligne de la section Worktrees. */
+export type WorktreeNode = {
+  type: "worktree";
+  worktree: WorktreeView;
+  /** Nom du dossier. */
+  text: string;
+};
+
+export type TreeNode = FolderNode | RefNode | WorktreeNode;
 
 export type SidebarSection = {
-  /** `local`, `remote:<nom>`, `tags` ou `stashes`. */
+  /** `local`, `worktrees`, `remote:<nom>`, `tags` ou `stashes`. */
   id: string;
   title: string;
   count: number;
@@ -90,7 +99,7 @@ function prefixKeys(nodes: TreeNode[], id: string): TreeNode[] {
 }
 
 /**
- * Sections de `BranchSidebar` dans l'ordre fixe : Local, `origin`, les autres remotes par ordre
+ * Sections de `BranchSidebar` dans l'ordre fixe : Local, Worktrees (vide quand le principal est seul), `origin`, les autres remotes par ordre
  * alphabétique, Tags, Stashes. Les noms sont groupés par chemin en dossiers (sauf les stashes) ;
  * dossiers par ordre alphanumérique sans casse, tout le reste du plus récent au plus ancien,
  * d'après la date du commit désigné (à date égale, par nom).
@@ -98,6 +107,7 @@ function prefixKeys(nodes: TreeNode[], id: string): TreeNode[] {
 export function buildSections(
   refs: RefView[],
   commits: Pick<CommitView, "id" | "timestamp">[],
+  worktrees: WorktreeView[] = [],
 ): SidebarSection[] {
   const time = new Map(commits.map((c) => [c.id, c.timestamp ?? Number.NEGATIVE_INFINITY]));
   const entry = (ref: RefView, name = ref.name): Entry => ({
@@ -130,12 +140,24 @@ export function buildSections(
     .map((ref) => entry(ref))
     .sort((a, b) => b.time - a.time || stashIndex(a.ref.name) - stashIndex(b.ref.name));
 
+  const listed = listedWorktrees(worktrees);
+
   return [
     section(
       "local",
       "Local",
       refs.filter((r) => r.kind === "branch").map((ref) => entry(ref)),
     ),
+    {
+      id: "worktrees",
+      title: "Worktrees",
+      count: listed.length,
+      nodes: listed.map((worktree): WorktreeNode => ({
+        type: "worktree",
+        worktree,
+        text: worktree.name,
+      })),
+    },
     ...remoteNames.map((remote) => section(`remote:${remote}`, remote, remotes.get(remote)!)),
     section(
       "tags",

@@ -15,7 +15,7 @@ use crate::fetch;
 use crate::launch::{self, GitInstallRefusal, LaunchState, RepositoryView};
 use crate::open::{self, OpenError, RecentView};
 use crate::preferences::{
-    self, Column, ColumnWidth, Palette, SectionLayoutView, SyncAction, Theme,
+    self, Column, ColumnWidth, DiffLayout, Palette, SectionLayoutView, SyncAction, Theme,
 };
 use crate::profiles::{self, ProfileView};
 use crate::propagate::{self, SavedProfileView};
@@ -127,6 +127,29 @@ pub fn copy_git_install_address(app: tauri::AppHandle) -> Result<(), String> {
     octogit_platform::write_clipboard(&app, address)
 }
 
+/// Système de ce poste et sa version (« macOS 15.2 »), affichés dans `ReportBugDialog`.
+#[tauri::command]
+#[specta::specta]
+pub async fn get_system_description() -> String {
+    off_main_thread(octogit_platform::system_description).await
+}
+
+/// Ouvre dans le navigateur par défaut la page de nouvelle issue d'Octogit pré-remplie (adresse vérifiée par
+/// `octogit_platform::check_bug_report_address`). Erreur : le message brut du système, ou le refus de l'adresse.
+#[tauri::command]
+#[specta::specta]
+pub fn open_bug_report(app: tauri::AppHandle, url: String) -> Result<(), String> {
+    octogit_platform::open_bug_report(&app, &url)
+}
+
+/// Copie l'adresse d'un signalement de bug (Copy après un échec d'ouverture), vérifiée comme à l'ouverture.
+#[tauri::command]
+#[specta::specta]
+pub fn copy_bug_report_address(app: tauri::AppHandle, url: String) -> Result<(), String> {
+    octogit_platform::check_bug_report_address(&url)?;
+    octogit_platform::write_clipboard(&app, &url)
+}
+
 /// Ouvre le menu d'édition natif (Cut, Copy, Paste, Select All) sous le pointeur, dans un champ de saisie.
 #[tauri::command]
 #[specta::specta]
@@ -161,6 +184,34 @@ pub async fn open_repository(path: String) -> Result<RepositoryView, OpenError> 
         open::open_repository(&Store::new(data_dir()), Path::new(&path), now)
     })
     .await
+}
+
+/// « Open worktree » : ouvre un worktree du dépôt (lié ou principal) avec le profil du dépôt, sans l'ajouter à Recent.
+#[tauri::command]
+#[specta::specta]
+pub async fn open_worktree(path: String) -> Result<RepositoryView, OpenError> {
+    off_main_thread(move || {
+        // Écrit comme `open_repository` (Recent, identité à la première ouverture) : même verrou.
+        let _guard = OPENING.lock().unwrap_or_else(|e| e.into_inner());
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
+        open::open_worktree_in(
+            &Store::new(data_dir()),
+            Path::new(&path),
+            now,
+            &crate::home_dir(),
+        )
+    })
+    .await
+}
+
+/// Relit le dépôt affiché sans rien écrire (retour dans la fenêtre sur un worktree lié) : `profile` et `mismatch` sont
+/// vides, l'appelant garde les siens.
+#[tauri::command]
+#[specta::specta]
+pub async fn read_repository(path: String) -> Result<RepositoryView, OpenError> {
+    off_main_thread(move || open::read_repository(&Store::new(data_dir()), Path::new(&path))).await
 }
 
 /// Locate… : le dépôt mémorisé à `old_path` se trouve à `new_path` ; l'entrée de Recent, le rattachement
@@ -1118,6 +1169,7 @@ pub async fn watch_working_tree(app: tauri::AppHandle, path: String) -> Result<(
         let state = app.state::<WatchState>();
         let emitter = app.clone();
         let config_emitter = app.clone();
+        let worktrees_emitter = app.clone();
         let mut slot = state.0.lock().map_err(|_| "Watching failed.".to_string())?;
         working_tree::replace_watch(
             &mut slot,
@@ -1127,6 +1179,9 @@ pub async fn watch_working_tree(app: tauri::AppHandle, path: String) -> Result<(
             },
             move |event| {
                 let _ = tauri_specta::Event::emit(&event, &config_emitter);
+            },
+            move |event| {
+                let _ = tauri_specta::Event::emit(&event, &worktrees_emitter);
             },
         )
     })
@@ -1173,17 +1228,13 @@ pub async fn pull_repository(
 }
 
 /// Checkout d'une branche locale ou d'une `origin/…` (double-clic, sélecteur de `Toolbar`, `RefContextMenu`) en
-/// tâche de fond, puis relecture du dépôt. Sans `choice`, une locale de même nom sur un autre commit rend la valeur
-/// `confirm` (rien n'est écrit) ; `choice` (« Reset and checkout » ou « Checkout local as is ») lève la confirmation.
+/// tâche de fond, puis relecture du dépôt. Une locale de même nom sur un autre commit que l'`origin/…` y est remise,
+/// sans confirmation. L'erreur est un message d'une ligne.
 #[tauri::command]
 #[specta::specta]
-pub async fn checkout_repository(
-    path: String,
-    name: String,
-    choice: Option<fetch::CheckoutChoiceView>,
-) -> Result<fetch::CheckoutOutcomeView, String> {
+pub async fn checkout_repository(path: String, name: String) -> Result<RepositoryView, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        fetch::checkout_repository(Path::new(&path), &name, choice)
+        fetch::checkout_repository(Path::new(&path), &name)
     })
     .await
     .map_err(|_| "Checkout was interrupted.".to_string())?
@@ -1475,6 +1526,20 @@ pub fn get_sync_action() -> SyncAction {
 #[specta::specta]
 pub fn set_sync_action(action: SyncAction) {
     preferences::set_sync_action(&Store::new(data_dir()), action);
+}
+
+/// Affichage du diff d'un fichier de commit, commun à tous les dépôts (unifié au premier lancement).
+#[tauri::command]
+#[specta::specta]
+pub fn get_diff_layout() -> DiffLayout {
+    preferences::diff_layout(&Store::new(data_dir()))
+}
+
+/// Mémorise l'affichage du diff d'un fichier de commit. Un échec d'écriture est ignoré.
+#[tauri::command]
+#[specta::specta]
+pub fn set_diff_layout(layout: DiffLayout) {
+    preferences::set_diff_layout(&Store::new(data_dir()), layout);
 }
 
 /// Thème de l'interface, commun à tous les dépôts (System au premier lancement).

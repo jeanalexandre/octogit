@@ -18,13 +18,9 @@ describe("RefContextMenu, file", () => {
       const onclose = vi.fn();
       const { unmount } = render(RefContextMenu, {
         menu: { name: file, kind: "file", group, status, x: 10, y: 10 },
-        confirm: null,
         oncheckout: vi.fn(),
         ondiscard,
         onclose,
-        onreset: vi.fn(),
-        onasis: vi.fn(),
-        oncancel: vi.fn(),
       });
       const items = screen.getAllByRole("menuitem");
       expect(items.map((i) => i.textContent?.trim())).toEqual(["Discard this file"]);
@@ -41,14 +37,10 @@ describe("RefContextMenu, file", () => {
       const onclose = vi.fn();
       const { unmount } = render(RefContextMenu, {
         menu: { name: file, kind: "file", group, status, x: 10, y: 10 },
-        confirm: null,
         operationBlocked: true,
         oncheckout: vi.fn(),
         ondiscard,
         onclose,
-        onreset: vi.fn(),
-        onasis: vi.fn(),
-        oncancel: vi.fn(),
       });
       const item = screen.getByRole("menuitem", { name: "Discard this file" });
       expect(item).toHaveAttribute("aria-disabled", "true");

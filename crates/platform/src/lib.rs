@@ -478,6 +478,180 @@ pub fn open_release_page<R: Runtime>(app: &AppHandle<R>, address: &str) -> Resul
     })
 }
 
+/// Page de nouvelle issue d'Octogit, sur le formulaire « Signaler un bug » (`.github/ISSUE_TEMPLATE/`).
+const BUG_REPORT_PAGE: &str = "https://github.com/jeanalexandre/octogit/issues/new?";
+/// Paramètres de l'adresse d'un signalement, chacun une seule fois : rien d'autre n'est transmis à GitHub.
+const BUG_REPORT_PARAMS: [&str; 7] = [
+    "template", "title", "steps", "actual", "expected", "version", "system",
+];
+const BUG_REPORT_FORM: &str = "signaler-un-bug.yml";
+/// Longueur maximale de l'adresse encodée d'un signalement.
+const BUG_REPORT_MAX_LENGTH: usize = 8000;
+
+/// Vérifie l'adresse d'un signalement de bug (J-22) : la page de nouvelle issue de `jeanalexandre/octogit`, le
+/// formulaire « Signaler un bug », exactement les paramètres `template`, `title`, `steps`, `actual`, `expected`,
+/// `version` et `system`, valeurs encodées (aucun espace, caractère de contrôle ni `#`), 8 000 caractères au plus.
+pub fn check_bug_report_address(address: &str) -> Result<(), String> {
+    if address.len() > BUG_REPORT_MAX_LENGTH {
+        return Err("The report is too long.".to_string());
+    }
+    let refused = || Err("Only a bug report of Octogit can be opened.".to_string());
+    let Some(query) = address.strip_prefix(BUG_REPORT_PAGE) else {
+        return refused();
+    };
+    if query
+        .chars()
+        .any(|c| c.is_control() || c.is_whitespace() || c == '#')
+    {
+        return refused();
+    }
+    let mut seen: Vec<&str> = Vec::new();
+    for pair in query.split('&') {
+        let Some((name, value)) = pair.split_once('=') else {
+            return refused();
+        };
+        if !BUG_REPORT_PARAMS.contains(&name) || seen.contains(&name) {
+            return refused();
+        }
+        if name == "template" && value != BUG_REPORT_FORM {
+            return refused();
+        }
+        seen.push(name);
+    }
+    if seen.len() != BUG_REPORT_PARAMS.len() {
+        return refused();
+    }
+    Ok(())
+}
+
+/// Ouvre l'adresse d'un signalement de bug par `open` (lanceur injecté pour les tests), après
+/// `check_bug_report_address` ; une adresse refusée ne lance rien. Erreur : le message brut du système.
+pub fn open_bug_report_in(
+    address: &str,
+    open: &dyn Fn(&str) -> Result<(), String>,
+) -> Result<(), String> {
+    check_bug_report_address(address)?;
+    open(address)
+}
+
+/// Ouvre la page de nouvelle issue pré-remplie dans le navigateur par défaut (plugin `opener`).
+pub fn open_bug_report<R: Runtime>(app: &AppHandle<R>, address: &str) -> Result<(), String> {
+    open_bug_report_in(address, &|address| {
+        app.opener()
+            .open_url(address, None::<&str>)
+            .map_err(|e| e.to_string())
+    })
+}
+
+/// Source lue pour décrire le système (`system_description_for`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SystemSource {
+    /// Sortie de `sw_vers -productVersion` (« 15.2 »).
+    MacosProductVersion,
+    /// Sortie de `reg query "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion"`.
+    WindowsCurrentVersion,
+    /// Contenu de `/etc/os-release`.
+    LinuxOsRelease,
+}
+
+const WINDOWS_CURRENT_VERSION_KEY: &str = r"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion";
+
+/// Valeur `REG_SZ` nommée `name` dans la sortie de `reg query <clé>`.
+fn parse_reg_sz(output: &str, name: &str) -> Option<String> {
+    output.lines().find_map(|line| {
+        let mut parts = line.split_whitespace();
+        if parts.next()? != name || parts.next()? != "REG_SZ" {
+            return None;
+        }
+        let value = parts.collect::<Vec<_>>().join(" ");
+        (!value.is_empty()).then_some(value)
+    })
+}
+
+/// Valeur de `key` dans `/etc/os-release` (`KEY=valeur` ou `KEY="valeur"`).
+fn os_release_value(text: &str, key: &str) -> Option<String> {
+    text.lines().find_map(|line| {
+        let (name, value) = line.split_once('=')?;
+        if name.trim() != key {
+            return None;
+        }
+        let value = value.trim().trim_matches(|c| c == '"' || c == '\'').trim();
+        (!value.is_empty()).then(|| value.to_string())
+    })
+}
+
+/// Système et sa version (« macOS 15.2 », « Windows 11 23H2 (build 22631) », « Ubuntu 22.04.4 LTS »), à partir des
+/// sources lues par `read` (injecté pour les tests) ; le nom seul du système si sa version est illisible.
+pub fn system_description_for(os: Os, read: &dyn Fn(SystemSource) -> Option<String>) -> String {
+    match os {
+        Os::Macos => match read(SystemSource::MacosProductVersion)
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty())
+        {
+            Some(version) => format!("macOS {version}"),
+            None => "macOS".to_string(),
+        },
+        Os::Windows => {
+            let output = read(SystemSource::WindowsCurrentVersion).unwrap_or_default();
+            let Some(build) = parse_reg_sz(&output, "CurrentBuild") else {
+                return "Windows".to_string();
+            };
+            // `ProductName` dit encore « Windows 10 » sous Windows 11 : le build 22000 marque Windows 11.
+            let major = if build.parse::<u32>().is_ok_and(|b| b >= 22000) {
+                "11"
+            } else {
+                "10"
+            };
+            match parse_reg_sz(&output, "DisplayVersion") {
+                Some(display) => format!("Windows {major} {display} (build {build})"),
+                None => format!("Windows {major} (build {build})"),
+            }
+        }
+        Os::Linux => {
+            let text = read(SystemSource::LinuxOsRelease).unwrap_or_default();
+            if let Some(pretty) = os_release_value(&text, "PRETTY_NAME") {
+                return pretty;
+            }
+            match (
+                os_release_value(&text, "NAME"),
+                os_release_value(&text, "VERSION_ID"),
+            ) {
+                (Some(name), Some(version)) => format!("{name} {version}"),
+                (Some(name), None) => name,
+                _ => "Linux".to_string(),
+            }
+        }
+    }
+}
+
+/// Lit une source de `system_description_for` sur ce poste (sous-processus ou fichier) ; `None` en cas d'échec.
+fn read_system_source(source: SystemSource) -> Option<String> {
+    let run = |program: &str, args: &[&str]| {
+        let output = crate::process::command(program)
+            .args(args)
+            .stdin(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .output()
+            .ok()?;
+        output
+            .status
+            .success()
+            .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
+    };
+    match source {
+        SystemSource::MacosProductVersion => run("sw_vers", &["-productVersion"]),
+        SystemSource::WindowsCurrentVersion => run("reg", &["query", WINDOWS_CURRENT_VERSION_KEY]),
+        SystemSource::LinuxOsRelease => std::fs::read_to_string("/etc/os-release")
+            .or_else(|_| std::fs::read_to_string("/usr/lib/os-release"))
+            .ok(),
+    }
+}
+
+/// Système de ce poste et sa version, affichés dans `ReportBugDialog`.
+pub fn system_description() -> String {
+    system_description_for(Os::current(), &read_system_source)
+}
+
 fn git_available_in(os: Os, path_var: &std::ffi::OsStr, shim_dir: &Path) -> bool {
     let Some(git) = find_in_path("git", path_var) else {
         return false;
@@ -630,13 +804,24 @@ pub fn is_about_menu_id(id: &str) -> bool {
     id == ABOUT_MENU_ID
 }
 
-/// Pose le menu de l'application. macOS : menu Octogit (avec « About Octogit ») et menu Edit prédéfini (sans lui,
-/// Cmd+C, Cmd+V et Cmd+A cessent dans les champs). Windows et Linux : menu « Help » avec « About Octogit ».
-/// Le choix de l'entrée se lit par `is_about_menu_id` dans `on_menu_event`. Non couvert par les tests
+/// Identifiant de l'entrée « Report a Bug… » du menu de l'application.
+pub const BUG_REPORT_MENU_ID: &str = "report-bug";
+
+/// Vrai pour l'identifiant de l'entrée « Report a Bug… », faux pour tout autre.
+pub fn is_bug_report_menu_id(id: &str) -> bool {
+    id == BUG_REPORT_MENU_ID
+}
+
+/// Pose le menu de l'application. macOS : menu Octogit (avec « About Octogit » et « Report a Bug… ») et menu Edit
+/// prédéfini (sans lui, Cmd+C, Cmd+V et Cmd+A cessent dans les champs). Windows et Linux : menu « Help » avec
+/// « Report a Bug… » et « About Octogit ».
+/// Le choix d'une entrée se lit par `is_about_menu_id` et `is_bug_report_menu_id` dans `on_menu_event`. Non couvert par les tests
 /// automatiques (menu natif : test manuel).
 pub fn install_app_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
     let about = MenuItem::with_id(app, ABOUT_MENU_ID, "About Octogit", true, None::<&str>)?;
+    let report_bug =
+        MenuItem::with_id(app, BUG_REPORT_MENU_ID, "Report a Bug…", true, None::<&str>)?;
     let menu = match Os::current() {
         Os::Macos => {
             let separator = PredefinedMenuItem::separator(app)?;
@@ -650,6 +835,7 @@ pub fn install_app_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
                 true,
                 &[
                     &about,
+                    &report_bug,
                     &separator,
                     &hide,
                     &hide_others,
@@ -675,7 +861,7 @@ pub fn install_app_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
             Menu::with_items(app, &[&octogit, &edit])?
         }
         Os::Windows | Os::Linux => {
-            let help = Submenu::with_items(app, "Help", true, &[&about])?;
+            let help = Submenu::with_items(app, "Help", true, &[&report_bug, &about])?;
             Menu::with_items(app, &[&help])?
         }
     };
@@ -761,6 +947,166 @@ mod tests {
         for other in ["", "about", "About Octogit", "quit", "about-octogit "] {
             assert!(!is_about_menu_id(other), "{other:?}");
         }
+    }
+
+    #[test]
+    fn signaler_un_bug_ca_1_only_the_report_bug_entry_id_is_recognised() {
+        assert!(is_bug_report_menu_id(BUG_REPORT_MENU_ID));
+        assert!(is_bug_report_menu_id("report-bug"));
+        assert!(!is_about_menu_id(BUG_REPORT_MENU_ID));
+        assert!(!is_bug_report_menu_id(ABOUT_MENU_ID));
+        for other in ["", "report", "Report a Bug…", "report-bug "] {
+            assert!(!is_bug_report_menu_id(other), "{other:?}");
+        }
+    }
+
+    const BUG_ADDRESS: &str = "https://github.com/jeanalexandre/octogit/issues/new?template=signaler-un-bug.yml&title=Crash%20%26%20%2312&steps=%C3%89tape%201%0A100%25&actual=x&expected=y&version=1.2.0&system=macOS%2015.2";
+
+    #[test]
+    fn signaler_un_bug_ca_5_the_prefilled_address_is_handed_to_the_opener_unchanged() {
+        let opened = std::cell::RefCell::new(Vec::new());
+        let open = |address: &str| {
+            opened.borrow_mut().push(address.to_string());
+            Ok(())
+        };
+        assert_eq!(open_bug_report_in(BUG_ADDRESS, &open), Ok(()));
+        assert_eq!(opened.borrow().as_slice(), [BUG_ADDRESS.to_string()]);
+    }
+
+    #[test]
+    fn signaler_un_bug_ca_8_a_refused_opening_returns_the_raw_message() {
+        let refuse = |_: &str| Err("No default browser (os error 2)".to_string());
+        assert_eq!(
+            open_bug_report_in(BUG_ADDRESS, &refuse),
+            Err("No default browser (os error 2)".to_string())
+        );
+    }
+
+    #[test]
+    fn signaler_un_bug_ca_6_any_other_address_is_refused_without_opening_anything() {
+        let open = |address: &str| -> Result<(), String> { panic!("opened {address}") };
+        let base = "https://github.com/jeanalexandre/octogit/issues/new?";
+        let fields =
+            "template=signaler-un-bug.yml&title=a&steps=b&actual=c&expected=d&version=1&system=s";
+        let refused = [
+            String::new(),
+            "https://github.com/jeanalexandre/octogit/issues/new".to_string(),
+            format!("https://github.com/other/octogit/issues/new?{fields}"),
+            format!("https://github.com/jeanalexandre/octogit/issues/new/?{fields}"),
+            format!("http://github.com/jeanalexandre/octogit/issues/new?{fields}"),
+            format!("https://github.com.evil.test/jeanalexandre/octogit/issues/new?{fields}"),
+            // Un paramètre de plus : chemin, profil, adresse e-mail, labels…
+            format!("{base}{fields}&path=%2FUsers%2Falice"),
+            format!("{base}{fields}&labels=bug"),
+            format!("{base}{fields}&email=alice%40example.com"),
+            // Un paramètre en double, un paramètre manquant, un autre formulaire.
+            format!("{base}{fields}&title=b"),
+            format!(
+                "{base}template=signaler-un-bug.yml&title=a&steps=b&actual=c&expected=d&version=1"
+            ),
+            format!(
+                "{base}template=other.yml&title=a&steps=b&actual=c&expected=d&version=1&system=s"
+            ),
+            // Un fragment, un caractère non encodé.
+            format!("{base}{fields}#x"),
+            format!("{base}{fields} x"),
+            format!("{base}{fields}\nx"),
+            format!("{base}{fields}&"),
+        ];
+        for address in &refused {
+            assert!(open_bug_report_in(address, &open).is_err(), "{address:?}");
+        }
+    }
+
+    #[test]
+    fn signaler_un_bug_ca_7_an_address_over_8000_characters_is_refused_not_truncated() {
+        let opened = std::cell::RefCell::new(Vec::new());
+        let open = |address: &str| {
+            opened.borrow_mut().push(address.to_string());
+            Ok(())
+        };
+        let head = "https://github.com/jeanalexandre/octogit/issues/new?template=signaler-un-bug.yml&title=a&steps=b&expected=d&version=1&system=s&actual=";
+        let fits = format!("{head}{}", "x".repeat(8000 - head.len()));
+        assert_eq!(fits.len(), 8000);
+        assert_eq!(open_bug_report_in(&fits, &open), Ok(()));
+        let over = format!("{fits}x");
+        assert_eq!(
+            open_bug_report_in(&over, &open),
+            Err("The report is too long.".to_string())
+        );
+        assert_eq!(opened.borrow().as_slice(), [fits]);
+    }
+
+    #[test]
+    fn signaler_un_bug_ca_2_the_system_and_its_version_on_macos() {
+        let read = |what: SystemSource| match what {
+            SystemSource::MacosProductVersion => Some("15.2\n".to_string()),
+            _ => None,
+        };
+        assert_eq!(system_description_for(Os::Macos, &read), "macOS 15.2");
+        assert_eq!(system_description_for(Os::Macos, &|_| None), "macOS");
+    }
+
+    #[test]
+    fn signaler_un_bug_ca_2_the_system_and_its_version_on_windows() {
+        let reg = |build: &str, display: Option<&str>| {
+            let mut out = String::from(
+                "\r\nHKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\r\n    ProductName    REG_SZ    Windows 10 Pro\r\n",
+            );
+            out.push_str(&format!("    CurrentBuild    REG_SZ    {build}\r\n"));
+            if let Some(display) = display {
+                out.push_str(&format!("    DisplayVersion    REG_SZ    {display}\r\n"));
+            }
+            out
+        };
+        let with = |output: String| {
+            move |what: SystemSource| match what {
+                SystemSource::WindowsCurrentVersion => Some(output.clone()),
+                _ => None,
+            }
+        };
+        // `ProductName` dit encore « Windows 10 » sous Windows 11 : le numéro de build tranche (22000 et plus).
+        assert_eq!(
+            system_description_for(Os::Windows, &with(reg("22631", Some("23H2")))),
+            "Windows 11 23H2 (build 22631)"
+        );
+        assert_eq!(
+            system_description_for(Os::Windows, &with(reg("19045", Some("22H2")))),
+            "Windows 10 22H2 (build 19045)"
+        );
+        assert_eq!(
+            system_description_for(Os::Windows, &with(reg("19045", None))),
+            "Windows 10 (build 19045)"
+        );
+        assert_eq!(system_description_for(Os::Windows, &|_| None), "Windows");
+    }
+
+    #[test]
+    fn signaler_un_bug_ca_2_the_system_and_its_version_on_linux() {
+        let with = |text: &'static str| {
+            move |what: SystemSource| match what {
+                SystemSource::LinuxOsRelease => Some(text.to_string()),
+                _ => None,
+            }
+        };
+        assert_eq!(
+            system_description_for(
+                Os::Linux,
+                &with(
+                    "NAME=\"Ubuntu\"\nVERSION_ID=\"22.04\"\nPRETTY_NAME=\"Ubuntu 22.04.4 LTS\"\n"
+                )
+            ),
+            "Ubuntu 22.04.4 LTS"
+        );
+        assert_eq!(
+            system_description_for(Os::Linux, &with("NAME=Fedora\nVERSION_ID=41\n")),
+            "Fedora 41"
+        );
+        assert_eq!(
+            system_description_for(Os::Linux, &with("# vide\n")),
+            "Linux"
+        );
+        assert_eq!(system_description_for(Os::Linux, &|_| None), "Linux");
     }
 
     fn scratch(name: &str) -> PathBuf {

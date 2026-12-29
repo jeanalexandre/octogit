@@ -219,93 +219,142 @@ test("gerer-les-branches CA-4 : une locale sur le même commit que l'origin/… 
   expectSafe(repo, before);
 });
 
-/** `refs` sur `main` : `develop` (2 commits locaux, 3 distants de retard) diffère de `origin/develop`. */
-async function divergent(page: Page) {
-  const repo = ws.repo("refs");
-  ws.git(repo, "switch", "-q", "main");
-  await open(page, repo);
-  expect(current(repo)).toBe("main");
-  await section(page, 1).getByRole("button", { name: "develop" }).dblclick();
-  await expect(dialog(page)).toBeVisible();
-  return repo;
+/** Locale `<branch>` remise sur `origin/<branch>` : même commit, suivie, courante, 0 / 0, sans dialogue ni `Toast`. */
+async function expectResynced(page: Page, repo: string, branch: string) {
+  const remote = ws.git(repo, "rev-parse", `origin/${branch}`);
+  // La branche peut être déjà courante : on attend qu'elle soit sur la distante.
+  await expect.poll(() => ws.git(repo, "rev-parse", branch)).toBe(remote);
+  expect(current(repo)).toBe(branch);
+  expect(ws.git(repo, "rev-parse", "--abbrev-ref", `${branch}@{upstream}`)).toBe(
+    `origin/${branch}`,
+  );
+  await expect(headerBranch(page)).toHaveText(branch);
+  await expect(ahead(page).getByLabel("0 commits ahead")).toBeVisible();
+  await expect(ahead(page).getByLabel("0 commits behind")).toBeVisible();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(toasts(page)).toHaveCount(0);
 }
 
-test("gerer-les-branches CA-21 : la confirmation donne la question et les commits de la locale absents de la distante, sans rien modifier ; Cancel et Échap ne changent rien", async ({
+test("gerer-les-branches CA-21 : un double-clic sur une origin/… dont la locale est en retard remet la locale dessus, suivie et courante, sans dialogue ni Toast", async ({
   page,
 }) => {
-  const repo = await divergent(page);
-  const state = () => [ws.localHeads(repo), ws.git(repo, "status", "--porcelain=v2")].join("\n");
-  const frozen = state();
+  const repo = ws.repo("refs");
+  withFeatureGraph(repo);
+  ws.git(repo, "branch", "-f", "feature/graph", "main~1");
   const before = snapshot(repo);
+  await open(page, repo);
 
-  await expect(
-    dialog(page).getByText("develop already exists locally. Reset it to origin/develop?"),
-  ).toBeVisible();
-  await expect(dialog(page).getByRole("listitem")).toHaveCount(2);
-  await expect(dialog(page).getByRole("listitem").first()).toContainText("Signed work");
-  await expect(dialog(page).getByRole("listitem").last()).toContainText("Rework files");
-  expect(state()).toBe(frozen);
+  await section(page, 1).getByRole("button", { name: "graph" }).dblclick();
 
-  await dialog(page).getByRole("button", { name: "Cancel" }).click();
-  await expect(dialog(page)).toHaveCount(0);
-  expect(state()).toBe(frozen);
+  await expectResynced(page, repo, "feature/graph");
+  expectSafe(repo, before);
+});
+
+/** Gestes de checkout d'`origin/develop`, dont le commit ne porte que cette branche. */
+const originDevelopGestures: Record<string, (page: Page) => Promise<void>> = {
+  "double-clic dans le panneau": async (page) => {
+    await section(page, 1).getByRole("button", { name: "develop" }).dblclick();
+  },
+  "double-clic dans le graphe": async (page) => {
+    await page.locator("[data-ref][title='origin/develop']").first().dblclick();
+  },
+  "sélecteur de branche": async (page) => {
+    await page.getByRole("button", { name: /Switch branch/ }).click();
+    await page.getByRole("combobox", { name: "Filter branches" }).fill("origin/develop");
+    await page.getByRole("option", { name: "origin/develop" }).click();
+  },
+  "clic droit › Checkout": async (page) => {
+    await section(page, 1).getByRole("button", { name: "develop" }).click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Checkout" }).click();
+  },
+  "Checkout de CommitDetail": async (page) => {
+    await page
+      .locator('[role="listitem"]:has([data-band])')
+      .filter({ hasText: "Remote three" })
+      .getByRole("button", { name: /Remote three/ })
+      .click();
+    await page
+      .getByRole("region", { name: "Commit detail" })
+      .getByRole("button", { name: "Checkout" })
+      .click();
+  },
+};
+
+for (const [gesture, run] of Object.entries(originDevelopGestures)) {
+  for (const tracking of [true, false]) {
+    test(`gerer-les-branches CA-21 : ${gesture}, develop divergente${tracking ? "" : " sans suivi"} est remise sur origin/develop, suivie et courante, sans dialogue ni Toast`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 1500, height: 900 });
+      const repo = ws.repo("refs");
+      ws.git(repo, "switch", "-q", "main");
+      if (!tracking) ws.git(repo, "branch", "--unset-upstream", "develop");
+      const before = snapshot(repo);
+      await open(page, repo);
+
+      await run(page);
+
+      await expectResynced(page, repo, "develop");
+      expectSafe(repo, before);
+    });
+  }
+}
+
+test("gerer-les-branches CA-21 : develop courante reste courante et passe sur le commit d'origin/develop", async ({
+  page,
+}) => {
+  const repo = ws.repo("refs");
+  const before = snapshot(repo);
+  await open(page, repo);
+  expect(current(repo)).toBe("develop");
 
   await section(page, 1).getByRole("button", { name: "develop" }).dblclick();
-  await expect(dialog(page)).toBeVisible();
-  await page.keyboard.press("Escape");
+
+  await expectResynced(page, repo, "develop");
+  expectSafe(repo, before);
+});
+
+test("gerer-les-branches CA-21 : des modifications qu'écraserait la remise de la branche courante refusent le checkout par le Toast, rien ne bouge", async ({
+  page,
+}) => {
+  const repo = ws.repo("refs");
+  appendFileSync(join(repo, "file.txt"), "local edit\n");
+  const state = () =>
+    [ws.localHeads(repo), ws.git(repo, "status", "--porcelain=v2"), ws.git(repo, "diff")].join(
+      "\n",
+    );
+  const frozen = state();
+  const before = snapshot(repo);
+  await open(page, repo);
+
+  await section(page, 1).getByRole("button", { name: "develop" }).dblclick();
+
+  await expect(toasts(page)).toHaveCount(1);
+  await expect(toasts(page).first()).toContainText(
+    "Commit or stash your changes before switching branches.",
+  );
   await expect(dialog(page)).toHaveCount(0);
   expect(state()).toBe(frozen);
-  expect(current(repo)).toBe("main");
+  expect(current(repo)).toBe("develop");
   expectSafe(repo, before);
 });
 
-test("gerer-les-branches CA-21 : « Reset and checkout » met develop sur origin/develop puis en fait le checkout", async ({
+test("gerer-les-branches CA-21 : le checkout de la locale develop ne la déplace pas, même si elle diffère d'origin/develop", async ({
   page,
 }) => {
-  const repo = await divergent(page);
-  const before = snapshot(repo);
-
-  await dialog(page).getByRole("button", { name: "Reset and checkout" }).click();
-
-  await expect.poll(() => current(repo)).toBe("develop");
-  expect(ws.git(repo, "rev-parse", "develop")).toBe(ws.git(repo, "rev-parse", "origin/develop"));
-  await expect(dialog(page)).toHaveCount(0);
-  await expect(ahead(page).getByLabel("0 commits ahead")).toBeVisible();
-  expectSafe(repo, before);
-});
-
-test("gerer-les-branches CA-21 : « Checkout local as is » fait le checkout de develop sans la déplacer", async ({
-  page,
-}) => {
-  const repo = await divergent(page);
-  const before = snapshot(repo);
+  const repo = ws.repo("refs");
+  ws.git(repo, "switch", "-q", "main");
   const tip = ws.git(repo, "rev-parse", "develop");
+  const before = snapshot(repo);
+  await open(page, repo);
 
-  await dialog(page).getByRole("button", { name: "Checkout local as is" }).click();
+  await section(page, 0).getByRole("button", { name: "develop" }).dblclick();
 
   await expect.poll(() => current(repo)).toBe("develop");
   expect(ws.git(repo, "rev-parse", "develop")).toBe(tip);
   await expect(dialog(page)).toHaveCount(0);
+  await expect(toasts(page)).toHaveCount(0);
   expectSafe(repo, before);
-});
-
-test("gerer-les-branches CA-21 : la confirmation s'ouvre aussi depuis le menu et le sélecteur", async ({
-  page,
-}) => {
-  const repo = ws.repo("refs");
-  ws.git(repo, "switch", "-q", "main");
-  await open(page, repo);
-
-  await section(page, 1).getByRole("button", { name: "develop" }).click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Checkout" }).click();
-  await expect(dialog(page)).toBeVisible();
-  await dialog(page).getByRole("button", { name: "Cancel" }).click();
-
-  await page.getByRole("button", { name: /Switch branch/ }).click();
-  await page.getByRole("combobox", { name: "Filter branches" }).fill("origin/develop");
-  await page.getByRole("option", { name: "origin/develop" }).click();
-  await expect(dialog(page)).toBeVisible();
-  expect(current(repo)).toBe("main");
 });
 
 const dirtyGestures: Record<string, (page: Page) => Promise<void>> = {
@@ -372,20 +421,9 @@ for (const [gesture, run] of Object.entries(dirtyGestures)) {
   });
 }
 
-test("gerer-les-branches CA-25 : un checkout réussi n'émet aucun Toast, et la confirmation d'une origin/… puis Cancel non plus", async ({
-  page,
-}) => {
+test("gerer-les-branches CA-25 : un checkout réussi n'émet aucun Toast", async ({ page }) => {
   const repo = ws.repo("refs");
-  ws.git(repo, "switch", "-q", "main");
   await open(page, repo);
-
-  await section(page, 1).getByRole("button", { name: "develop" }).click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Checkout" }).click();
-  await expect(dialog(page)).toBeVisible();
-  await expect(toasts(page)).toHaveCount(0);
-  await dialog(page).getByRole("button", { name: "Cancel" }).click();
-  await expect(dialog(page)).toHaveCount(0);
-  await expect(toasts(page)).toHaveCount(0);
 
   await section(page, 0).getByRole("button", { name: "profiles" }).dblclick();
   await expect.poll(() => current(repo)).toBe("feature/profiles");

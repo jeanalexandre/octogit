@@ -1,6 +1,13 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import type { Column, CommitView, EdgeView, RefView, SizedColumn } from "../bindings";
+  import type {
+    Column,
+    CommitView,
+    EdgeView,
+    RefView,
+    SizedColumn,
+    WorktreeView,
+  } from "../bindings";
   import type { InlineInput } from "../branchInput";
   import {
     DEFAULT_COLUMN_WIDTHS,
@@ -21,9 +28,11 @@
   } from "../graphWidth";
   import { laneBranch } from "../laneBranch";
   import { isMenuKey, menuEventAt } from "../menuKey";
-  import { labelsByCommit, type RefLabelData } from "../refLabels";
+  import { accessibleName, labelsByCommit, type RefLabelData } from "../refLabels";
   import { formatAbsolute, formatRelativeShort } from "../relativeTime";
+  import { wipCounters, type WipCounts } from "../wipCounts";
   import CommitNode from "./CommitNode.svelte";
+  import FileStatusIcon from "./FileStatusIcon.svelte";
   import RefLabel from "./RefLabel.svelte";
 
   let {
@@ -42,6 +51,9 @@
     onrefclick,
     onrefdblclick,
     onrefcontextmenu,
+    worktrees = [],
+    onworktreeopen,
+    onworktreecontextmenu,
     oncommitcontextmenu,
     inline = null,
     wip = null,
@@ -66,8 +78,8 @@
     inline?: ({ commit: string } & InlineInput) | null;
     /** Commits à pousser fautifs (J-13) : identifiant du commit → champ en cause, calculé côté Rust. */
     faults?: Record<string, "author" | "committer">;
-    /** Ligne WIP en tête du graphe : `count` fichiers modifiés, `null` tant que l'état n'est pas lu. */
-    wip?: { count: number | null } | null;
+    /** Ligne WIP en tête du graphe : fichiers modifiés comptés par statut, `null` tant que l'état n'est pas lu. */
+    wip?: { counts: WipCounts | null } | null;
     /** La ligne WIP est la sélection (et non un commit). */
     wipSelected?: boolean;
     onselectwip?: () => void;
@@ -79,6 +91,12 @@
     onrefdblclick?: (name: string) => void;
     /** Clic droit sur une étiquette de ref : le nom de la ref. */
     onrefcontextmenu?: (name: string, event: MouseEvent) => void;
+    /** Worktrees du dépôt : ceux en HEAD détachée ont une étiquette, ceux qui occupent une branche y mettent un arbre. */
+    worktrees?: WorktreeView[];
+    /** Double-clic (ou Entrée) sur l'étiquette d'un worktree détaché : son chemin. */
+    onworktreeopen?: (path: string) => void;
+    /** Clic droit, touche menu ou Maj+F10 sur l'étiquette d'un worktree détaché : son chemin. */
+    onworktreecontextmenu?: (path: string, event: MouseEvent) => void;
     commits: CommitView[];
     /** Refs du dépôt : chacune s'affiche sur la ligne du commit qu'elle désigne. */
     refs: RefView[];
@@ -224,7 +242,9 @@
    * (crate `git`) réserve cette lane tant que la ligne WIP existe : aucun décalage à l'affichage.
    */
   const headCommit = $derived.by(() => {
-    const target = refs.find((r) => r.kind === "branch" && r.current)?.target;
+    const target =
+      refs.find((r) => r.kind === "branch" && r.current)?.target ??
+      worktrees.find((w) => w.current)?.head;
     return commits.find((c) => c.id === target);
   });
 
@@ -437,7 +457,7 @@
     onwidth?.(next);
   }
   /** Étiquettes par commit, la prioritaire d'abord (voir `refLabels.ts`). */
-  const labelMap = $derived(labelsByCommit(refs));
+  const labelMap = $derived(labelsByCommit(refs, worktrees));
   /** Commits que désigne une ref de type stash : leur nœud est un carré à icône d'archive. */
   const stashTargets = $derived(
     new Set(refs.filter((r) => r.kind === "stash").map((r) => r.target)),
@@ -456,6 +476,37 @@
   }
   function focusRefs(event: Event, id: string, count: number) {
     if (needsFloating(event.currentTarget as HTMLElement, count)) focusedRefs = id;
+  }
+  /** Le focus passe du groupe à une étiquette flottante de worktree, ou en revient : elles restent ouvertes. */
+  function blurRefs(event: FocusEvent) {
+    const next = event.relatedTarget;
+    if (!(next instanceof Node && (event.currentTarget as HTMLElement).contains(next)))
+      focusedRefs = null;
+  }
+  /** Menu de l'étiquette : celui de sa ref, ou celui du worktree détaché, qui n'en est pas une. */
+  function openLabelMenu(label: RefLabelData, event: MouseEvent) {
+    if (label.variant === "worktree" && label.worktree) {
+      event.preventDefault();
+      onworktreecontextmenu?.(label.worktree.path, event);
+    } else onrefcontextmenu?.(label.name, event);
+  }
+  /** Double-clic sur l'étiquette : checkout de sa ref, ou ouverture du worktree détaché. */
+  function activateLabel(label: RefLabelData) {
+    if (label.variant === "worktree" && label.worktree) onworktreeopen?.(label.worktree.path);
+    else onrefdblclick?.(label.name);
+  }
+  /** Touches d'une étiquette au clavier : menu, et Entrée pour un worktree (Checkout d'une branche : par son menu). */
+  function onlabelkeydown(event: KeyboardEvent, label: RefLabelData) {
+    if (event.target !== event.currentTarget) return;
+    if (isMenuKey(event)) {
+      event.preventDefault();
+      event.stopPropagation();
+      openLabelMenu(label, menuEventAt(event.currentTarget as Element));
+    } else if (event.key === "Enter" && label.variant === "worktree") {
+      event.preventDefault();
+      event.stopPropagation();
+      activateLabel(label);
+    }
   }
   const template = $derived(
     [
@@ -487,9 +538,9 @@
   /** Trait pointillé droit et vertical dans la lane de la courante, sans coude. */
   const wipLinkPath = $derived(wipLinkHeight === null ? "" : `M${x(wipLane)} 0V${wipLinkHeight}`);
   const wipColor = $derived(headCommit?.color ?? 0);
-  const wipLabel = $derived(
-    wip?.count ? `${wip.count} changed ${wip.count === 1 ? "file" : "files"}` : "",
-  );
+  const counters = $derived(wip?.counts ? wipCounters(wip.counts) : []);
+  /** Nom accessible de la ligne WIP : « WIP » puis les compteurs affichés, en toutes lettres. */
+  const wipName = $derived(["WIP", ...counters.map((c) => c.label)].join(", "));
 
   /** Tronçon à angles droits et coude arrondi ; la ligne fait `ROW` de haut, le nœud est à mi-hauteur. */
   function path(edge: EdgeView): string {
@@ -668,6 +719,7 @@
               type="button"
               class="summary"
               data-wip
+              aria-label={wipName}
               aria-current={wipSelected ? "true" : undefined}
               onclick={(e) =>
                 clickRow(
@@ -677,7 +729,11 @@
                 )}
             >
               <span class="wip-name">WIP</span>
-              {#if wipLabel}<span class="muted">{wipLabel}</span>{/if}
+              {#each counters as counter (counter.status)}
+                <span class="wip-count" data-wip-count title={counter.label}>
+                  <FileStatusIcon status={counter.status} decorative />{counter.count}
+                </span>
+              {/each}
             </button>
           </div>
         </div>
@@ -713,18 +769,18 @@
                   data-labels
                   role="group"
                   tabindex="0"
-                  aria-label="Refs: {labels.map((l) => l.name).join(', ')}"
+                  aria-label="Refs: {labels.map(accessibleName).join(', ')}"
                   onmouseenter={(e) => enterRefs(e, commit.id, labels.length)}
                   onmouseleave={() => (hoveredRefs = null)}
                   onfocusin={(e) => focusRefs(e, commit.id, labels.length)}
-                  onfocusout={() => (focusedRefs = null)}
+                  onfocusout={blurRefs}
                   onkeydown={(e) => {
-                    if (e.key === "Escape") focusedRefs = null;
-                    else if (isMenuKey(e) && e.target === e.currentTarget) {
-                      // Touche menu ou Maj+F10 sur le groupe : le menu de l'étiquette prioritaire, comme son clic droit.
-                      e.preventDefault();
-                      onrefcontextmenu?.(labels[0].name, menuEventAt(e.currentTarget));
-                    }
+                    // Touche menu ou Maj+F10 sur le groupe : le menu de l'étiquette prioritaire, comme son clic droit.
+                    if (e.key === "Escape") {
+                      // Une étiquette flottante de worktree disparaît avec les autres : le focus revient au groupe.
+                      e.currentTarget.focus();
+                      focusedRefs = null;
+                    } else onlabelkeydown(e, labels[0]);
                   }}
                 >
                   <RefLabel
@@ -732,27 +788,32 @@
                     variant={labels[0].variant}
                     published={labels[0].published}
                     current={labels[0].current}
+                    worktree={labels[0].worktree}
                     color={commit.color}
-                    onclick={onrefclick}
-                    ondblclick={onrefdblclick}
-                    oncontextmenu={onrefcontextmenu}
+                    onclick={labels[0].variant === "worktree" ? undefined : onrefclick}
+                    ondblclick={() => activateLabel(labels[0])}
+                    oncontextmenu={(_, event) => openLabelMenu(labels[0], event)}
                   />
                   {#if labels.length > 1}<span class="more" data-more>
                       +{labels.length - 1}
                     </span>{/if}
                   {#if floatingId === commit.id}
                     <div class="floating" data-floating>
-                      {#each labels as label (label.variant + label.name)}
+                      {#each labels as label (label.variant + (label.worktree?.path ?? "") + label.name)}
                         <RefLabel
                           name={label.name}
                           variant={label.variant}
                           published={label.published}
                           current={label.current}
+                          worktree={label.worktree}
                           color={commit.color}
                           full
-                          onclick={onrefclick}
-                          ondblclick={onrefdblclick}
-                          oncontextmenu={onrefcontextmenu}
+                          onclick={label.variant === "worktree" ? undefined : onrefclick}
+                          ondblclick={() => activateLabel(label)}
+                          oncontextmenu={(_, event) => openLabelMenu(label, event)}
+                          onkeydown={label.variant === "worktree"
+                            ? (event) => onlabelkeydown(event, label)
+                            : undefined}
                         />
                       {/each}
                     </div>
@@ -765,6 +826,7 @@
                   variant={recall.variant}
                   published={recall.published}
                   current={recall.current}
+                  worktree={recall.worktree}
                   color={commit.color}
                   recall
                 />
@@ -1168,6 +1230,18 @@
   .wip-name {
     margin-right: 8px;
     font-weight: 600;
+  }
+
+  /* Compteur par statut : icône de statut de fichier et nombre, sur une seule ligne. */
+  .wip-count {
+    display: inline-flex;
+    gap: 3px;
+    align-items: center;
+    margin-right: 10px;
+    color: var(--muted);
+    font-size: 12px;
+    white-space: nowrap;
+    vertical-align: middle;
   }
 
   /* Survol : la bande se renforce, rien d'autre (ni cadre, ni lueur). La ligne sélectionnée a une bande transparente. */

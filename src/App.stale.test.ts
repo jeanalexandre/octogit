@@ -34,6 +34,7 @@ const view = (name: string) => ({
     commit("b".repeat(40), "Second change", 1705210400),
   ],
   profile: null,
+  worktrees: [],
   mismatch: null,
 });
 

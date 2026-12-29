@@ -4,7 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use octogit_identity::local::overwrite_profile;
+use octogit_identity::local::{overwrite_profile, propagate_profile, Propagation};
 use octogit_identity::{apply_profile, ApplyOutcome, Profile};
 
 struct Sandbox {
@@ -134,7 +134,8 @@ fn a_repository_without_local_identity_gets_the_values_of_the_profile() {
     assert_eq!(ssh.matches(" -i ").count(), 1);
     assert_eq!(local(&repo, "commit.gpgsign"), "true");
     assert_eq!(local(&repo, "gpg.format"), "ssh");
-    assert_eq!(local(&repo, "user.signingkey"), "ssh-ed25519 AAAAwork work");
+    // Chemin du `.pub` : `ssh-keygen` trouve la clé privée à côté, sans agent.
+    assert_eq!(local(&repo, "user.signingkey"), format!("{key}.pub"));
     assert_eq!(remotes_and_branches(&repo), sections_before);
     assert_eq!(other_entries(&repo), others_before);
 }
@@ -159,13 +160,14 @@ fn a_config_already_conform_is_left_byte_for_byte_identical() {
     let repo = sb.repo();
     let key = format!("{}/.ssh/id_work", sb.home.display());
     let ssh = format!("ssh -F none -i {key} -o IdentitiesOnly=yes -o IdentityAgent=none");
+    let signing = format!("{key}.pub");
     for (k, v) in [
         ("user.name", "Work User"),
         ("user.email", "work@example.org"),
         ("core.sshCommand", ssh.as_str()),
         ("commit.gpgsign", "true"),
         ("gpg.format", "ssh"),
-        ("user.signingkey", "ssh-ed25519 AAAAwork work"),
+        ("user.signingkey", signing.as_str()),
     ] {
         git(&repo, &["config", "--local", k, v]);
     }
@@ -225,5 +227,84 @@ fn a_local_value_that_differs_stops_everything_and_writes_nothing() {
     let outcome = apply_profile(&repo, &work(true), &sb.home).unwrap();
 
     assert_eq!(outcome, ApplyOutcome::Differs);
+    assert_eq!(fs::read(repo.join(".git/config")).unwrap(), before);
+}
+
+/// Les six valeurs de Work signé, avec `signing` pour `user.signingkey`.
+fn set_work_values(sb: &Sandbox, repo: &Path, signing: &str) {
+    let key = format!("{}/.ssh/id_work", sb.home.display());
+    let ssh = format!("ssh -F none -i {key} -o IdentitiesOnly=yes -o IdentityAgent=none");
+    for (k, v) in [
+        ("user.name", "Work User"),
+        ("user.email", "work@example.org"),
+        ("core.sshCommand", ssh.as_str()),
+        ("commit.gpgsign", "true"),
+        ("gpg.format", "ssh"),
+        ("user.signingkey", signing),
+    ] {
+        git(repo, &["config", "--local", k, v]);
+    }
+}
+
+#[test]
+fn the_former_public_key_value_of_the_same_key_is_replaced_without_mismatch() {
+    let sb = Sandbox::new("former");
+    let repo = sb.repo();
+    set_work_values(&sb, &repo, "ssh-ed25519 AAAAwork work");
+    let others = other_entries(&repo);
+
+    let outcome = apply_profile(&repo, &work(true), &sb.home).unwrap();
+
+    assert_eq!(outcome, ApplyOutcome::Conform);
+    assert_eq!(
+        local(&repo, "user.signingkey"),
+        format!("{}/.ssh/id_work.pub", sb.home.display())
+    );
+    assert_eq!(local(&repo, "user.name"), "Work User");
+    assert_eq!(other_entries(&repo), others);
+}
+
+#[test]
+fn the_public_key_of_another_key_is_still_a_mismatch_and_nothing_is_written() {
+    let sb = Sandbox::new("former-other");
+    let repo = sb.repo();
+    set_work_values(&sb, &repo, "ssh-ed25519 AAAAother other");
+    let before = fs::read(repo.join(".git/config")).unwrap();
+
+    let outcome = apply_profile(&repo, &work(true), &sb.home).unwrap();
+
+    assert_eq!(outcome, ApplyOutcome::Differs);
+    assert_eq!(fs::read(repo.join(".git/config")).unwrap(), before);
+}
+
+#[test]
+fn a_repository_with_the_former_value_of_the_old_profile_is_rewritten_on_save() {
+    let sb = Sandbox::new("former-propagate");
+    let repo = sb.repo();
+    set_work_values(&sb, &repo, "ssh-ed25519 AAAAwork work");
+    let new = Profile {
+        user_email: "new@example.org".into(),
+        ..work(true)
+    };
+
+    let outcome = propagate_profile(&repo, &work(true), &new, &sb.home).unwrap();
+
+    assert_eq!(outcome, Propagation::Rewritten);
+    assert_eq!(local(&repo, "user.email"), "new@example.org");
+    assert_eq!(
+        local(&repo, "user.signingkey"),
+        format!("{}/.ssh/id_work.pub", sb.home.display())
+    );
+}
+
+#[test]
+fn signing_without_the_public_key_file_writes_nothing() {
+    let sb = Sandbox::new("no-pub");
+    let repo = sb.repo();
+    fs::remove_file(sb.home.join(".ssh/id_work.pub")).unwrap();
+    let before = fs::read(repo.join(".git/config")).unwrap();
+
+    assert!(apply_profile(&repo, &work(true), &sb.home).is_err());
+
     assert_eq!(fs::read(repo.join(".git/config")).unwrap(), before);
 }

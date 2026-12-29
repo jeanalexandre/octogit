@@ -210,6 +210,36 @@ pub fn set_halo(store: &Store, halo: bool) {
     let _ = store.set_halo(halo);
 }
 
+/// Affichage du diff d'un fichier de commit : unifié (défaut) ou côte à côte.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum DiffLayout {
+    Unified,
+    Split,
+}
+
+impl DiffLayout {
+    fn name(self) -> &'static str {
+        match self {
+            DiffLayout::Unified => "unified",
+            DiffLayout::Split => "split",
+        }
+    }
+}
+
+/// Affichage du diff, commun à tous les dépôts ; une valeur absente ou inconnue du fichier donne l'unifié.
+pub fn diff_layout(store: &Store) -> DiffLayout {
+    match store.diff_layout().as_str() {
+        "split" => DiffLayout::Split,
+        _ => DiffLayout::Unified,
+    }
+}
+
+/// Mémorise l'affichage du diff. Un échec d'écriture est ignoré.
+pub fn set_diff_layout(store: &Store, layout: DiffLayout) {
+    let _ = store.set_diff_layout(layout.name());
+}
+
 /// Hauteurs (pixels, par identifiant de section) et sections repliées de `BranchSidebar`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 pub struct SectionLayoutView {
@@ -314,6 +344,18 @@ mod tests {
         assert!(!halo(&Store::new(store.dir())));
         store.set_palette("sepia").unwrap();
         assert_eq!(palette(&store), Palette::Neon);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn explorer_l_historique_ca_60_diff_layout_is_unified_then_remembered_and_an_unknown_value_means_unified(
+    ) {
+        let (store, dir) = store("diff-layout");
+        assert_eq!(diff_layout(&store), DiffLayout::Unified);
+        set_diff_layout(&store, DiffLayout::Split);
+        assert_eq!(diff_layout(&Store::new(store.dir())), DiffLayout::Split);
+        store.set_diff_layout("diagonal").unwrap();
+        assert_eq!(diff_layout(&store), DiffLayout::Unified);
         let _ = std::fs::remove_dir_all(dir);
     }
 

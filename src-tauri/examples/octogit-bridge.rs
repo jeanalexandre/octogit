@@ -107,7 +107,6 @@ struct PullArgs {
 struct CheckoutArgs {
     path: String,
     name: String,
-    choice: Option<octogit_app::fetch::CheckoutChoiceView>,
 }
 
 #[derive(Deserialize)]
@@ -154,6 +153,11 @@ struct PushToArgs {
 struct ForcePushArgs {
     path: String,
     expected: String,
+}
+
+#[derive(Deserialize)]
+struct DiffLayoutArgs {
+    layout: octogit_app::preferences::DiffLayout,
 }
 
 #[derive(Deserialize)]
@@ -418,6 +422,8 @@ fn watch_working_tree(path: &str) -> ! {
         |event| print(serde_json::to_string(&event).expect("serializable event")),
         // Charge sans `tree` : l'interface y reconnaît `repo-config-changed`.
         |event| print(serde_json::to_string(&event).expect("serializable event")),
+        // Marque ajoutée par le pont : sans elle, la charge serait celle de `repo-config-changed`.
+        |event| print(serde_json::json!({ "path": event.path, "worktrees": true }).to_string()),
     );
     match watcher {
         Ok(watcher) => {
@@ -572,6 +578,26 @@ fn main() {
                 Err(message) => (serde_json::to_string(&message), 3),
             }
         }
+        // Signaler un bug : l'adresse passe par le même faux ouvreur (`OCTOGIT_FAKE_OPEN_LOG`, `OCTOGIT_FAKE_OPEN_FAIL`) ;
+        // `check_bug_report_address` sert à la copie, que l'interface range dans `window.__octogitClipboard`.
+        "open_bug_report" => {
+            let args: UrlArgs = serde_json::from_str(&input).expect("arguments { url }");
+            match octogit_platform::open_bug_report_in(&args.url, &fake_open) {
+                Ok(()) => (serde_json::to_string(&()), 0),
+                Err(message) => (serde_json::to_string(&message), 3),
+            }
+        }
+        "check_bug_report_address" => {
+            let args: UrlArgs = serde_json::from_str(&input).expect("arguments { url }");
+            match octogit_platform::check_bug_report_address(&args.url) {
+                Ok(()) => (serde_json::to_string(&()), 0),
+                Err(message) => (serde_json::to_string(&message), 3),
+            }
+        }
+        "get_system_description" => (
+            serde_json::to_string(&wait(octogit_app::commands::get_system_description())),
+            0,
+        ),
         "read_git_install_address" => (
             serde_json::to_string(&octogit_platform::git_install_address(test_os())),
             0,
@@ -583,6 +609,18 @@ fn main() {
         "open_repository" => {
             let args: OpenArgs = serde_json::from_str(&input).expect("arguments { path }");
             match wait(octogit_app::commands::open_repository(args.path)) {
+                Ok(view) => (serde_json::to_string(&view), 0),
+                Err(error) => (serde_json::to_string(&error), 3),
+            }
+        }
+        "open_worktree" | "read_repository" => {
+            let args: OpenArgs = serde_json::from_str(&input).expect("arguments { path }");
+            let result = if command == "open_worktree" {
+                wait(octogit_app::commands::open_worktree(args.path))
+            } else {
+                wait(octogit_app::commands::read_repository(args.path))
+            };
+            match result {
                 Ok(view) => (serde_json::to_string(&view), 0),
                 Err(error) => (serde_json::to_string(&error), 3),
             }
@@ -1203,11 +1241,10 @@ fn main() {
         }
         "checkout_repository" => {
             let args: CheckoutArgs =
-                serde_json::from_str(&input).expect("arguments { path, name, choice }");
+                serde_json::from_str(&input).expect("arguments { path, name }");
             match octogit_app::fetch::checkout_repository(
                 std::path::Path::new(&args.path),
                 &args.name,
-                args.choice,
             ) {
                 Ok(view) => (serde_json::to_string(&view), 0),
                 Err(error) => (serde_json::to_string(&error), 3),
@@ -1427,6 +1464,15 @@ fn main() {
         "set_sync_action" => {
             let args: SyncActionArgs = serde_json::from_str(&input).expect("arguments { action }");
             octogit_app::commands::set_sync_action(args.action);
+            (serde_json::to_string(&()), 0)
+        }
+        "get_diff_layout" => (
+            serde_json::to_string(&octogit_app::commands::get_diff_layout()),
+            0,
+        ),
+        "set_diff_layout" => {
+            let args: DiffLayoutArgs = serde_json::from_str(&input).expect("arguments { layout }");
+            octogit_app::commands::set_diff_layout(args.layout);
             (serde_json::to_string(&()), 0)
         }
         "get_theme" => (

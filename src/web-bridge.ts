@@ -14,7 +14,9 @@
  * `open_file_in_default_app` range le chemin complet demandé dans `window.__octogitOpened` (aucune application ne s'ouvre).
  * `?app_version=<version>` fixe la version rendue par `getVersion` (plugin `app` ; `0.0.0` par défaut, comme un build
  * local sans tag) ; il n'y a pas de menu natif dans le navigateur : `window.__octogitOpenAbout()` émet l'événement
- * `about-requested` que l'entrée « About Octogit » du menu émet dans l'application.
+ * `about-requested` que l'entrée « About Octogit » du menu émet dans l'application ; de même
+ * `window.__octogitOpenReportBug()` émet `report-bug-requested` (« Report a Bug… »). `copy_bug_report_address` range
+ * l'adresse vérifiée par le pont dans `window.__octogitClipboard`.
  * Bandeau de mise à jour : `?releases_url=<adresse>` remplace l'API des releases de GitHub (serveur d'exemple du test ;
  * jamais d'appel réel) et `?update_interval_ms=<ms>` raccourcit la cadence de 24 h de la minuterie de Rust. La
  * minuterie vit dans un processus du pont (`octogit-bridge watch_updates`) dont le flux SSE donne l'événement
@@ -71,11 +73,13 @@ declare global {
     __octogitClipboard?: string;
     __octogitOpened?: string[];
     __octogitOpenAbout?: () => void;
+    __octogitOpenReportBug?: () => void;
     __octogitQuitCount?: number;
   }
 }
 
 window.__octogitOpenAbout = () => emit("about-requested", null);
+window.__octogitOpenReportBug = () => emit("report-bug-requested", null);
 
 if (fetchInterval > 0) window.__octogitFetchIntervalMs = fetchInterval;
 if (updateInterval > 0) window.__octogitUpdateIntervalMs = updateInterval;
@@ -132,8 +136,10 @@ function watchWorkingTree(path: unknown): Promise<null> {
   watching = source;
   source.onmessage = (message) => {
     const payload = JSON.parse(message.data) as Record<string, unknown>;
-    // Seul l'événement de l'arbre de travail porte `tree` ; l'autre est le changement de `.git/config`.
-    emit("tree" in payload ? "working-tree-changed" : "repo-config-changed", payload);
+    // L'événement de l'arbre de travail porte `tree`, celui des worktrees `worktrees` ; l'autre est le changement de
+    // `.git/config`.
+    if ("tree" in payload) emit("working-tree-changed", payload);
+    else emit("worktrees" in payload ? "worktrees-changed" : "repo-config-changed", payload);
   };
   return new Promise((resolve, reject) => {
     source.addEventListener("ready", () => resolve(null), { once: true });
@@ -227,6 +233,11 @@ async function call(command: string, args?: unknown): Promise<unknown> {
     }
     if (command === "copy_install_command") {
       window.__octogitClipboard = (await call("read_install_command")) as string;
+      return null;
+    }
+    if (command === "copy_bug_report_address") {
+      await call("check_bug_report_address", args);
+      window.__octogitClipboard = (args as { url: string }).url;
       return null;
     }
     if (command === "copy_git_install_address") {

@@ -6,7 +6,7 @@ use std::path::Path;
 
 use octogit_identity::local::{
     compare_for_attach, expected_values, imported_config, overwrite_profile, read_local,
-    setting_rows, LocalValues,
+    replace_former_signing_key, setting_rows, with_current_signing_key, LocalValues,
 };
 use octogit_identity::{
     read_origin_url, unique_matching_rule, ApplyOutcome, LocalConfig, MatchingRule, Profile,
@@ -16,6 +16,7 @@ use serde::Serialize;
 use specta::Type;
 
 use crate::profiles::ProfileView;
+use crate::worktree::owner;
 
 /// Profil rattaché à un dépôt, tel que `ProfileBadge` l'affiche.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
@@ -76,7 +77,8 @@ fn badge(profile: &Profile, conform: bool) -> ProfileBadgeView {
 
 /// Profil du dépôt et origine du rattachement : le choix manuel mémorisé (prioritaire sur les règles ; s'il
 /// désigne un profil supprimé : aucun profil, « No profile »), sinon le profil dont les règles correspondent,
-/// seulement si ce sont celles d'un seul profil (plusieurs : « No profile », l'ordre ne départage rien).
+/// seulement si ce sont celles d'un seul profil (plusieurs : « No profile », l'ordre ne départage rien). Pour un
+/// worktree lié, le choix et les règles sont ceux du dépôt principal (`worktree::owner`) : ils partagent un `.git/config`.
 pub(crate) fn resolve(
     store: &Store,
     profiles: &[Profile],
@@ -94,6 +96,7 @@ fn resolve_with(
     home: &Path,
     origin: impl FnOnce() -> Option<String>,
 ) -> Option<(Profile, OriginView)> {
+    let repo = &owner(store, repo);
     if let Some(id) = store.manual_profile(repo) {
         return profiles
             .iter()
@@ -162,7 +165,9 @@ fn blocking_mismatch(
 }
 
 /// Profil rattaché et valeurs locales de `repo`, d'une seule lecture du `.git/config` local : l'URL
-/// d'`origin` des règles et les six clés de l'identité en viennent.
+/// d'`origin` des règles et les six clés de l'identité en viennent. L'ancienne valeur de `user.signingkey`
+/// pour la clé du profil (contenu du `.pub`) y est remplacée, sans dialogue, par la valeur actuelle ; un échec
+/// de cette écriture laisse les valeurs lues telles quelles (écart).
 fn resolve_and_read(
     store: &Store,
     profiles: &[Profile],
@@ -172,14 +177,22 @@ fn resolve_and_read(
     let config = LocalConfig::read(repo, home);
     let origin = config.as_ref().ok().and_then(LocalConfig::origin_url);
     let (profile, view) = resolve_with(store, profiles, repo, home, || origin)?;
-    Some((profile, view, config.map(|c| c.identity())))
+    let local = config.map(|c| {
+        let local = c.identity();
+        replace_former_signing_key(repo, &profile, home, local.clone()).unwrap_or(local)
+    });
+    Some((profile, view, local))
 }
 
 /// Écart actuel du `.git/config` local de `repo` avec le profil rattaché, relu à chaque appel (identité
 /// modifiée au terminal depuis l'ouverture comprise) ; `None` : conforme, ou aucun profil rattaché
 /// (« No profile », voir `ensure_conform`). Des valeurs du profil impossibles à calculer donnent un écart
-/// sans lignes. Rien n'est écrit.
+/// sans lignes ; un dépôt disparu (worktree retiré au terminal) n'en a pas, son identité n'a pas changé. Rien n'est
+/// écrit, sauf l'ancienne valeur de `user.signingkey` remplacée (`resolve_and_read`).
 pub fn current_mismatch(store: &Store, repo: &Path, home: &Path) -> Option<MismatchView> {
+    if octogit_git::is_gone(repo) {
+        return None;
+    }
     let profiles = store.profiles();
     let (profile, origin, local) = resolve_and_read(store, &profiles, repo, home)?;
     blocking_mismatch(&profile, origin, repo, home, &local)
@@ -187,7 +200,8 @@ pub fn current_mismatch(store: &Store, repo: &Path, home: &Path) -> Option<Misma
 
 /// Garde de Commit (et Amend) et de Push, refait au moment de l'action : refuse quand l'identité locale
 /// diffère du profil rattaché (« Identity does not match profile X. ») et quand aucun profil n'est rattaché
-/// (« No profile. »). Aucun réglage ne le désactive. Rien n'est écrit.
+/// (« No profile. »). Aucun réglage ne le désactive. Rien n'est écrit, sauf l'ancienne valeur de
+/// `user.signingkey` remplacée (`resolve_and_read`).
 pub fn ensure_conform(store: &Store, repo: &Path, home: &Path) -> Result<(), String> {
     let profiles = store.profiles();
     let Some((profile, origin, local)) = resolve_and_read(store, &profiles, repo, home) else {
@@ -437,6 +451,8 @@ pub fn badge_of(store: &Store, repo: &Path, home: &Path) -> Option<ProfileBadgeV
     let conform = if octogit_git::is_repository(repo) {
         match (expected_values(&profile, home), read_local(repo, home)) {
             (Ok(expected), Ok(local)) => {
+                // Ancienne valeur de `user.signingkey` : l'ouverture la remplace sans dialogue.
+                let local = with_current_signing_key(&profile, home, &local).unwrap_or(local);
                 compare_for_attach(&expected, &local) != ApplyOutcome::Differs
             }
             _ => false,
@@ -470,7 +486,7 @@ fn attachment_view(store: &Store, repo: &Path, home: &Path) -> AttachmentView {
 
 /// Un choix manuel est-il mémorisé pour `repo` ? (« Reset to rules » n'est actif que dans ce cas.)
 pub fn has_manual_profile(store: &Store, repo: &Path) -> bool {
-    store.manual_profile(repo).is_some()
+    store.manual_profile(&owner(store, repo)).is_some()
 }
 
 /// Menu de `ProfileBadge`, choix d'un profil : mémorisé par dépôt (prioritaire sur les règles), puis
@@ -486,7 +502,7 @@ pub fn choose_profile(
         return Err("This profile no longer exists.".to_string());
     }
     store
-        .set_manual_profile(repo, Some(profile_id))
+        .set_manual_profile(&owner(store, repo), Some(profile_id))
         .map_err(|e| format!("The attachment could not be saved: {e}"))?;
     Ok(attachment_view(store, repo, home))
 }
@@ -495,7 +511,7 @@ pub fn choose_profile(
 /// règles, avec l'écriture ou l'écart de l'ouverture.
 pub fn reset_to_rules(store: &Store, repo: &Path, home: &Path) -> Result<AttachmentView, String> {
     store
-        .set_manual_profile(repo, None)
+        .set_manual_profile(&owner(store, repo), None)
         .map_err(|e| format!("The attachment could not be saved: {e}"))?;
     Ok(attachment_view(store, repo, home))
 }
@@ -556,7 +572,7 @@ pub fn attach_manually(
         .ok_or_else(|| "This profile no longer exists.".to_string())?;
     overwrite_profile(repo, &profile, home)?;
     store
-        .set_manual_profile(repo, Some(profile_id))
+        .set_manual_profile(&owner(store, repo), Some(profile_id))
         .map_err(|e| format!("The attachment could not be saved: {e}"))?;
     Ok(badge(&profile, true))
 }

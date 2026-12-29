@@ -8,12 +8,8 @@ const commitMenu = { kind: "commit" as const, name: "c41d8e0", commit: sha, x: 4
 function props(overrides = {}) {
   return {
     menu: commitMenu,
-    confirm: null,
     oncheckout: vi.fn(),
     onclose: vi.fn(),
-    onreset: vi.fn(),
-    onasis: vi.fn(),
-    oncancel: vi.fn(),
     currentBranch: "feature/profiles",
     onCurrentBranch: true,
     oninteractiverebase: vi.fn(),

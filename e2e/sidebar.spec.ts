@@ -42,6 +42,7 @@ for (const size of sizes) {
     await openSidebar(page, [ws.repo("sidebar", "alpha")]);
     await expect(sidebar(page).getByRole("heading", { level: 2 })).toHaveText([
       "Local · 6",
+      "Worktrees · 0",
       "origin · 4",
       "backup · 1",
       "upstream · 2",

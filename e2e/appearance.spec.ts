@@ -147,14 +147,14 @@ test("choisir-l-apparence CA-10 : le thème choisi est écrit dans preferences.j
 
   await choice(page, "Light").click();
   await expect.poll(() => ws.storedPreferences().theme).toBe("light");
-  expect(ws.storedPreferences().version).toBe(7);
+  expect(ws.storedPreferences().version).toBe(8);
 
   await page.goto(ws.url);
   await expect(choice(page, "Light")).toHaveAttribute("aria-checked", "true");
   await expect.poll(() => surface(page)).toBe(SURFACE.light);
 });
 
-test("choisir-l-apparence CA-1, CA-11 : Welcome, ProfileSettings, DiffView et un dialogue prennent le thème choisi dans History et n'affichent pas ThemeSwitch", async ({
+test("choisir-l-apparence CA-1, CA-11 : Welcome, ProfileSettings, DiffView et un dialogue prennent le thème choisi dans History ; ThemeSwitch reste utilisable avec un diff ouvert, absent des autres", async ({
   page,
 }) => {
   await page.emulateMedia({ colorScheme: "dark" });
@@ -189,7 +189,14 @@ test("choisir-l-apparence CA-1, CA-11 : Welcome, ProfileSettings, DiffView et un
   await detail.getByRole("button", { name: /notes\.txt/ }).click();
   const diff = page.getByRole("region", { name: "File diff" });
   await expect(diff).toBeVisible();
+  // Il n'est pas dans DiffView : celui de la Toolbar, au-dessus, reste visible et utilisable.
   await expect(diff.getByRole("radiogroup", { name: "Theme" })).toHaveCount(0);
+  await expect(themeSwitch(page)).toBeVisible();
+  await themeSwitch(page).getByRole("radio", { name: /Dark/ }).click();
+  await expect.poll(() => surface(page)).not.toBe(SURFACE.light);
+  await themeSwitch(page).getByRole("radio", { name: /Light/ }).click();
+  await expect.poll(() => surface(page)).toBe(SURFACE.light);
+  await expect(diff).toBeVisible();
   expect(await surface(page)).toBe(SURFACE.light);
   await page.keyboard.press("Escape");
   await expect(diff).toHaveCount(0);
@@ -517,7 +524,7 @@ test("choisir-l-apparence CA-10 : thème, palette et halo choisis sont écrits d
   await entry(page, "Light").click();
   await expect
     .poll(() => ws.storedPreferences())
-    .toMatchObject({ version: 7, palette: "kraken", halo: false, theme: "light" });
+    .toMatchObject({ version: 8, palette: "kraken", halo: false, theme: "light" });
 
   await page.goto(ws.url);
   await expect(page.getByRole("heading", { name: "my-repo" })).toBeVisible();
@@ -721,4 +728,82 @@ test("explorer-l-historique CA-41 / CA-50 / choisir-l-apparence CA-8 : nœuds (c
       expect(await drawn(), `traits ${label} puis Halo décoché`).toBe(withHalo);
     }
   }
+});
+
+test("explorer-l-historique CA-12, CA-30 : le nœud d'un commit et d'un stash est rempli de la couleur de sa lane, initiales en gras et icône en on-label, dans les quatre combinaisons, à chaud ; le nœud WIP garde le fond surface", async ({
+  page,
+}) => {
+  const repo = ws.repo("refs");
+  writeFileSync(join(repo, "wip-note.txt"), "work in progress\n");
+  ws.rememberLastRepository(repo);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.goto(ws.url);
+  await expect(page.locator("[data-node][data-wip]")).toBeVisible();
+  await expect(page.locator('[data-node][data-shape="square"]')).toHaveCount(1);
+  await markPage(page);
+
+  /** Style calculé de chaque nœud, avec les tokens résolus sur le nœud lui-même. */
+  const nodes = () =>
+    page.locator("[data-node]").evaluateAll((els) =>
+      els.map((el) => {
+        const resolved = (value: string) => {
+          const probe = document.createElement("span");
+          probe.style.color = value;
+          el.append(probe);
+          const color = getComputedStyle(probe).color;
+          probe.remove();
+          return color;
+        };
+        const style = getComputedStyle(el);
+        const icon = el.querySelector("[data-icon=stash] svg");
+        return {
+          kind: el.hasAttribute("data-wip") ? "wip" : el.getAttribute("data-shape")!,
+          background: style.backgroundColor,
+          border: style.borderTopColor,
+          color: style.color,
+          weight: style.fontWeight,
+          size: parseFloat(style.fontSize),
+          icon: icon && getComputedStyle(icon).stroke,
+          lane: resolved("var(--lane)"),
+          onLabel: resolved("var(--on-label)"),
+          surface: resolved("var(--surface)"),
+        };
+      }),
+    );
+
+  const onLabels: string[] = [];
+  for (const theme of ["Dark", "Light"] as const) {
+    await choice(page, theme).click();
+    for (const palette of ["Neon", "Kraken"] as const) {
+      await openMenu(page);
+      await entry(page, palette).click();
+      await page.keyboard.press("Escape");
+      await expect.poll(() => dataset(page, "theme")).toBe(theme.toLowerCase());
+      await expect.poll(() => dataset(page, "palette")).toBe(palette.toLowerCase());
+
+      const seen = await nodes();
+      const label = `${palette} ${theme}`;
+      const kinds = seen.map((n) => n.kind);
+      for (const kind of ["wip", "circle", "square"]) expect(kinds, label).toContain(kind);
+      for (const n of seen.filter((n) => n.kind === "circle" || n.kind === "square")) {
+        expect(n.background, `fond ${n.kind} ${label}`).toBe(n.lane);
+        expect(n.border, `contour ${n.kind} ${label}`).toBe(n.lane);
+        expect(n.color, `texte ${n.kind} ${label}`).toBe(n.onLabel);
+        expect(n.weight, `graisse ${label}`).toBe("700");
+        expect(n.size, `taille ${label}`).toBeGreaterThanOrEqual(12);
+        if (n.kind === "square") expect(n.icon, `icône ${label}`).toBe(n.onLabel);
+      }
+      const wip = seen.find((n) => n.kind === "wip")!;
+      expect(wip.background, `fond WIP ${label}`).toBe(wip.surface);
+      onLabels.push(seen[0].onLabel);
+    }
+  }
+  // Foncé en sombre (Neon, Kraken), blanc en clair.
+  expect(onLabels).toEqual([
+    "rgb(17, 19, 22)",
+    "rgb(11, 14, 20)",
+    "rgb(255, 255, 255)",
+    "rgb(255, 255, 255)",
+  ]);
+  expect(await pageKept(page)).toBe(true);
 });

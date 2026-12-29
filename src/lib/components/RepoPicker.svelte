@@ -13,6 +13,7 @@
   let {
     recent,
     current,
+    currentName: openName = null,
     currentProfile = null,
     profiles = [],
     onopen,
@@ -28,6 +29,8 @@
     recent: RecentView[];
     /** Chemin du dépôt affiché, ou `null` sans dépôt ouvert (`Welcome`) : le filtre s'ouvre sur « All profiles ». */
     current: string | null;
+    /** Nom du dossier affiché : un worktree ouvert depuis `History` n'est pas dans `recent`. */
+    currentName?: string | null;
     /** Profil du dépôt affiché (`null` : « No profile »). */
     currentProfile?: ProfileBadgeView | null;
     /** Profils dans l'ordre de `ProfileSettings`. */
@@ -62,7 +65,9 @@
   const currentName = $derived(
     current === null
       ? "Recent"
-      : (recent.find((r) => r.path === current)?.name ?? current.split("/").filter(Boolean).at(-1)),
+      : (recent.find((r) => r.path === current)?.name ??
+          openName ??
+          current.split("/").filter(Boolean).at(-1)),
   );
 
   function pick(action: () => void) {

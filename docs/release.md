@@ -21,6 +21,8 @@ pnpm tauri build --bundles deb    # Ubuntu x64
 scripts/check-bundle.sh           # macOS only: mounts the .dmg (read-only) and checks Octogit.app: ad hoc signature, arm64, macOS 13 minimum, icon provided
 ```
 
+With an argument, `scripts/check-bundle.sh <path>/Octogit.app` runs the same checks on that app folder without the `.dmg` or any mount. The tests in `src/livraison.test.ts` use it for the app content checks: `hdiutil` sometimes refuses to mount on the CI runner. Only one test mounts a real `.dmg`.
+
 The installers are under `target/release/bundle/`:
 
 - `dmg/Octogit_<version>_aarch64.dmg`
@@ -49,19 +51,23 @@ These installers are unsigned. Do this once:
 
 ## Publishing a release
 
-Releases are published on `jeanalexandre/octogit`. The workflow [`.github/workflows/release.yml`](../.github/workflows/release.yml) does the work; only the tag and the promotion are manual. The version comes from the tag (`vX.Y.Z`): there is no manual bump in `tauri.conf.json` or `Cargo.toml` any more (they are `0.0.0` in the repo; `package.json` is not concerned).
+Releases are published on `jeanalexandre/octogit`. Two gestures are manual: merging the version pull request, then moving `production` forward. The version comes from `CHANGELOG.md`: there is no manual bump in `tauri.conf.json` or `Cargo.toml` (they are `0.0.0` in the repo; `package.json` is not concerned), and no tag to push.
 
-1. In [`CHANGELOG.md`](../CHANGELOG.md), rename the `## Unreleased` section to `## X.Y.Z`, then reopen an empty `## Unreleased` at the top. Commit.
-2. Create the `vX.Y.Z` tag and push it. The workflow fails early if the `## X.Y.Z` section is missing or empty.
-3. The workflow builds the three installers, then creates the release in one go, **always as a pre-release**, with the version's changelog and the first-launch steps for each operating system.
-4. Have colleagues run the [manual verification checklist](#manual-verification-checklist) below on the pre-release.
-5. Once the verification passes, promote by hand: release page › Edit › untick "Set as a pre-release" (or tick "Set as the latest release"), then Update release.
+1. Merge the open pull requests that belong in the version: one that is merged later may add its changelog entry to a section already published. Then run `pnpm release:prepare` (it needs `gh`, signed in to your account). It computes the version from the commits since the last tag, moves the `## Unreleased` entries to `## X.Y.Z` and opens a pull request. Your branch and your uncommitted files are not touched.
+   - A breaking change (`!` or `BREAKING CHANGE:`) gives a major version (a minor one while in 0.x), otherwise `feat` gives a minor one, otherwise `fix` a patch. With none of them, nothing is prepared.
+   - `pnpm release:prepare X.Y.Z` forces the version.
+   - Entries of previous versions that have no stable release join the new section, because Octogit only shows the changelogs of stable versions.
+2. Merge the pull request. [`release.yml`](../.github/workflows/release.yml) sees a version without a tag, builds the three installers, then creates the `vX.Y.Z` tag and the release in one go, **always as a pre-release**, with the version's changelog and the first-launch steps for each operating system. If a build fails, neither exists: re-run the workflow, or merge a fix.
+3. Have colleagues run the [manual verification checklist](#manual-verification-checklist) below on the pre-release.
+4. Once the verification passes, move `production` forward to `main`, fast-forward only (the "Release…" button of the factory). [`promotion.yml`](../.github/workflows/promotion.yml) turns the highest pre-release contained in `production` into the latest stable release, without rebuilding it, then purges the old installers. Commits of `main` newer than the tested tag wait for the next version, unless they contain another version already published as a pre-release: the highest one is promoted, tested or not. So do not merge a version pull request between the verification and this step. With no pre-release to promote, the workflow succeeds and says so.
 
-Project rule: for each story, `dev` adds its user-visible changes under "Unreleased" in `CHANGELOG.md`.
+If the verification fails, do not move `production`: fix, then prepare the next version.
+
+Project rule: each pull request adds its user-visible changes under "Unreleased" in `CHANGELOG.md`.
 
 ## Release retention
 
-The workflow [`.github/workflows/conservation.yml`](../.github/workflows/conservation.yml) triggers on promotion to stable (`release` event of type `released`, or `published` for a release published directly as stable; runs are queued one after another, never in parallel). It keeps the installers of the promoted release and of the 3 previous ones (4 in total, stable versions ordered by version number) and deletes those of older stable releases.
+The workflow [`.github/workflows/conservation.yml`](../.github/workflows/conservation.yml) runs on promotion to stable: `promotion.yml` calls it, because a promotion made by a workflow triggers no other one. A promotion made by hand on GitHub triggers it too (`release` event of type `released`, or `published` for a release published directly as stable). Runs are queued one after another, never in parallel. It keeps the installers of the promoted release and of the 3 previous ones (4 in total, stable versions ordered by version number) and deletes those of older stable releases.
 
 - Only the installers (assets) are deleted: each release's page, changelog and tag remain.
 - Pre-releases, drafts and withdrawn releases are neither counted nor touched.
@@ -70,8 +76,10 @@ The workflow [`.github/workflows/conservation.yml`](../.github/workflows/conserv
 
 ## Withdrawing a faulty release
 
-On `jeanalexandre/octogit`: Releases › the release › **Delete** (the release disappears), or Edit › tick "Set as a pre-release" (it stays visible but Octogit ignores it). The tag may stay.
+On `jeanalexandre/octogit`: Releases › the release › **Delete**. The release disappears and Octogit ignores it.
 
+- Keep the tag: without it, the next push to `main` could build and publish the version again.
+- Do not tick "Set as a pre-release" instead: the next push to `production` could promote the version again.
 - The withdrawn release is no longer counted: at the next promotion, an older stable release enters the 4 that are kept.
 - A purge that has already happened is final: deleted installers do not come back.
 - To go back to an older build that is still kept, install the installer from its release.

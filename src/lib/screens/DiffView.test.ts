@@ -69,6 +69,28 @@ function open(start: number, extra: Record<string, unknown> = {}) {
   return { loadDiff, onclose };
 }
 
+/** Une ligne modifiée (indentation et identifiant), puis une ligne seulement ajoutée. */
+const reworded: FileDiffView = {
+  path: "notes.txt",
+  status: "modified",
+  binary: false,
+  oldSize: null,
+  newSize: null,
+  lines: [
+    { kind: "context", oldNumber: 1, newNumber: 1, text: "top" },
+    { kind: "removed", oldNumber: 2, newNumber: null, text: "  if getUser(id)" },
+    { kind: "added", oldNumber: null, newNumber: 2, text: "    if getUsers(id)" },
+    { kind: "added", oldNumber: null, newNumber: 3, text: "  if getUser(all)" },
+  ],
+};
+
+/** Texte exact et mots surlignés de chaque ligne modifiée, dans l'ordre d'affichage. */
+const marked = () =>
+  [...document.querySelectorAll("[data-kind]:not([data-kind=context])")].map((row) => ({
+    text: row.querySelector(".t")!.textContent,
+    words: [...row.querySelectorAll(".word")].map((w) => w.textContent),
+  }));
+
 const rows = (container: Element) =>
   [...container.querySelectorAll("[data-kind]")].map((r) => ({
     kind: r.getAttribute("data-kind"),
@@ -76,8 +98,8 @@ const rows = (container: Element) =>
   }));
 
 describe("DiffView", () => {
-  it("explorer-l-historique CA-26: shows the diff of the file, side by side first, and a command switches to unified", async () => {
-    open(3);
+  it("explorer-l-historique CA-26: shows the diff of the file, side by side, and a command switches to unified", async () => {
+    open(3, { layout: "split" });
     await screen.findByText("TWO");
     expect(screen.getByText("notes.txt")).toBeInTheDocument();
     const before = document.querySelector("[data-side=before]")!;
@@ -172,7 +194,7 @@ describe("DiffView", () => {
   });
 
   it("explorer-l-historique CA-28: an added file shows only its after side, a deleted one only its before side", async () => {
-    open(0);
+    open(0, { layout: "split" });
     await screen.findByText("alpha");
     expect(document.querySelector("[data-side=before]")).toBeNull();
     expect(document.querySelector("[data-side=after]")).not.toBeNull();
@@ -212,7 +234,52 @@ describe("DiffView", () => {
     await fireEvent.click(screen.getByRole("button", { name: "Show diff" }));
     await screen.findByText("row 10000");
     expect(screen.queryByText(/Diff too large/)).toBeNull();
+    // Rendre 10 000 lignes dans jsdom dépasse le délai par défaut (5 s) sur une machine lente.
+  }, 20_000);
+
+  it("explorer-l-historique CA-63, CA-66, CA-67: the changed words are marked, the same unified and side by side, and the text of a line stays exact", async () => {
+    open(3, { loadDiff: async () => reworded });
+    await screen.findByText("top");
+    const expected = [
+      { text: "  if getUser(id)", words: ["getUser"] },
+      { text: "    if getUsers(id)", words: ["  ", "getUsers"] },
+      { text: "  if getUser(all)", words: [] },
+    ];
+    expect(document.querySelector("[data-side]")).toBeNull();
+    expect(marked()).toEqual(expected);
+
+    await fireEvent.click(screen.getByRole("radio", { name: "Side by side" }));
+    expect(document.querySelector("[data-side=before]")).not.toBeNull();
+    expect(marked()).toEqual(expected);
+    // Les signes restent affichés : la couleur n'est jamais seule.
+    expect(rows(document.body).map((r) => r.text)).toEqual([
+      "1 top",
+      "2 − if getUser(id)",
+      "1 top",
+      "2 + if getUsers(id)",
+      "3 + if getUser(all)",
+    ]);
   });
+
+  it("explorer-l-historique CA-68: a folded diff shows the changed words after Show diff", async () => {
+    const big: FileDiffView = {
+      ...reworded,
+      lines: [
+        ...reworded.lines,
+        ...Array.from({ length: 5000 }, (_, i) => ({
+          kind: "context" as const,
+          oldNumber: i + 3,
+          newNumber: i + 4,
+          text: `row ${i + 1}`,
+        })),
+      ],
+    };
+    open(3, { loadDiff: async () => big });
+    await screen.findByText("Diff too large to display (5 004 lines).");
+    expect(document.querySelector(".word")).toBeNull();
+    await fireEvent.click(screen.getByRole("button", { name: "Show diff" }));
+    expect(marked().map((l) => l.words)).toEqual([["getUser"], ["  ", "getUsers"], []]);
+  }, 20_000);
 
   it("explorer-l-historique CA-29: Escape and Back to graph ask to close", async () => {
     const { onclose } = open(3);
@@ -221,6 +288,101 @@ describe("DiffView", () => {
     expect(onclose).toHaveBeenCalledTimes(1);
     await fireEvent.click(screen.getByRole("button", { name: /Back to graph/ }));
     expect(onclose).toHaveBeenCalledTimes(2);
+  });
+
+  it("explorer-l-historique CA-29: Escape with a menu open, a dialog open or a field focused does not ask to close", async () => {
+    const { onclose } = open(3);
+    await screen.findByText("TWO");
+    for (const role of ["menu", "listbox", "dialog"]) {
+      const overlay = document.createElement("div");
+      overlay.setAttribute("role", role);
+      document.body.appendChild(overlay);
+      // Le menu se ferme pendant l'événement, sans `preventDefault` : comme `RepoPicker` ou `SyncButton`.
+      const close = () => overlay.remove();
+      document.body.addEventListener("keydown", close, { once: true });
+      await fireEvent.keyDown(document.body, { key: "Escape" });
+      expect(onclose).not.toHaveBeenCalled();
+    }
+    const field = document.createElement("textarea");
+    document.body.appendChild(field);
+    field.focus();
+    await fireEvent.keyDown(field, { key: "Escape" });
+    field.remove();
+    expect(onclose).not.toHaveBeenCalled();
+    expect(screen.getByRole("region", { name: "File diff" })).toHaveFocus();
+    await fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(onclose).toHaveBeenCalledTimes(1);
+  });
+
+  it("explorer-l-historique CA-60: unified by default, a click on the other layout is reported", async () => {
+    const onlayout = vi.fn();
+    open(3, { onlayout });
+    await screen.findByText("TWO");
+    expect(screen.getByRole("radio", { name: "Unified" })).toBeChecked();
+    expect(document.querySelector("[data-side]")).toBeNull();
+    await fireEvent.click(screen.getByRole("radio", { name: "Side by side" }));
+    expect(onlayout).toHaveBeenCalledWith("split");
+    expect(document.querySelector("[data-side=before]")).not.toBeNull();
+  });
+
+  it("explorer-l-historique CA-61: a title or a path that is cut can be read whole on hover and on focus", async () => {
+    const cut = vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(900);
+    try {
+      open(3);
+      await screen.findByText("TWO");
+      for (const text of ["Rework notes and logo", "notes.txt"]) {
+        const shown = screen.getByText(text);
+        expect(shown).toHaveAttribute("tabindex", "0");
+        await fireEvent.focus(shown);
+        expect(screen.getByRole("tooltip")).toHaveTextContent(text);
+        await fireEvent.blur(shown);
+        expect(screen.queryByRole("tooltip")).toBeNull();
+        // Le survol est celui du texte et de son infobulle ensemble : leur parent.
+        await fireEvent.mouseEnter(shown.parentElement!);
+        expect(screen.getByRole("tooltip")).toHaveTextContent(text);
+        await fireEvent.mouseLeave(shown.parentElement!);
+        expect(screen.queryByRole("tooltip")).toBeNull();
+      }
+    } finally {
+      cut.mockRestore();
+    }
+  });
+
+  it("explorer-l-historique CA-29: Escape closes the tooltip of a cut text first, but still leaves a field at once", async () => {
+    const cut = vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(900);
+    const field = document.createElement("textarea");
+    document.body.appendChild(field);
+    try {
+      const { onclose } = open(3);
+      await screen.findByText("TWO");
+      const shown = screen.getByText("notes.txt");
+      await fireEvent.focus(shown);
+      await fireEvent.keyDown(shown, { key: "Escape" });
+      expect(screen.queryByRole("tooltip")).toBeNull();
+      expect(onclose).not.toHaveBeenCalled();
+      await fireEvent.keyDown(shown, { key: "Escape" });
+      expect(onclose).toHaveBeenCalledTimes(1);
+
+      await fireEvent.mouseEnter(shown.parentElement!);
+      expect(screen.getByRole("tooltip")).toBeInTheDocument();
+      field.focus();
+      await fireEvent.keyDown(field, { key: "Escape" });
+      expect(screen.queryByRole("tooltip")).toBeNull();
+      expect(screen.getByRole("region", { name: "File diff" })).toHaveFocus();
+      expect(onclose).toHaveBeenCalledTimes(1);
+    } finally {
+      field.remove();
+      cut.mockRestore();
+    }
+  });
+
+  it("explorer-l-historique CA-61: a title that fits has no tooltip and is not a tab stop", async () => {
+    open(3);
+    await screen.findByText("TWO");
+    const shown = screen.getByText("Rework notes and logo");
+    expect(shown).not.toHaveAttribute("tabindex");
+    await fireEvent.mouseEnter(shown.parentElement!);
+    expect(screen.queryByRole("tooltip")).toBeNull();
   });
 
   it("a diff that cannot be read says so", async () => {

@@ -6,7 +6,7 @@ This page describes the `History` screen: the commit graph, its columns, the WIP
 
 - The graph is a virtualized list (only the visible rows, plus a few of margin, exist in the DOM).
   - Colored lanes are drawn in SVG, row by row.
-  - Nodes are circles with the author's initials. A stash is a square with an archive icon and no initials. A merge commit is a solid 12 px dot with no initials, in the color of the first parent's lane. The node of a commit (circle or merge dot) is focusable and has the same "Name `<address>`" tooltip as the Author column, on hover and on focus, opened above the node without covering the row's message; the WIP row and a stash have none and are not focusable.
+  - Nodes are circles filled with the branch color, with the author's initials in bold `on-label` (white in light theme, dark in dark theme). A stash is a square with the same fill, an `on-label` archive icon and no initials. A merge commit is a solid 12 px dot with no initials, in the color of the first parent's lane. The node of a commit (circle or merge dot) is focusable and has the same "Name `<address>`" tooltip as the Author column, on hover and on focus, opened above the node without covering the row's message; the WIP row and a stash have none and are not focusable.
   - Dates are relative. The absolute time is shown on hover over the date, and also when the row's summary button has keyboard focus: "2026-11-04 14:32", local time zone.
   - A help bar sits at the bottom.
   - Up to 10,000 commits are read.
@@ -59,7 +59,7 @@ This page describes the `History` screen: the commit graph, its columns, the WIP
 - **Checkout from `CommitDetail`**: the Checkout button exists only if the commit carries a branch.
   - A single local branch: it becomes current.
   - Several: a menu lists the branches (arrows, Enter, Esc) and the checkout happens only after the choice.
-  - Only an `origin/…`: the same checkout as that `origin/…`'s (creation of the local branch with tracking, confirmation if a local branch differs).
+  - Only an `origin/…`: the same checkout as that `origin/…`'s (creation of the local branch with tracking, or reset of the local branch onto it if it differs).
   - No branch: no Checkout, "Create branch here" is still offered.
   - The commit's tags and stashes do not count.
 
@@ -74,7 +74,7 @@ This page describes the `History` screen: the commit graph, its columns, the WIP
   - The width of the graph column and the separator do not change when the WIP row appears: a pushed lane that no longer fits is cut off with the fade, and a double-click on the separator recomputes the default width counting the lanes of the layout with the WIP, added lane included.
   - On a clean tree, neither node nor line: the lane is no longer reserved and each branch takes its lane back.
   - The `RefLabel` of the current branch carries the ◎ target (Lucide `crosshair`) in place of the computer icon and its name in bold; the other labels are in normal weight. `origin/…` and `BranchSidebar` do not change.
-- The WIP row exists only if there are changes. It is then selected when a repository is opened and carries "n changed files" ("1 changed file"; a file both staged and modified counts once).
+- The WIP row exists only if there are changes. It is then selected when a repository is opened and carries one counter per status after "WIP": the file status icon and a number, in the order modified, added (untracked files included), deleted, renamed, conflict. Only non-zero counters are shown; each has a tooltip ("3 modified", "1 conflict", "2 conflicts") and the row's accessible name lists them ("WIP, 3 modified, 5 added"). A file both staged and unstaged counts once: conflict if conflicted, else deleted if deleted in Unstaged, else its staged status. Counting lives in `src/lib/wipCounts.ts`.
   - On a clean tree, there is no WIP row: the last commit of the current branch is selected, with its `CommitDetail` ("No changes" no longer exists).
   - The row comes back in under 1 s when a change appears, including outside Octogit, without changing the selection or the panel. It disappears when the tree becomes clean again (the last commit, or the commit that was just created, is then selected).
   - Esc does not leave the WIP row.
@@ -127,13 +127,14 @@ This page describes the `History` screen: the commit graph, its columns, the WIP
 
 - The working tree is watched by the `notify` crate (FSEvents) on the repository and its `.git/`.
   - A burst of writes (100 ms of calm, 400 ms at most) gives a single re-read, and the interface receives the `working-tree-changed` event (payload `WorkingTreeChanged`) if the file list has changed, in under 1 s, without a gesture.
-  - Octogit's own writes (Stage all, Unstage all) are not signaled: their result is already displayed.
+  - Octogit's own writes in `WorkingChanges` (Stage, Unstage, Discard, commit, amend, Stash, Pop, Apply) are not signaled, however slow the machine: their result is already displayed. When Git refuses one, the tree it leaves is signaled if it changed.
+  - Nothing is signaled while a commit or an amend runs, hooks and signing included: a file changed outside Octogit meanwhile shows up with the result of the commit, or in under 1 s after its end when Git refuses it.
   - The same watching compares the content of `.git/config` after each burst and sends the `repo-config-changed` event (payload `RepoConfigChanged`, the repository path) when it has changed; the interface then re-reads the identity mismatch (`get_identity_mismatch`), as it does when returning to the window.
   - In `pnpm dev:web`, the bridge launches an `octogit-bridge watch_working_tree <repository>` process per page (stream `/__bridge-events/working-tree-changed`) that plays the role of the Tauri events: a payload without `tree` is `repo-config-changed`.
 
 ## Branch sidebar
 
-- `BranchSidebar` shows its sections in the fixed order Local, `origin`, the other remotes in alphabetical order, Tags, Stashes.
+- `BranchSidebar` shows its sections in the fixed order Local, Worktrees (see [Worktrees](worktrees.md)), `origin`, the other remotes in alphabetical order, Tags, Stashes.
   - Names are grouped by path into expandable folders (`feat/ui/x`: folder "feat · 3" containing folder "ui · 1"), with the count of all the refs below; at each level, folders come before names.
   - Only the folders are sorted alphanumerically, ignoring case; all the other items (local and remote branches, tags, stashes) go from most recent to oldest (date of the commit pointed to, by name on equal dates), the current branch in its place in that order. A folder does not take the date of its most recent item. Stashes are not grouped.
   - Folders are expanded by default; a click collapses or expands them.
@@ -144,9 +145,9 @@ This page describes the `History` screen: the commit graph, its columns, the WIP
 - The bottom edge of a section is dragged with the mouse (the height follows the pointer, written at the end of the drag) or set from the keyboard (role `separator`, focusable, up and down arrows: one row per press). A double-click on this edge returns to the default height, recomputed on the rows present.
   - A click on a section's header collapses it (header only) or expands it, written immediately.
   - Collapsing a section or a folder removes no ref from the graph.
-- Section heights and collapsing are global (shared by all repositories), in `preferences.json`: `section_heights` (height in pixels per section identifier: `local`, `remote:<name>`, `tags`, `stashes`; absent means the default height) and `collapsed_sections` (identifiers of the collapsed sections), with `hidden_columns` and `column_widths` (column widths: see above).
+- Section heights and collapsing are global (shared by all repositories), in `preferences.json`: `section_heights` (height in pixels per section identifier: `local`, `worktrees`, `remote:<name>`, `tags`, `stashes`; absent means the default height) and `collapsed_sections` (identifiers of the collapsed sections), with `hidden_columns` and `column_widths` (column widths: see above).
   - The file goes to `version` 7 (`sync_action`: see "Automatic fetch" in [fetch](fetch.md); `theme`, `palette` and `halo`: see "Theme" in [appearance and keyboard](appearance-and-keyboard.md); `column_widths`); versions 1 (columns only) to 6 are migrated on read (versioned examples in `crates/store/tests-data/`). A write failure is ignored.
-- The button at the top of `BranchSidebar` collapses the panel into a strip with one icon per section (Local, each remote, Tags, Stashes; the section name is the tooltip and the accessible label); the strip's button restores it. No keyboard shortcut collapses it. The state is global (all repositories), written on click in `preferences.json` (`panel_collapsed`).
+- The button at the top of `BranchSidebar` collapses the panel into a strip with one icon per section (Local, Worktrees, each remote, Tags, Stashes; the section name is the tooltip and the accessible label); the strip's button restores it. No keyboard shortcut collapses it. The state is global (all repositories), written on click in `preferences.json` (`panel_collapsed`).
 - With the panel collapsed, a click on an icon opens the section in a floating pane placed over the graph (the graph neither moves nor changes size), with the same gestures as the panel.
   - Esc (focus returns to the icon) or a click outside the pane closes it, as does a checkout launched from the pane (focus also returns to the icon).
   - A checkout launched from the expanded panel neither closes nor collapses anything.
@@ -164,12 +165,10 @@ This page describes the `History` screen: the commit graph, its columns, the WIP
 - Checkout of an `origin/<b>`:
   - without a local `<b>`, it is created on the same commit and tracks `origin/<b>` (0 / 0);
   - with a local `<b>` on the same commit, it is that branch's checkout, creating or moving nothing;
-  - with a local on another commit (whether or not it tracks), a confirmation "`<b>` already exists locally. Reset it to `origin/<b>`?" lists the commits of `<b>` absent from the remote (abbreviated SHA, summary) without changing anything:
-    - "Reset and checkout" resets `<b>` to `origin/<b>` (with tracking) then checks it out;
-    - "Checkout local as is" checks out `<b>` without moving it;
-    - Cancel or Esc changes nothing.
+  - with a local `<b>` on another commit (behind, ahead or diverged, tracking or not, current or not), `<b>` is reset to `origin/<b>` (with tracking) and checked out, with no dialog and no `Toast` (`git switch --track -C`). Commits of `<b>` absent from the remote are only left in the reflog. Modifications that would be overwritten refuse it as above, even when `<b>` is current: no branch moves. The remote is the one the repository already knows (no fetch first);
+  - the checkout of the local `<b>` itself never moves it.
   - No checkout creates a commit or pushes.
-- Rust side: `crates/git/src/checkout.rs` (`plan_checkout`, `checkout`), command `checkout_repository` (returns the re-read repository or the confirmation to settle), tests in `crates/git/tests/checkout.rs` on `fixtures/refs.sh` (the cases it does not cover are built in the tests, no script added).
+- Rust side: `crates/git/src/checkout.rs` (`checkout`), command `checkout_repository` (returns the re-read repository), tests in `crates/git/tests/checkout.rs` on `fixtures/refs.sh` (the cases it does not cover are built in the tests, no script added).
 
 ## Creating and renaming branches
 
@@ -224,30 +223,45 @@ This page describes the `History` screen: the commit graph, its columns, the WIP
 
 ### DiffView in commit mode
 
-- A click on a file of `CommitDetail` opens `DiffView` (commit mode, read-only, over `History`, which stays mounted underneath): diff of the file in that commit, relative to the first parent (empty tree for a root commit).
+- A click on a file of `CommitDetail` opens `DiffView` (commit mode, read-only) in place of the graph: diff of the file in that commit, relative to the first parent (empty tree for a root commit).
   - A rename is a single file under its new path, diffed from the old content to the new, with the → "Renamed" icon at the top; the working and staged modes do the same for a staged rename, an unstaged move staying "Untracked".
-  - Side by side by default (not remembered) or unified via the segmented control.
+  - Unified by default, or side by side via the segmented control. The choice is global (all repositories) and kept in `preferences.json` (field `diff_layout`: `unified` or `split`; absent: unified; the file goes to `version` 8, versions 1 to 7 are read without loss).
   - Added and deleted lines are marked "+" and "−" (not by color alone).
+  - Changed words: when an added line replaces a removed one (same rank in the block, the line facing it side by side), the removed words are highlighted in the red line and the added words in the green line, with a stronger background of the same color (30% of `success` or `danger` over the line's 18%).
+    - A changed word or identifier is highlighted whole (`getUser` → `getUsers`), a changed punctuation mark or space alone, indentation included. Accented words, non-Latin words and emoji are never cut.
+    - No highlight on a line only added or only removed, on a line almost entirely rewritten (40% or less in common), or when either line has more than 1,000 characters. In a diff with more than 10,000 highlighted parts (runs of changed words, punctuation or spaces), a pair keeps its highlights only if neither line has more than two: each part is a page element, and hundreds of thousands of them freeze or crash the view. A collapsed diff gets its highlights after **Show diff**.
+    - The highlight is the same side by side and unified, and copied text stays exactly the text of the line.
+    - Computed in the interface, in `src/lib/changedWords.ts`, from the lines the core returns: line ranks, and so staging, do not depend on it.
   - "File i / n" framed by Previous file / Next file (disabled at the first and last file of the commit's list).
   - Added or deleted file: a single side.
   - Binary file (null byte, like Git): "Binary file · 7 B → 11 B. No text diff.", without content (Stage file stays available in working and staged modes).
   - Diff of more than 5,000 lines (the number of lines `DiffView` would display): collapsed, without rendering any line, with "Diff too large to display (6 214 lines)." and a **Show diff** button that displays it on demand (collapsed again when changing file), Stage file staying available in working and staged modes; at 5,000 lines or fewer, direct display.
-  - Esc (or "Back to graph") returns to `History` with the same commit selected and the same scroll position of the graph.
+- **Place** (all modes): `DiffView` takes the area of the graph only. `Toolbar`, `BranchSidebar` and the right panel keep their place and size and stay usable with the mouse and the keyboard; the graph stays mounted underneath, hidden and inert.
+  - The header has two lines, so that every button fits in a 1,280 × 720 window with both panels open. The commit title and the path are cut if needed (`TruncatedText`), whole in a tooltip on hover and on focus; the tooltip stays while the mouse is over it, and Esc closes it before the diff.
+  - A line of code that is too long scrolls horizontally inside the diff area.
+- **Open file** (all modes): marked in the list of the right panel (`aria-current`, background and left bar). A click on another file shows it without going back to the graph, also between "Unstaged" and "Staged"; Previous file / Next file move the mark.
+- **Closing** (all modes):
+  - Esc or "Back to graph" brings the graph back with the same selection and scroll position. Esc first closes an open menu, selector, dialog or flyout; in a text field it first gives the focus back to the diff and keeps the text.
+  - Selecting another row of the graph closes the diff and shows that row: a search result, or a click on a local or `origin/…` branch of `BranchSidebar` (which, without an open diff, only selects the receiving branch). A tag or a stash of `BranchSidebar` has no click, only its menu.
+  - Also closed by: another repository or worktree, a name typed in the graph (Branch, Create branch here, Create tag, Rename), a full screen (`ProfileSettings`, `ConflictResolver`, `InteractiveRebase`), and the replacement of the displayed commit (Amend, here or in a terminal). An automatic fetch does not close it, unless it is the first to read a local rewrite made in a terminal: a local branch that moved and whose former tip left the graph (`rewrittenLocally` of `src/App.svelte`). A missing tip alone proves nothing, since a branch older than `COMMIT_LIMIT` has no node. Limit: `RepositoryView` does not carry a detached HEAD, so an Amend made on one in a terminal and first read by an automatic fetch leaves the diff open.
+  - While a diff is open, ↑ and ↓ do not change the selection of the graph.
 - The diff is read with `gix` (feature `blob-diff`, Myers algorithm) in `crates/git/src/diff.rs` (`read_file_diff`), command `commit_file_diff`; no staging from commit mode (read-only).
-- Tests: `crates/git/src/lib.rs`, `src/lib/screens/DiffView.test.ts`, `src/lib/screens/DiffViewWorking.test.ts`, `e2e/diff-view.spec.ts`, `e2e/big-diff.spec.ts`.
+- Tests: `crates/git/src/lib.rs`, `src/lib/screens/DiffView.test.ts`, `src/lib/screens/DiffViewWorking.test.ts`, `src/App.diff.test.ts`, `src/lib/changedWords.test.ts`, `e2e/diff-view.spec.ts`, `e2e/diff-in-place.spec.ts`, `e2e/big-diff.spec.ts`, `e2e/changed-words.spec.ts`, `e2e/contrast.spec.ts`.
 
 ### DiffView in working and staged modes
 
-- A click on a file of `WorkingChanges` opens `DiffView` in **working** mode (unstaged file: working tree against index; an untracked file is a complete addition) or **staged** mode (index against `HEAD`), always unified, over `History` (the WIP row stays selected underneath).
+- A click on a file of `WorkingChanges` opens `DiffView` in **working** mode (unstaged file: working tree against index; an untracked file is a complete addition) or **staged** mode (index against `HEAD`), always unified, in place of the graph (the WIP row stays selected). Place, mark of the open file and closing: see "DiffView in commit mode".
   - Header: **Stage file** / **Unstage file**, **Stage selected lines** / **Unstage selected lines** (disabled without a chosen line) and "File i / n" among the files of the clicked group (Previous file / Next file).
   - Each block (consecutive modified lines) has its "Hunk k / n" bar with **Stage hunk** / **Unstage hunk**.
+  - Changed words are highlighted by the same rules as in commit mode.
   - Lines are chosen in the margin (checkbox to the left of the numbers): click or drag, Shift+click to extend from the last chosen line, and from the keyboard (Enter or Space toggles the focused line, Shift+Enter extends).
   - A binary has only Stage file / Unstage file.
   - After each gesture, the core returns the re-read state: `WorkingChanges`, the WIP row and the diff update without waiting for the watching.
   - Once the last block has been passed, `DiffView` stays open on "No more changes in this file" (Previous / Next file and Esc remain available).
-  - Esc (or "Back to graph") returns to `History` with the WIP row selected.
+  - If the open file leaves its list through a gesture made outside `DiffView` (Commit, Stage all, Unstage all, Discard, terminal), the diff closes. If it stays in the list, its diff is read again and "File i / n" follows the list.
+  - Esc (or "Back to graph") returns to the graph with the WIP row selected.
 - Rust side: `crates/git/src/diff.rs` (`read_working_diff`) and `crates/git/src/stage.rs` (`stage_file`, `unstage_file`, `stage_lines`, `unstage_lines`: the index's new content is computed line by line then written by `git hash-object -w` and `git update-index --cacheinfo`, without a patch; `discard_file`), commands `working_file_diff`, `move_file`, `move_lines` (lines are designated by their rank in the diff; a block is the set of its lines) and `discard_file`.
-- Tests: `crates/git/tests/stage.rs`, `src/lib/screens/DiffViewWorking.test.ts`, `src/lib/components/WorkingChangesFiles.test.ts`, `e2e/stage-lines.spec.ts`.
+- Tests: `crates/git/tests/stage.rs`, `src/lib/screens/DiffViewWorking.test.ts`, `src/lib/components/WorkingChangesFiles.test.ts`, `e2e/stage-lines.spec.ts`, `e2e/changed-words.spec.ts`.
 
 ## Discard
 
@@ -440,7 +454,12 @@ This page describes the `History` screen: the commit graph, its columns, the WIP
   - A range that contains a merge commit (from the chosen commit to the tip, following the first parent) is refused when the entry is chosen: "Range contains a merge commit (`<sha7>`). Choose a later starting commit." as an error `Toast` without "Details", which stays until closed (S-86; the merge closest to the tip is named, detected in the single traversal of `read_rebase_plan`, field `merge` of `RebasePlanView`), `InteractiveRebase` does not open, nothing changes.
   - `start_interactive_rebase` also refuses on the Rust side, before the identity and any Git subprocess: detached HEAD ("No current branch."), range that starts at the root commit ("Root commit cannot be rebased."), range with a merge (`octogit_git::refuse_inapplicable_rebase`).
 - It opens `InteractiveRebase` over `History` (which stays mounted underneath): title "Interactive rebase of `<branch>` onto `<sha7 of the base>`" (the base is the parent of the chosen commit), `RebaseTodoList` from the chosen commit to the tip, the oldest at the top, everything as pick with the author's initials and abbreviated SHA.
-  - One row: action menu (pick, reword, squash, fixup, drop) or keys **p r s f d**; **↑ ↓** change the selected row, **Alt+↑ Alt+↓** or the row's ↑ ↓ buttons swap it with its neighbor (it stays selected); no drag-and-drop.
+  - One row: action menu (pick, reword, squash, fixup, drop) or keys **p r s f d**; **↑ ↓** change the selected row, **Alt+↑ Alt+↓** or the row's ↑ ↓ buttons swap it with its neighbor (it stays selected).
+  - **Dragging a row** with the mouse moves it to any place in the list; it is selected on drop. It is taken by its whole surface, except the ↑ ↓ buttons, the action menu and the message fields; a press that moves less than 4 px is a click and selects the row.
+    - During the drag the row is dimmed and an insertion line (`--focus`) shows where it will go, held against the edge of the visible area when that place is beyond it; no line where a drop changes nothing (original place, outside the visible part of the list). The list and the preview change on drop only, and the screen's keys are ignored until then.
+    - The row moves alone, with its action and message: squash and fixup rows that followed it stay and join the commit now above them, as with the arrows.
+    - Esc cancels the drag and leaves the screen open. Near the top or bottom edge of the visible area, the list scrolls, even with a still pointer.
+    - Pointer events in `RebaseTodoList.svelte`, `moveLine` in `src/lib/rebasePlan.ts`; no HTML5 drag-and-drop (see `docs/architecture.md`).
   - Reword: "New message" field pre-filled with the original message; squash: "Combined message" field (messages joined in list order, fixup does not add its own), editable; a squash or fixup row is indented under the commit it joins, a drop row has its summary struck through.
 - **Action colors** (S-99): the text and outline of the action selector, and a 3 px bar at the row's left edge (against the lane band, which keeps `--lane-1`), take the action's color: pick `ink` (no bar), reword `link`, squash `rebase-squash`, fixup `rebase-squash` (bar at 50% opacity), drop `danger`.
   - Each commit of the "Before" column of the preview carries the same bar (`PreviewItem.action` of `preview`, `data-action` on the row, the selector and the commit), followed on action change, move and Reset; "After" has none.

@@ -1,18 +1,27 @@
 name: release
 
-# Un tag vX.Y.Z construit les trois installateurs et crée la release (toujours en pré-version).
+# Un push sur `main` dont la dernière version de CHANGELOG.md n'a pas encore de tag construit
+# les trois installateurs, puis crée d'un coup le tag vX.Y.Z et la release (toujours en
+# pré-version). Tout est dans ce workflow : un tag posé avec GITHUB_TOKEN n'en lance pas d'autre.
 # Aucune action tierce : seulement actions/*, du shell et gh.
 on:
   push:
-    tags: ["v*.*.*"]
+    branches: [main]
 
 # Lecture seule partout : seul le job publish reçoit le droit d'écrire (la release).
 permissions:
   contents: read
 
+# Un run à la fois : le suivant voit le tag posé par le précédent et ne construit rien.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
   changelog:
     runs-on: ubuntu-22.04
+    outputs:
+      tag: ${{ steps.pending.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -20,12 +29,18 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
-      - name: La section de la version existe dans CHANGELOG.md
+      - name: Version sans tag dans CHANGELOG.md, avec une section non vide
+        id: pending
         shell: bash
-        run: node scripts/changelog-section.mjs "$GITHUB_REF_NAME"
+        run: |
+          git ls-remote --tags --refs origin > tags.txt
+          tag=$(node scripts/pending-release.mjs < tags.txt)
+          if [ -n "$tag" ]; then node scripts/changelog-section.mjs "$tag"; fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
   build-macos:
     needs: changelog
+    if: needs.changelog.outputs.tag != ''
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
@@ -39,8 +54,10 @@ jobs:
       - name: Rust
         run: rustup toolchain install
       - run: pnpm install
-      - name: Version du tag
-        run: node scripts/set-version.mjs "$GITHUB_REF_NAME"
+      - name: Version à publier
+        env:
+          TAG: ${{ needs.changelog.outputs.tag }}
+        run: node scripts/set-version.mjs "$TAG"
       - name: Installateur
         run: pnpm tauri build --bundles dmg
       - uses: actions/upload-artifact@v4
@@ -51,6 +68,7 @@ jobs:
 
   build-windows:
     needs: changelog
+    if: needs.changelog.outputs.tag != ''
     runs-on: windows-latest
     defaults:
       run:
@@ -67,8 +85,10 @@ jobs:
       - name: Rust
         run: rustup toolchain install
       - run: pnpm install
-      - name: Version du tag
-        run: node scripts/set-version.mjs "$GITHUB_REF_NAME"
+      - name: Version à publier
+        env:
+          TAG: ${{ needs.changelog.outputs.tag }}
+        run: node scripts/set-version.mjs "$TAG"
       - name: Installateur
         run: pnpm tauri build --bundles nsis
       - uses: actions/upload-artifact@v4
@@ -79,6 +99,7 @@ jobs:
 
   build-linux:
     needs: changelog
+    if: needs.changelog.outputs.tag != ''
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
@@ -96,8 +117,10 @@ jobs:
       - name: Rust
         run: rustup toolchain install
       - run: pnpm install
-      - name: Version du tag
-        run: node scripts/set-version.mjs "$GITHUB_REF_NAME"
+      - name: Version à publier
+        env:
+          TAG: ${{ needs.changelog.outputs.tag }}
+        run: node scripts/set-version.mjs "$TAG"
       - name: Installateur
         run: pnpm tauri build --bundles deb
       - uses: actions/upload-artifact@v4
@@ -107,8 +130,10 @@ jobs:
           if-no-files-found: error
 
   publish:
-    needs: [build-macos, build-windows, build-linux]
+    needs: [changelog, build-macos, build-windows, build-linux]
     runs-on: ubuntu-22.04
+    env:
+      TAG: ${{ needs.changelog.outputs.tag }}
     permissions:
       contents: write
     steps:
@@ -124,14 +149,14 @@ jobs:
           merge-multiple: true
       - name: Notes de la release
         run: |
-          node scripts/changelog-section.mjs "$GITHUB_REF_NAME" > changelog-section.md
+          node scripts/changelog-section.mjs "$TAG" > changelog-section.md
           node scripts/release-notes.mjs --changelog changelog-section.md > release-notes.md
-      - name: Release en pré-version, les trois installateurs d'un coup
+      - name: Tag et release en pré-version, les trois installateurs d'un coup
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/*.dmg dist/*.exe dist/*.deb \
-            --title "Octogit $GITHUB_REF_NAME" \
+          gh release create "$TAG" dist/*.dmg dist/*.exe dist/*.deb \
+            --title "Octogit $TAG" \
             --notes-file release-notes.md \
-            --verify-tag \
+            --target "$GITHUB_SHA" \
             --prerelease

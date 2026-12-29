@@ -144,8 +144,8 @@ describe("conservation : script", () => {
 describe("conservation : workflow", () => {
   const wf = read(".github/workflows/conservation.yml");
 
-  it("déclenché par release published et released, rien d'autre", () => {
-    const m = wf.match(/^on:\n {2}release:\n {4}types: \[([^\]]*)\]\n/m);
+  it("déclenché par release published et released, ou appelé avec un tag, rien d'autre", () => {
+    const m = wf.match(/^on:\n {2}release:\n {4}types: \[([^\]]*)\]\n {2}workflow_call:\n/m);
     expect(m).not.toBeNull();
     const types = m![1]
       .split(",")
@@ -154,6 +154,7 @@ describe("conservation : workflow", () => {
     expect(types).toEqual(["published", "released"]);
     expect(wf).not.toMatch(/^ {2}(push|schedule|workflow_dispatch|pull_request):/m);
     expect(wf).not.toMatch(/tags:/);
+    expect(wf).toContain("TAG: ${{ inputs.tag || github.event.release.tag_name }}");
   });
 
   it("garde qui écarte pré-version et brouillon", () => {
@@ -198,7 +199,10 @@ describe("conservation : docs/release.md", () => {
   it("procédure de retrait, règle de conservation, purge à la promotion", () => {
     expect(readme).toMatch(/Withdrawing a faulty release/);
     expect(readme).toMatch(/Delete/);
-    expect(readme).toMatch(/Set as a pre-release/);
+    // Une version retirée en pre-release serait promue de nouveau : seule la suppression reste.
+    const withdrawing = readme.split("## Withdrawing a faulty release")[1].split("\n## ")[0];
+    expect(withdrawing).toMatch(/Keep the tag/);
+    expect(withdrawing).toMatch(/Do not tick "Set as a pre-release"/);
     expect(readme).toMatch(/3 previous/);
     expect(readme).toMatch(/on promotion to stable/);
     expect(readme).toMatch(/conservation\.yml/);

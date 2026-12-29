@@ -13,7 +13,7 @@
 Je veux un client Git de bureau complet que je contrôle entièrement : gratuit, au périmètre figé, sans abonnement ni fonctionnalités superflues imposées. GitKraken couvre mon usage depuis des années, mais ses évolutions ne m'apportent plus rien et son coût augmente. Au quotidien, je jongle entre plusieurs comptes (plusieurs entreprises et un compte perso) et je veux que chaque dépôt utilise toujours la bonne identité et la bonne clé, quel que soit l'outil qui lance Git. (modifié le 18/12/2026) Je veux aussi pouvoir mettre l'outil entre les mains de quelques collègues proches, sur leur système, sans repasser par une installation manuelle ni les laisser sur une version défectueuse.
 
 ## Cible
-(modifié le 18/12/2026) Moi : développeur qui segmente ses usages entre plusieurs comptes pro et un compte perso, sur macOS. Puis moins de dix collègues proches, sur macOS, Windows ou Linux, qui acceptent d'installer une application non signée. Le code est public, en consultation seule.
+(modifié le 18/12/2026) Moi : développeur qui segmente ses usages entre plusieurs comptes pro et un compte perso, sur macOS. Puis moins de dix collègues proches, sur macOS, Windows ou Linux, qui acceptent d'installer une application non signée. Le code est public. Tout utilisateur d'Octogit peut signaler un bug : les issues sont ouvertes à tous.
 
 ## Jobs-to-be-done
 - **J-1** : Quand j'ouvre un dépôt, je veux voir l'historique sous forme de graphe en lanes colorées, branches distantes non récupérées comprises, pour comprendre l'état du projet d'un coup d'œil.
@@ -22,7 +22,7 @@ Je veux un client Git de bureau complet que je contrôle entièrement : gratuit,
 - **J-4** : Quand je relis le travail, je veux consulter le détail d'un commit et le diff d'un fichier dans ce commit, pour comprendre ce qui a changé.
 - **J-5** : Quand je cherche un changement passé, je veux rechercher dans l'historique par message, auteur ou SHA, pour le retrouver vite.
 - **J-6** : Quand j'intègre une branche, je veux lancer un merge ou un rebase en sélectionnant une branche puis par clic droit sur la cible, pour éviter les erreurs de sens.
-- **J-7** : Quand je nettoie une branche, je veux un rebase interactif (pick, reword, squash, fixup, drop, réordonner), pour réécrire l'historique sans éditer de fichier todo.
+- **J-7** : Quand je nettoie une branche, je veux un rebase interactif (pick, reword, squash, fixup, drop, réordonner), pour réécrire l'historique sans éditer de fichier todo. Réordonner se fait au clavier, aux boutons ou par glisser-déposer.
 - **J-8** : Quand je dois reporter ou annuler un commit, je veux faire un cherry-pick ou un revert, pour corriger sans manipulation manuelle.
 - **J-9** : Quand un merge ou un rebase produit des conflits, je veux les résoudre et réécrire les fichiers depuis l'interface, pour terminer l'opération sans changer d'outil.
 - **J-10** : Quand je récupère un projet, je veux le cloner par URL dans le bon profil, pour commencer à travailler tout de suite.
@@ -37,17 +37,20 @@ Je veux un client Git de bureau complet que je contrôle entièrement : gratuit,
 - **J-19** (ajouté le 18/12/2026) : Quand je veux installer Octogit sur une autre machine ou le donner à un collègue, je veux télécharger depuis la release GitHub un installateur pour macOS, Windows ou Linux, avec les mêmes fonctionnalités partout, pour l'utiliser sans compiler.
 - **J-20** (ajouté le 18/12/2026) : Quand une nouvelle version est publiée, je veux qu'Octogit m'informe qu'elle est disponible et m'affiche son changelog (le même que sur la page de la release), sans l'installer à ma place, pour décider de la télécharger.
 - **J-21** (ajouté le 18/12/2026) : Quand une version récente pose problème, je veux retrouver les deux ou trois derniers builds stables sur GitHub et réinstaller l'un d'eux, pour continuer à travailler pendant que le défaut est corrigé.
+- **J-22** : Quand je rencontre un bug dans Octogit, je veux le décrire dans l'application et le retrouver dans une issue GitHub pré-remplie avec la version installée, pour qu'il soit qualifié puis corrigé.
+- **J-23** : Quand un dépôt a plusieurs worktrees, je veux les voir dans le graphe et le panneau latéral, passer de l'un à l'autre et les supprimer proprement, pour suivre plusieurs travaux en parallèle sans terminal.
 
 ## Non-objectifs
-- (modifié le 18/12/2026) Usage public : documentation, support et contributions pour des tiers au-delà des collègues proches ; le dépôt est public en consultation seule.
+- Contributions de code par des tiers.
 - ~~Windows et Linux : macOS seulement.~~ (retiré le 18/12/2026)
-- Intégration OAuth GitHub, liste des dépôts du compte, avatars GitHub, pull requests et issues.
+- Intégration OAuth GitHub, liste des dépôts du compte, avatars GitHub, pull requests et issues des dépôts ouverts dans Octogit. Le signalement d'un bug d'Octogit (J-22) n'en relève pas.
 - GitLab, Bitbucket et autres fournisseurs.
 - Génération du message de commit par IA, terminal intégré.
 - Onglets ou espaces de travail multi-dépôts.
 - Historique d'un fichier et blame.
-- Sous-modules, worktrees, Git LFS.
-- Glisser-déposer pour le rebase et le merge.
+- Sous-modules, Git LFS.
+- Création, déplacement et verrouillage d'un worktree.
+- Glisser-déposer d'une branche sur une autre pour un merge ou un rebase.
 - Annulation (Undo) des opérations : une erreur se rattrape au terminal.
 - Toute modification de la configuration Git globale (`~/.gitconfig`).
 - Thèmes personnalisés : couleurs choisies, import de thèmes, réglage de police et de taille.

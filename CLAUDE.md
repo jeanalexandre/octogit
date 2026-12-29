@@ -7,7 +7,8 @@ Client Git de bureau pour macOS (puces Apple), Windows x64 et Linux x64. Cœur e
 - Cadrage : `docs/brief.md`, `docs/ux.md` (détail dans `docs/ux/`), `docs/maquettes/`, `docs/stack.md`.
 - Comportement attendu : `docs/specs/`, un fichier par parcours, avec des critères d'acceptation numérotés (`CA-n`).
 - Documentation tenue par les agents : `README.md`, `docs/architecture.md` (à créer par la première issue qui touche au découpage), `docs/local-setup.md`, `docs/release.md`, `docs/features/`.
-- `plan.md`, `stories/`, `exploration.md`, `notes-production.md` et `.sbx/` viennent de l'ancienne méthode : historique, à ne pas mettre à jour.
+- Limites connues et risques acceptés : `docs/known-limits.md`.
+- Les numéros `S-n` du code et des specs sont les stories de l'ancienne méthode : issues fermées au label `story`, fiches et revues sous le tag `ksm-archive`.
 
 `docs/specs/explorer-l-historique.md`, `docs/ux.md` et `docs/stack.md` sont longs : cherche la section utile avant de lire.
 

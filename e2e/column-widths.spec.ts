@@ -87,7 +87,7 @@ test.describe("colonnes redimensionnables", () => {
     expect(await messageWidth(page)).toBe(message - 40);
     await page.mouse.up();
     await expect.poll(() => ws.storedPreferences().column_widths).toEqual({ author: 200 });
-    expect(ws.storedPreferences().version).toBe(7);
+    expect(ws.storedPreferences().version).toBe(8);
 
     // Le graphe de ce dépôt est réglé aussi : il ne suit pas les colonnes d'un dépôt à l'autre.
     await graphSeparator(page).focus();

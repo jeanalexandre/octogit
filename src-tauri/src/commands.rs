@@ -15,7 +15,7 @@ use crate::fetch;
 use crate::launch::{self, GitInstallRefusal, LaunchState, RepositoryView};
 use crate::open::{self, OpenError, RecentView};
 use crate::preferences::{
-    self, Column, ColumnWidth, Palette, SectionLayoutView, SyncAction, Theme,
+    self, Column, ColumnWidth, DiffLayout, Palette, SectionLayoutView, SyncAction, Theme,
 };
 use crate::profiles::{self, ProfileView};
 use crate::propagate::{self, SavedProfileView};
@@ -1494,6 +1494,20 @@ pub fn get_sync_action() -> SyncAction {
 #[specta::specta]
 pub fn set_sync_action(action: SyncAction) {
     preferences::set_sync_action(&Store::new(data_dir()), action);
+}
+
+/// Affichage du diff d'un fichier de commit, commun à tous les dépôts (unifié au premier lancement).
+#[tauri::command]
+#[specta::specta]
+pub fn get_diff_layout() -> DiffLayout {
+    preferences::diff_layout(&Store::new(data_dir()))
+}
+
+/// Mémorise l'affichage du diff d'un fichier de commit. Un échec d'écriture est ignoré.
+#[tauri::command]
+#[specta::specta]
+pub fn set_diff_layout(layout: DiffLayout) {
+    preferences::set_diff_layout(&Store::new(data_dir()), layout);
 }
 
 /// Thème de l'interface, commun à tous les dépôts (System au premier lancement).

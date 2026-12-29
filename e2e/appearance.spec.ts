@@ -147,14 +147,14 @@ test("choisir-l-apparence CA-10 : le thème choisi est écrit dans preferences.j
 
   await choice(page, "Light").click();
   await expect.poll(() => ws.storedPreferences().theme).toBe("light");
-  expect(ws.storedPreferences().version).toBe(7);
+  expect(ws.storedPreferences().version).toBe(8);
 
   await page.goto(ws.url);
   await expect(choice(page, "Light")).toHaveAttribute("aria-checked", "true");
   await expect.poll(() => surface(page)).toBe(SURFACE.light);
 });
 
-test("choisir-l-apparence CA-1, CA-11 : Welcome, ProfileSettings, DiffView et un dialogue prennent le thème choisi dans History et n'affichent pas ThemeSwitch", async ({
+test("choisir-l-apparence CA-1, CA-11 : Welcome, ProfileSettings, DiffView et un dialogue prennent le thème choisi dans History ; ThemeSwitch reste utilisable avec un diff ouvert, absent des autres", async ({
   page,
 }) => {
   await page.emulateMedia({ colorScheme: "dark" });
@@ -189,7 +189,14 @@ test("choisir-l-apparence CA-1, CA-11 : Welcome, ProfileSettings, DiffView et un
   await detail.getByRole("button", { name: /notes\.txt/ }).click();
   const diff = page.getByRole("region", { name: "File diff" });
   await expect(diff).toBeVisible();
+  // Il n'est pas dans DiffView : celui de la Toolbar, au-dessus, reste visible et utilisable.
   await expect(diff.getByRole("radiogroup", { name: "Theme" })).toHaveCount(0);
+  await expect(themeSwitch(page)).toBeVisible();
+  await themeSwitch(page).getByRole("radio", { name: /Dark/ }).click();
+  await expect.poll(() => surface(page)).not.toBe(SURFACE.light);
+  await themeSwitch(page).getByRole("radio", { name: /Light/ }).click();
+  await expect.poll(() => surface(page)).toBe(SURFACE.light);
+  await expect(diff).toBeVisible();
   expect(await surface(page)).toBe(SURFACE.light);
   await page.keyboard.press("Escape");
   await expect(diff).toHaveCount(0);
@@ -517,7 +524,7 @@ test("choisir-l-apparence CA-10 : thème, palette et halo choisis sont écrits d
   await entry(page, "Light").click();
   await expect
     .poll(() => ws.storedPreferences())
-    .toMatchObject({ version: 7, palette: "kraken", halo: false, theme: "light" });
+    .toMatchObject({ version: 8, palette: "kraken", halo: false, theme: "light" });
 
   await page.goto(ws.url);
   await expect(page.getByRole("heading", { name: "my-repo" })).toBeVisible();

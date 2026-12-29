@@ -223,28 +223,37 @@ This page describes the `History` screen: the commit graph, its columns, the WIP
 
 ### DiffView in commit mode
 
-- A click on a file of `CommitDetail` opens `DiffView` (commit mode, read-only, over `History`, which stays mounted underneath): diff of the file in that commit, relative to the first parent (empty tree for a root commit).
+- A click on a file of `CommitDetail` opens `DiffView` (commit mode, read-only) in place of the graph: diff of the file in that commit, relative to the first parent (empty tree for a root commit).
   - A rename is a single file under its new path, diffed from the old content to the new, with the → "Renamed" icon at the top; the working and staged modes do the same for a staged rename, an unstaged move staying "Untracked".
-  - Side by side by default (not remembered) or unified via the segmented control.
+  - Unified by default, or side by side via the segmented control. The choice is global (all repositories) and kept in `preferences.json` (field `diff_layout`: `unified` or `split`; absent: unified; the file goes to `version` 8, versions 1 to 7 are read without loss).
   - Added and deleted lines are marked "+" and "−" (not by color alone).
   - "File i / n" framed by Previous file / Next file (disabled at the first and last file of the commit's list).
   - Added or deleted file: a single side.
   - Binary file (null byte, like Git): "Binary file · 7 B → 11 B. No text diff.", without content (Stage file stays available in working and staged modes).
   - Diff of more than 5,000 lines (the number of lines `DiffView` would display): collapsed, without rendering any line, with "Diff too large to display (6 214 lines)." and a **Show diff** button that displays it on demand (collapsed again when changing file), Stage file staying available in working and staged modes; at 5,000 lines or fewer, direct display.
-  - Esc (or "Back to graph") returns to `History` with the same commit selected and the same scroll position of the graph.
+- **Place** (all modes): `DiffView` takes the area of the graph only. `Toolbar`, `BranchSidebar` and the right panel keep their place and size and stay usable with the mouse and the keyboard; the graph stays mounted underneath, hidden and inert.
+  - The header has two lines, so that every button fits in a 1,280 × 720 window with both panels open. The commit title and the path are cut if needed (`TruncatedText`), whole in a tooltip on hover and on focus; the tooltip stays while the mouse is over it, and Esc closes it before the diff.
+  - A line of code that is too long scrolls horizontally inside the diff area.
+- **Open file** (all modes): marked in the list of the right panel (`aria-current`, background and left bar). A click on another file shows it without going back to the graph, also between "Unstaged" and "Staged"; Previous file / Next file move the mark.
+- **Closing** (all modes):
+  - Esc or "Back to graph" brings the graph back with the same selection and scroll position. Esc first closes an open menu, selector, dialog or flyout; in a text field it first gives the focus back to the diff and keeps the text.
+  - Selecting another row of the graph closes the diff and shows that row: a search result, or a click on a local or `origin/…` branch of `BranchSidebar` (which, without an open diff, only selects the receiving branch). A tag or a stash of `BranchSidebar` has no click, only its menu.
+  - Also closed by: another repository or worktree, a name typed in the graph (Branch, Create branch here, Create tag, Rename), a full screen (`ProfileSettings`, `ConflictResolver`, `InteractiveRebase`), and the replacement of the displayed commit (Amend, here or in a terminal). An automatic fetch does not close it, unless it is the first to read a local rewrite made in a terminal: a local branch that moved and whose former tip left the graph (`rewrittenLocally` of `src/App.svelte`). A missing tip alone proves nothing, since a branch older than `COMMIT_LIMIT` has no node. Limit: `RepositoryView` does not carry a detached HEAD, so an Amend made on one in a terminal and first read by an automatic fetch leaves the diff open.
+  - While a diff is open, ↑ and ↓ do not change the selection of the graph.
 - The diff is read with `gix` (feature `blob-diff`, Myers algorithm) in `crates/git/src/diff.rs` (`read_file_diff`), command `commit_file_diff`; no staging from commit mode (read-only).
-- Tests: `crates/git/src/lib.rs`, `src/lib/screens/DiffView.test.ts`, `src/lib/screens/DiffViewWorking.test.ts`, `e2e/diff-view.spec.ts`, `e2e/big-diff.spec.ts`.
+- Tests: `crates/git/src/lib.rs`, `src/lib/screens/DiffView.test.ts`, `src/lib/screens/DiffViewWorking.test.ts`, `src/App.diff.test.ts`, `e2e/diff-view.spec.ts`, `e2e/diff-in-place.spec.ts`, `e2e/big-diff.spec.ts`.
 
 ### DiffView in working and staged modes
 
-- A click on a file of `WorkingChanges` opens `DiffView` in **working** mode (unstaged file: working tree against index; an untracked file is a complete addition) or **staged** mode (index against `HEAD`), always unified, over `History` (the WIP row stays selected underneath).
+- A click on a file of `WorkingChanges` opens `DiffView` in **working** mode (unstaged file: working tree against index; an untracked file is a complete addition) or **staged** mode (index against `HEAD`), always unified, in place of the graph (the WIP row stays selected). Place, mark of the open file and closing: see "DiffView in commit mode".
   - Header: **Stage file** / **Unstage file**, **Stage selected lines** / **Unstage selected lines** (disabled without a chosen line) and "File i / n" among the files of the clicked group (Previous file / Next file).
   - Each block (consecutive modified lines) has its "Hunk k / n" bar with **Stage hunk** / **Unstage hunk**.
   - Lines are chosen in the margin (checkbox to the left of the numbers): click or drag, Shift+click to extend from the last chosen line, and from the keyboard (Enter or Space toggles the focused line, Shift+Enter extends).
   - A binary has only Stage file / Unstage file.
   - After each gesture, the core returns the re-read state: `WorkingChanges`, the WIP row and the diff update without waiting for the watching.
   - Once the last block has been passed, `DiffView` stays open on "No more changes in this file" (Previous / Next file and Esc remain available).
-  - Esc (or "Back to graph") returns to `History` with the WIP row selected.
+  - If the open file leaves its list through a gesture made outside `DiffView` (Commit, Stage all, Unstage all, Discard, terminal), the diff closes. If it stays in the list, its diff is read again and "File i / n" follows the list.
+  - Esc (or "Back to graph") returns to the graph with the WIP row selected.
 - Rust side: `crates/git/src/diff.rs` (`read_working_diff`) and `crates/git/src/stage.rs` (`stage_file`, `unstage_file`, `stage_lines`, `unstage_lines`: the index's new content is computed line by line then written by `git hash-object -w` and `git update-index --cacheinfo`, without a patch; `discard_file`), commands `working_file_diff`, `move_file`, `move_lines` (lines are designated by their rank in the diff; a block is the set of its lines) and `discard_file`.
 - Tests: `crates/git/tests/stage.rs`, `src/lib/screens/DiffViewWorking.test.ts`, `src/lib/components/WorkingChangesFiles.test.ts`, `e2e/stage-lines.spec.ts`.
 

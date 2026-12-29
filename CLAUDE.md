@@ -36,14 +36,15 @@ Lance-les sous cette forme exacte. Les tests n'affichent que les échecs et un r
 | Tests ciblés, front | `pnpm test:js <fichier> [-t <nom>]`                 | oui                  | non                                |
 | Tests ciblés, Rust  | `pnpm test:rs -p <crate> [<filtre>]`                | oui                  | non                                |
 | E2E ciblés          | `pnpm e2e <fichier> [-g <nom>]`                     | oui                  | non                                |
-| E2E complets        | `pnpm e2e`                                          | non                  | macOS                              |
+| E2E complets        | `pnpm e2e`                                          | non                  | Linux, système macOS simulé        |
 | Audit               | `pnpm audit:deps`                                   | oui                  | Linux                              |
 | Build               | `pnpm build` (interface), puis `pnpm tauri build`   | `pnpm build` seul    | les trois systèmes                 |
 | Types générés       | `pnpm gen:bindings`, après un changement du contrat | oui                  | non                                |
 | Version             | `pnpm release:prepare [X.Y.Z]`, par l'humain        | non                  | non                                |
 
 - Sous Windows, `pnpm test:rs --workspace --no-fail-fast` et `pnpm test:js` tournent dans la CI sans la bloquer, jusqu'à l'issue de portabilité des tests. Lis quand même leurs journaux quand tu touches à du code propre à Windows.
-- Trois e2e sensibles au temps ont échoué sous Linux : `e2e/graph-width.spec.ts`, `e2e/git-absent.spec.ts` (CA-23), `e2e/graph.spec.ts` (10 000 commits). Leur échec dans le conteneur ne prouve pas un défaut : la CI sur macOS tranche.
+- Trois e2e sensibles au temps ont échoué sous Linux : `e2e/graph-width.spec.ts`, `e2e/git-absent.spec.ts` (CA-23), `e2e/graph.spec.ts` (10 000 commits). Leur échec dans le conteneur ne prouve pas un défaut : la CI, qui relance deux fois un test en échec, tranche.
+- Les e2e simulent macOS (`test_os=macos`, posé par `e2e/helpers.ts`) quel que soit le système : raccourcis de l'application en `Meta+…`, mais « tout sélectionner », natif, en `ControlOrMeta+a`. Sous Linux, `e2e/fonts.conf` impose Liberation Sans, sans quoi les tests de largeur échouent.
 - Lance l'interface et les e2e par les scripts pnpm, jamais par `npx playwright` ni `cargo run` : eux seuls lisent `.env.local`.
 - `.github/workflows/` ne se modifie pas : si la CI doit changer, demande à l'humain.
 

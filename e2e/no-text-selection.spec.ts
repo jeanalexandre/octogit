@@ -169,7 +169,7 @@ test("organiser-l-espace CA-25 : double et triple clic sur nom de branche, RefLa
   await expect(toasts(page)).toContainText("Commit or stash your changes");
   await expectNoHighlight(page, toasts(page).first().locator(".message"), "le Toast");
 
-  await page.keyboard.press("Meta+a");
+  await page.keyboard.press("ControlOrMeta+a");
   // Seul le message du commit sélectionné, affiché dans CommitDetail, se surligne.
   const allowed = (await detail(page).locator("h2, .body").allInnerTexts()).join("\n");
   const all = (await pageSelection(page)).trim();
@@ -204,7 +204,7 @@ test("organiser-l-espace CA-25 : Welcome, ProfileSettings et un dialogue ne surl
   const welcome = page.getByRole("heading", { name: "Welcome to Octogit" });
   await expect(welcome).toBeVisible();
   await expectNoHighlight(page, welcome, "le titre de Welcome");
-  await page.keyboard.press("Meta+a");
+  await page.keyboard.press("ControlOrMeta+a");
   expect(await pageSelection(page), "Cmd+A sur Welcome").toBe("");
 
   await page.keyboard.press("Meta+,");
@@ -212,7 +212,7 @@ test("organiser-l-espace CA-25 : Welcome, ProfileSettings et un dialogue ne surl
   await expect(title).toBeVisible();
   await expectNoHighlight(page, title, "le titre de ProfileSettings");
   await page.locator("body").click({ position: { x: 2, y: 2 } });
-  await page.keyboard.press("Meta+a");
+  await page.keyboard.press("ControlOrMeta+a");
   expect(await pageSelection(page), "Cmd+A sur ProfileSettings").toBe("");
   await page.keyboard.press("Escape");
 
@@ -220,7 +220,7 @@ test("organiser-l-espace CA-25 : Welcome, ProfileSettings et un dialogue ne surl
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
   await expectNoHighlight(page, dialog.getByText("Octogit").first(), "le dialogue");
-  await page.keyboard.press("Meta+a");
+  await page.keyboard.press("ControlOrMeta+a");
   expect(await pageSelection(page), "Cmd+A dans le dialogue").toBe("");
 });
 
@@ -244,7 +244,7 @@ test("organiser-l-espace CA-25 : InteractiveRebase ne surligne rien au double cl
     region.getByRole("listitem").filter({ hasText: "Add profile model" }).first(),
     "une ligne du plan",
   );
-  await page.keyboard.press("Meta+a");
+  await page.keyboard.press("ControlOrMeta+a");
   expect(await pageSelection(page), "Cmd+A sur InteractiveRebase").toBe("");
 });
 
@@ -270,7 +270,7 @@ test("organiser-l-espace CA-25 : ConflictResolver ne surligne rien hors Ours et 
     "un bouton",
   );
   await page.locator("body").click({ position: { x: 2, y: 2 } });
-  await page.keyboard.press("Meta+a");
+  await page.keyboard.press("ControlOrMeta+a");
   const all = await pageSelection(page);
   expect(all).toContain("note profiles");
   expect(all).not.toContain("Take all theirs");
@@ -290,7 +290,7 @@ test("organiser-l-espace CA-26 : Summary et Description de WorkingChanges, Searc
     await field.fill("alpha beta gamma");
     await field.dblclick({ position: { x: 4, y: 8 } });
     expect(await highlighted(page), `${name} : double clic`).toBe("alpha");
-    await field.press("Meta+a");
+    await field.press("ControlOrMeta+a");
     expect(await highlighted(page), `${name} : Cmd+A`).toBe("alpha beta gamma");
     expect(await field.evaluate((el) => getComputedStyle(el).userSelect)).toBe("text");
   }
@@ -307,7 +307,7 @@ test("organiser-l-espace CA-26 : la SearchBox se surligne au double clic et à C
   await search.fill("delta epsilon");
   await search.dblclick({ position: { x: 4, y: 8 } });
   expect(await highlighted(page), "SearchBox : double clic").toBe("delta");
-  await search.press("Meta+a");
+  await search.press("ControlOrMeta+a");
   expect(await highlighted(page), "SearchBox : Cmd+A").toBe("delta epsilon");
   await page.keyboard.press("Escape");
 });
@@ -324,7 +324,7 @@ test("organiser-l-espace CA-26 : un champ de ProfileSettings se surligne au doub
   expect(await highlighted(page), "glisser").toBe("Ada Lovelace");
   await field.dblclick({ position: { x: 4, y: 8 } });
   expect(await highlighted(page), "double clic").toBe("Ada");
-  await field.press("Meta+a");
+  await field.press("ControlOrMeta+a");
   expect(await highlighted(page), "Cmd+A").toBe("Ada Lovelace");
 });
 
@@ -369,7 +369,7 @@ test("organiser-l-espace CA-26 : le Summary et la description de CommitDetail, l
   const line = view.locator("[data-kind=added] .t").first();
   await dragAcross(page, line);
   expect(await pageSelection(page), "ligne de diff").toBe("one");
-  await page.keyboard.press("Meta+a");
+  await page.keyboard.press("ControlOrMeta+a");
   const all = await pageSelection(page);
   expect(all).toContain("two");
   expect(all).not.toContain("Back graph");
@@ -404,7 +404,7 @@ test("organiser-l-espace CA-26 : Ours, Theirs et Result se surlignent et se copi
   }
 
   const result = resolver(page).getByRole("textbox", { name: "Result" });
-  await result.press("Meta+a");
+  await result.press("ControlOrMeta+a");
   const value = await result.inputValue();
   expect(value).not.toBe("");
   expect(await highlighted(page), "Result : Cmd+A").toBe(value);

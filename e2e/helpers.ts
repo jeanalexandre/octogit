@@ -65,6 +65,12 @@ export async function focusRingProblem(page: Page): Promise<string | null> {
   });
 }
 
+/**
+ * Config globale de Git pour les gestes de terminal : une identité de repli, que celle du dépôt remplace. Sans elle,
+ * Git la déduit du compte du système et refuse d'écrire un commit quand ce compte n'a pas de nom complet (Linux).
+ */
+const TERMINAL_GIT_CONFIG = join(import.meta.dirname, "terminal.gitconfig");
+
 /** Dossier temporaire d'un test : données d'Octogit et dépôts fabriqués par `fixtures/`. */
 export class Workspace {
   readonly root = mkdtempSync(join(tmpdir(), "octogit-e2e-"));
@@ -529,7 +535,7 @@ export class Workspace {
   git(repo: string, ...args: string[]): string {
     return execFileSync("git", ["-C", repo, ...args], {
       encoding: "utf8",
-      env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" },
+      env: { ...process.env, GIT_CONFIG_GLOBAL: TERMINAL_GIT_CONFIG, GIT_CONFIG_NOSYSTEM: "1" },
     }).trim();
   }
 
@@ -544,7 +550,7 @@ export class Workspace {
         stdio: "pipe",
         env: {
           ...process.env,
-          GIT_CONFIG_GLOBAL: "/dev/null",
+          GIT_CONFIG_GLOBAL: TERMINAL_GIT_CONFIG,
           GIT_CONFIG_NOSYSTEM: "1",
           GIT_EDITOR: "true",
         },
@@ -649,15 +655,17 @@ export class Workspace {
 
   /** Adresse de l'interface qui lit et écrit dans le dossier de données et le dossier SSH de ce test. */
   get url(): string {
-    return `/?data_dir=${encodeURIComponent(this.dataDir)}&ssh_dir=${encodeURIComponent(this.sshDir)}`;
+    return this.urlWith({});
   }
 
   /** Comme `url`, avec des réglages du pont de test en plus (`fake_ssh_mode`, `fake_ssh_account`, `ssh_test_timeout_ms`…). */
   urlWith(params: Record<string, string>): string {
-    const extra = Object.entries(params)
-      .map(([name, value]) => `${name}=${encodeURIComponent(value)}`)
-      .join("&");
-    return `${this.url}&${extra}`;
+    // Système simulé : macOS sauf demande contraire (`test_os`), pour les mêmes raccourcis et textes partout (CI sous Ubuntu).
+    const all = { data_dir: this.dataDir, ssh_dir: this.sshDir, test_os: "macos", ...params };
+    const query = Object.entries(all).map(
+      ([name, value]) => `${name}=${encodeURIComponent(value)}`,
+    );
+    return `/?${query.join("&")}`;
   }
 
   /** Lignes du journal du faux `ssh` (une par appel), dans le dossier SSH de ce test. */

@@ -3,40 +3,49 @@
 # l'Octogit.app qu'il contient est contrôlée (signature ad hoc, arm64 seulement, macOS 13.0 minimum,
 # icône identique à assets/icons/octogit.icns).
 # Dossier du bundle : OCTOGIT_BUNDLE_DIR, sinon target/release/bundle (workspace Cargo).
+# Avec un argument, contrôle ce dossier .app tel quel, sans .dmg ni montage (tests de src/livraison.test.ts).
 set -u
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
-bundle="${OCTOGIT_BUNDLE_DIR:-$root/target/release/bundle}"
 fail() { echo "ECHEC : $*" >&2; exit 1; }
 
-version="$(/usr/bin/plutil -extract version raw -o - "$root/src-tauri/tauri.conf.json" 2>/dev/null)" \
-  || fail "version illisible dans src-tauri/tauri.conf.json"
-dmg="$bundle/dmg/Octogit_${version}_aarch64.dmg"
+if [ $# -ge 1 ]; then
+  app="$1"
+  label="$app"
+  [ -d "$app" ] || fail "Octogit.app absent : $app"
+else
+  bundle="${OCTOGIT_BUNDLE_DIR:-$root/target/release/bundle}"
+  version="$(/usr/bin/plutil -extract version raw -o - "$root/src-tauri/tauri.conf.json" 2>/dev/null)" \
+    || fail "version illisible dans src-tauri/tauri.conf.json"
+  dmg="$bundle/dmg/Octogit_${version}_aarch64.dmg"
+  label="$dmg"
 
-[ -s "$dmg" ] || fail "$dmg absent ou vide : Octogit.app non vérifiable"
+  [ -s "$dmg" ] || fail "$dmg absent ou vide : Octogit.app non vérifiable"
 
-mnt="$(mktemp -d "${TMPDIR:-/tmp}/octogit-mnt.XXXXXX")" || fail "dossier temporaire impossible"
-attached=0
-cleanup() {
-  if [ "$attached" -eq 1 ]; then hdiutil detach "$mnt" -force >/dev/null 2>&1 || hdiutil detach "$mnt" >/dev/null 2>&1; fi
-  rmdir "$mnt" 2>/dev/null
-}
-trap cleanup EXIT
-trap 'exit 130' INT TERM
+  mnt="$(mktemp -d "${TMPDIR:-/tmp}/octogit-mnt.XXXXXX")" || fail "dossier temporaire impossible"
+  attached=0
+  cleanup() {
+    if [ "$attached" -eq 1 ]; then hdiutil detach "$mnt" -force >/dev/null 2>&1 || hdiutil detach "$mnt" >/dev/null 2>&1; fi
+    rmdir "$mnt" 2>/dev/null
+  }
+  trap cleanup EXIT
+  trap 'exit 130' INT TERM
 
-# hdiutil échoue parfois sous charge : six essais en trente secondes, et son message est rendu si le dernier échoue.
-for delay in 2 4 6 8 10 0; do
-  if err="$(hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$mnt" "$dmg" 2>&1 >/dev/null)"; then
-    attached=1
-    break
-  fi
-  [ "$delay" -eq 0 ] || sleep "$delay"
-done
-[ "$attached" -eq 1 ] || fail "montage impossible : $dmg ($err)"
+  # hdiutil échoue parfois sous charge : six essais en trente secondes, et son message est rendu si le dernier échoue.
+  for delay in 2 4 6 8 10 0; do
+    if err="$(hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$mnt" "$dmg" 2>&1 >/dev/null)"; then
+      attached=1
+      break
+    fi
+    [ "$delay" -eq 0 ] || sleep "$delay"
+  done
+  [ "$attached" -eq 1 ] || fail "montage impossible : $dmg ($err)"
 
-app="$mnt/Octogit.app"
-[ -d "$app" ] || fail "Octogit.app absent du .dmg ($dmg)"
+  app="$mnt/Octogit.app"
+  [ -d "$app" ] || fail "Octogit.app absent du .dmg ($dmg)"
+fi
 
+# À partir d'ici, seul le dossier de l'app est lu.
 sig="$(codesign -dv "$app" 2>&1)"
 echo "$sig" | grep -q '^Signature=adhoc' || fail "signature non ad hoc : $(echo "$sig" | grep -E '^(Signature|Authority)' | tr '\n' ' ')"
 echo "$sig" | grep -q '^Authority=' && fail "identité Apple Developer présente"
@@ -61,4 +70,4 @@ icon="$app/Contents/Resources/icon.icns"
 cmp -s "$icon" "$root/assets/icons/octogit.icns" \
   || fail "Contents/Resources/icon.icns différente de assets/icons/octogit.icns (icône de remplacement ?)"
 
-echo "OK : $dmg (Octogit.app adhoc, $archs, macOS >= $min, icône fournie)"
+echo "OK : $label (Octogit.app adhoc, $archs, macOS >= $min, icône fournie)"

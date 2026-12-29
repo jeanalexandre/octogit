@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/svelte";
 import { describe, expect, it, vi } from "vitest";
 import BranchSidebar from "./BranchSidebar.svelte";
-import type { RefView } from "../bindings";
+import type { RefView, WorktreeView } from "../bindings";
 
 const ref = (name: string, kind: RefView["kind"], current = false): RefView => ({
   name,
@@ -25,7 +25,81 @@ function props(overrides = {}) {
   return { refs, stashTitles: {}, ...overrides };
 }
 
-const titles = ["Local", "origin", "upstream", "Tags", "Stashes"];
+const titles = ["Local", "Worktrees", "origin", "upstream", "Tags", "Stashes"];
+
+const worktree = (name: string, over: Partial<WorktreeView> = {}): WorktreeView => ({
+  name,
+  path: `/dev/${name}`,
+  branch: `feat/${name}`,
+  head: "a1b2c3d4e5",
+  main: false,
+  current: false,
+  missing: false,
+  ...over,
+});
+const worktrees = [
+  worktree("repo", { main: true, current: true, branch: "main" }),
+  worktree("slot-1"),
+  worktree("slot-2", { branch: null }),
+  worktree("slot-3", { missing: true }),
+];
+
+describe("BranchSidebar Worktrees section", () => {
+  const row = (name: RegExp) => screen.getByRole("button", { name });
+
+  it("utiliser-les-worktrees CA-1: the section follows Local, with the folder, its branch or short SHA, and the path as tooltip", () => {
+    render(BranchSidebar, props({ worktrees }));
+    const headings = screen.getAllByRole("heading").map((h) => h.textContent?.trim());
+    expect(headings.slice(0, 2)).toEqual(["Local · 1", "Worktrees · 4"]);
+    expect(row(/slot-1/)).toHaveTextContent("feat/slot-1");
+    expect(row(/slot-1/)).toHaveAttribute("title", "/dev/slot-1");
+    expect(row(/slot-2/)).toHaveTextContent("a1b2c3d");
+    expect(row(/slot-2/)).not.toHaveTextContent("a1b2c3d4");
+    expect(row(/^repo/)).toHaveAttribute("aria-current", "true");
+    expect(row(/slot-1/)).not.toHaveAttribute("aria-current");
+  });
+
+  it("utiliser-les-worktrees CA-1: with the main worktree only, the header stands alone", () => {
+    const { container } = render(BranchSidebar, props({ worktrees: worktrees.slice(0, 1) }));
+    expect(screen.getByRole("heading", { name: "Worktrees · 0" })).toBeInTheDocument();
+    expect(container.querySelector("[data-worktree]")).toBeNull();
+    expect(screen.queryByRole("separator", { name: "Resize Worktrees" })).toBeNull();
+  });
+
+  it("utiliser-les-worktrees CA-1: the section folds and resizes like the others", async () => {
+    const [onsectiontoggle, onheight] = [vi.fn(), vi.fn()];
+    render(BranchSidebar, props({ worktrees, onsectiontoggle, onheight }));
+    await fireEvent.keyDown(screen.getByRole("separator", { name: "Resize Worktrees" }), {
+      key: "ArrowUp",
+    });
+    expect(onheight).toHaveBeenCalledWith("worktrees", 72);
+    await fireEvent.click(screen.getByRole("button", { name: "Worktrees · 4" }));
+    expect(onsectiontoggle).toHaveBeenCalledWith("worktrees", true);
+    expect(screen.queryByRole("button", { name: /slot-1/ })).toBeNull();
+  });
+
+  it("utiliser-les-worktrees CA-4, CA-10: a double click or Enter opens the worktree, a right click or Shift+F10 opens its menu", async () => {
+    const [onworktreeopen, onworktreecontextmenu] = [vi.fn(), vi.fn()];
+    render(BranchSidebar, props({ worktrees, onworktreeopen, onworktreecontextmenu }));
+    await fireEvent.dblClick(row(/slot-1/));
+    await fireEvent.keyDown(row(/slot-2/), { key: "Enter" });
+    expect(onworktreeopen.mock.calls).toEqual([["/dev/slot-1"], ["/dev/slot-2"]]);
+    expect(row(/slot-1/)).toHaveAttribute("tabindex", "0");
+    await fireEvent.contextMenu(row(/slot-1/));
+    await fireEvent.keyDown(row(/slot-2/), { key: "F10", shiftKey: true });
+    expect(onworktreecontextmenu.mock.calls.map(([path]) => path)).toEqual([
+      "/dev/slot-1",
+      "/dev/slot-2",
+    ]);
+  });
+
+  it("utiliser-les-worktrees CA-9: a missing folder stays listed, dimmed, and says it is not found", () => {
+    render(BranchSidebar, props({ worktrees }));
+    expect(row(/slot-3/)).toHaveAttribute("aria-disabled", "true");
+    expect(row(/slot-3/)).toHaveAttribute("title", "Folder not found: /dev/slot-3");
+    expect(row(/slot-3/)).toHaveClass("missing");
+  });
+});
 
 describe("BranchSidebar collapse and floating pane", () => {
   it("organiser-l-espace CA-9: the header button folds the panel into one icon per section named by a tooltip, and unfolds it", async () => {

@@ -38,6 +38,7 @@ Je veux un client Git de bureau complet que je contrôle entièrement : gratuit,
 - **J-20** (ajouté le 18/12/2026) : Quand une nouvelle version est publiée, je veux qu'Octogit m'informe qu'elle est disponible et m'affiche son changelog (le même que sur la page de la release), sans l'installer à ma place, pour décider de la télécharger.
 - **J-21** (ajouté le 18/12/2026) : Quand une version récente pose problème, je veux retrouver les deux ou trois derniers builds stables sur GitHub et réinstaller l'un d'eux, pour continuer à travailler pendant que le défaut est corrigé.
 - **J-22** : Quand je rencontre un bug dans Octogit, je veux le décrire dans l'application et le retrouver dans une issue GitHub pré-remplie avec la version installée, pour qu'il soit qualifié puis corrigé.
+- **J-23** : Quand un dépôt a plusieurs worktrees, je veux les voir dans le graphe et le panneau latéral, passer de l'un à l'autre et les supprimer proprement, pour suivre plusieurs travaux en parallèle sans terminal.
 
 ## Non-objectifs
 - Contributions de code par des tiers.
@@ -47,7 +48,8 @@ Je veux un client Git de bureau complet que je contrôle entièrement : gratuit,
 - Génération du message de commit par IA, terminal intégré.
 - Onglets ou espaces de travail multi-dépôts.
 - Historique d'un fichier et blame.
-- Sous-modules, worktrees, Git LFS.
+- Sous-modules, Git LFS.
+- Création, déplacement et verrouillage d'un worktree.
 - Glisser-déposer pour le rebase et le merge.
 - Annulation (Undo) des opérations : une erreur se rattrape au terminal.
 - Toute modification de la configuration Git globale (`~/.gitconfig`).

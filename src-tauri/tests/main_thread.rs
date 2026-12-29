@@ -2,8 +2,10 @@
 //! le fil principal : une commande Tauri `pub fn` synchrone y tourne et fige la fenêtre. Elles sont
 //! `pub async fn` et confient leur travail à `spawn_blocking` (directement ou par `off_main_thread`). Ce test lit `commands.rs`.
 
-const OFF_MAIN_THREAD: [&str; 8] = [
+const OFF_MAIN_THREAD: [&str; 10] = [
     "open_repository",
+    "open_worktree",
+    "read_repository",
     "get_identity_mismatch",
     "get_commit_detail",
     "get_commit_email",

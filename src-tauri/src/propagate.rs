@@ -2,6 +2,7 @@
 //! dont les quatre valeurs sont celles de son ancienne version ; supprimer un profil ne touche aucun `.git/config`.
 //! Aucune dépendance au runtime Tauri ; `~/.gitconfig` jamais touché.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use octogit_identity::local::{expected_values, propagate_profile, Propagation};
@@ -12,6 +13,7 @@ use specta::Type;
 
 use crate::attach::resolve;
 use crate::profiles::ProfileView;
+use crate::worktree::owner;
 
 /// Profil enregistré, et dépôts rattachés laissés tels quels parce que leurs réglages locaux ont été
 /// changés à la main (leur chemin, pour le message d'après Save).
@@ -33,17 +35,20 @@ pub struct FailedRepositoryView {
     pub message: String,
 }
 
-/// Dépôts connus (Recent), présents sur le disque, rattachés au profil `profile_id`.
+/// Dépôts connus (Recent), présents sur le disque, rattachés au profil `profile_id`. Un dépôt et ses worktrees liés
+/// partagent un `.git/config` : une seule entrée, la plus récente.
 pub fn attached_repositories(store: &Store, profile_id: &str, home: &Path) -> Vec<PathBuf> {
     attached_in(store, &store.profiles(), profile_id, home)
 }
 
 fn attached_in(store: &Store, profiles: &[Profile], profile_id: &str, home: &Path) -> Vec<PathBuf> {
+    let mut seen = HashSet::new();
     store
         .recent_repositories()
         .into_iter()
         .map(|r| r.path)
         .filter(|path| octogit_git::is_repository(path))
+        .filter(|path| seen.insert(owner(store, path)))
         .filter(|path| {
             resolve(store, profiles, path, home)
                 .is_some_and(|(profile, _)| profile.id == profile_id)

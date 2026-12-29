@@ -1,0 +1,351 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const commit = (letter: string, summary: string) => ({
+  id: letter.repeat(40),
+  summary,
+  author: "Alice Martin",
+  authorEmail: "alice@example.com",
+  merge: false,
+  timestamp: 1705310400,
+  lane: 0,
+  color: 0,
+  edges: [],
+});
+
+const ref = (name: string, kind: string, target: string, current = false) => ({
+  name,
+  kind,
+  target: target.repeat(40),
+  current,
+  upstream: null,
+  ahead: 0,
+  behind: 0,
+});
+
+/** `my-repo` (main), `slot-1` (feature), `slot-2` (HEAD détachée) ; `open` : le worktree affiché. */
+function view(open: string, missing: string[] = []) {
+  const worktree = (name: string, branch: string | null, head: string) => ({
+    name,
+    path: `/work/${name}`,
+    branch,
+    head: head.repeat(40),
+    main: name === "my-repo",
+    current: name === open,
+    missing: missing.includes(name),
+  });
+  return {
+    name: open,
+    path: `/work/${open}`,
+    refs: [
+      ref("main", "branch", "a", open === "my-repo"),
+      ref("feature", "branch", "b", open === "slot-1"),
+      ref("origin/feature", "remote", "c"),
+    ],
+    commits: [commit("a", "First"), commit("b", "Second"), commit("c", "Third")],
+    worktrees: [
+      worktree("my-repo", "main", "a"),
+      worktree("slot-1", "feature", "b"),
+      worktree("slot-2", null, "c"),
+    ],
+    profile: { id: "p1", name: "Work", color: 0, conform: true },
+    mismatch: null,
+  };
+}
+
+const bindings = vi.hoisted(() => {
+  const fns: Record<string, ReturnType<typeof vi.fn>> = {};
+  const defaults: Record<string, unknown> = {};
+  const commands = new Proxy(fns, {
+    get(target, name: string) {
+      target[name] ??= vi.fn(async () => defaults[name] ?? null);
+      return target[name];
+    },
+  });
+  const listeners: Record<string, (event: { payload: unknown }) => void> = {};
+  const events = new Proxy(
+    {},
+    {
+      get: (_, name: string) => ({
+        listen: async (callback: (event: { payload: unknown }) => void) => {
+          listeners[name] = callback;
+          return () => undefined;
+        },
+      }),
+    },
+  );
+  return { fns, commands, defaults, events, listeners };
+});
+
+vi.mock("./lib/bindings", () => ({ commands: bindings.commands, events: bindings.events }));
+vi.mock("./lib/theme", () => ({
+  applyWindowTheme: async () => undefined,
+  effectiveTheme: () => "dark",
+  systemIsDark: async () => true,
+  watchSystem: async () => () => undefined,
+}));
+
+import App from "./App.svelte";
+import { resetToasts, toastState } from "./lib/toasts.svelte";
+
+beforeEach(() => {
+  resetToasts();
+  vi.stubGlobal("matchMedia", () => ({
+    matches: true,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }));
+  for (const key of Object.keys(bindings.fns)) delete bindings.fns[key];
+  for (const key of Object.keys(bindings.defaults)) delete bindings.defaults[key];
+  bindings.fns.getCommitDetail = vi.fn(() => new Promise(() => undefined));
+  bindings.fns.openWorktree = vi.fn(async (path: string) => ({
+    status: "ok",
+    data: view(path.split("/").at(-1)!),
+  }));
+  Object.assign(bindings.defaults, {
+    getTheme: "dark",
+    getPalette: "neon",
+    getHalo: "off",
+    listRecentRepositories: [],
+    getHiddenColumns: [],
+    getColumnWidths: [],
+    getSectionLayout: { collapsed: [], heights: {} },
+    getCollapsedFolders: [],
+    getPanelCollapsed: false,
+    getSyncAction: "fetchAll",
+    listProfiles: [],
+    getLaunchState: { screen: "history", repository: view("my-repo") },
+    fetchRepository: { status: "ok", data: null },
+    getWorkingTree: { status: "ok", data: { unstaged: [], staged: [] } },
+    openRepository: { status: "ok", data: view("my-repo") },
+    listPushRemotes: [],
+  });
+});
+
+const sidebar = () => screen.getByRole("navigation", { name: "Branches" });
+const section = (name: RegExp) => within(sidebar()).getByRole("button", { name });
+/** Ligne d'une branche de `BranchSidebar`. */
+const branchRow = (name: string) =>
+  sidebar().querySelector<HTMLElement>(`[data-ref-name="${name}"]`)!;
+const texts = () => toastState.items.map((t) => t.text);
+
+async function start() {
+  render(App);
+  await screen.findByRole("navigation", { name: "Branches" });
+}
+
+async function shows(name: string) {
+  await waitFor(() => expect(section(new RegExp(`^${name}`))).toHaveAttribute("aria-current"));
+}
+
+describe("App, worktrees", () => {
+  it("utiliser-les-worktrees CA-4 : un double-clic, puis le menu, ouvrent un worktree et ramènent au principal", async () => {
+    await start();
+    await fireEvent.dblClick(section(/^slot-1/));
+    await shows("slot-1");
+    expect(bindings.commands.openWorktree).toHaveBeenCalledWith("/work/slot-1");
+    expect(bindings.commands.watchWorkingTree).toHaveBeenLastCalledWith("/work/slot-1");
+
+    await fireEvent.contextMenu(section(/^my-repo/));
+    await fireEvent.click(screen.getByRole("menuitem", { name: "Open worktree" }));
+    await shows("my-repo");
+    expect(bindings.commands.openWorktree).toHaveBeenLastCalledWith("/work/my-repo");
+    // Aucune ouverture ne passe par la commande qui écrit Recent.
+    expect(bindings.commands.openRepository).not.toHaveBeenCalled();
+  });
+
+  it("utiliser-les-worktrees CA-4 : un double-clic sur le worktree ouvert est sans effet", async () => {
+    await start();
+    await fireEvent.dblClick(section(/^my-repo/));
+    expect(bindings.commands.openWorktree).not.toHaveBeenCalled();
+    expect(texts()).toEqual([]);
+  });
+
+  it("utiliser-les-worktrees CA-5 : tous les checkouts d'une branche occupée, ou de son origin/…, ouvrent son worktree sans checkout", async () => {
+    const gestures: (() => Promise<unknown>)[] = [
+      () => fireEvent.dblClick(branchRow("feature")),
+      () => fireEvent.dblClick(branchRow("origin/feature")),
+      async () => {
+        await fireEvent.contextMenu(branchRow("origin/feature"));
+        await fireEvent.click(screen.getByRole("menuitem", { name: "Open worktree" }));
+      },
+      async () => {
+        await fireEvent.click(screen.getByRole("button", { name: /^Switch branch/ }));
+        await fireEvent.click(screen.getByRole("option", { name: "feature" }));
+      },
+    ];
+    await start();
+    for (const gesture of gestures) {
+      await gesture();
+      await shows("slot-1");
+      await fireEvent.dblClick(section(/^my-repo/));
+      await shows("my-repo");
+    }
+    const opened = vi.mocked(bindings.commands.openWorktree).mock.calls.map(([path]) => path);
+    expect(opened.filter((path) => path === "/work/slot-1")).toHaveLength(gestures.length);
+    expect(bindings.commands.checkoutRepository).not.toHaveBeenCalled();
+  });
+
+  it("utiliser-les-worktrees CA-6 : un merge ou un rebase qui devrait basculer sur une branche occupée est refusé par un Toast", async () => {
+    await start();
+    // `feature`, occupée par slot-1, est sélectionnée comme celle qui reçoit.
+    await fireEvent.click(branchRow("feature"));
+    for (const entry of ["Merge main into feature", "Rebase feature onto main"]) {
+      resetToasts();
+      await fireEvent.contextMenu(branchRow("main"));
+      await fireEvent.click(screen.getByRole("menuitem", { name: entry }));
+      await waitFor(() => expect(texts()).toEqual(["Checked out in worktree slot-1."]));
+    }
+    for (const command of ["checkoutRepository", "openWorktree", "mergeBranch", "rebaseBranch"])
+      expect(bindings.commands[command]).not.toHaveBeenCalled();
+  });
+
+  it("utiliser-les-worktrees CA-8 : un retour dans la fenêtre sur un worktree le relit sans passer par Recent", async () => {
+    bindings.defaults.getLaunchState = { screen: "history", repository: view("slot-1") };
+    bindings.defaults.readRepository = { status: "ok", data: view("slot-1", ["slot-2"]) };
+    await start();
+    await fireEvent(window, new Event("focus"));
+    await waitFor(() => expect(section(/^slot-2/)).toHaveAttribute("aria-disabled", "true"));
+    expect(bindings.commands.readRepository).toHaveBeenCalledWith("/work/slot-1");
+    expect(bindings.commands.openRepository).not.toHaveBeenCalled();
+  });
+
+  it("utiliser-les-worktrees CA-9 : un worktree disparu ne s'ouvre pas, un Toast le dit et le dépôt reste affiché", async () => {
+    bindings.defaults.getLaunchState = {
+      screen: "history",
+      repository: view("my-repo", ["slot-1"]),
+    };
+    await start();
+    await fireEvent.dblClick(branchRow("feature"));
+    expect(texts()).toEqual(["Folder not found: /work/slot-1"]);
+    expect(bindings.commands.openWorktree).not.toHaveBeenCalled();
+
+    // Disparu depuis la dernière lecture : même refus, puis la section se relit.
+    resetToasts();
+    bindings.fns.openWorktree = vi.fn(async () => ({
+      status: "error",
+      error: { kind: "repositoryNotFound", path: "/work/slot-2" },
+    }));
+    bindings.defaults.openRepository = {
+      status: "ok",
+      data: view("my-repo", ["slot-1", "slot-2"]),
+    };
+    await fireEvent.dblClick(section(/^slot-2/));
+    await waitFor(() => expect(texts()).toEqual(["Folder not found: /work/slot-2"]));
+    await waitFor(() => expect(section(/^slot-2/)).toHaveAttribute("aria-disabled", "true"));
+    await shows("my-repo");
+  });
+
+  it("utiliser-les-worktrees CA-10 : un worktree retiré au terminal disparaît sans rouvrir le dépôt", async () => {
+    await start();
+    await waitFor(() => expect(bindings.listeners.worktreesChanged).toBeDefined());
+    const next = view("my-repo");
+    bindings.defaults.openRepository = {
+      status: "ok",
+      data: { ...next, worktrees: next.worktrees.filter((w) => w.name !== "slot-2") },
+    };
+    bindings.listeners.worktreesChanged({ payload: { path: "/work/other" } });
+    expect(bindings.commands.openRepository).not.toHaveBeenCalled();
+    bindings.listeners.worktreesChanged({ payload: { path: "/work/my-repo" } });
+    await waitFor(() =>
+      expect(within(sidebar()).queryByRole("button", { name: /^slot-2/ })).toBeNull(),
+    );
+    expect(section(/^slot-1/)).toBeInTheDocument();
+  });
+
+  /** `slot-1` est affiché, puis son dossier disparaît ; `after` : le dépôt relu depuis le principal. */
+  async function openThenLose(after: ReturnType<typeof view>, before = view("slot-1")) {
+    bindings.defaults.getLaunchState = { screen: "history", repository: before };
+    await start();
+    await waitFor(() => expect(bindings.listeners.worktreesChanged).toBeDefined());
+    bindings.defaults.readRepository = {
+      status: "error",
+      error: { kind: "repositoryNotFound", path: "/work/slot-1" },
+    };
+    bindings.fns.openWorktree = vi.fn(async () => ({ status: "ok", data: after }));
+  }
+
+  /** Le dépôt vu du principal, une fois `slot-1` retiré par Git. */
+  function withoutSlot1() {
+    const next = view("my-repo");
+    return { ...next, worktrees: next.worktrees.filter((w) => w.name !== "slot-1") };
+  }
+
+  it("utiliser-les-worktrees CA-10 : le worktree affiché, retiré au terminal, laisse la place au principal", async () => {
+    await openThenLose(withoutSlot1());
+    bindings.listeners.worktreesChanged({ payload: { path: "/work/slot-1" } });
+    await shows("my-repo");
+    expect(bindings.commands.openWorktree).toHaveBeenCalledWith("/work/my-repo");
+    expect(within(sidebar()).queryByRole("button", { name: /^slot-1/ })).toBeNull();
+    expect(bindings.commands.watchWorkingTree).toHaveBeenLastCalledWith("/work/my-repo");
+    expect(texts()).toEqual(["Folder not found: /work/slot-1"]);
+  });
+
+  it("utiliser-les-worktrees CA-9, CA-10 : son dossier supprimé à la main, il reste listé, atténué ; l'événement et le retour dans la fenêtre ne l'annoncent qu'une fois", async () => {
+    await openThenLose(view("my-repo", ["slot-1"]));
+    bindings.listeners.worktreesChanged({ payload: { path: "/work/slot-1" } });
+    await fireEvent(window, new Event("focus"));
+    await shows("my-repo");
+    expect(section(/^slot-1/)).toHaveAttribute("aria-disabled", "true");
+    expect(texts()).toEqual(["Folder not found: /work/slot-1"]);
+  });
+
+  it("utiliser-les-worktrees CA-10 : une opération en cours dans le worktree retiré ne retient pas dans son dossier", async () => {
+    bindings.defaults.readOperation = {
+      status: "ok",
+      data: { kind: "merge", receiving: "feature", other: "main", step: null },
+    };
+    await openThenLose(withoutSlot1());
+    await screen.findByRole("region", { name: "Operation in progress" });
+    bindings.defaults.readOperation = { status: "ok", data: null };
+    bindings.listeners.worktreesChanged({ payload: { path: "/work/slot-1" } });
+    await shows("my-repo");
+    expect(screen.queryByRole("region", { name: "Operation in progress" })).toBeNull();
+  });
+
+  it("utiliser-les-worktrees CA-10 : le retour au principal garde ProfileSettings ouvert", async () => {
+    await openThenLose(withoutSlot1());
+    await fireEvent.keyDown(window, { key: ",", metaKey: true });
+    const settings = await screen.findByRole("heading", { name: "Settings / Profiles" });
+    bindings.listeners.worktreesChanged({ payload: { path: "/work/slot-1" } });
+    await waitFor(() => expect(texts()).toEqual(["Folder not found: /work/slot-1"]));
+    expect(settings).toBeInTheDocument();
+  });
+
+  it("utiliser-les-worktrees CA-10 : dans un dépôt bare, sans principal, un autre worktree prend la place", async () => {
+    const bare = (open: string, missing: string[] = []) => {
+      const next = view(open, missing);
+      return { ...next, worktrees: next.worktrees.filter((w) => !w.main) };
+    };
+    await openThenLose(bare("slot-2", ["slot-1"]), bare("slot-1"));
+    bindings.listeners.worktreesChanged({ payload: { path: "/work/slot-1" } });
+    await shows("slot-2");
+    expect(bindings.commands.openWorktree).toHaveBeenCalledWith("/work/slot-2");
+  });
+
+  it("utiliser-les-worktrees CA-10 : une lecture en échec d'un worktree toujours là ne le quitte pas", async () => {
+    await openThenLose(view("my-repo"));
+    await fireEvent(window, new Event("focus"));
+    await waitFor(() => expect(texts()).toEqual(["Repository not found: /work/slot-1"]));
+    await shows("slot-1");
+  });
+
+  it("utiliser-les-worktrees CA-6 : la branche courante, aussi dans un second worktree, reçoit un merge sans refus", async () => {
+    const doubled = view("my-repo");
+    // `git worktree add -f` : slot-1 a la même branche courante que le principal.
+    doubled.worktrees[1].branch = "main";
+    bindings.defaults.getLaunchState = { screen: "history", repository: doubled };
+    bindings.fns.mergeBranch = vi.fn(() => new Promise(() => undefined));
+    await start();
+    await fireEvent.contextMenu(branchRow("feature"));
+    await fireEvent.click(screen.getByRole("menuitem", { name: "Merge feature into main" }));
+    await waitFor(() =>
+      expect(bindings.commands.mergeBranch).toHaveBeenCalledWith(
+        "/work/my-repo",
+        "feature",
+        "main",
+      ),
+    );
+    expect(texts()).toEqual([]);
+  });
+});

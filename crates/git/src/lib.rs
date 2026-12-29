@@ -25,6 +25,7 @@ mod stash;
 mod tag;
 mod unpushed;
 mod working_tree;
+mod worktree;
 
 use std::fmt;
 use std::path::Path;
@@ -83,6 +84,9 @@ pub use working_tree::{
     amend_message, amend_message_with_home, commit, commit_with_home, has_uncommitted_changes,
     read_working_tree, read_working_tree_shown, stage_all, unstage_all, WorkingTree,
     WorkingTreeWatcher,
+};
+pub use worktree::{
+    head_commit, is_gone, main_worktree, read_worktrees, repository_root, worktree_using, Worktree,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -319,8 +323,8 @@ fn count_only_in(
     Ok(count)
 }
 
-/// Commits atteignables depuis HEAD et toutes les refs (branches locales, `origin/…`, tags,
-/// stashes), du plus récent au plus ancien, au plus `limit`. Un stash est un nœud dont seul le
+/// Commits atteignables depuis HEAD, toutes les refs (branches locales, `origin/…`, tags,
+/// stashes) et les worktrees en HEAD détachée, du plus récent au plus ancien, au plus `limit`. Un stash est un nœud dont seul le
 /// premier parent est gardé : ses commits internes (index, fichiers non suivis) sont omis.
 ///
 /// Limite connue : au-delà de `limit` commits (10 000 pour l'application), une ref plus ancienne
@@ -343,6 +347,7 @@ pub fn read_commits(path: &Path, limit: usize) -> Result<Vec<CommitInfo>, GitErr
         }
         tips.push(id);
     }
+    tips.extend(worktree::detached_heads(&repo));
     tips.sort();
     tips.dedup();
     let walk = repo

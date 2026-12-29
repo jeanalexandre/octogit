@@ -173,6 +173,11 @@
       <div class="item">develop</div>
       <div class="item">main</div>
       <div class="grip"></div>
+      <div class="sec">▾ Worktrees · 3</div>
+      <div class="item current" title="~/Dev/Pro/client-git">client-git <span class="muted small">feature/profils</span></div>
+      <div class="item" title="~/Dev/Pro/client-git-slots/slot-1">slot-1 <span class="muted small">develop</span></div>
+      <div class="item" title="~/Dev/Pro/client-git-slots/slot-2">slot-2 <span class="muted small">c41d8e0</span></div>
+      <div class="grip"></div>
       <div class="sec">▾ origin · 5</div>
       <div class="item">▾ feature · 2</div>
       <div class="item" style="padding-left:20px">graph</div>
@@ -629,7 +634,7 @@
 </div>
 
 <h2>7 · Sidebar and layout — added on 11/11</h2>
-<p class="note">Section order is fixed: Local, origin, other remotes (A–Z), Tags, Stashes. Branches A–Z, tags and stashes newest first. Names grouped by path, folders first, expanded by default.</p>
+<p class="note">Section order is fixed: Local, Worktrees, origin, other remotes (A–Z), Tags, Stashes. Branches A–Z, tags and stashes newest first. Names grouped by path, folders first, expanded by default.</p>
 <div class="row">
   <div class="state">
     <div class="label">Sidebar expanded — section heights</div>
@@ -642,6 +647,8 @@
       <div class="item">develop</div>
       <div class="item">main</div>
       <div class="grip" title="Drag to resize · double-click: default height"></div>
+      <div class="sec">Worktrees · 0</div>
+      <div class="muted small">Main worktree only: header only.</div>
       <div class="sec">▾ origin · 23</div>
       <div class="scrollsec">
         <div class="item">▾ feature · 9</div>
@@ -666,6 +673,7 @@
       <div class="rail">
         <span title="Expand sidebar">⇥</span>
         <span class="on" title="Local">⑂</span>
+        <span title="Worktrees"><svg class="ic" viewBox="0 0 16 16"><path d="M8 1.5l4 5h-2l3 4H3l3-4H4z M8 10.5v4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg></span>
         <span title="origin">☁</span>
         <span title="Tags">◇</span>
         <span title="Stashes">▤</span>
@@ -963,6 +971,49 @@ fatal: the remote end hung up unexpectedly</div></div>
       <div class="g10 r"><span></span><span></span><span>feat(profils): modèle Profile + stockage SQLite</span><span class="muted">V. Olivier</span><span class="muted">2 days ago</span><span class="mono muted">5f2c1a0</span></div>
       <div class="hint">Commit: 24 px circle with initials. Stash: 24 px square, 5 px corners, archive icon.</div>
     </div>
+  </div>
+</div>
+
+<h2>14 · Worktrees (J-23)</h2>
+<p class="note">Tree icon = checked out in another worktree. Double-click a row or a label, or « Open worktree », shows that worktree in the same window. Any checkout of an occupied branch opens its worktree.</p>
+<div class="row">
+  <div class="state">
+    <div class="label">BranchSidebar — Worktrees section</div>
+    <div class="side" style="width:230px">
+      <div class="sec">▾ Worktrees · 4</div>
+      <div class="item current" title="~/Dev/Pro/client-git">client-git <span class="muted small">feature/profils</span></div>
+      <div class="item" title="~/Dev/Pro/client-git-slots/slot-1">slot-1 <span class="muted small">develop</span></div>
+      <div class="item" title="~/Dev/Pro/client-git-slots/slot-2">slot-2 <span class="muted small">c41d8e0</span></div>
+      <div class="item muted" title="Folder not found: ~/Dev/Pro/client-git-slots/slot-3">slot-3 <span class="muted small">fix/graph</span></div>
+      <div class="grip"></div>
+      <div class="muted small">Main worktree first, then A–Z. Folder, branch or short SHA; full path as tooltip. Missing folder: dimmed, « Folder not found: … ».</div>
+    </div>
+  </div>
+  <div class="state">
+    <div class="label">Ref column — labels</div>
+    <div class="frame" style="width:420px;padding:10px">
+      <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><span class="r full cur">feature/profils ◎</span><span class="muted small">current branch: unchanged</span></div>
+      <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><span class="r full" title="Checked out in worktree slot-1">develop <svg class="ic" viewBox="0 0 16 16"><path d="M8 1.5l4 5h-2l3 4H3l3-4H4z M8 10.5v4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg></span><span class="muted small">tooltip « Checked out in worktree slot-1 »</span></div>
+      <div style="display:flex;gap:8px;align-items:center"><span class="r tag" title="~/Dev/Pro/client-git-slots/slot-2">slot-2 <svg class="ic" viewBox="0 0 16 16"><path d="M8 1.5l4 5h-2l3 4H3l3-4H4z M8 10.5v4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg></span><span class="muted small">detached HEAD: folder name, no branch action</span></div>
+    </div>
+  </div>
+  <div class="state">
+    <div class="label">Menus</div>
+    <div class="card" style="width:260px"><div><b>Open worktree</b></div></div>
+    <div class="muted small">Worktree row or detached label: this entry only.</div>
+    <div class="card" style="width:260px;margin-top:8px">
+      <div><b>Open worktree</b></div>
+      <div>Merge develop into feature/profils</div>
+      <div>Rebase feature/profils onto develop</div>
+      <div>Rename</div>
+      <div class="muted">Delete local</div>
+    </div>
+    <span class="tip flow">Checked out in worktree slot-1.</span>
+    <div class="muted small">Occupied branch: « Open worktree » replaces Checkout.</div>
+  </div>
+  <div class="state">
+    <div class="label">Merge or rebase into an occupied branch</div>
+    <div class="toast err"><span>Checked out in worktree slot-1.</span></div>
   </div>
 </div>
 </body>

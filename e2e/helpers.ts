@@ -93,6 +93,7 @@ export class Workspace {
       | "wip-lanes"
       | "wip-lane-taken"
       | "wip-lane-above"
+      | "worktrees"
       | "rename"
       | "discard"
       | "discard-all"

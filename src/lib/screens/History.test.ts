@@ -36,6 +36,9 @@ const repository: RepositoryView = {
   name: "my-repo",
   path: "/work/my-repo",
   refs,
+  worktrees: [],
+  profile: null,
+  mismatch: null,
   commits: [
     {
       id: "a".repeat(40),
@@ -421,6 +424,35 @@ describe("History", () => {
     );
     expect(screen.getByRole("region", { name: "Commit detail" })).toBeInTheDocument();
     resetToasts();
+  });
+
+  it("utiliser-les-worktrees CA-4: a detached worktree on a clean tree selects the commit of its HEAD", async () => {
+    const loadDetail = vi.fn(async () => detail());
+    const head = "c".repeat(40);
+    const detached = {
+      ...repository,
+      refs: refs.map((r) => ({ ...r, current: false })),
+      worktrees: [
+        {
+          name: "slot-2",
+          path: "/work/slot-2",
+          branch: null,
+          head,
+          main: false,
+          current: true,
+          missing: false,
+        },
+      ],
+    };
+    render(
+      History,
+      props({ repository: detached, loadDetail, workingTree: { unstaged: [], staged: [] } }),
+    );
+    await vi.waitFor(() => expect(loadDetail).toHaveBeenCalledWith(head));
+    expect(document.querySelector(`[data-commit="${head}"]`)).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
   });
 
   it("explorer-l-historique CA-31: a commit chosen before the tree is read stays selected when the clean tree arrives", async () => {

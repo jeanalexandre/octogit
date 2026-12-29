@@ -422,6 +422,8 @@ fn watch_working_tree(path: &str) -> ! {
         |event| print(serde_json::to_string(&event).expect("serializable event")),
         // Charge sans `tree` : l'interface y reconnaît `repo-config-changed`.
         |event| print(serde_json::to_string(&event).expect("serializable event")),
+        // Marque ajoutée par le pont : sans elle, la charge serait celle de `repo-config-changed`.
+        |event| print(serde_json::json!({ "path": event.path, "worktrees": true }).to_string()),
     );
     match watcher {
         Ok(watcher) => {
@@ -607,6 +609,18 @@ fn main() {
         "open_repository" => {
             let args: OpenArgs = serde_json::from_str(&input).expect("arguments { path }");
             match wait(octogit_app::commands::open_repository(args.path)) {
+                Ok(view) => (serde_json::to_string(&view), 0),
+                Err(error) => (serde_json::to_string(&error), 3),
+            }
+        }
+        "open_worktree" | "read_repository" => {
+            let args: OpenArgs = serde_json::from_str(&input).expect("arguments { path }");
+            let result = if command == "open_worktree" {
+                wait(octogit_app::commands::open_worktree(args.path))
+            } else {
+                wait(octogit_app::commands::read_repository(args.path))
+            };
+            match result {
                 Ok(view) => (serde_json::to_string(&view), 0),
                 Err(error) => (serde_json::to_string(&error), 3),
             }

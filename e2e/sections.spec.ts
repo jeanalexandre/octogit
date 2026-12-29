@@ -79,7 +79,7 @@ for (const size of sizes) {
       })
       .toBe(true);
 
-    for (const empty of ["Tags", "Stashes"]) {
+    for (const empty of ["Worktrees", "Tags", "Stashes"]) {
       await expect(heading(page, empty)).toHaveText(`${empty} · 0`);
       await expect(items(page, empty)).toHaveCount(0);
       await expect(grip(page, empty)).toHaveCount(0);

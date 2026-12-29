@@ -75,6 +75,8 @@
     selectedRef = null,
     onrefdblclick,
     onrefcontextmenu,
+    onworktreeopen,
+    onworktreecontextmenu,
     oncommitcontextmenu,
     branchInput = $bindable(null),
     checkBranchName = async () => "valid",
@@ -269,6 +271,10 @@
     selectedRef?: string | null;
     /** Clic droit, touche menu ou Maj+F10 sur une branche de `BranchSidebar` ou une étiquette du graphe : `RefContextMenu`. */
     onrefcontextmenu?: (name: string, event: MouseEvent) => void;
+    /** Double-clic ou Entrée sur un worktree (`BranchSidebar`, étiquette d'une HEAD détachée) : l'ouvre dans `History`. */
+    onworktreeopen?: (path: string) => void;
+    /** Clic droit, touche menu ou Maj+F10 sur un worktree : son menu. */
+    onworktreecontextmenu?: (path: string, event: MouseEvent) => void;
     /** Choix d'une branche dans le sélecteur de `Toolbar` : checkout. */
     oncheckout?: (name: string) => void;
     /** Message d'une ligne du dernier checkout refusé ou échoué (près de l'en-tête), ou `null`. */
@@ -384,11 +390,12 @@
 
   const current = $derived(repository.refs.find((r) => r.kind === "branch" && r.current));
 
-  /** Dernier commit de la branche courante (à défaut, le premier du graphe). */
+  /** Commit de HEAD : le sommet de la branche courante, ou le commit d'une HEAD détachée. */
+  const headId = $derived(current?.target ?? repository.worktrees.find((w) => w.current)?.head);
+
+  /** Dernier commit de la branche courante ou de la HEAD détachée (à défaut, le premier du graphe). */
   const lastCommitId = $derived(
-    repository.commits.find((c) => c.id === current?.target)?.id ??
-      repository.commits[0]?.id ??
-      null,
+    repository.commits.find((c) => c.id === headId)?.id ?? repository.commits[0]?.id ?? null,
   );
 
   /** La ligne WIP n'existe que s'il y a des changements, ou seule dans un dépôt sans commit. */
@@ -948,6 +955,7 @@
         <RepoPicker
           {recent}
           current={repository.path}
+          currentName={repository.name}
           currentProfile={repository.profile ?? null}
           {profiles}
           {onopen}
@@ -1052,6 +1060,9 @@
     <BranchSidebar
       refs={repository.refs}
       commits={repository.commits}
+      worktrees={repository.worktrees}
+      onworktreeopen={operationBlocked ? undefined : onworktreeopen}
+      {onworktreecontextmenu}
       {stashTitles}
       collapsed={collapsedFolders}
       ontoggle={ontogglefolder}
@@ -1088,6 +1099,9 @@
           {onrefclick}
           onrefdblclick={operationBlocked ? undefined : onrefdblclick}
           onrefcontextmenu={fromGraph}
+          worktrees={repository.worktrees}
+          onworktreeopen={operationBlocked ? undefined : onworktreeopen}
+          {onworktreecontextmenu}
           {oncommitcontextmenu}
           {inline}
           {faults}

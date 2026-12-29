@@ -29,6 +29,7 @@ const repository = {
   ],
   commits: [commit("b", "Second", true), commit("a", "First")],
   profile: { id: "p1", name: "Work", color: 0, conform: true },
+  worktrees: [],
   mismatch: null,
 };
 

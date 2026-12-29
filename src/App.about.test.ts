@@ -112,6 +112,7 @@ describe("App, About Octogit", () => {
           },
         ],
         profile: null,
+        worktrees: [],
         mismatch: null,
       },
     };

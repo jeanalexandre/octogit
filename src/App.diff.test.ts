@@ -36,6 +36,7 @@ const view = (name: string, commits = [commit(A, "First change"), commit(B, "Sec
   path: `/work/${name}`,
   refs: [ref("main", "branch", commits[0].id, true), ref("develop", "branch", B)],
   commits,
+  worktrees: [] as unknown[],
   profile: work,
   mismatch: null,
 });
@@ -310,6 +311,34 @@ describe("App, DiffView à la place du graphe", () => {
     await fireEvent.click(screen.getByRole("menuitem", { name: /other/ }));
     await waitFor(() => expect(diffView()).toBeNull());
     expect(screen.getByRole("button", { name: "other" })).toBeInTheDocument();
+  });
+
+  it("explorer-l-historique CA-59: opening another worktree closes the diff, even when the same file is modified there", async () => {
+    const inWorktree = (open: string) => ({
+      ...view(open),
+      worktrees: ["my-repo", "slot-1"].map((name) => ({
+        name,
+        path: `/work/${name}`,
+        branch: name === "my-repo" ? "main" : "develop",
+        head: name === "my-repo" ? A : B,
+        main: name === "my-repo",
+        current: name === open,
+        missing: false,
+      })),
+    });
+    mocks.defaults.getLaunchState = { screen: "history", repository: inWorktree("my-repo") };
+    mocks.defaults.openWorktree = ok(inWorktree("slot-1"));
+    await openApp();
+    await openWork("Unstaged", "one.txt");
+    const slot = () =>
+      within(screen.getByRole("navigation", { name: "Branches" })).getByRole("button", {
+        name: /^slot-1/,
+      });
+    await fireEvent.dblClick(slot());
+    await waitFor(() => expect(slot()).toHaveAttribute("aria-current"));
+    await waitFor(() => expect(row("Unstaged", "one.txt")).toBeInTheDocument());
+    expect(diffView()).toBeNull();
+    expect(isInert(graph())).toBe(false);
   });
 
   it("explorer-l-historique CA-59: an automatic fetch that moves the graph keeps the diff, even when it drops the commit", async () => {

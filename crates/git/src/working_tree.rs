@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 
 use notify::{RecursiveMode, Watcher};
 
+use crate::worktree::{git_dirs, is_gone, outside_dirs, snapshot};
 use crate::{read_error, read_operation, ChangeStatus, FileChange, GitError};
 
 /// Fichiers modifiés de l'arbre de travail, triés par chemin.
@@ -432,6 +433,20 @@ impl WorkingTreeWatcher {
         on_change: impl Fn(WorkingTree) + Send + 'static,
         on_config: impl Fn() + Send + 'static,
     ) -> Result<Self, GitError> {
+        Self::start_with_events(path, on_change, on_config, || {})
+    }
+
+    /// Comme `start_with_config`, et `on_worktrees` est appelé quand la liste des worktrees du dépôt a changé : un
+    /// worktree ajouté ou retiré (`path` lui-même, s'il est lié, compris), ou un autre que `path` qui change de branche ou
+    /// de commit détaché. Un worktree lié a son index, sa HEAD et le `.git/config` partagé hors de son dossier : ces
+    /// dossiers sont surveillés aussi.
+    pub fn start_with_events(
+        path: &Path,
+        on_change: impl Fn(WorkingTree) + Send + 'static,
+        on_config: impl Fn() + Send + 'static,
+        on_worktrees: impl Fn() + Send + 'static,
+    ) -> Result<Self, GitError> {
+        let dirs = git_dirs(path)?;
         // Surveillance d'abord, lecture ensuite : un changement fait pendant la mise en place n'est jamais
         // perdu (inotify, sous Linux, ne rapporte rien d'antérieur à la surveillance).
         let (tx, rx) = mpsc::channel();
@@ -439,23 +454,34 @@ impl WorkingTreeWatcher {
         watcher
             .watch(path, RecursiveMode::Recursive)
             .map_err(|e| read_error(&e))?;
+        for (dir, recursive) in outside_dirs(path, &dirs) {
+            let mode = if recursive {
+                RecursiveMode::Recursive
+            } else {
+                RecursiveMode::NonRecursive
+            };
+            watcher.watch(&dir, mode).map_err(|e| read_error(&e))?;
+        }
         let initial = read_working_tree(path)?;
         // L'interface a lu l'état avant la surveillance : s'il a changé depuis, il est rapporté aussitôt.
         let changed_since_read = known()
             .lock()
             .is_ok_and(|map| map.get(&key(path)).is_some_and(|read| read != &initial));
         remember(path, &initial);
-        let config_file = path.join(".git").join("config");
+        let config_file = dirs.common.join("config");
+        let linked = dirs.own != dirs.common;
         let mut last_config = std::fs::read(&config_file).ok();
+        let mut last_worktrees = snapshot(path);
         // Lue avant le fil : une opération commencée juste après `start` est ainsi toujours rapportée.
         let initial_operation = read_operation(path).ok().flatten();
         let stop = Arc::new(AtomicBool::new(false));
         let thread = {
             let stop = stop.clone();
             let path = path.to_path_buf();
-            let git_objects = path.join(".git").join("objects");
+            let git_objects = dirs.common.join("objects");
             std::thread::spawn(move || {
                 let mut last_operation = initial_operation;
+                let mut gone = false;
                 let repo_key = key(&path);
                 if changed_since_read {
                     on_change(initial);
@@ -488,6 +514,19 @@ impl WorkingTreeWatcher {
                     if config != last_config {
                         last_config = config;
                         on_config();
+                    }
+                    // Le worktree ouvert a disparu : annoncé une fois, il n'a plus d'arbre à lire.
+                    if linked && is_gone(&path) {
+                        if !std::mem::replace(&mut gone, true) {
+                            on_worktrees();
+                        }
+                        continue;
+                    }
+                    gone = false;
+                    let worktrees = snapshot(&path);
+                    if worktrees.is_some() && worktrees != last_worktrees {
+                        last_worktrees = worktrees;
+                        on_worktrees();
                     }
                     let Ok(tree) = read_working_tree(&path) else {
                         continue;

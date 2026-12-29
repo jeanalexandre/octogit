@@ -8,6 +8,7 @@ use specta::Type;
 
 use crate::attach::{badge_of, ProfileBadgeView};
 use crate::launch::{folder_name, repository_view, RepositoryView};
+use crate::worktree::known_path;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -83,14 +84,37 @@ pub fn open_repository_in(
     now: u64,
     home: &Path,
 ) -> Result<RepositoryView, OpenError> {
-    if !octogit_git::is_repository(path) {
-        return Err(open_error(store, path));
-    }
-    let mut view = repository_view(path).ok_or_else(|| open_error(store, path))?;
+    let mut view = read_repository(store, path)?;
     view.attach(store, path, home);
     // Les récents sont une aide : un échec d'écriture n'empêche pas d'ouvrir le dépôt.
     let _ = store.record_opened(path, now);
     Ok(view)
+}
+
+/// « Open worktree » : ouvre le worktree `path` (lié ou principal) dans la même fenêtre, avec le profil du dépôt. Il
+/// n'entre pas dans Recent : c'est le dépôt principal qui y passe en tête, il s'ouvrira au relancement.
+pub fn open_worktree_in(
+    store: &Store,
+    path: &Path,
+    now: u64,
+    home: &Path,
+) -> Result<RepositoryView, OpenError> {
+    let path = &known_path(store, path);
+    let mut view = read_repository(store, path)?;
+    view.attach(store, path, home);
+    if let Some(main) = octogit_git::main_worktree(path) {
+        // Les récents sont une aide : un échec d'écriture n'empêche pas d'ouvrir le worktree.
+        let _ = store.record_opened(&known_path(store, &main), now);
+    }
+    Ok(view)
+}
+
+/// Relit `path` sans rien écrire : ni Recent, ni rattachement (l'appelant garde le profil déjà connu).
+pub fn read_repository(store: &Store, path: &Path) -> Result<RepositoryView, OpenError> {
+    if !octogit_git::is_repository(path) {
+        return Err(open_error(store, path));
+    }
+    repository_view(path).ok_or_else(|| open_error(store, path))
 }
 
 /// Récents du plus récent au plus ancien.

@@ -68,10 +68,10 @@
     height: 24px;
     border: 2px solid var(--lane);
     border-radius: 50%;
-    background: color-mix(in srgb, var(--lane) 40%, white);
-    color: var(--node-ink);
+    background: var(--lane);
+    color: var(--on-label);
     font-size: 12px;
-    font-weight: 600;
+    font-weight: 700;
     line-height: 1;
   }
   /* Lueur du Halo (`none` hors du thème sombre ou Halo décoché) : couche sans contenu, de la couleur de la lane. */

@@ -29,7 +29,6 @@
   --lane-5: #b38cff;
   --lane-6: #5fd068;
   --on-label: #111316;
-  --node-ink: #111316;
 }
 
 :root[data-theme="light"] {
@@ -56,7 +55,6 @@
   --lane-5: #6d28d9;
   --lane-6: #126b31;
   --on-label: #ffffff;
-  --node-ink: #111827;
 }
 
 :root[data-palette="kraken"][data-theme="dark"] {
@@ -82,7 +80,6 @@
   --lane-5: #fb923c;
   --lane-6: #4ade80;
   --on-label: #0b0e14;
-  --node-ink: #0b0e14;
 }
 
 :root[data-palette="kraken"][data-theme="light"] {
@@ -108,7 +105,6 @@
   --lane-5: #b03a0a;
   --lane-6: #11692f;
   --on-label: #ffffff;
-  --node-ink: #111827;
 }
 
 /*

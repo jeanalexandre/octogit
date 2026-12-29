@@ -30,13 +30,14 @@ it("distribuer-et-mettre-a-jour CA-3: --font-ui and --font-mono carry the per-sy
   expect(offenders).toEqual([]);
 });
 
-it("CommitNode: initials are at least 12px, in a 24px circle, filled with white (not on-brand)", () => {
+it("explorer-l-historique CA-12: CommitNode initials are bold, at least 12px, on-label on a 24px circle filled with the lane", () => {
   const node = read("src/lib/components/CommitNode.svelte").match(/\.node\s*{[^}]*}/)?.[0] ?? "";
   expect(Number(node.match(/font-size:\s*(\d+)px/)?.[1])).toBeGreaterThanOrEqual(12);
   expect(node).toMatch(/width:\s*24px/);
   expect(node).toMatch(/height:\s*24px/);
-  expect(node).toMatch(/color-mix\(.*, white\)/);
-  expect(node).not.toContain("on-brand");
+  expect(node).toMatch(/font-weight:\s*700;/);
+  expect(node).toMatch(/background:\s*var\(--lane\);/);
+  expect(node).toMatch(/[^-]color:\s*var\(--on-label\);/);
 });
 
 it("History: commit summary 14px, no repository path in the header (S-78, decision 3a)", () => {

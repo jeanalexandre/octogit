@@ -729,3 +729,81 @@ test("explorer-l-historique CA-41 / CA-50 / choisir-l-apparence CA-8 : nœuds (c
     }
   }
 });
+
+test("explorer-l-historique CA-12, CA-30 : le nœud d'un commit et d'un stash est rempli de la couleur de sa lane, initiales en gras et icône en on-label, dans les quatre combinaisons, à chaud ; le nœud WIP garde le fond surface", async ({
+  page,
+}) => {
+  const repo = ws.repo("refs");
+  writeFileSync(join(repo, "wip-note.txt"), "work in progress\n");
+  ws.rememberLastRepository(repo);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.goto(ws.url);
+  await expect(page.locator("[data-node][data-wip]")).toBeVisible();
+  await expect(page.locator('[data-node][data-shape="square"]')).toHaveCount(1);
+  await markPage(page);
+
+  /** Style calculé de chaque nœud, avec les tokens résolus sur le nœud lui-même. */
+  const nodes = () =>
+    page.locator("[data-node]").evaluateAll((els) =>
+      els.map((el) => {
+        const resolved = (value: string) => {
+          const probe = document.createElement("span");
+          probe.style.color = value;
+          el.append(probe);
+          const color = getComputedStyle(probe).color;
+          probe.remove();
+          return color;
+        };
+        const style = getComputedStyle(el);
+        const icon = el.querySelector("[data-icon=stash] svg");
+        return {
+          kind: el.hasAttribute("data-wip") ? "wip" : el.getAttribute("data-shape")!,
+          background: style.backgroundColor,
+          border: style.borderTopColor,
+          color: style.color,
+          weight: style.fontWeight,
+          size: parseFloat(style.fontSize),
+          icon: icon && getComputedStyle(icon).stroke,
+          lane: resolved("var(--lane)"),
+          onLabel: resolved("var(--on-label)"),
+          surface: resolved("var(--surface)"),
+        };
+      }),
+    );
+
+  const onLabels: string[] = [];
+  for (const theme of ["Dark", "Light"] as const) {
+    await choice(page, theme).click();
+    for (const palette of ["Neon", "Kraken"] as const) {
+      await openMenu(page);
+      await entry(page, palette).click();
+      await page.keyboard.press("Escape");
+      await expect.poll(() => dataset(page, "theme")).toBe(theme.toLowerCase());
+      await expect.poll(() => dataset(page, "palette")).toBe(palette.toLowerCase());
+
+      const seen = await nodes();
+      const label = `${palette} ${theme}`;
+      const kinds = seen.map((n) => n.kind);
+      for (const kind of ["wip", "circle", "square"]) expect(kinds, label).toContain(kind);
+      for (const n of seen.filter((n) => n.kind === "circle" || n.kind === "square")) {
+        expect(n.background, `fond ${n.kind} ${label}`).toBe(n.lane);
+        expect(n.border, `contour ${n.kind} ${label}`).toBe(n.lane);
+        expect(n.color, `texte ${n.kind} ${label}`).toBe(n.onLabel);
+        expect(n.weight, `graisse ${label}`).toBe("700");
+        expect(n.size, `taille ${label}`).toBeGreaterThanOrEqual(12);
+        if (n.kind === "square") expect(n.icon, `icône ${label}`).toBe(n.onLabel);
+      }
+      const wip = seen.find((n) => n.kind === "wip")!;
+      expect(wip.background, `fond WIP ${label}`).toBe(wip.surface);
+      onLabels.push(seen[0].onLabel);
+    }
+  }
+  // Foncé en sombre (Neon, Kraken), blanc en clair.
+  expect(onLabels).toEqual([
+    "rgb(17, 19, 22)",
+    "rgb(11, 14, 20)",
+    "rgb(255, 255, 255)",
+    "rgb(255, 255, 255)",
+  ]);
+  expect(await pageKept(page)).toBe(true);
+});

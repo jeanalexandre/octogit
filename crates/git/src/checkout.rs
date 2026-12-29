@@ -83,7 +83,10 @@ fn git(path: &Path, timeout: Duration, args: &[&str]) -> Result<String, Checkout
 /// remise, avec suivi, sans confirmation : ses commits absents de la distante ne restent que dans le reflog. Rend
 /// la sortie brute de `git`.
 pub fn checkout(path: &Path, name: &str, timeout: Duration) -> Result<String, CheckoutError> {
-    match resolve(path, name)? {
+    let action = resolve(path, name)?;
+    // `git switch` réécrit l'arbre avant l'index : la surveillance ne publie rien d'ici à sa fin.
+    let _write = crate::working_tree::OctogitWrite::start(path);
+    match action {
         Action::Switch(branch) => git(path, timeout, &["switch", "--no-guess", &branch]),
         // `-C` : création, ou remise sur la distante ; `git switch` vérifie l'arbre de travail avant de déplacer
         // la branche, donc un refus ne déplace rien, y compris sur la branche courante.

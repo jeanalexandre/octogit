@@ -229,7 +229,7 @@ This page describes the `History` screen: the commit graph, its columns, the WIP
   - Added and deleted lines are marked "+" and "−" (not by color alone).
   - Changed words: when an added line replaces a removed one (same rank in the block, the line facing it side by side), the removed words are highlighted in the red line and the added words in the green line, with a stronger background of the same color (30% of `success` or `danger` over the line's 18%).
     - A changed word or identifier is highlighted whole (`getUser` → `getUsers`), a changed punctuation mark or space alone, indentation included. Accented words, non-Latin words and emoji are never cut.
-    - No highlight on a line only added or only removed, on a line almost entirely rewritten (40% or less in common), or when either line has more than 1,000 characters. A collapsed diff gets its highlights after **Show diff**.
+    - No highlight on a line only added or only removed, on a line almost entirely rewritten (40% or less in common), or when either line has more than 1,000 characters. In a diff with more than 10,000 highlighted parts (runs of changed words, punctuation or spaces), a pair keeps its highlights only if neither line has more than two: each part is a page element, and hundreds of thousands of them freeze or crash the view. A collapsed diff gets its highlights after **Show diff**.
     - The highlight is the same side by side and unified, and copied text stays exactly the text of the line.
     - Computed in the interface, in `src/lib/changedWords.ts`, from the lines the core returns: line ranks, and so staging, do not depend on it.
   - "File i / n" framed by Previous file / Next file (disabled at the first and last file of the commit's list).

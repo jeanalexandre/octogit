@@ -103,6 +103,23 @@ describe("changedWords", () => {
     expect(compare(`${"😀".repeat(600)} a b`, `${"😀".repeat(600)} a c`)).not.toBeNull();
   });
 
+  it("explorer-l-historique CA-57: a long line keeps its exact words, even around a long insertion", () => {
+    const list = (from: number, to: number) =>
+      Array.from({ length: to - from }, (_, i) => `v${from + i}`).join(",");
+    // Deux mots aux deux bouts d'une longue ligne.
+    expect(compare(`a,${list(0, 200)},b`, `c,${list(0, 200)},d`)).toEqual([
+      `[a],${list(0, 200)},[b]`,
+      `[c],${list(0, 200)},[d]`,
+    ]);
+    // Une insertion plus longue que ce qui l'entoure de peu, entre deux mots modifiés.
+    expect(
+      compare(`a,${list(0, 100)},b`, `c,${list(0, 50)},${list(500, 600)},${list(50, 100)},d`),
+    ).toEqual([
+      `[a],${list(0, 100)},[b]`,
+      `[c],${list(0, 50)},[${list(500, 600)},]${list(50, 100)},[d]`,
+    ]);
+  });
+
   it("two identical texts (only the line ending changed) have no marked word", () => {
     expect(compare("same", "same")).toBeNull();
   });
@@ -140,6 +157,41 @@ describe("wordSegments", () => {
       add("keep that one"),
     ];
     expect([...wordSegments(lines).keys()]).toEqual([lines[0], lines[1]]);
+  });
+
+  /** Une ligne de `count` valeurs, chacune modifiée : `count` mots surlignés de chaque côté. */
+  const scattered = (count: number) => {
+    const row = (name: string) =>
+      Array.from({ length: count }, (_, i) => `${name}${i}, same, same`).join("; ");
+    return [del(row("old")), add(row("new"))];
+  };
+  const markedCount = (lines: DiffLineView[]) =>
+    [...wordSegments(lines).values()].flat().filter((s) => s.changed).length;
+
+  it("explorer-l-historique CA-63: up to 10 000 marked words in a diff, every line keeps its own", () => {
+    const lines = Array.from({ length: 100 }, () => [...scattered(50), ctx("")]).flat();
+    expect(markedCount(lines)).toBe(10_000);
+  });
+
+  it("explorer-l-historique CA-63: beyond, only the lines with at most two marked words keep them", () => {
+    const one = [del("return getUser(id);"), add("return getUsers(id);")];
+    const two = scattered(2);
+    const three = scattered(3);
+    const uneven = [del("call(a, b, c)"), add("call( a,  b,  c)")];
+    const heavy = Array.from({ length: 100 }, () => [...scattered(50), ctx("")]).flat();
+    const lines = [
+      ...one,
+      ctx(""),
+      ...two,
+      ctx(""),
+      ...three,
+      ctx(""),
+      ...uneven,
+      ctx(""),
+      ...heavy,
+    ];
+    expect([...wordSegments([...three, ctx(""), ...uneven]).keys()]).toEqual([...three, ...uneven]);
+    expect([...wordSegments(lines).keys()]).toEqual([...one, ...two]);
   });
 });
 

@@ -123,6 +123,24 @@ test("explorer-l-historique CA-61 : le texte copié depuis une ligne aux mots su
   expect(await dragText(page, added.nth(0), added.nth(1))).toBe(`${AFTER[1]}\n${AFTER[2]}`);
 });
 
+test("explorer-l-historique CA-63 : un diff de longues lignes très remaniées s'ouvre sans surligner ses milliers de mots", async ({
+  page,
+}) => {
+  // 1 000 lignes d'environ 990 caractères, une valeur sur deux changée : près de 500 000 mots modifiés.
+  const rows = (shift: number) =>
+    Array.from({ length: 1000 }, (_, row) =>
+      Array.from({ length: 495 }, (_, i) => (row + i * i + (i % 2) * shift) % 10).join(","),
+    );
+  ws.rememberRecent([repoWith(["getUser(id)", "", ...rows(0)], ["getUsers(id)", "", ...rows(3)])]);
+  await page.goto(ws.url);
+  await file(page, "Unstaged").click();
+  await expect(diffView(page).locator("[data-kind=added]")).toHaveCount(1001);
+  await expect(diffView(page).locator(".word")).toHaveText(["getUser", "getUsers"]);
+  // Le choix de lignes répond toujours.
+  await diffView(page).getByRole("button", { name: "Select added line 1", exact: true }).click();
+  await expect(diffView(page).locator("[data-selected=true]")).toHaveCount(1);
+});
+
 test("explorer-l-historique CA-62 : un diff de plus de 5 000 lignes reste replié, puis affiche les mots surlignés après Show diff", async ({
   page,
 }) => {

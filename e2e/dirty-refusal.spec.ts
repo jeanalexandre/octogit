@@ -128,7 +128,7 @@ for (const gesture of [
     await expect(graphRow(page, "Local two")).toBeVisible();
     makeDirty(repo, true);
     // L'écran doit avoir vu la modification (surveillance) : sinon le menu tente un checkout avant l'opération.
-    await expect(page.getByRole("button", { name: "WIP 1 changed file" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "WIP, 1 modified" })).toBeVisible();
     const before = state(repo);
 
     await section(page, 0).getByRole("button", { name: "profiles" }).click();

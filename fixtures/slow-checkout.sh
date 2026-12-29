@@ -1,7 +1,7 @@
 #!/bin/sh
 # Checkout lent sans gros dépôt : `feature` courante, propre, 12 fichiers modifiés et 12 ajoutés par rapport à
 # `main` ; un filtre `smudge` attend 0,1 s par fichier écrit (`.git/info/attributes`, non suivi), donc un
-# `git switch` entre les deux branches dure plus de 2 s, pendant lesquelles l'arbre est réécrit fichier par
+# `git switch` entre les deux branches dure plus de 1 s, pendant laquelle l'arbre est réécrit fichier par
 # fichier sous l'ancien index. `shared.txt` est identique sur les deux branches. Usage : slow-checkout.sh <dossier>
 set -e
 . "$(dirname "$0")/lib.sh"

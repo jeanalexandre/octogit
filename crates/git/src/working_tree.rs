@@ -188,10 +188,9 @@ fn idle_generation(map: &HashMap<PathBuf, (usize, u64)>, key: &Path) -> Option<u
 }
 
 /// Écriture d'Octogit qui réécrit l'arbre de travail (checkout) : tant qu'elle vit, le watcher ne publie
-/// rien ; à sa fin, l'état relu est retenu comme montré, puis le watcher reprend. La fin a lieu aussi
-/// quand Git refuse ou échoue.
+/// rien ; à sa fin, même quand Git refuse ou échoue, il reprend et relit. L'état laissé n'est pas retenu comme
+/// montré : sur un échec l'interface ne relit pas l'arbre, seul le watcher le lui donne.
 pub(crate) struct OctogitWrite {
-    path: PathBuf,
     key: PathBuf,
 }
 
@@ -203,22 +202,13 @@ impl OctogitWrite {
         entry.0 += 1;
         entry.1 += 1;
         drop(map);
-        OctogitWrite {
-            path: path.to_path_buf(),
-            key,
-        }
+        OctogitWrite { key }
     }
 }
 
 impl Drop for OctogitWrite {
     fn drop(&mut self) {
-        // Lu avant la fin de l'écriture : l'interface relit elle-même cet état après l'opération, le watcher
-        // ne le publie pas une seconde fois.
-        let tree = read_working_tree(&self.path).ok();
         let mut map = lock(writes());
-        if let Some(tree) = &tree {
-            remember(&self.path, tree);
-        }
         if let Some(entry) = map.get_mut(&self.key) {
             entry.0 = entry.0.saturating_sub(1);
             entry.1 += 1;

@@ -38,6 +38,16 @@ impl Fixture {
         self.0.join("repo")
     }
 
+    /// Lance un script `sh` dans le dépôt.
+    fn sh(&self, script: &str) {
+        assert!(Command::new("sh")
+            .args(["-ec", script])
+            .current_dir(self.repo())
+            .status()
+            .unwrap()
+            .success());
+    }
+
     fn current_branch(&self) -> String {
         let out = Command::new("git")
             .arg("-C")
@@ -187,4 +197,99 @@ fn a_change_made_outside_octogit_after_a_refused_checkout_is_reported_in_under_a
             ("tracked-02.txt".to_string(), ChangeStatus::Modified)
         ]
     );
+}
+
+/// États publiés jusqu'à 1,5 s de calme.
+fn published_until_quiet(rx: &mpsc::Receiver<WorkingTree>) -> Vec<WorkingTree> {
+    std::iter::from_fn(|| rx.recv_timeout(Duration::from_millis(1500)).ok()).collect()
+}
+
+/// Un checkout en échec ne fait pas relire l'arbre à l'interface : la surveillance lui donne l'état laissé par
+/// l'échec, et lui seul (jamais un état passager).
+fn assert_only_the_final_tree_is_published(repo: &Path, rx: &mpsc::Receiver<WorkingTree>) {
+    let published = published_until_quiet(rx);
+    let left = read_working_tree(repo).unwrap();
+    assert!(!left.is_clean(), "the failure leaves a modified tree");
+    assert!(!published.is_empty(), "the tree left behind is published");
+    for tree in &published {
+        assert_eq!(names(tree), names(&left));
+    }
+}
+
+#[test]
+fn a_checkout_that_times_out_halfway_publishes_the_tree_it_leaves() {
+    let fx = Fixture::new();
+    let (_watcher, rx) = watch(&fx.repo());
+    let result = checkout(&fx.repo(), "main", Duration::from_millis(600));
+    assert!(
+        matches!(result, Err(CheckoutError::TimedOut { .. })),
+        "{result:?}"
+    );
+    assert_only_the_final_tree_is_published(&fx.repo(), &rx);
+}
+
+#[test]
+fn a_checkout_whose_hook_edits_a_file_and_fails_publishes_that_edit() {
+    let fx = Fixture::new();
+    fx.sh("mkdir -p .git/hooks
+        printf '#!/bin/sh\\necho edited > shared.txt\\nexit 1\\n' > .git/hooks/post-checkout
+        chmod +x .git/hooks/post-checkout");
+    let (_watcher, rx) = watch(&fx.repo());
+    let result = checkout(&fx.repo(), "main", FETCH_TIMEOUT);
+    assert!(
+        matches!(result, Err(CheckoutError::Failed { .. })),
+        "{result:?}"
+    );
+    assert_only_the_final_tree_is_published(&fx.repo(), &rx);
+    assert_eq!(
+        names(&read_working_tree(&fx.repo()).unwrap()).0,
+        [("shared.txt".to_string(), ChangeStatus::Modified)]
+    );
+}
+
+/// Un fichier modifié hors d'Octogit juste avant un checkout refusé, donc pas encore rapporté, l'est après le refus.
+#[test]
+fn a_change_made_just_before_a_refused_checkout_is_reported() {
+    let fx = Fixture::new();
+    let (_watcher, rx) = watch(&fx.repo());
+    std::fs::write(fx.repo().join("tracked-01.txt"), "would be overwritten\n").unwrap();
+    let refused = checkout(&fx.repo(), "main", FETCH_TIMEOUT);
+    assert!(
+        matches!(refused, Err(CheckoutError::Failed { .. })),
+        "{refused:?}"
+    );
+    assert_only_the_final_tree_is_published(&fx.repo(), &rx);
+}
+
+/// Une lecture commencée avant le checkout et finie après lui est jetée : son état n'est plus celui de l'arbre.
+/// Le filtre `clean` retient la première lecture de `shared.txt` modifié (celle du watcher) jusqu'à `go`.
+#[test]
+fn a_read_overlapped_by_a_checkout_is_never_published() {
+    let fx = Fixture::new();
+    fx.sh(r#"cat > ../clean.sh <<'END'
+dir=$(dirname "$0")
+content=$(cat)
+if [ "$content" = SHARED ] && mkdir "$dir/reading" 2>/dev/null; then
+  n=0
+  while [ ! -e "$dir/go" ] && [ "$n" -lt 400 ]; do sleep 0.05; n=$((n + 1)); done
+fi
+printf '%s\n' "$content"
+END
+git config filter.slow.clean "sh '$(cd .. && pwd)/clean.sh'""#);
+    let (_watcher, rx) = watch(&fx.repo());
+    // Même taille que l'original : seul le contenu, donc le filtre, dit que le fichier est modifié.
+    std::fs::write(fx.repo().join("shared.txt"), "SHARED\n").unwrap();
+    let started = Instant::now();
+    while !fx.0.join("reading").exists() {
+        assert!(
+            started.elapsed() < Duration::from_secs(10),
+            "the watcher never read shared.txt"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    checkout(&fx.repo(), "main", FETCH_TIMEOUT).unwrap();
+    std::fs::write(fx.repo().join("shared.txt"), "shared\n").unwrap();
+    std::fs::write(fx.0.join("go"), "").unwrap();
+    assert_eq!(published_until_quiet(&rx), []);
+    assert!(read_working_tree(&fx.repo()).unwrap().is_clean());
 }

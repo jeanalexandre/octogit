@@ -187,4 +187,36 @@ describe("Toolbar branch selector", () => {
     expect(screen.queryByRole("listbox")).toBeNull();
     expect(onselect).not.toHaveBeenCalled();
   });
+
+  it("signaler-un-bug CA-1: an icon alone at the right of row 1, after the status, tooltip « Report a bug »", async () => {
+    const onreportbug = vi.fn();
+    render(Toolbar, {
+      refs,
+      onselect: vi.fn(),
+      onreportbug,
+      status: createRawSnippet(() => ({
+        render: () => '<span data-testid="status">status</span>',
+      })),
+    });
+    const button = screen.getByRole("button", { name: "Report a bug" });
+    expect(button).toHaveTextContent("");
+    expect(button.querySelector("svg")).not.toBeNull();
+    const status = screen.getByTestId("status");
+    expect(status.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(button.closest(".row1")).not.toBeNull();
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    await fireEvent.mouseEnter(button.parentElement!);
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Report a bug");
+    await fireEvent.mouseLeave(button.parentElement!);
+    await fireEvent.focus(button);
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Report a bug");
+    expect(button).toHaveAttribute("aria-describedby", screen.getByRole("tooltip").id);
+    await fireEvent.click(button);
+    expect(onreportbug).toHaveBeenCalledTimes(1);
+  });
+
+  it("signaler-un-bug CA-1: no handler, no icon", () => {
+    render(Toolbar, { refs, onselect: vi.fn() });
+    expect(screen.queryByRole("button", { name: "Report a bug" })).toBeNull();
+  });
 });

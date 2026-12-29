@@ -13,7 +13,7 @@ Je publie une version d'Octogit sur GitHub. Un collègue, ou moi sur une autre m
 - **Exclu :**
   - Installation automatique des mises à jour, canal bêta, retour à la version précédente depuis l'application, réglage de la fréquence de vérification, « ne plus me prévenir » (non-objectifs).
   - Signature et notarisation des installateurs ; publication dans Homebrew, winget, apt ou Flathub (non-objectifs).
-  - Documentation, support et contributions pour des tiers au-delà des collègues proches (non-objectif) : les notes de release s'en tiennent aux lignes de premier lancement.
+  - Contributions de code par des tiers (non-objectif) : les notes de release s'en tiennent aux lignes de premier lancement. Le signalement d'un bug, ouvert à tout utilisateur d'Octogit, relève de `docs/specs/signaler-un-bug.md` (J-22).
   - Mac sur processeur Intel, Linux sur ARM, plusieurs formats d'installateur pour un même système.
   - Message en cas d'échec de la vérification des versions.
   - Installation guidée de Git sous Windows et Linux (J-17 étendu) → `docs/specs/demarrer-un-depot.md` (CA-27 à CA-31).

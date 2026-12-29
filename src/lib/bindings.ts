@@ -42,6 +42,15 @@ export const commands = {
 	openChangelogLink: (url: string) => typedError<null, string>(__TAURI_INVOKE("open_changelog_link", { url })),
 	/**  Copie l'adresse de la page de Git du système (la même que celle ouverte par le bouton) dans le presse-papiers. */
 	copyGitInstallAddress: () => typedError<null, string>(__TAURI_INVOKE("copy_git_install_address")),
+	/**  Système de ce poste et sa version (« macOS 15.2 »), affichés dans `ReportBugDialog`. */
+	getSystemDescription: () => __TAURI_INVOKE<string>("get_system_description"),
+	/**
+	 *  Ouvre dans le navigateur par défaut la page de nouvelle issue d'Octogit pré-remplie (adresse vérifiée par
+	 *  `octogit_platform::check_bug_report_address`). Erreur : le message brut du système, ou le refus de l'adresse.
+	 */
+	openBugReport: (url: string) => typedError<null, string>(__TAURI_INVOKE("open_bug_report", { url })),
+	/**  Copie l'adresse d'un signalement de bug (Copy après un échec d'ouverture), vérifiée comme à l'ouverture. */
+	copyBugReportAddress: (url: string) => typedError<null, string>(__TAURI_INVOKE("copy_bug_report_address", { url })),
 	/**  Ouvre le menu d'édition natif (Cut, Copy, Paste, Select All) sous le pointeur, dans un champ de saisie. */
 	openEditMenu: () => typedError<null, string>(__TAURI_INVOKE("open_edit_menu")),
 	/**
@@ -447,6 +456,7 @@ export const events = {
 	aboutRequested: makeEvent<AboutRequested, AboutRequested>("about-requested"),
 	cloneProgress: makeEvent<CloneProgress, CloneProgress>("clone-progress"),
 	repoConfigChanged: makeEvent<RepoConfigChanged, RepoConfigChanged>("repo-config-changed"),
+	reportBugRequested: makeEvent<ReportBugRequested, ReportBugRequested>("report-bug-requested"),
 	updateAvailable: makeEvent<UpdateAvailable, UpdateAvailable>("update-available"),
 	workingTreeChanged: makeEvent<WorkingTreeChanged_Serialize, WorkingTreeChanged_Deserialize>("working-tree-changed"),
 };
@@ -1219,6 +1229,9 @@ export type ReleaseView = {
 export type RepoConfigChanged = {
 	path: string,
 };
+
+/**  Événement `report-bug-requested` (typé par tauri-specta) : l'utilisateur a choisi « Report a Bug… ». */
+export type ReportBugRequested = null;
 
 export type RepositoryView = RepositoryView_Serialize | RepositoryView_Deserialize;
 

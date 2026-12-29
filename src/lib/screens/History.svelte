@@ -128,7 +128,10 @@
     onpalettechange,
     halo = true,
     onhalochange,
+    onreportbug,
   }: {
+    /** Icône « Report a bug » de la `Toolbar` : ouvre `ReportBugDialog`. */
+    onreportbug?: () => void;
     /** Palette et Halo choisis, globaux (menu de la flèche de `ThemeSwitch`). */
     palette?: Palette;
     onpalettechange?: (palette: Palette) => void;
@@ -890,6 +893,7 @@
       onselect={(name) => oncheckout?.(name)}
       onbranch={() => current && startBranch(current.target, "toolbar")}
       {operationBlocked}
+      {onreportbug}
     >
       {#snippet repo()}
         <RepoPicker

@@ -69,6 +69,9 @@
   import type { RebaseEnd, TodoEntry } from "./lib/rebasePlan";
   import AbortMergeDialog from "./lib/components/AbortMergeDialog.svelte";
   import AboutDialog from "./lib/components/AboutDialog.svelte";
+  import ReportBugDialog from "./lib/components/ReportBugDialog.svelte";
+  import { emptyBugDraft } from "./lib/bugReport";
+  import { getVersion } from "@tauri-apps/api/app";
   import DataVersionError from "./lib/components/DataVersionError.svelte";
   import ChangelogDialog from "./lib/components/ChangelogDialog.svelte";
   import DiffView from "./lib/screens/DiffView.svelte";
@@ -529,6 +532,69 @@
         lastFetched = Date.now() / 1000;
       },
     });
+  });
+
+  /**
+   * `ReportBugDialog` ouvert (icône « Report a bug » de la `Toolbar`, ou « Report a Bug… » du menu natif, événement
+   * `ReportBugRequested`), sur tous les écrans. Les textes saisis restent en mémoire jusqu'à ce qu'Octogit quitte :
+   * jamais passés à une commande, sauf dans l'adresse ouverte ou copiée.
+   */
+  let reportBugOpen = $state(false);
+  let bugDraft = $state(emptyBugDraft());
+  /** Message brut du système quand l'ouverture de la page a échoué ; `null` sinon. */
+  let bugReportError: string | null = $state(null);
+  /** Version installée et système, lus une fois à la première ouverture du dialogue. */
+  let bugVersion = $state("");
+  let bugSystem = $state("");
+  let bugFactsAsked = false;
+
+  function openReportBug() {
+    reportBugOpen = true;
+    if (bugFactsAsked) return;
+    bugFactsAsked = true;
+    void getVersion().then(
+      (v) => (bugVersion = v),
+      () => undefined,
+    );
+    void commands.getSystemDescription().then(
+      (s) => (bugSystem = s),
+      () => undefined,
+    );
+  }
+
+  function closeReportBug() {
+    reportBugOpen = false;
+    bugReportError = null;
+  }
+
+  async function continueBugReport(address: string) {
+    const result = await commands.openBugReport(address);
+    if (result.status === "ok") {
+      bugDraft = emptyBugDraft();
+      closeReportBug();
+    } else {
+      bugReportError = result.error;
+    }
+  }
+
+  async function copyBugReportAddress(address: string) {
+    const result = await commands.copyBugReportAddress(address);
+    if (result.status !== "ok") emit({ variant: "error", text: result.error });
+  }
+
+  $effect(() => {
+    let stale = false;
+    let unlisten: (() => void) | undefined;
+    void events.reportBugRequested
+      .listen(() => openReportBug())
+      .then((off) => {
+        if (stale) off();
+        else unlisten = off;
+      });
+    return () => {
+      stale = true;
+      unlisten?.();
+    };
   });
 
   /** `AboutDialog` ouvert (« About Octogit » du menu natif, événement `AboutRequested`), sur tous les écrans. */
@@ -2702,6 +2768,7 @@
       onpalettechange={choosePalette}
       {halo}
       onhalochange={chooseHalo}
+      onreportbug={openReportBug}
       pushing={pushingPath !== null && pushingPath === openPath}
       {fetchOffline}
       pushRemotes={pushRemotes !== null && pushRemotes.path === openPath
@@ -2927,6 +2994,18 @@
 
 {#if aboutOpen && dataError === null}
   <AboutDialog onclose={() => (aboutOpen = false)} />
+{/if}
+
+{#if reportBugOpen && dataError === null}
+  <ReportBugDialog
+    bind:draft={bugDraft}
+    version={bugVersion}
+    system={bugSystem}
+    error={bugReportError}
+    oncontinue={continueBugReport}
+    oncopy={copyBugReportAddress}
+    oncancel={closeReportBug}
+  />
 {/if}
 
 {#if changelogOpen && latestUpdate !== null}

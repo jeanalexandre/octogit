@@ -1,0 +1,54 @@
+# Limites connues et risques acceptés
+
+Ce qu'Octogit ne fait pas, ou fait imparfaitement, en connaissance de cause. Une PR qui lève une limite la retire d'ici ; une PR qui en accepte une nouvelle l'ajoute.
+
+## Historique et graphe
+
+- `History` lit au plus 10 000 commits, sans le signaler : au-delà, le graphe s'arrête et les lanes ouvertes descendent jusqu'en bas. Une ref plus ancienne reste dans `BranchSidebar`, sans nœud ni étiquette dans le graphe.
+- Une arête d'une autre branche peut croiser le trait pointillé de la ligne WIP.
+- À l'ouverture d'un dépôt déjà modifié, le graphe s'affiche d'abord sans la lane réservée au WIP : des branches changent de lane un court instant plus tard. Le délai de 1 s après un changement de l'arbre n'est pas mesuré de bout en bout.
+- À 1280 px de large, avec `BranchSidebar` et le panneau de droite ouverts, la colonne des refs descend sous ses 180 px par défaut pour laisser 200 px au message.
+- Après le premier stash d'un dépôt, la section Stashes de `BranchSidebar` peut garder sa hauteur d'ouverture et ne montrer la ligne qu'après un redimensionnement ou une réouverture.
+- `RefContextMenu` peut dépasser de la fenêtre à 1280×720.
+
+## Préparer un commit
+
+- L'arbre de travail est relu au plus toutes les 400 ms : pendant un build dans le dépôt ouvert, le coût en CPU croît avec la taille du dépôt.
+- « Amend last commit » demande un fichier indexé. Pour changer seulement le message, passer par `CommitDetail` sur un arbre propre.
+- Indexer un bloc ou des lignes d'un fichier qui n'est pas en UTF-8 le relit avec perte.
+- Un Discard ne s'annule pas.
+- Les renommages sont détectés au seuil de 50 %, sans lire `status.renames`. Avec plusieurs fichiers supprimés de contenu identique, la ligne affichée et l'ancien chemin rétabli par Unstage peuvent différer.
+- Un renommage pur s'affiche « +0 −0 » avec « No more changes in this file » dans `DiffView`, et comme une suppression et un ajout dans `ResetHardDialog`.
+
+## Synchroniser
+
+- « Already up to date. » après un Pull repose sur le retard connu avant le lancement : si la distante a avancé depuis le dernier fetch, le message peut être faux.
+- Avec plusieurs remotes, un seul injoignable fait passer `FetchStatus` à « offline », même si les autres ont été récupérés.
+- Hors réseau, l'échec d'un force push ou d'un push de tag reste un texte dans son dialogue ou près du bouton, sans `Toast` ni « Details ».
+
+## Réécrire et résoudre
+
+- `git reset --hard` écrase un fichier non suivi qui porte le chemin d'un fichier suivi du commit cible, sans que `ResetHardDialog` l'annonce.
+- Un Pop ou un Apply en conflit n'est connu qu'en mémoire : après fermeture d'Octogit ou changement de dépôt, `OperationBanner` disparaît et les gestes ne sont plus bloqués. Done désindexe tout l'index, contenu conservé.
+- L'alerte « déjà poussé » du rebase interactif lit l'amont local, sans réseau : elle reflète la dernière récupération.
+- Un merge ou un rebase arrêté sans fichier en conflit est annulé. Avec `rerere`, un conflit déjà résolu par Git n'est donc pas présenté ; aucun commit n'est perdu.
+
+## Profils et identité
+
+- Un dépôt rattaché reçoit `core.sshCommand` avec `-F none` : `~/.ssh/config` est ignoré pour ce dépôt (alias d'hôte, `ProxyCommand`). Importer un réglage local dans un profil le réécrit aussi sous cette forme.
+- La passphrase est transmise à `ssh-keygen` par l'environnement du sous-processus : un autre processus du même utilisateur peut la lire pendant l'appel.
+- Le test de connexion accepte la clé d'hôte de github.com au premier contact (`accept-new`), sans clé épinglée.
+- Une clé générée pendant un changement de profil reste sur le disque et dans le trousseau, sans profil ni message.
+- Modifier ou supprimer un profil ne touche que les dépôts de Recent.
+- Remove from recent garde le rattachement manuel du chemin, comme la suppression du profil rattaché.
+
+## Données et mises à jour
+
+- Un échec d'écriture de `preferences.json` ou de l'état des dossiers de `BranchSidebar` est ignoré sans message. Deux clics très rapprochés sur des dossiers peuvent perdre l'un des deux états.
+- Une release retirée pendant la session laisse `UpdateBanner` et `ChangelogDialog` inchangés jusqu'au lancement suivant.
+- Le refus d'un format de données plus récent (`DataVersionError`) n'existe pas dans les versions antérieures à cette protection : elles lisent ce format comme vide et l'écrasent à la prochaine écriture.
+
+## Windows
+
+- Le `PATH` du processus est recomposé à chaque contrôle de Git, dossiers du registre d'abord : un autre `git` placé en tête dans un terminal peut passer derrière.
+- `core.sshCommand` nomme `ssh` sans chemin absolu : Git for Windows peut lancer son `ssh` embarqué plutôt que l'OpenSSH de Microsoft. La clé du profil reste imposée.

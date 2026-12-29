@@ -54,6 +54,7 @@
   .ln.add { background: #e4e4e4; } .ln.add::before { content: "+"; width: 12px; }
   .ln.del { background: #d0d0d0; text-decoration: line-through; text-decoration-color: #999; } .ln.del::before { content: "−"; width: 12px; }
   .ln.ctx::before { content: " "; width: 12px; }
+  .ln .w { border-radius: 2px; } .ln.add .w { background: #bdbdbd; } .ln.del .w { background: #a8a8a8; }
   .ln.hl { background: #e2e2e2; } .ln.conf { background: #ccc; font-weight: 600; }
   .ln.pick { outline: 2px solid #555; outline-offset: -2px; }
   .hunk { background: #eee; color: #666; padding: 3px 8px; font-family: ui-monospace, Menlo, monospace; font-size: 12px; display: flex; gap: 8px; align-items: center; }
@@ -74,7 +75,7 @@
 </head>
 <body>
 <h1>DiffView</h1>
-<p class="note">Low fidelity (colours: <code>docs/ux/direction/neon.html</code>). Opened by clicking a file in WorkingChanges (working diff, staging) or in CommitDetail (commit diff, read only). It takes the place of the graph only: toolbar, BranchSidebar and right panel stay visible and usable, and the open file is marked in the right panel. Esc returns to the same place in the graph; selecting another row of the graph closes the diff. Added / deleted lines carry a + / − sign, never colour alone.</p>
+<p class="note">Low fidelity (colours: <code>docs/ux/direction/neon.html</code>). Opened by clicking a file in WorkingChanges (working diff, staging) or in CommitDetail (commit diff, read only). It takes the place of the graph only: toolbar, BranchSidebar and right panel stay visible and usable, and the open file is marked in the right panel. Esc returns to the same place in the graph; selecting another row of the graph closes the diff. Added / deleted lines carry a + / − sign, never colour alone. When an added line replaces a deleted one, the changed words get a stronger background; no highlight on a line only added, only deleted or almost entirely rewritten.</p>
 
 <h2>1 · Working diff (unified): stage file, hunk or lines</h2>
 <div class="frame">
@@ -117,7 +118,7 @@
     <div class="ln ctx"><span class="n">10</span>use crate::profile::Profile;</div>
     <div class="ln ctx"><span class="n">11</span></div>
     <div class="ln del"><span class="n">12</span>pub fn git_args(p: &amp;Profile) -&gt; Vec&lt;String&gt; {</div>
-    <div class="ln add pick"><span class="n">12</span>pub fn git_args(p: &amp;Profile, repo: &amp;Repo) -&gt; Vec&lt;String&gt; {</div>
+    <div class="ln add pick"><span class="n">12</span>pub fn git_args(p: &amp;Profile<span class="w">, repo: &amp;Repo</span>) -&gt; Vec&lt;String&gt; {</div>
     <div class="ln add pick"><span class="n">13</span>    let key = p.ssh_key_path();</div>
     <div class="ln add"><span class="n">14</span>    let ssh = format!("ssh -i {} -o IdentitiesOnly=yes", key.display());</div>
     <div class="ln ctx"><span class="n">15</span>    let mut args = vec![];</div>
@@ -181,8 +182,8 @@
   </div>
   <div class="code dcode">
     <div class="ln ctx"><span class="n">20</span>let mut cmd = Command::new("git");</div>
-    <div class="ln del"><span class="n">21</span>cmd.args(args);</div>
-    <div class="ln add"><span class="n">21</span>cmd.args(profile::git_args(&amp;p, &amp;repo));</div>
+    <div class="ln del"><span class="n">21</span>cmd.args(<span class="w">args</span>);</div>
+    <div class="ln add"><span class="n">21</span>cmd.args(<span class="w">profile::git_args(&amp;p, &amp;repo)</span>);</div>
     <div class="ln add"><span class="n">22</span>cmd.args(args);</div>
     <div class="ln ctx"><span class="n">23</span>cmd.current_dir(dir);</div>
   </div>

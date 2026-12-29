@@ -133,6 +133,38 @@ for (const appearance of APPEARANCES) {
     expect(await contrast(search, "focus-ring"), "focus").toBeGreaterThanOrEqual(AA_GRAPHIC);
   });
 
+  test(`explorer-l-historique CA-67 : DiffView en ${name(appearance)}, un mot modifié tient AA et se distingue du fond de sa ligne`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1500, height: 900 });
+    ws.rememberAppearance(appearance);
+    const repo = ws.repo("simple");
+    writeFileSync(join(repo, "user.ts"), "return getUser(id);\n");
+    ws.git(repo, "add", "user.ts");
+    writeFileSync(join(repo, "user.ts"), "return getUsers(id);\n");
+    ws.rememberRecent([repo]);
+    await page.goto(ws.url);
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.dataset.palette))
+      .toBe(appearance.palette);
+    await page
+      .getByRole("region", { name: "Working changes" })
+      .getByRole("list", { name: "Unstaged", exact: true })
+      .getByRole("button", { name: /user\.ts/ })
+      .click();
+    for (const [kind, sign] of [
+      ["removed", "−"],
+      ["added", "+"],
+    ]) {
+      const row = page.locator(`[data-kind=${kind}]`);
+      const word = row.locator(".word");
+      await expect(word).toHaveCount(1);
+      await expect(row.locator(".mark")).toHaveText(sign);
+      expect(await contrast(word, "text"), `texte, ${kind}`).toBeGreaterThanOrEqual(AA_TEXT);
+      expect(await contrast(word, "fill-on-parent"), `fond, ${kind}`).toBeGreaterThanOrEqual(1.5);
+    }
+  });
+
   test(`choisir-l-apparence CA-13 : History en ${name(appearance)}, une ligne sélectionnée (fond selection) tient AA pour son texte, sa date et son focus`, async ({
     page,
   }) => {

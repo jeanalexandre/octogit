@@ -227,6 +227,11 @@ This page describes the `History` screen: the commit graph, its columns, the WIP
   - A rename is a single file under its new path, diffed from the old content to the new, with the → "Renamed" icon at the top; the working and staged modes do the same for a staged rename, an unstaged move staying "Untracked".
   - Unified by default, or side by side via the segmented control. The choice is global (all repositories) and kept in `preferences.json` (field `diff_layout`: `unified` or `split`; absent: unified; the file goes to `version` 8, versions 1 to 7 are read without loss).
   - Added and deleted lines are marked "+" and "−" (not by color alone).
+  - Changed words: when an added line replaces a removed one (same rank in the block, the line facing it side by side), the removed words are highlighted in the red line and the added words in the green line, with a stronger background of the same color (30% of `success` or `danger` over the line's 18%).
+    - A changed word or identifier is highlighted whole (`getUser` → `getUsers`), a changed punctuation mark or space alone, indentation included. Accented words, non-Latin words and emoji are never cut.
+    - No highlight on a line only added or only removed, on a line almost entirely rewritten (40% or less in common), or when either line has more than 1,000 characters. In a diff with more than 10,000 highlighted parts (runs of changed words, punctuation or spaces), a pair keeps its highlights only if neither line has more than two: each part is a page element, and hundreds of thousands of them freeze or crash the view. A collapsed diff gets its highlights after **Show diff**.
+    - The highlight is the same side by side and unified, and copied text stays exactly the text of the line.
+    - Computed in the interface, in `src/lib/changedWords.ts`, from the lines the core returns: line ranks, and so staging, do not depend on it.
   - "File i / n" framed by Previous file / Next file (disabled at the first and last file of the commit's list).
   - Added or deleted file: a single side.
   - Binary file (null byte, like Git): "Binary file · 7 B → 11 B. No text diff.", without content (Stage file stays available in working and staged modes).
@@ -241,13 +246,14 @@ This page describes the `History` screen: the commit graph, its columns, the WIP
   - Also closed by: another repository or worktree, a name typed in the graph (Branch, Create branch here, Create tag, Rename), a full screen (`ProfileSettings`, `ConflictResolver`, `InteractiveRebase`), and the replacement of the displayed commit (Amend, here or in a terminal). An automatic fetch does not close it, unless it is the first to read a local rewrite made in a terminal: a local branch that moved and whose former tip left the graph (`rewrittenLocally` of `src/App.svelte`). A missing tip alone proves nothing, since a branch older than `COMMIT_LIMIT` has no node. Limit: `RepositoryView` does not carry a detached HEAD, so an Amend made on one in a terminal and first read by an automatic fetch leaves the diff open.
   - While a diff is open, ↑ and ↓ do not change the selection of the graph.
 - The diff is read with `gix` (feature `blob-diff`, Myers algorithm) in `crates/git/src/diff.rs` (`read_file_diff`), command `commit_file_diff`; no staging from commit mode (read-only).
-- Tests: `crates/git/src/lib.rs`, `src/lib/screens/DiffView.test.ts`, `src/lib/screens/DiffViewWorking.test.ts`, `src/App.diff.test.ts`, `e2e/diff-view.spec.ts`, `e2e/diff-in-place.spec.ts`, `e2e/big-diff.spec.ts`.
+- Tests: `crates/git/src/lib.rs`, `src/lib/screens/DiffView.test.ts`, `src/lib/screens/DiffViewWorking.test.ts`, `src/App.diff.test.ts`, `src/lib/changedWords.test.ts`, `e2e/diff-view.spec.ts`, `e2e/diff-in-place.spec.ts`, `e2e/big-diff.spec.ts`, `e2e/changed-words.spec.ts`, `e2e/contrast.spec.ts`.
 
 ### DiffView in working and staged modes
 
 - A click on a file of `WorkingChanges` opens `DiffView` in **working** mode (unstaged file: working tree against index; an untracked file is a complete addition) or **staged** mode (index against `HEAD`), always unified, in place of the graph (the WIP row stays selected). Place, mark of the open file and closing: see "DiffView in commit mode".
   - Header: **Stage file** / **Unstage file**, **Stage selected lines** / **Unstage selected lines** (disabled without a chosen line) and "File i / n" among the files of the clicked group (Previous file / Next file).
   - Each block (consecutive modified lines) has its "Hunk k / n" bar with **Stage hunk** / **Unstage hunk**.
+  - Changed words are highlighted by the same rules as in commit mode.
   - Lines are chosen in the margin (checkbox to the left of the numbers): click or drag, Shift+click to extend from the last chosen line, and from the keyboard (Enter or Space toggles the focused line, Shift+Enter extends).
   - A binary has only Stage file / Unstage file.
   - After each gesture, the core returns the re-read state: `WorkingChanges`, the WIP row and the diff update without waiting for the watching.
@@ -255,7 +261,7 @@ This page describes the `History` screen: the commit graph, its columns, the WIP
   - If the open file leaves its list through a gesture made outside `DiffView` (Commit, Stage all, Unstage all, Discard, terminal), the diff closes. If it stays in the list, its diff is read again and "File i / n" follows the list.
   - Esc (or "Back to graph") returns to the graph with the WIP row selected.
 - Rust side: `crates/git/src/diff.rs` (`read_working_diff`) and `crates/git/src/stage.rs` (`stage_file`, `unstage_file`, `stage_lines`, `unstage_lines`: the index's new content is computed line by line then written by `git hash-object -w` and `git update-index --cacheinfo`, without a patch; `discard_file`), commands `working_file_diff`, `move_file`, `move_lines` (lines are designated by their rank in the diff; a block is the set of its lines) and `discard_file`.
-- Tests: `crates/git/tests/stage.rs`, `src/lib/screens/DiffViewWorking.test.ts`, `src/lib/components/WorkingChangesFiles.test.ts`, `e2e/stage-lines.spec.ts`.
+- Tests: `crates/git/tests/stage.rs`, `src/lib/screens/DiffViewWorking.test.ts`, `src/lib/components/WorkingChangesFiles.test.ts`, `e2e/stage-lines.spec.ts`, `e2e/changed-words.spec.ts`.
 
 ## Discard
 

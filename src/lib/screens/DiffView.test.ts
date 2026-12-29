@@ -69,6 +69,28 @@ function open(start: number, extra: Record<string, unknown> = {}) {
   return { loadDiff, onclose };
 }
 
+/** Une ligne modifiée (indentation et identifiant), puis une ligne seulement ajoutée. */
+const reworded: FileDiffView = {
+  path: "notes.txt",
+  status: "modified",
+  binary: false,
+  oldSize: null,
+  newSize: null,
+  lines: [
+    { kind: "context", oldNumber: 1, newNumber: 1, text: "top" },
+    { kind: "removed", oldNumber: 2, newNumber: null, text: "  if getUser(id)" },
+    { kind: "added", oldNumber: null, newNumber: 2, text: "    if getUsers(id)" },
+    { kind: "added", oldNumber: null, newNumber: 3, text: "  if getUser(all)" },
+  ],
+};
+
+/** Texte exact et mots surlignés de chaque ligne modifiée, dans l'ordre d'affichage. */
+const marked = () =>
+  [...document.querySelectorAll("[data-kind]:not([data-kind=context])")].map((row) => ({
+    text: row.querySelector(".t")!.textContent,
+    words: [...row.querySelectorAll(".word")].map((w) => w.textContent),
+  }));
+
 const rows = (container: Element) =>
   [...container.querySelectorAll("[data-kind]")].map((r) => ({
     kind: r.getAttribute("data-kind"),
@@ -212,7 +234,52 @@ describe("DiffView", () => {
     await fireEvent.click(screen.getByRole("button", { name: "Show diff" }));
     await screen.findByText("row 10000");
     expect(screen.queryByText(/Diff too large/)).toBeNull();
+    // Rendre 10 000 lignes dans jsdom dépasse le délai par défaut (5 s) sur une machine lente.
+  }, 20_000);
+
+  it("explorer-l-historique CA-63, CA-66, CA-67: the changed words are marked, the same unified and side by side, and the text of a line stays exact", async () => {
+    open(3, { loadDiff: async () => reworded });
+    await screen.findByText("top");
+    const expected = [
+      { text: "  if getUser(id)", words: ["getUser"] },
+      { text: "    if getUsers(id)", words: ["  ", "getUsers"] },
+      { text: "  if getUser(all)", words: [] },
+    ];
+    expect(document.querySelector("[data-side]")).toBeNull();
+    expect(marked()).toEqual(expected);
+
+    await fireEvent.click(screen.getByRole("radio", { name: "Side by side" }));
+    expect(document.querySelector("[data-side=before]")).not.toBeNull();
+    expect(marked()).toEqual(expected);
+    // Les signes restent affichés : la couleur n'est jamais seule.
+    expect(rows(document.body).map((r) => r.text)).toEqual([
+      "1 top",
+      "2 − if getUser(id)",
+      "1 top",
+      "2 + if getUsers(id)",
+      "3 + if getUser(all)",
+    ]);
   });
+
+  it("explorer-l-historique CA-68: a folded diff shows the changed words after Show diff", async () => {
+    const big: FileDiffView = {
+      ...reworded,
+      lines: [
+        ...reworded.lines,
+        ...Array.from({ length: 5000 }, (_, i) => ({
+          kind: "context" as const,
+          oldNumber: i + 3,
+          newNumber: i + 4,
+          text: `row ${i + 1}`,
+        })),
+      ],
+    };
+    open(3, { loadDiff: async () => big });
+    await screen.findByText("Diff too large to display (5 004 lines).");
+    expect(document.querySelector(".word")).toBeNull();
+    await fireEvent.click(screen.getByRole("button", { name: "Show diff" }));
+    expect(marked().map((l) => l.words)).toEqual([["getUser"], ["  ", "getUsers"], []]);
+  }, 20_000);
 
   it("explorer-l-historique CA-29: Escape and Back to graph ask to close", async () => {
     const { onclose } = open(3);

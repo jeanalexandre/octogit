@@ -14,6 +14,7 @@
     FileChangeView,
     FileDiffView_Serialize as FileDiffView,
   } from "../bindings";
+  import { pairLines, wordSegments } from "../changedWords";
   import FileStatusIcon from "../components/FileStatusIcon.svelte";
   import TruncatedText from "../components/TruncatedText.svelte";
   import { OVERLAYS, TEXT_FIELDS } from "../overlays";
@@ -104,6 +105,12 @@
       read.diff.lines.length > LINE_LIMIT &&
       revealed !== opened
     );
+  });
+
+  /** Parties des lignes aux mots surlignés, les mêmes dans tous les modes ; jamais calculées pour un diff replié. */
+  const words = $derived.by(() => {
+    const read = loaded as Loaded;
+    return read.kind === "ready" && !folded ? wordSegments(read.diff.lines) : null;
   });
 
   /** « 6 214 » : milliers séparés par une espace. */
@@ -211,35 +218,6 @@
     return "";
   }
 
-  type Pair = { before: DiffLineView | null; after: DiffLineView | null };
-
-  /** Côte à côte : le contexte sur les deux côtés, un bloc supprimé en face du bloc ajouté qui le remplace. */
-  function pair(lines: DiffLineView[]): Pair[] {
-    const out: Pair[] = [];
-    let removed: DiffLineView[] = [];
-    let added: DiffLineView[] = [];
-    const flush = () => {
-      const count = Math.max(removed.length, added.length);
-      for (let i = 0; i < count; i++)
-        out.push({ before: removed[i] ?? null, after: added[i] ?? null });
-      removed = [];
-      added = [];
-    };
-    for (const line of lines) {
-      if (line.kind === "removed") {
-        if (added.length > 0) flush();
-        removed.push(line);
-      } else if (line.kind === "added") {
-        added.push(line);
-      } else {
-        flush();
-        out.push({ before: line, after: line });
-      }
-    }
-    flush();
-    return out;
-  }
-
   function counts(lines: DiffLineView[]) {
     return {
       added: lines.filter((l) => l.kind === "added").length,
@@ -331,6 +309,13 @@
   {:else}
     <Plus size={16} strokeWidth={1.8} aria-hidden="true" />
   {/if}
+{/snippet}
+
+<!-- Sans espace ni retour à la ligne entre les balises : le texte copié est exactement celui de la ligne. -->
+<!-- prettier-ignore -->
+{#snippet text(line: DiffLineView)}
+  {@const parts = words?.get(line)}
+  <span class="t">{#if parts}{#each parts as part, i (i)}{#if part.changed}<span class="word">{part.text}</span>{:else}{part.text}{/if}{/each}{:else}{line.text}{/if}</span>
 {/snippet}
 
 <section class="diff" aria-label="File diff" tabindex="-1" bind:this={section} use:focusOnMount>
@@ -487,7 +472,7 @@
                 <span class="n">{line.oldNumber ?? ""}</span>
                 <span class="n">{line.newNumber ?? ""}</span>
                 <span class="mark">{MARKS[line.kind]}</span>
-                <span class="t">{line.text}</span>
+                {@render text(line)}
               </div>
             {/each}
           </div>
@@ -502,12 +487,12 @@
                 <span class="n">{line.oldNumber ?? ""}</span>
                 <span class="n">{line.newNumber ?? ""}</span>
                 <span class="mark">{MARKS[line.kind]}</span>
-                <span class="t">{line.text}</span>
+                {@render text(line)}
               </div>
             {/each}
           </div>
         {:else}
-          {@const rows = pair(diff.lines)}
+          {@const rows = pairLines(diff.lines)}
           <div class="split">
             {#if diff.status !== "added"}
               <div class="pane" data-side="before">
@@ -520,7 +505,7 @@
                       <div class="ln" data-kind={row.before.kind}>
                         <span class="n">{row.before.oldNumber ?? ""}</span>
                         <span class="mark">{MARKS[row.before.kind]}</span>
-                        <span class="t">{row.before.text}</span>
+                        {@render text(row.before)}
                       </div>
                     {:else}
                       <div class="ln filler" aria-hidden="true"></div>
@@ -540,7 +525,7 @@
                       <div class="ln" data-kind={row.after.kind}>
                         <span class="n">{row.after.newNumber ?? ""}</span>
                         <span class="mark">{MARKS[row.after.kind]}</span>
-                        <span class="t">{row.after.text}</span>
+                        {@render text(row.after)}
                       </div>
                     {:else}
                       <div class="ln filler" aria-hidden="true"></div>
@@ -826,6 +811,15 @@
 
   .ln[data-kind="removed"] {
     background: color-mix(in srgb, var(--danger) 18%, transparent);
+  }
+
+  /* Mot modifié : 30 % de plus sur le fond de la ligne (`docs/ux/tokens.md`, « Dérivés »). */
+  .ln[data-kind="added"] .word {
+    background: color-mix(in srgb, var(--success) 30%, transparent);
+  }
+
+  .ln[data-kind="removed"] .word {
+    background: color-mix(in srgb, var(--danger) 30%, transparent);
   }
 
   .ln.filler {

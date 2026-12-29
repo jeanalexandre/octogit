@@ -163,6 +163,69 @@ pub(crate) fn remember(path: &Path, tree: &WorkingTree) {
     }
 }
 
+/// Écritures d'Octogit en cours, par dépôt : leur nombre et une génération, augmentée à chaque début et à
+/// chaque fin. Pendant une écriture (un `git switch` réécrit l'arbre avant l'index), l'état lu est passager :
+/// le watcher ne le publie pas, et jette une lecture qu'une écriture a chevauchée.
+fn writes() -> &'static Mutex<HashMap<PathBuf, (usize, u64)>> {
+    static WRITES: OnceLock<Mutex<HashMap<PathBuf, (usize, u64)>>> = OnceLock::new();
+    WRITES.get_or_init(Mutex::default)
+}
+
+/// Verrou qui survit à un fil paniqué : les compteurs restent justes, la surveillance continue.
+fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// Génération du dépôt, si aucune écriture d'Octogit n'y est en cours.
+fn idle_generation(map: &HashMap<PathBuf, (usize, u64)>, key: &Path) -> Option<u64> {
+    match map.get(key) {
+        Some((0, generation)) => Some(*generation),
+        Some(_) => None,
+        None => Some(0),
+    }
+}
+
+/// Écriture d'Octogit qui réécrit l'arbre de travail (checkout) : tant qu'elle vit, le watcher ne publie
+/// rien ; à sa fin, l'état relu est retenu comme montré, puis le watcher reprend. La fin a lieu aussi
+/// quand Git refuse ou échoue.
+pub(crate) struct OctogitWrite {
+    path: PathBuf,
+    key: PathBuf,
+}
+
+impl OctogitWrite {
+    pub(crate) fn start(path: &Path) -> Self {
+        let key = key(path);
+        let mut map = lock(writes());
+        let entry = map.entry(key.clone()).or_insert((0, 0));
+        entry.0 += 1;
+        entry.1 += 1;
+        drop(map);
+        OctogitWrite {
+            path: path.to_path_buf(),
+            key,
+        }
+    }
+}
+
+impl Drop for OctogitWrite {
+    fn drop(&mut self) {
+        // Lu avant la fin de l'écriture : l'interface relit elle-même cet état après l'opération, le watcher
+        // ne le publie pas une seconde fois.
+        let tree = read_working_tree(&self.path).ok();
+        let mut map = lock(writes());
+        if let Some(tree) = &tree {
+            remember(&self.path, tree);
+        }
+        if let Some(entry) = map.get_mut(&self.key) {
+            entry.0 = entry.0.saturating_sub(1);
+            entry.1 += 1;
+        }
+    }
+}
+
 /// Lance `git` dans `path` ; ne demande jamais de saisie.
 fn run_git(path: &Path, args: &[&str]) -> Result<(), GitError> {
     let output = crate::process::command("git")
@@ -398,6 +461,7 @@ impl WorkingTreeWatcher {
             let git_objects = path.join(".git").join("objects");
             std::thread::spawn(move || {
                 let mut last_operation = initial_operation;
+                let repo_key = key(&path);
                 if changed_since_read {
                     on_change(initial);
                 }
@@ -420,6 +484,10 @@ impl WorkingTreeWatcher {
                     if last.elapsed() < QUIET && first.elapsed() < LONGEST_BURST {
                         continue;
                     }
+                    // Écriture d'Octogit en cours : l'arbre est passager, la rafale attend sa fin.
+                    let Some(generation) = idle_generation(&lock(writes()), &repo_key) else {
+                        continue;
+                    };
                     burst = None;
                     let config = std::fs::read(&config_file).ok();
                     if config != last_config {
@@ -429,6 +497,14 @@ impl WorkingTreeWatcher {
                     let Ok(tree) = read_working_tree(&path) else {
                         continue;
                     };
+                    // Gardé jusqu'à la publication : aucune écriture ne commence entre la vérification et l'envoi.
+                    let writing = lock(writes());
+                    if idle_generation(&writing, &repo_key) != Some(generation) {
+                        // Une écriture a chevauché la lecture : relue une fois l'arbre au calme.
+                        let now = Instant::now();
+                        burst = Some((now, now));
+                        continue;
+                    }
                     let changed = known().lock().is_ok_and(|mut map| {
                         let same = map.get(&key(&path)) == Some(&tree);
                         if !same {
@@ -444,6 +520,7 @@ impl WorkingTreeWatcher {
                     if changed || operation_changed {
                         on_change(tree);
                     }
+                    drop(writing);
                 }
             })
         };

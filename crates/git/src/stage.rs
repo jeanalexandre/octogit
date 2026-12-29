@@ -9,7 +9,7 @@ use crate::diff::{
     check_file, head_content, index_entry, raw_lines, text_diff, working_sides, DiffLineKind,
 };
 use crate::rename::{old_path_of, staged_renames};
-use crate::working_tree::{read_working_tree, remember};
+use crate::working_tree::{read_working_tree, remember, OctogitWrite};
 use crate::{GitError, WorkingTree};
 
 /// Lance `git` dans `path` avec des chemins littéraux ; `stdin` est l'entrée éventuelle. Rend sa sortie.
@@ -45,6 +45,7 @@ fn git(path: &Path, args: &[&str], stdin: Option<&[u8]>) -> Result<String, GitEr
     }
 }
 
+/// Fin d'une écriture réussie, à appeler tant que son `OctogitWrite` vit : l'état rendu est retenu.
 fn done(path: &Path) -> Result<WorkingTree, GitError> {
     let tree = read_working_tree(path)?;
     remember(path, &tree);
@@ -54,6 +55,7 @@ fn done(path: &Path) -> Result<WorkingTree, GitError> {
 /// Stage file : le fichier entier passe dans l'index (suppression et fichier non suivi compris).
 pub fn stage_file(path: &Path, file: &str) -> Result<WorkingTree, GitError> {
     check_file(file)?;
+    let _write = OctogitWrite::start(path);
     git(path, &["add", "--all", "--", file], None)?;
     done(path)
 }
@@ -62,6 +64,7 @@ pub fn stage_file(path: &Path, file: &str) -> Result<WorkingTree, GitError> {
 /// chemin d'un renommage indexé, l'ancien chemin revient aussi à `HEAD` (le renommage est défait en entier).
 pub fn unstage_file(path: &Path, file: &str) -> Result<WorkingTree, GitError> {
     check_file(file)?;
+    let _write = OctogitWrite::start(path);
     if let Some(old) = old_path_of(&staged_renames(path)?, file) {
         git(path, &["reset", "--quiet", "--", &old, file], None)?;
         return done(path);
@@ -159,6 +162,7 @@ fn move_lines(
     } else {
         new_absent && every_removal_selected
     };
+    let _write = OctogitWrite::start(path);
     if gone {
         git(
             path,
@@ -231,6 +235,7 @@ fn is_executable(_file: &Path) -> bool {
 /// vidé puis les fichiers non suivis (ceux qui étaient indexés compris) sont supprimés. Aucun retour en arrière.
 pub fn discard_all(path: &Path) -> Result<WorkingTree, GitError> {
     gix::open(path).map_err(|_| GitError::NotARepository)?;
+    let _write = OctogitWrite::start(path);
     if git(path, &["rev-parse", "--verify", "--quiet", "HEAD"], None).is_ok() {
         git(path, &["reset", "--hard", "HEAD"], None)?;
     } else {
@@ -253,6 +258,7 @@ pub fn discard_all(path: &Path) -> Result<WorkingTree, GitError> {
 pub fn discard_file(path: &Path, file: &str, staged: bool) -> Result<WorkingTree, GitError> {
     check_file(file)?;
     let repo = gix::open(path).map_err(|_| GitError::NotARepository)?;
+    let _write = OctogitWrite::start(path);
     if staged {
         if let Some(old) = old_path_of(&staged_renames(path)?, file) {
             remove_added(path, file)?;

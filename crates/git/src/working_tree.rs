@@ -187,9 +187,10 @@ fn idle_generation(map: &HashMap<PathBuf, (usize, u64)>, key: &Path) -> Option<u
     }
 }
 
-/// Écriture d'Octogit qui réécrit l'arbre de travail (checkout) : tant qu'elle vit, le watcher ne publie
-/// rien ; à sa fin, même quand Git refuse ou échoue, il reprend et relit. L'état laissé n'est pas retenu comme
-/// montré : sur un échec l'interface ne relit pas l'arbre, seul le watcher le lui donne.
+/// Écriture d'Octogit : tant qu'elle vit, le watcher ne publie rien ; à sa fin, même quand Git refuse ou échoue,
+/// il reprend et relit. Une écriture qui rend l'arbre relu le retient (`remember`) avant de finir : le watcher,
+/// aussi lente que soit la relecture, ne le prend pas pour un changement extérieur. Sur un échec, l'état laissé
+/// n'est pas retenu : l'interface ne relit pas l'arbre, seul le watcher le lui donne.
 pub(crate) struct OctogitWrite {
     key: PathBuf,
 }
@@ -258,6 +259,7 @@ pub fn has_uncommitted_changes(path: &Path) -> Result<bool, GitError> {
 /// Stage all : tout l'arbre de travail passe dans l'index (fichiers non suivis compris), puis
 /// relit l'état. Écriture d'Octogit : le watcher ne la signale pas.
 pub fn stage_all(path: &Path) -> Result<WorkingTree, GitError> {
+    let _write = OctogitWrite::start(path);
     run_git(path, &["add", "--all"])?;
     let tree = read_working_tree(path)?;
     remember(path, &tree);
@@ -267,6 +269,7 @@ pub fn stage_all(path: &Path) -> Result<WorkingTree, GitError> {
 /// Unstage all : l'index revient à `HEAD` (sans `HEAD` : l'index est vidé), l'arbre de travail
 /// est intact. Écriture d'Octogit : le watcher ne la signale pas.
 pub fn unstage_all(path: &Path) -> Result<WorkingTree, GitError> {
+    let _write = OctogitWrite::start(path);
     run_git(path, &["reset", "--quiet"])?;
     let tree = read_working_tree(path)?;
     remember(path, &tree);
@@ -374,6 +377,8 @@ fn commit_in(
     if let Some(home) = home {
         command.env("HOME", home);
     }
+    // Hooks compris : ce qu'ils écrivent est passager jusqu'à la fin du commit.
+    let _write = OctogitWrite::start(path);
     let mut child = command
         .spawn()
         .map_err(|e| GitError::Read(format!("cannot run git: {e}")))?;

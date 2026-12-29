@@ -315,9 +315,20 @@ describe("App, DiffView à la place du graphe", () => {
   it("explorer-l-historique CA-59: an automatic fetch that moves the graph keeps the diff, even when it drops the commit", async () => {
     let answer: (value: unknown) => void = () => undefined;
     mocks.fns.fetchRepository = vi.fn(() => new Promise((resolve) => (answer = resolve)));
+    // `origin/develop` réécrite sur le serveur : son ancien commit sort du graphe, les branches locales ne bougent pas.
+    const main = ref("main", "branch", A, true);
+    mocks.defaults.getLaunchState = {
+      screen: "history",
+      repository: { ...view("my-repo"), refs: [main, ref("origin/develop", "remote", B)] },
+    };
     await openApp();
     await openCommit("Second change", "one.txt");
-    answer(ok(view("my-repo", [commit(C, "Fetched change"), commit(A, "First change")])));
+    answer(
+      ok({
+        ...view("my-repo", [commit(C, "Fetched change"), commit(A, "First change")]),
+        refs: [main, ref("origin/develop", "remote", C)],
+      }),
+    );
     await waitFor(() => expect(screen.queryByText("Fetched change")).not.toBeNull());
     expect(diffView()).not.toBeNull();
     expect(marked()).toEqual(["one.txt"]);
@@ -330,6 +341,17 @@ describe("App, DiffView à la place du graphe", () => {
       view("my-repo", [commit(C, "Amended change"), commit(B, "Second change")]),
     );
     window.dispatchEvent(new Event("focus"));
+    await waitFor(() => expect(diffView()).toBeNull());
+  });
+
+  it("explorer-l-historique CA-59: a commit amended in a terminal closes the diff even when an automatic fetch is the first to see it", async () => {
+    let answer: (value: unknown) => void = () => undefined;
+    mocks.fns.fetchRepository = vi.fn(() => new Promise((resolve) => (answer = resolve)));
+    await openApp();
+    await openCommit("First change", "one.txt");
+    // `main` est passée de A à C au terminal ; le fetch relit le dépôt déjà amendé.
+    answer(ok(view("my-repo", [commit(C, "Amended change"), commit(B, "Second change")])));
+    await waitFor(() => expect(screen.queryByText("Amended change")).not.toBeNull());
     await waitFor(() => expect(diffView()).toBeNull());
   });
 

@@ -195,7 +195,8 @@ describe("DiffView, working modes", () => {
     expect(screen.getByRole("button", { name: "Next file" })).toBeDisabled();
     await fireEvent.click(screen.getByRole("button", { name: "Previous file" }));
     await fireEvent.keyDown(window, { key: "Escape" });
-    expect(onclose).toHaveBeenCalledWith(1);
+    expect(onclose).toHaveBeenCalledOnce();
+    expect(screen.getByText("File 2 / 3")).toBeInTheDocument();
   });
 
   it("preparer-un-commit CA-51: when the tree changes the diff is read again, and chosen lines are dropped if it is another diff", async () => {

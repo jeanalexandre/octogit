@@ -853,7 +853,7 @@
   }
 
   /**
-   * Clic sur une ref de `BranchSidebar` : la branche qui reçoit. Avec un diff ouvert, le clic montre aussi sa ligne : le
+   * Clic sur une branche de `BranchSidebar` (un tag ou un stash n'a pas de clic) : la branche qui reçoit. Avec un diff ouvert, le clic montre aussi sa ligne : le
    * commit qu'elle désigne est sélectionné, ce qui ferme le diff.
    */
   function clickSidebarRef(name: string) {

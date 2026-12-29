@@ -56,7 +56,7 @@ Un profil qui signe écrit `commit.gpgsign`, `gpg.format` et `user.signingkey` d
 L'état du diff (`diff`) vit dans `App.svelte`. Un nouveau geste n'a pas à fermer le diff lui-même, deux règles s'en chargent :
 
 - **La ligne d'où il vient est sélectionnée.** `diffShown` de `History` exige que le commit du diff, ou la ligne WIP, soit la sélection, et qu'aucune saisie ne soit ouverte dans le graphe (`inline`). Tout geste qui passe par `select` ou `selectWip` ferme donc le diff.
-- **Son fichier et son commit existent encore.** `followTree` recale le diff sur la liste de son groupe à chaque nouvel arbre, et le ferme si le fichier l'a quittée, sauf par un geste de `DiffView` (`emptied`). Un commit absent du graphe relu ferme son diff, sauf après un fetch automatique (`fetchedCommits`).
+- **Son fichier et son commit existent encore.** `followTree` recale le diff sur la liste de son groupe à chaque nouvel arbre, et le ferme si le fichier l'a quittée, sauf par un geste de `DiffView` (`emptied`). Un commit absent du graphe relu ferme son diff, sauf après un fetch automatique (`fetchedCommits`) qui n'a pas aussi relu une réécriture locale (`rewrittenLocally`).
 
 `DiffView` indexe par rang de ligne : il relit le diff à chaque nouvel arbre (`revision`) et oublie les lignes choisies si le contenu a changé, sinon les rangs viseraient d'autres lignes.
 

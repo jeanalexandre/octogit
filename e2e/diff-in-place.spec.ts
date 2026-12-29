@@ -116,10 +116,20 @@ for (const mode of ["commit", "work", "staged"] as const) {
     const path = view.locator(".path");
     await path.hover();
     await expect(page.getByRole("tooltip")).toHaveText(LONG_NAME);
+    // La souris traverse l'écart entre le texte et l'infobulle, puis se pose dessus : elle reste affichée.
+    const text = (await path.boundingBox())!;
+    const tip = (await page.getByRole("tooltip").boundingBox())!;
+    await page.mouse.move(text.x + 20, text.y + text.height / 2);
+    await page.mouse.move(tip.x + 20, tip.y + tip.height / 2, { steps: 20 });
+    await expect(page.getByRole("tooltip")).toHaveText(LONG_NAME);
     await view.getByRole("button", { name: /^Back to graph/ }).hover();
     await expect(page.getByRole("tooltip")).toHaveCount(0);
     await path.focus();
     await expect(page.getByRole("tooltip")).toHaveText(LONG_NAME);
+    // Échap ferme l'infobulle, pas le diff.
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("tooltip")).toHaveCount(0);
+    await expect(view).toBeVisible();
     if (mode === "commit") {
       await view.locator(".summary .text").focus();
       await expect(page.getByRole("tooltip")).toHaveText(LONG_TITLE);

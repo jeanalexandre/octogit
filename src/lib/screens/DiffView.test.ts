@@ -270,11 +270,41 @@ describe("DiffView", () => {
         expect(screen.getByRole("tooltip")).toHaveTextContent(text);
         await fireEvent.blur(shown);
         expect(screen.queryByRole("tooltip")).toBeNull();
-        await fireEvent.mouseEnter(shown);
+        // Le survol est celui du texte et de son infobulle ensemble : leur parent.
+        await fireEvent.mouseEnter(shown.parentElement!);
         expect(screen.getByRole("tooltip")).toHaveTextContent(text);
-        await fireEvent.mouseLeave(shown);
+        await fireEvent.mouseLeave(shown.parentElement!);
+        expect(screen.queryByRole("tooltip")).toBeNull();
       }
     } finally {
+      cut.mockRestore();
+    }
+  });
+
+  it("explorer-l-historique CA-29: Escape closes the tooltip of a cut text first, but still leaves a field at once", async () => {
+    const cut = vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(900);
+    const field = document.createElement("textarea");
+    document.body.appendChild(field);
+    try {
+      const { onclose } = open(3);
+      await screen.findByText("TWO");
+      const shown = screen.getByText("notes.txt");
+      await fireEvent.focus(shown);
+      await fireEvent.keyDown(shown, { key: "Escape" });
+      expect(screen.queryByRole("tooltip")).toBeNull();
+      expect(onclose).not.toHaveBeenCalled();
+      await fireEvent.keyDown(shown, { key: "Escape" });
+      expect(onclose).toHaveBeenCalledTimes(1);
+
+      await fireEvent.mouseEnter(shown.parentElement!);
+      expect(screen.getByRole("tooltip")).toBeInTheDocument();
+      field.focus();
+      await fireEvent.keyDown(field, { key: "Escape" });
+      expect(screen.queryByRole("tooltip")).toBeNull();
+      expect(screen.getByRole("region", { name: "File diff" })).toHaveFocus();
+      expect(onclose).toHaveBeenCalledTimes(1);
+    } finally {
+      field.remove();
       cut.mockRestore();
     }
   });
@@ -284,7 +314,7 @@ describe("DiffView", () => {
     await screen.findByText("TWO");
     const shown = screen.getByText("Rework notes and logo");
     expect(shown).not.toHaveAttribute("tabindex");
-    await fireEvent.mouseEnter(shown);
+    await fireEvent.mouseEnter(shown.parentElement!);
     expect(screen.queryByRole("tooltip")).toBeNull();
   });
 

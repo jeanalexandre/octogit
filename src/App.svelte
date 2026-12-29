@@ -572,7 +572,8 @@
         // `null` : les refs n'ont pas changé (cas courant), le graphe n'est pas redessiné.
         // Le fetch ne rattache rien : le profil reste celui de l'ouverture.
         if (result.data !== null) {
-          fetchedCommits = result.data.commits;
+          const { commits } = result.data;
+          if (!rewrittenLocally(screen.repository, commits)) fetchedCommits = commits;
           screen = {
             screen: "history",
             repository: {
@@ -734,6 +735,14 @@
 
   /** Commits rendus par le dernier fetch automatique : lui seul ne ferme pas le diff d'un commit sorti du graphe. */
   let fetchedCommits: CommitView[] | null = null;
+  /**
+   * Un fetch ne déplace aucune branche locale : si le bout de l'une d'elles manque aux commits qu'il rend, elle a été
+   * réécrite au terminal (Amend, rebase) depuis la dernière lecture, et le diff se ferme comme pour toute réécriture.
+   */
+  function rewrittenLocally(before: RepositoryView, commits: CommitView[]): boolean {
+    const ids = new Set(commits.map((c) => c.id));
+    return before.refs.some((r) => r.kind === "branch" && !ids.has(r.target));
+  }
   // Le commit affiché a été remplacé (Amend ici ou au terminal, réécriture) : son diff se ferme.
   $effect.pre(() => {
     const commits = screen?.screen === "history" ? screen.repository.commits : null;

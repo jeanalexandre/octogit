@@ -63,8 +63,8 @@
      * diff (un bloc : toutes ses lignes) ; rejette avec un message si Git refuse. Le diff est relu ensuite.
      */
     apply?: (change: { file: string; lines: number[] | null }) => Promise<void>;
-    /** Échap ou « Back to graph » : retour à `History`, avec le rang du fichier où l'on s'est arrêté. */
-    onclose: (index: number) => void;
+    /** Échap ou « Back to graph » : retour au graphe. */
+    onclose: () => void;
   } = $props();
 
   type Loaded =
@@ -179,7 +179,7 @@
       return;
     }
     event.preventDefault();
-    onclose(index);
+    onclose();
   }
 
   function chooseLayout(next: DiffLayout) {
@@ -337,7 +337,7 @@
   <!-- Deux lignes, quelle que soit la largeur : à 1 280 px, la zone du graphe n'a qu'environ 710 px. -->
   <header>
     <div class="line">
-      <button type="button" class="control back" onclick={() => onclose(index)}>
+      <button type="button" class="control back" onclick={() => onclose()}>
         <ChevronLeft size={16} strokeWidth={1.8} /> Back to graph <kbd>Esc</kbd>
       </button>
       {#if working}

@@ -71,3 +71,7 @@ L'état du diff (`diff`) vit dans `App.svelte`. Un nouveau geste n'a pas à ferm
 `DiffView` indexe par rang de ligne : il relit le diff à chaque nouvel arbre (`revision`) et oublie les lignes choisies si le contenu a changé, sinon les rangs viseraient d'autres lignes.
 
 Échap : `DiffView` regarde en phase de capture si un élément de `OVERLAYS` (`src/lib/overlays.ts`) est ouvert, et ne se ferme pas dans ce cas. Un nouveau menu, sélecteur ou dialogue porte donc un des rôles de cette liste.
+
+### Glisser un élément à la souris
+
+Un glisser de l'interface passe par les événements `pointer*` et `setPointerCapture` (`RebaseTodoList.svelte`, `BranchSidebar.svelte`, `CommitGraph.svelte`), jamais par le glisser-déposer HTML5 (`draggable`, `drag*`) : dans Tauri, celui-ci ne fonctionne pas sous Windows tant que `dragDropEnabled` garde sa valeur par défaut, et les e2e, joués dans Chromium, ne le montreraient pas.

@@ -70,7 +70,7 @@
 **J-6 · Merge ou rebase (modifié le 28/11/2026).** Clic sur la branche qui reçoit (sinon la courante), clic droit sur la source (branche, `origin/…` ou commit) → `RefContextMenu`, libellés nommant les deux branches (« Merge develop into feature/profiles »), rien dans l'autre sens ; commit sans branche : rebase seulement. Merge toujours avec commit de merge. Checkout de la branche qui reçoit si besoin ; exécution immédiate, sans Undo, sans `Toast` de succès ; refus (modifications non commitées) en `Toast` sans « Details », « Already up to date. » en `Toast` simple ; entrées désactivées atténuées, raison en infobulle ; conflit → J-9.
 *Moment de vérité* : le libellé dit exactement ce qui va bouger.
 
-**J-7 · Rebase interactif (modifié le 28/11/2026).** Clic droit sur un commit › « Interactive rebase from here » (commit inclus, base = son parent) → `InteractiveRebase` : action par ligne, message éditable, Alt+↑ ↓ déplace, ↑ ↓ sélectionne, aperçu avant / après, alerte « déjà poussé » dans l'écran ; Start rebase, désactivé avec sa raison en infobulle ; refus de lancement (modifications non commitées, plage avec merge, identité) en `Toast`, sans ligne dans l'écran ; « ✓ Rebase complete » dans l'écran, sans `Toast` ; conflit → J-9.
+**J-7 · Rebase interactif (modifié le 28/11/2026).** Clic droit sur un commit › « Interactive rebase from here » (commit inclus, base = son parent) → `InteractiveRebase` : action par ligne, message éditable, Alt+↑ ↓ ou glisser la ligne déplace, ↑ ↓ sélectionne, aperçu avant / après, alerte « déjà poussé » dans l'écran ; Start rebase, désactivé avec sa raison en infobulle ; refus de lancement (modifications non commitées, plage avec merge, identité) en `Toast`, sans ligne dans l'écran ; « ✓ Rebase complete » dans l'écran, sans `Toast` ; conflit → J-9.
 *Moment de vérité* : le graphe obtenu est celui de l'aperçu.
 
 **J-8 · Cherry-pick ou revert (modifié le 28/11/2026).** Clic droit sur un commit (même `origin/…`) ou depuis `CommitDetail` ; exécution immédiate, conflit → J-9 ; commit de merge ou HEAD détachée : entrées atténuées, raison en infobulle ; cherry-pick vide ou refusé en `Toast` sans « Details » (« Details » pour une erreur de Git) ; aucun `Toast` de succès.
@@ -156,7 +156,7 @@ Composants par écran dans `docs/ux/ecrans/` ; composants partagés (`Toolbar`, 
 | Onglets Blame et Historique du fichier | Retirer (non-objectif) | retenu | `explorer-l-historique` (Exclu) |
 | Avatars d'auteur | Initiales | retenu | S-4 |
 | Écriture `.git/config` optionnelle | Toujours, après choix en cas d'écart | retenu | S-10, S-11 |
-| Glisser dans le rebase | ↑ ↓ et raccourcis, sans glisser (non-objectif) | retenu | S-42 |
+| Glisser dans le rebase | Glisser une ligne, avec ↑ ↓ et raccourcis conservés | retenu | `nettoyer-une-branche` (CA-6, CA-21 à CA-27) |
 | Fetch et Pull séparés | `SyncButton` | retenu | S-18 |
 | Pas de Welcome, clone, recherche, bandeau d'opération | Ajouter | retenu | S-2, S-27, S-30, S-39 |
 | Référence du 05/11 : refs en colonne à gauche reliées aux nœuds, lignes teintées | Adopter dans `CommitGraph` | retenu | S-4, S-5 |

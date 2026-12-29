@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/svelte";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RebaseCommit, RebaseEnd } from "../rebasePlan";
 import InteractiveRebase from "./InteractiveRebase.svelte";
 
@@ -248,20 +248,6 @@ describe("InteractiveRebase", () => {
     expect(order()).toEqual(commits.map((c) => c.summary));
   });
 
-  it("nettoyer-une-branche CA-6: dragging a row changes nothing, nothing is draggable", async () => {
-    const { container } = open();
-    expect(container.querySelector("[draggable]")).toBeNull();
-    const source = rowOf("wip ssh");
-    await fireEvent.dragStart(source);
-    await fireEvent.dragOver(rowOf("signature"));
-    await fireEvent.drop(rowOf("signature"));
-    await fireEvent.dragEnd(source);
-    await fireEvent.mouseDown(source);
-    await fireEvent.mouseMove(rowOf("signature"));
-    await fireEvent.mouseUp(rowOf("signature"));
-    expect(order()).toEqual(commits.map((c) => c.summary));
-  });
-
   it("nettoyer-une-branche CA-8: the preview follows every change, the base comes last", async () => {
     open();
     expect(screen.getByRole("heading", { name: "Before · 5 commits" })).toBeTruthy();
@@ -453,5 +439,222 @@ describe("InteractiveRebase", () => {
     const line = await screen.findByText(/✓ Rebase complete · 5 → 5 commits\./);
     expect(line.closest("footer")).not.toBeNull();
     expect(line).toHaveAttribute("role", "status");
+  });
+});
+
+describe("InteractiveRebase, glisser une ligne", () => {
+  /** jsdom ne met rien en page : lignes de 40 px empilées dans l'ordre du DOM, liste de 0 à 200 px, large de 600 px. */
+  const ROW = 40;
+  const rect = (top: number, height: number) => new DOMRect(0, top, 600, height);
+
+  beforeEach(() => {
+    HTMLElement.prototype.setPointerCapture = vi.fn();
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: Element,
+    ) {
+      if (this.classList.contains("todo")) return rect(0, this.children.length * ROW);
+      const row = this.closest("[data-id]");
+      if (row === null) return rect(0, 0);
+      return rect([...row.parentElement!.children].indexOf(row) * ROW, ROW);
+    });
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  const middle = (summary: string) => rows().indexOf(rowOf(summary)) * ROW + ROW / 2;
+  const point = (el: Element, type: string, clientY: number, clientX = 200) =>
+    fireEvent(
+      el,
+      new PointerEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        pointerType: "mouse",
+        button: 0,
+        buttons: type === "pointerup" ? 0 : 1,
+        clientX,
+        clientY,
+      }),
+    );
+  const take = (summary: string, target: Element = pickButton(summary)) =>
+    point(target, "pointerdown", middle(summary));
+  const list = () => screen.getByRole("list", { name: "Commits to rebase" });
+  /** Prend la ligne, la glisse jusqu'à `y` et la lâche. */
+  async function drag(summary: string, y: number, target?: Element) {
+    await take(summary, target);
+    await point(list(), "pointermove", y);
+    await point(list(), "pointerup", y);
+  }
+  /** Où est le trait : avant une ligne (son résumé), après la dernière (« end »), ou nulle part (`null`). */
+  const insertion = () => {
+    const row = rows().find((r) => r.dataset.insert !== undefined);
+    if (row === undefined) return null;
+    return row.dataset.insert === "after"
+      ? "end"
+      : row.querySelector("[data-summary]")!.textContent;
+  };
+  const selected = () =>
+    rows()
+      .filter((r) => r.querySelector(".pick")?.getAttribute("aria-current") === "true")
+      .map((r) => r.querySelector("[data-summary]")?.textContent);
+  const opening = commits.map((c) => c.summary);
+
+  it("nettoyer-une-branche CA-21: a row dropped anywhere in the list takes that place and is selected, without HTML5 drag-and-drop", async () => {
+    const { container } = open();
+    await drag("wip ssh", 130);
+    expect(order()).toEqual(["Profile model", "fix typo", "wip ssh", "debug print", "signature"]);
+    expect(selected()).toEqual(["wip ssh"]);
+    await drag("signature", 5);
+    expect(order()).toEqual(["signature", "Profile model", "fix typo", "wip ssh", "debug print"]);
+    expect(selected()).toEqual(["signature"]);
+    await drag("Profile model", 195);
+    expect(order()).toEqual(["signature", "fix typo", "wip ssh", "debug print", "Profile model"]);
+    expect(selected()).toEqual(["Profile model"]);
+    // Le glisser-déposer HTML5 ne fonctionne pas dans Tauri sous Windows.
+    expect(container.querySelector("[draggable]")).toBeNull();
+  });
+
+  it("nettoyer-une-branche CA-22: a row is taken by its whole surface, except its buttons, its action menu and its message fields", async () => {
+    open();
+    await press("wip ssh", "r");
+    const row = rowOf("wip ssh");
+    const field = within(row).getByRole("textbox", { name: "New message" });
+    for (const control of [...row.querySelectorAll(".move"), select("wip ssh"), field]) {
+      await drag("wip ssh", 195, control);
+      expect(order()).toEqual(opening);
+    }
+    await drag("wip ssh", 195, row);
+    expect(order().at(-1)).toBe("wip ssh");
+    await drag("wip ssh", 5, row.querySelector(".sha")!);
+    expect(order()[0]).toBe("wip ssh");
+  });
+
+  it("nettoyer-une-branche CA-22: a press without a move selects the row and keeps the order", async () => {
+    open();
+    await take("fix typo", rowOf("fix typo"));
+    await point(list(), "pointermove", middle("fix typo") + 2);
+    expect(rowOf("fix typo")).not.toHaveClass("dragging");
+    await point(list(), "pointerup", middle("fix typo") + 2);
+    expect(selected()).toEqual(["fix typo"]);
+    expect(order()).toEqual(opening);
+    // Bouton relâché hors de la fenêtre sans que l'écran le sache : revenir sur la liste ne prend pas la ligne.
+    await take("fix typo");
+    await fireEvent(list(), new PointerEvent("pointermove", { bubbles: true, clientY: 195 }));
+    expect(rowOf("fix typo")).not.toHaveClass("dragging");
+  });
+
+  it("nettoyer-une-branche CA-23: while dragging, the row is dimmed and a line shows its place; the list and the preview wait for the drop", async () => {
+    open();
+    const before = previewItems(/^After/);
+    await take("wip ssh");
+    await point(list(), "pointermove", 130);
+    expect(rowOf("wip ssh")).toHaveClass("dragging");
+    expect(insertion()).toBe("debug print");
+    await point(list(), "pointermove", 195);
+    expect(insertion()).toBe("end");
+    await point(list(), "pointermove", 5);
+    expect(insertion()).toBe("Profile model");
+    // À sa place d'origine ou hors de la liste, lâcher ne ferait rien : pas de trait.
+    await point(list(), "pointermove", 65);
+    expect(insertion()).toBeNull();
+    await point(list(), "pointermove", 130, 900);
+    expect(insertion()).toBeNull();
+    // Les touches de l'écran attendent la fin du geste.
+    await fireEvent.keyDown(pickButton("wip ssh"), { key: "d" });
+    await fireEvent.keyDown(pickButton("wip ssh"), { key: "ArrowDown", altKey: true });
+    expect(order()).toEqual(opening);
+    expect(actions()).toEqual(["pick", "pick", "pick", "pick", "pick"]);
+    expect(previewItems(/^After/)).toEqual(before);
+    const selection = new Event("selectstart", { bubbles: true, cancelable: true });
+    await fireEvent(list(), selection);
+    expect(selection.defaultPrevented).toBe(true);
+    await point(list(), "pointermove", 130);
+    await point(list(), "pointerup", 130);
+    expect(rowOf("wip ssh")).not.toHaveClass("dragging");
+    expect(insertion()).toBeNull();
+    expect(previewItems(/^After/)[2]).toContain("wip ssh");
+  });
+
+  it("nettoyer-une-branche CA-24: the action and the message follow the row; a squash dropped first dims Start rebase; Reset brings the opening back", async () => {
+    open();
+    await press("wip ssh", "r");
+    await fireEvent.input(screen.getByRole("textbox", { name: "New message" }), {
+      target: { value: "Add ssh" },
+    });
+    await drag("wip ssh", 195);
+    expect(actions()).toEqual(["pick", "pick", "pick", "pick", "reword"]);
+    expect(screen.getByRole("textbox", { name: "New message" })).toHaveValue("Add ssh");
+    expect(previewItems(/^After/)[4]).toContain("Add ssh");
+
+    await press("signature", "s");
+    const start = screen.getByRole("button", { name: "Start rebase" });
+    expect(start).not.toHaveAttribute("aria-disabled");
+    await drag("signature", 5);
+    expect(start).toHaveAttribute("aria-disabled", "true");
+    start.focus();
+    expect((await screen.findByRole("tooltip")).textContent).toContain(
+      "A squash or fixup cannot be the first line.",
+    );
+    const bars = within(screen.getByRole("region", { name: /^Before/ }))
+      .getAllByRole("listitem")
+      .map((i) => i.dataset.action);
+    expect(bars.slice(0, 5)).toEqual(["pick", "reword", "pick", "pick", "squash"]);
+
+    await fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+    expect(order()).toEqual(opening);
+    expect(actions()).toEqual(["pick", "pick", "pick", "pick", "pick"]);
+  });
+
+  it("nettoyer-une-branche CA-25: the row leaves alone, its fixup stays and joins the commit now above it", async () => {
+    open();
+    await press("fix typo", "f");
+    await drag("wip ssh", 195);
+    expect(order()).toEqual(["Profile model", "fix typo", "debug print", "signature", "wip ssh"]);
+    expect(actions()).toEqual(["pick", "fixup", "pick", "pick", "pick"]);
+    expect(rowOf("fix typo").dataset.indented).toBe("");
+    expect(previewItems(/^After/).slice(0, 4)).toEqual([
+      expect.stringContaining("Profile model"),
+      expect.stringContaining("debug print"),
+      expect.stringContaining("signature"),
+      expect.stringContaining("wip ssh"),
+    ]);
+  });
+
+  it("nettoyer-une-branche CA-26: Escape cancels the drag only, even held down; a later Escape leaves the screen", async () => {
+    const { props } = open();
+    await take("wip ssh");
+    await point(list(), "pointermove", 195);
+    await fireEvent.keyDown(pickButton("wip ssh"), { key: "Escape" });
+    expect(rowOf("wip ssh")).not.toHaveClass("dragging");
+    expect(insertion()).toBeNull();
+    await fireEvent.keyDown(pickButton("wip ssh"), { key: "Escape", repeat: true });
+    expect(props.onback).not.toHaveBeenCalled();
+    await point(list(), "pointermove", 190);
+    await point(list(), "pointerup", 190);
+    expect(order()).toEqual(opening);
+    await fireEvent.keyDown(pickButton("wip ssh"), { key: "Escape" });
+    expect(props.onback).toHaveBeenCalledTimes(1);
+  });
+
+  it("nettoyer-une-branche CA-26: a drop outside the list, at the original place or an interrupted drag changes nothing", async () => {
+    open();
+    await press("wip ssh", "r");
+    await take("wip ssh");
+    await point(list(), "pointermove", 130);
+    await point(list(), "pointerup", 130, 900);
+    expect(order()).toEqual(opening);
+    await take("wip ssh");
+    await point(list(), "pointermove", 130);
+    await point(list(), "pointerup", 260);
+    expect(order()).toEqual(opening);
+    await take("wip ssh");
+    await point(list(), "pointermove", 130);
+    await point(list(), "pointerup", 75);
+    expect(order()).toEqual(opening);
+    await take("wip ssh");
+    await point(list(), "pointermove", 130);
+    await point(list(), "pointercancel", 130);
+    await point(list(), "pointerup", 130);
+    expect(order()).toEqual(opening);
+    expect(actions()).toEqual(["pick", "reword", "pick", "pick", "pick"]);
+    expect(screen.getByRole("textbox", { name: "New message" })).toHaveValue("wip ssh");
   });
 });

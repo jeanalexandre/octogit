@@ -22,7 +22,7 @@ Je veux un client Git de bureau complet que je contrôle entièrement : gratuit,
 - **J-4** : Quand je relis le travail, je veux consulter le détail d'un commit et le diff d'un fichier dans ce commit, pour comprendre ce qui a changé.
 - **J-5** : Quand je cherche un changement passé, je veux rechercher dans l'historique par message, auteur ou SHA, pour le retrouver vite.
 - **J-6** : Quand j'intègre une branche, je veux lancer un merge ou un rebase en sélectionnant une branche puis par clic droit sur la cible, pour éviter les erreurs de sens.
-- **J-7** : Quand je nettoie une branche, je veux un rebase interactif (pick, reword, squash, fixup, drop, réordonner), pour réécrire l'historique sans éditer de fichier todo.
+- **J-7** : Quand je nettoie une branche, je veux un rebase interactif (pick, reword, squash, fixup, drop, réordonner), pour réécrire l'historique sans éditer de fichier todo. Réordonner se fait au clavier, aux boutons ou par glisser-déposer.
 - **J-8** : Quand je dois reporter ou annuler un commit, je veux faire un cherry-pick ou un revert, pour corriger sans manipulation manuelle.
 - **J-9** : Quand un merge ou un rebase produit des conflits, je veux les résoudre et réécrire les fichiers depuis l'interface, pour terminer l'opération sans changer d'outil.
 - **J-10** : Quand je récupère un projet, je veux le cloner par URL dans le bon profil, pour commencer à travailler tout de suite.
@@ -50,7 +50,7 @@ Je veux un client Git de bureau complet que je contrôle entièrement : gratuit,
 - Historique d'un fichier et blame.
 - Sous-modules, Git LFS.
 - Création, déplacement et verrouillage d'un worktree.
-- Glisser-déposer pour le rebase et le merge.
+- Glisser-déposer d'une branche sur une autre pour un merge ou un rebase.
 - Annulation (Undo) des opérations : une erreur se rattrape au terminal.
 - Toute modification de la configuration Git globale (`~/.gitconfig`).
 - Thèmes personnalisés : couleurs choisies, import de thèmes, réglage de police et de taille.

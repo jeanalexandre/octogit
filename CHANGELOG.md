@@ -1,6 +1,6 @@
 # Changelog
 
-Chaque story ajoute ses changements visibles par l'utilisateur sous « Unreleased ». Avant de poser le tag `vX.Y.Z`, renommer « Unreleased » en `## X.Y.Z`.
+Chaque story ajoute ses changements visibles par l'utilisateur sous « Unreleased ». `pnpm release:prepare` renomme cette section en `## X.Y.Z` et ouvre la PR qui publie la version.
 
 ## Unreleased
 

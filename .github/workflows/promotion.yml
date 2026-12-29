@@ -1,0 +1,58 @@
+name: promotion
+
+# Un push sur `production` passe en stable la pre-release testée la plus haute qu'il contient,
+# sans rien reconstruire, puis purge les anciens installateurs. Sans pre-release, il ne fait rien.
+# Aucune action tierce : seulement actions/*, du shell et gh.
+on:
+  push:
+    branches: [production]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: promotion
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.choice.outputs.tag }}
+    steps:
+      # Historique et tags complets : il faut savoir quels tags `production` contient.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: Pre-release à promouvoir
+        id: choice
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" > releases.json
+          git tag --merged HEAD > contained.txt
+          tag=$(node scripts/release-to-promote.mjs contained.txt < releases.json)
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "${tag:-Aucune pre-release à promouvoir.}" >> "$GITHUB_STEP_SUMMARY"
+      - name: Passage en stable
+        if: steps.choice.outputs.tag != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.choice.outputs.tag }}
+        run: gh release edit "$TAG" --prerelease=false --latest
+
+  purge:
+    needs: promote
+    if: needs.promote.outputs.tag != ''
+    permissions:
+      contents: write
+    uses: ./.github/workflows/conservation.yml
+    with:
+      tag: ${{ needs.promote.outputs.tag }}

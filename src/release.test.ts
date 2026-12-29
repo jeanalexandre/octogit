@@ -253,7 +253,7 @@ function workflowProblems(yml: string): string[] {
     if (checkouts !== safe) problems.push(`persist-credentials-${name}`);
   }
 
-  // publication : dépend exactement des trois builds
+  // publication : dépend exactement du choix de la version et des trois builds
   const publish = jobs.publish ?? "";
   const needs = publish.match(/^ {4}needs:\s*(?:\[([^\]]*)\]|(\S+))\s*$/m);
   const needed = needs
@@ -262,7 +262,10 @@ function workflowProblems(yml: string): string[] {
         .map((s) => s.trim())
         .filter(Boolean)
     : [];
-  if (JSON.stringify([...needed].sort()) !== JSON.stringify(Object.keys(BUILDS).sort()))
+  if (
+    JSON.stringify([...needed].sort()) !==
+    JSON.stringify(["changelog", ...Object.keys(BUILDS)].sort())
+  )
     problems.push("publish-needs");
 
   // publication : les notes assemblées vont à la release
@@ -325,12 +328,12 @@ describe("release : .github/workflows/release.yml", () => {
     it("(b) publish sans build-linux", () => {
       expect(
         mutate(
-          "needs: [build-macos, build-windows, build-linux]",
+          "needs: [changelog, build-macos, build-windows, build-linux]",
           "needs: [changelog, build-macos, build-windows]",
         ),
       ).toContain("publish-needs");
       expect(
-        mutate("needs: [build-macos, build-windows, build-linux]", "needs: build-macos"),
+        mutate("needs: [changelog, build-macos, build-windows, build-linux]", "needs: build-macos"),
       ).toContain("publish-needs");
     });
 
@@ -393,10 +396,23 @@ describe("release : .github/workflows/release.yml", () => {
     });
   });
 
-  it("se déclenche par les tags v*.*.* seulement", () => {
+  it("CA-20 : se déclenche par un push sur main seulement, jamais par un tag", () => {
     const on = yml.slice(yml.indexOf("\non:"), yml.indexOf("\npermissions:"));
-    expect(on).toMatch(/tags:\s*\[?\s*["']?v\*\.\*\.\*["']?\s*\]?/);
-    expect(on).not.toMatch(/branches|pull_request|workflow_dispatch|schedule/);
+    expect(on).toMatch(/^\non:\n {2}push:\n {4}branches: \[main\]\n/);
+    expect(on).not.toMatch(/tags|pull_request|workflow_dispatch|schedule/);
+  });
+
+  it("CA-20 : un run à la fois, et rien à construire sans version à publier", () => {
+    expect(yml).toMatch(/^concurrency:\n {2}group: release\n {2}cancel-in-progress: false\n/m);
+    const jobs = jobBlocks(yml);
+    expect(jobs.changelog).toMatch(/pending-release\.mjs/);
+    for (const name of Object.keys(BUILDS))
+      expect(jobs[name]).toMatch(/^ {4}if: needs\.changelog\.outputs\.tag != ''$/m);
+  });
+
+  it("CA-20 : le tag naît avec la release, sur le commit construit", () => {
+    expect(jobBlocks(yml).publish).toMatch(/--target "\$GITHUB_SHA"/);
+    expect(yml).not.toMatch(/git tag|git push|--verify-tag/);
   });
 
   it("construit dmg, nsis et deb, aucun autre format", () => {
@@ -432,7 +448,7 @@ describe("release : .github/workflows/release.yml", () => {
     expect(yml).toMatch(/gh release create[^\n]*(\\\n[^\n]*)*--prerelease/);
   });
 
-  it("écrit la version du tag avant chaque build", () => {
+  it("écrit la version à publier avant chaque build", () => {
     expect(yml.match(/set-version\.mjs/g)).toHaveLength(3);
     expect(yml.match(/pnpm tauri build/g)).toHaveLength(3);
     expect(yml).not.toMatch(/--locked/);

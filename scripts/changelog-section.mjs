@@ -32,7 +32,7 @@ const lines = text.split(/\r?\n/);
 const start = lines.findIndex((l) => l.trim() === `## ${version}`);
 if (start < 0) {
   console.error(
-    `CHANGELOG.md n'a pas de section « ## ${version} ». Renommer « Unreleased » en « ## ${version} » avant de poser le tag.`,
+    `CHANGELOG.md n'a pas de section « ## ${version} ». La préparer avec « pnpm release:prepare ».`,
   );
   process.exit(1);
 }

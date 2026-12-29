@@ -23,6 +23,7 @@
     "test:rs": "cargo test -q",
     "e2e": "node --env-file-if-exists=.env.local node_modules/@playwright/test/cli.js test --trace off --reporter=dot",
     "audit:deps": "cargo audit && pnpm audit",
+    "release:prepare": "node scripts/release-prepare.mjs",
     "tauri": "tauri"
   },
   "devDependencies": {

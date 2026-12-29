@@ -236,14 +236,18 @@ describe("DiffView", () => {
     expect(screen.queryByText(/Diff too large/)).toBeNull();
   });
 
-  it("explorer-l-historique CA-57, CA-60, CA-61: the changed words are marked, the same side by side and unified, and the text of a line stays exact", async () => {
+  it("explorer-l-historique CA-63, CA-66, CA-67: the changed words are marked, the same unified and side by side, and the text of a line stays exact", async () => {
     open(3, { loadDiff: async () => reworded });
-    await screen.findAllByText("top");
+    await screen.findByText("top");
     const expected = [
       { text: "  if getUser(id)", words: ["getUser"] },
       { text: "    if getUsers(id)", words: ["  ", "getUsers"] },
       { text: "  if getUser(all)", words: [] },
     ];
+    expect(document.querySelector("[data-side]")).toBeNull();
+    expect(marked()).toEqual(expected);
+
+    await fireEvent.click(screen.getByRole("radio", { name: "Side by side" }));
     expect(document.querySelector("[data-side=before]")).not.toBeNull();
     expect(marked()).toEqual(expected);
     // Les signes restent affichés : la couleur n'est jamais seule.
@@ -254,13 +258,9 @@ describe("DiffView", () => {
       "2 + if getUsers(id)",
       "3 + if getUser(all)",
     ]);
-
-    await fireEvent.click(screen.getByRole("radio", { name: "Unified" }));
-    expect(document.querySelector("[data-side]")).toBeNull();
-    expect(marked()).toEqual(expected);
   });
 
-  it("explorer-l-historique CA-62: a folded diff shows the changed words after Show diff", async () => {
+  it("explorer-l-historique CA-68: a folded diff shows the changed words after Show diff", async () => {
     const big: FileDiffView = {
       ...reworded,
       lines: [

@@ -133,7 +133,7 @@ for (const appearance of APPEARANCES) {
     expect(await contrast(search, "focus-ring"), "focus").toBeGreaterThanOrEqual(AA_GRAPHIC);
   });
 
-  test(`explorer-l-historique CA-61 : DiffView en ${name(appearance)}, un mot modifié tient AA et se distingue du fond de sa ligne`, async ({
+  test(`explorer-l-historique CA-67 : DiffView en ${name(appearance)}, un mot modifié tient AA et se distingue du fond de sa ligne`, async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1500, height: 900 });

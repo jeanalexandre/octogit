@@ -301,7 +301,7 @@ describe("DiffView, working modes", () => {
   }, 20_000);
 
   for (const mode of ["work", "staged"] as const) {
-    it(`explorer-l-historique CA-61: in ${mode} mode the changed words are marked and the lines are still chosen by their rank`, async () => {
+    it(`explorer-l-historique CA-67: in ${mode} mode the changed words are marked and the lines are still chosen by their rank`, async () => {
       const verb = mode === "work" ? "Stage" : "Unstage";
       const loadDiff = vi.fn(async () => ({
         ...lines,

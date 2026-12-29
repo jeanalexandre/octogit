@@ -31,7 +31,7 @@ const add = (text: string): DiffLineView => ({
 const ctx = (text: string): DiffLineView => ({ kind: "context", oldNumber: 1, newNumber: 1, text });
 
 describe("changedWords", () => {
-  it("explorer-l-historique CA-57: marks the removed words and the added words", () => {
+  it("explorer-l-historique CA-63: marks the removed words and the added words", () => {
     expect(compare("the quick brown fox", "the slow brown fox")).toEqual([
       "the [quick] brown fox",
       "the [slow] brown fox",
@@ -47,7 +47,7 @@ describe("changedWords", () => {
     ]);
   });
 
-  it("explorer-l-historique CA-58: a changed identifier is marked whole", () => {
+  it("explorer-l-historique CA-64: a changed identifier is marked whole", () => {
     expect(compare("getUser(id)", "getUsers(id)")).toEqual(["[getUser](id)", "[getUsers](id)"]);
     expect(compare("getUser()", "getUsers()")).toEqual(["[getUser]()", "[getUsers]()"]);
     expect(compare("let user_name = 1;", "let user_id = 1;")).toEqual([
@@ -57,7 +57,7 @@ describe("changedWords", () => {
     expect(compare("width: 10px;", "width: 12px;")).toEqual(["width: [10px];", "width: [12px];"]);
   });
 
-  it("explorer-l-historique CA-58: a changed punctuation mark or space is marked alone, indentation included", () => {
+  it("explorer-l-historique CA-64: a changed punctuation mark or space is marked alone, indentation included", () => {
     expect(compare("return a, b", "return a; b")).toEqual(["return a[,] b", "return a[;] b"]);
     expect(compare("call(a))", "call(a)")).toEqual(["call(a)[)]", "call(a)"]);
     expect(compare("a = b", "a  = b")).toEqual(["a = b", "a [ ]= b"]);
@@ -66,7 +66,7 @@ describe("changedWords", () => {
     expect(compare("run() ", "run()")).toEqual(["run()[ ]", "run()"]);
   });
 
-  it("explorer-l-historique CA-59: accented words and non-Latin characters are never cut", () => {
+  it("explorer-l-historique CA-65: accented words and non-Latin characters are never cut", () => {
     expect(compare("un été chaud", "un étés chaud")).toEqual(["un [été] chaud", "un [étés] chaud"]);
     // Accents décomposés (e + U+0301) : même mot, jamais coupé avant l'accent.
     expect(compare("un éte chaud", "un été chaud")).toEqual(["un [éte] chaud", "un [été] chaud"]);
@@ -83,7 +83,7 @@ describe("changedWords", () => {
     expect(compare("say 🇫🇷 now", "say 🇫🇮 now")).toEqual(["say [🇫🇷] now", "say [🇫🇮] now"]);
   });
 
-  it("explorer-l-historique CA-60: a line almost entirely rewritten has no marked word", () => {
+  it("explorer-l-historique CA-66: a line almost entirely rewritten has no marked word", () => {
     expect(compare("two", "TWO")).toBeNull();
     expect(compare("String::new()", 'format!("ssh -i {}", p.ssh_key_path().display())')).toBeNull();
     expect(compare("const a = foo(b);", "return bar.baz(c);")).toBeNull();
@@ -93,7 +93,7 @@ describe("changedWords", () => {
     expect(compare("        alpha", "        beta")).toBeNull();
   });
 
-  it("explorer-l-historique CA-60: a line of more than 1 000 characters has no marked word, on either side", () => {
+  it("explorer-l-historique CA-66: a line of more than 1 000 characters has no marked word, on either side", () => {
     const long = (n: number) => "a ".repeat(n / 2 - 2) + "end";
     expect(compare(`${long(1000)}1`, `${long(1000)}2`)).not.toBeNull();
     expect(`${long(1000)}1`).toHaveLength(1000);
@@ -103,7 +103,7 @@ describe("changedWords", () => {
     expect(compare(`${"😀".repeat(600)} a b`, `${"😀".repeat(600)} a c`)).not.toBeNull();
   });
 
-  it("explorer-l-historique CA-57: a long line keeps its exact words, even around a long insertion", () => {
+  it("explorer-l-historique CA-63: a long line keeps its exact words, even around a long insertion", () => {
     const list = (from: number, to: number) =>
       Array.from({ length: to - from }, (_, i) => `v${from + i}`).join(",");
     // Deux mots aux deux bouts d'une longue ligne.
@@ -120,7 +120,7 @@ describe("changedWords", () => {
     ]);
   });
 
-  it("explorer-l-historique CA-57: a long run removed at one place and added at another marks only that run", () => {
+  it("explorer-l-historique CA-63: a long run removed at one place and added at another marks only that run", () => {
     const list = (name: string, from: number, to: number) =>
       Array.from({ length: to - from }, (_, i) => `${name}${from + i}`).join(", ");
     expect(
@@ -143,14 +143,14 @@ describe("changedWords", () => {
     ]);
   });
 
-  it("explorer-l-historique CA-57: a word in common is kept rather than a punctuation mark", () => {
+  it("explorer-l-historique CA-63: a word in common is kept rather than a punctuation mark", () => {
     expect(compare("run(key, one +foo two)", "run(key, six foo+ ten)")).toEqual([
       "run(key, [one] [+]foo [two])",
       "run(key, [six] foo[+] [ten])",
     ]);
   });
 
-  it("explorer-l-historique CA-58: changed indentation mixing tabs and spaces marks only what differs", () => {
+  it("explorer-l-historique CA-64: changed indentation mixing tabs and spaces marks only what differs", () => {
     expect(compare("\t  \trun(a)", "  \t  run(b)")).toEqual([
       "[\t]  \trun([a])",
       "  \t[  ]run([b])",
@@ -163,7 +163,7 @@ describe("changedWords", () => {
 });
 
 describe("wordSegments", () => {
-  it("explorer-l-historique CA-57: compares each removed line with the added line that replaces it, in order", () => {
+  it("explorer-l-historique CA-63: compares each removed line with the added line that replaces it, in order", () => {
     const lines = [
       ctx("top"),
       del("first one"),
@@ -183,7 +183,7 @@ describe("wordSegments", () => {
     ]);
   });
 
-  it("explorer-l-historique CA-60: a line only added or only removed has no marked word", () => {
+  it("explorer-l-historique CA-66: a line only added or only removed has no marked word", () => {
     const lines = [
       del("keep this one"),
       add("keep that one"),
@@ -205,12 +205,12 @@ describe("wordSegments", () => {
   const markedCount = (lines: DiffLineView[]) =>
     [...wordSegments(lines).values()].flat().filter((s) => s.changed).length;
 
-  it("explorer-l-historique CA-63: up to 10 000 marked words in a diff, every line keeps its own", () => {
+  it("explorer-l-historique CA-69: up to 10 000 marked words in a diff, every line keeps its own", () => {
     const lines = Array.from({ length: 100 }, () => [...scattered(50), ctx("")]).flat();
     expect(markedCount(lines)).toBe(10_000);
   });
 
-  it("explorer-l-historique CA-63: beyond, only the lines with at most two marked words keep them", () => {
+  it("explorer-l-historique CA-69: beyond, only the lines with at most two marked words keep them", () => {
     const one = [del("return getUser(id);"), add("return getUsers(id);")];
     const two = scattered(2);
     const three = scattered(3);
@@ -232,7 +232,7 @@ describe("wordSegments", () => {
   });
 
   // Le délai fait partie du test : une comparaison au coût carré prend ici plusieurs fois ce temps.
-  it("explorer-l-historique CA-63: thousands of long lines of different lengths are compared quickly", () => {
+  it("explorer-l-historique CA-69: thousands of long lines of different lengths are compared quickly", () => {
     const lines = Array.from({ length: 2500 }, (_, row) => {
       const values = Array.from({ length: 495 }, (_, i) => (row + i * i) % 10);
       const half = values.filter((_, i) => i % 2 === 0);

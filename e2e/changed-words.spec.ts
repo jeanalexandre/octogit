@@ -73,7 +73,7 @@ async function dragText(page: Page, from: Locator, to: Locator): Promise<string>
   return page.evaluate(() => window.getSelection()?.toString() ?? "");
 }
 
-test("explorer-l-historique CA-57 à CA-61 : mêmes mots surlignés en modes travail, indexé et commit, côte à côte et unifié ; le bloc s'indexe toujours", async ({
+test("explorer-l-historique CA-63 à CA-67 : mêmes mots surlignés en modes travail, indexé et commit, en unifié et côte à côte ; le bloc s'indexe toujours", async ({
   page,
 }) => {
   const repo = repoWith(BEFORE, AFTER);
@@ -102,14 +102,14 @@ test("explorer-l-historique CA-57 à CA-61 : mêmes mots surlignés en modes tra
     .getByRole("region", { name: "Commit detail" })
     .getByRole("button", { name: /user\.ts/ })
     .click();
-  await expect(page.locator("[data-side=before] .word")).toHaveCount(1);
-  expect(await marked(page)).toEqual(EXPECTED);
-  await diffView(page).getByRole("radio", { name: "Unified" }).click();
   await expect(page.locator("[data-layout=unified] .word")).toHaveCount(3);
+  expect(await marked(page)).toEqual(EXPECTED);
+  await diffView(page).getByRole("radio", { name: "Side by side" }).click();
+  await expect(page.locator("[data-side=before] .word")).toHaveCount(1);
   expect(await marked(page)).toEqual(EXPECTED);
 });
 
-test("explorer-l-historique CA-61 : le texte copié depuis une ligne aux mots surlignés est exactement celui de la ligne", async ({
+test("explorer-l-historique CA-67 : le texte copié depuis une ligne aux mots surlignés est exactement celui de la ligne", async ({
   page,
 }) => {
   ws.rememberRecent([repoWith(BEFORE, AFTER)]);
@@ -123,7 +123,7 @@ test("explorer-l-historique CA-61 : le texte copié depuis une ligne aux mots su
   expect(await dragText(page, added.nth(0), added.nth(1))).toBe(`${AFTER[1]}\n${AFTER[2]}`);
 });
 
-test("explorer-l-historique CA-63 : un diff de longues lignes très remaniées s'ouvre sans surligner ses milliers de mots", async ({
+test("explorer-l-historique CA-69 : un diff de longues lignes très remaniées s'ouvre sans surligner ses milliers de mots", async ({
   page,
 }) => {
   // 1 000 lignes d'environ 990 caractères, une valeur sur deux changée : près de 500 000 mots modifiés.
@@ -141,7 +141,7 @@ test("explorer-l-historique CA-63 : un diff de longues lignes très remaniées s
   await expect(diffView(page).locator("[data-selected=true]")).toHaveCount(1);
 });
 
-test("explorer-l-historique CA-62 : un diff de plus de 5 000 lignes reste replié, puis affiche les mots surlignés après Show diff", async ({
+test("explorer-l-historique CA-68 : un diff de plus de 5 000 lignes reste replié, puis affiche les mots surlignés après Show diff", async ({
   page,
 }) => {
   const lines = (name: string) => Array.from({ length: 2600 }, (_, i) => `${name}(row, ${i});`);

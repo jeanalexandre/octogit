@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RefView } from "../bindings";
 import CommitGraph from "./CommitGraph.svelte";
+import type { WipCounts } from "../wipCounts";
 
 const TIMESTAMP = 1705310400;
 
@@ -66,7 +67,7 @@ function renderFramed(
     ],
     selected,
     hiddenColumns: options.hiddenColumns ?? [],
-    wip: { count: 2 },
+    wip: { counts: { modified: 2 } },
     wipSelected: options.wipSelected ?? false,
     onselect: vi.fn(),
     onhidecolumns: vi.fn(),
@@ -176,7 +177,7 @@ describe("CommitGraph deselection", () => {
       refs: [],
       selected,
       hiddenColumns: [],
-      wip: { count: 2 },
+      wip: { counts: { modified: 2 } },
       wipSelected,
       onselect,
       onselectwip,
@@ -261,7 +262,7 @@ describe("CommitGraph WIP link", () => {
     behind: 0,
   });
 
-  function renderWip(wip: { count: number } | null, head = "c") {
+  function renderWip(wip: { counts: WipCounts } | null, head = "c") {
     return render(CommitGraph, {
       commits: [commit("a", "One"), commit("b", "Two"), commit("c", "Three"), commit("d", "Four")],
       refs: [headRef(head)],
@@ -274,7 +275,7 @@ describe("CommitGraph WIP link", () => {
   }
 
   it("explorer-l-historique CA-39: a dashed link in the lane colour of the current branch goes from the WIP row to the last commit, drawn after the rows", () => {
-    renderWip({ count: 1 });
+    renderWip({ counts: { modified: 1 } });
     const link = document.querySelector("[data-wip-link]") as SVGElement;
     expect(link).not.toBeNull();
     expect(link.querySelector("path.wip-link-line")).not.toBeNull();
@@ -297,7 +298,7 @@ describe("CommitGraph WIP link", () => {
       refs: [{ ...headRef("0"), target: many[250].id }],
       selected: null,
       hiddenColumns: [],
-      wip: { count: 1 },
+      wip: { counts: { modified: 1 } },
       onselect: vi.fn(),
       onhidecolumns: vi.fn(),
     });
@@ -313,7 +314,7 @@ describe("CommitGraph WIP link", () => {
   });
 
   it("explorer-l-historique CA-39: with the last commit on the first row, the link still reaches its node", () => {
-    renderWip({ count: 1 }, "a");
+    renderWip({ counts: { modified: 1 } }, "a");
     expect(document.querySelector("[data-wip-link]")?.getAttribute("height")).toBe("17");
     expect(document.querySelector("[data-node][data-wip]")).not.toBeNull();
   });
@@ -349,7 +350,7 @@ describe("CommitGraph WIP lane", () => {
       behind: 0,
     },
   ];
-  function renderLanes(wip: { count: number } | null, savedWidth?: number) {
+  function renderLanes(wip: { counts: WipCounts } | null, savedWidth?: number) {
     return render(CommitGraph, {
       savedWidth,
       commits,
@@ -367,7 +368,7 @@ describe("CommitGraph WIP lane", () => {
     [...row.querySelectorAll("svg path")].map((p) => p.getAttribute("d")?.split(/[VHQ]/)[0]);
 
   it("explorer-l-historique CA-39: with the WIP row, the WIP node sits on the lane of the current branch and nothing is projected: A, the current branch and B keep their lanes", () => {
-    renderLanes({ count: 1 }, 200);
+    renderLanes({ counts: { modified: 1 } }, 200);
     const [b, h, a] = dataRows();
     expect(slotLeft(document.querySelector(".row.wip")!)).toBe("30px");
     expect(slotLeft(h)).toBe("30px");
@@ -378,7 +379,7 @@ describe("CommitGraph WIP lane", () => {
   });
 
   it("explorer-l-historique CA-39: the dashed link is a straight vertical segment in the lane of the current branch, from the WIP row to the node of its last commit, without elbow", () => {
-    renderLanes({ count: 1 });
+    renderLanes({ counts: { modified: 1 } });
     const link = document.querySelector("[data-wip-link]")!;
     expect(link.getAttribute("height")).toBe(String(34 + 17));
     const d = link.querySelector("path.wip-link-line")!.getAttribute("d")!;
@@ -390,7 +391,7 @@ describe("CommitGraph WIP lane", () => {
     const { rerender } = renderLanes(null);
     const snapshot = () => dataRows().map((row) => [slotLeft(row), pathStarts(row)]);
     const clean = snapshot();
-    await rerender({ wip: { count: 1 } });
+    await rerender({ wip: { counts: { modified: 1 } } });
     expect(snapshot()).toEqual(clean);
     expect(clean[1]).toEqual(["30px", ["M16 0", "M42 17", "M68 0"]]);
   });
@@ -412,7 +413,7 @@ describe("CommitGraph WIP lane", () => {
     expect(separator().getAttribute("aria-valuenow")).toBe("84");
     // La mise en page avec WIP pousse une branche sur une lane de plus.
     const pushed = commits.map((c) => (c.id === "b".repeat(40) ? { ...c, lane: 3 } : c));
-    await rerender({ wip: { count: 1 }, commits: pushed });
+    await rerender({ wip: { counts: { modified: 1 } }, commits: pushed });
     expect(separator().getAttribute("aria-valuenow")).toBe("84");
     expect(document.querySelector("[data-fade]")).not.toBeNull();
     await fireEvent.dblClick(separator());
@@ -833,5 +834,84 @@ describe("CommitGraph date tooltip", () => {
     renderGraph(["date"]);
     await fireEvent.focus(screen.getByRole("button", { name: "Work" }));
     expect(screen.queryByRole("tooltip")).toBeNull();
+  });
+});
+
+describe("CommitGraph WIP counters", () => {
+  function renderCounters(counts: WipCounts | null) {
+    return render(CommitGraph, {
+      commits: [commit("a", "One")],
+      refs: [],
+      selected: null,
+      hiddenColumns: [],
+      wip: { counts },
+      onselect: vi.fn(),
+      onhidecolumns: vi.fn(),
+    });
+  }
+  const wipRow = () => document.querySelector("button[data-wip]") as HTMLElement;
+  const counters = () => [...wipRow().querySelectorAll("[data-wip-count]")] as HTMLElement[];
+
+  it("preparer-un-commit CA-1, CA-47: after WIP, pencil 3, + 5, − 2, → 1 in this order, with the file status icons, colours and tooltips, and no « changed files »", () => {
+    renderCounters({ modified: 3, added: 5, deleted: 2, renamed: 1 });
+    expect(wipRow().textContent).not.toMatch(/changed file/);
+    const all = counters();
+    expect(all.map((c) => c.textContent?.trim())).toEqual(["3", "5", "2", "1"]);
+    expect(all.map((c) => c.getAttribute("title"))).toEqual([
+      "3 modified",
+      "5 added",
+      "2 deleted",
+      "1 renamed",
+    ]);
+    const icons = all.map((c) => c.querySelector(".file-status")!);
+    expect(
+      icons.map((i) =>
+        [...i.classList].find((k) => k !== "file-status" && !k.startsWith("svelte-")),
+      ),
+    ).toEqual(["modified", "added", "deleted", "renamed"]);
+    expect(icons[0].querySelector("svg")!.classList.contains("lucide-pencil")).toBe(true);
+    expect(icons[1].querySelector("svg")!.classList.contains("lucide-plus")).toBe(true);
+    expect(icons[2].querySelector("svg")!.classList.contains("lucide-minus")).toBe(true);
+    expect(icons[3].querySelector("svg")!.classList.contains("lucide-arrow-right")).toBe(true);
+    // L'icône du compteur ne porte pas son propre nom : l'infobulle et le nom accessible sont ceux du compteur.
+    for (const icon of icons) {
+      expect(icon).not.toHaveAttribute("title");
+      expect(icon).toHaveAttribute("aria-hidden", "true");
+    }
+    expect(all[0].compareDocumentPosition(wipRow().querySelector(".wip-name")!)).toBe(
+      Node.DOCUMENT_POSITION_PRECEDING,
+    );
+  });
+
+  it("preparer-un-commit CA-44: only the non-zero counters are shown", () => {
+    renderCounters({ modified: 1, added: 0, deleted: 0, renamed: 0, conflicted: 0 });
+    expect(counters().map((c) => c.getAttribute("title"))).toEqual(["1 modified"]);
+  });
+
+  it("preparer-un-commit CA-45, CA-47: a conflict counter comes last, after →, with the warning icon and its plural", () => {
+    renderCounters({ conflicted: 2, renamed: 1, modified: 1 });
+    const all = counters();
+    expect(all.map((c) => c.getAttribute("title"))).toEqual([
+      "1 modified",
+      "1 renamed",
+      "2 conflicts",
+    ]);
+    expect(all[2].querySelector(".file-status")!.classList.contains("conflicted")).toBe(true);
+    expect(all[2].querySelector("svg")!.classList.contains("lucide-triangle-alert")).toBe(true);
+  });
+
+  it("preparer-un-commit CA-48: the accessible name starts with WIP and states the counters shown", () => {
+    renderCounters({ modified: 3, added: 5, conflicted: 1 });
+    expect(screen.getByRole("button", { name: "WIP, 3 modified, 5 added, 1 conflict" })).toBe(
+      wipRow(),
+    );
+  });
+
+  it("preparer-un-commit CA-49: without any change, or before the tree is read, the WIP row has no counter", async () => {
+    const { rerender } = renderCounters({});
+    expect(counters()).toHaveLength(0);
+    expect(screen.getByRole("button", { name: "WIP" })).toBe(wipRow());
+    await rerender({ wip: { counts: null } });
+    expect(counters()).toHaveLength(0);
   });
 });

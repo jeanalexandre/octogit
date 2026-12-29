@@ -1,10 +1,14 @@
 version: 2
 # Mineures et correctifs groupés ; chaque version majeure dans sa propre PR.
+# Une version n'est proposée que sept jours après sa sortie : un paquet piraté est souvent repéré avant.
+# Les correctifs de sécurité n'attendent pas.
 updates:
   - package-ecosystem: cargo
     directory: "/"
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       cargo:
         patterns: ["*"]
@@ -13,6 +17,8 @@ updates:
     directory: "/"
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       npm:
         patterns: ["*"]

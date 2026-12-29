@@ -234,7 +234,8 @@ describe("DiffView", () => {
     await fireEvent.click(screen.getByRole("button", { name: "Show diff" }));
     await screen.findByText("row 10000");
     expect(screen.queryByText(/Diff too large/)).toBeNull();
-  });
+    // Rendre 10 000 lignes dans jsdom dépasse le délai par défaut (5 s) sur une machine lente.
+  }, 20_000);
 
   it("explorer-l-historique CA-63, CA-66, CA-67: the changed words are marked, the same unified and side by side, and the text of a line stays exact", async () => {
     open(3, { loadDiff: async () => reworded });

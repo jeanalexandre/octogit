@@ -63,7 +63,7 @@ Releases are published on `jeanalexandre/octogit`. Two gestures are manual: merg
 
 If the verification fails, do not move `production`: fix, then prepare the next version.
 
-Project rule: for each story, `dev` adds its user-visible changes under "Unreleased" in `CHANGELOG.md`.
+Project rule: each pull request adds its user-visible changes under "Unreleased" in `CHANGELOG.md`.
 
 ## Release retention
 

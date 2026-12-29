@@ -13,7 +13,7 @@ use crate::attach::{attach_profile, MismatchView, ProfileBadgeView};
 ///
 /// Limite connue : une ref plus ancienne que ces 10 000 commits (du plus récent au plus ancien)
 /// reste dans `refs`, donc dans `BranchSidebar`, mais n'a ni nœud ni `RefLabel` dans le graphe.
-/// Rien ne plante ; la limite est gardée et sera consignée dans `notes-production.md`.
+/// Rien ne plante ; la limite est consignée dans `docs/known-limits.md`.
 pub const COMMIT_LIMIT: usize = 10_000;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Type)]

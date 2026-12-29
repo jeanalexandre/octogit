@@ -1,6 +1,6 @@
 # Changelog
 
-Chaque story ajoute ses changements visibles par l'utilisateur sous « Unreleased ». Avant de poser le tag `vX.Y.Z`, renommer « Unreleased » en `## X.Y.Z`.
+Chaque PR ajoute ses changements visibles par l'utilisateur sous « Unreleased ». Avant de poser le tag `vX.Y.Z`, renommer « Unreleased » en `## X.Y.Z`.
 
 ## Unreleased
 

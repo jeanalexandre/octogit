@@ -84,7 +84,7 @@ Each file (`repositories.json`, `preferences.json`, `profiles.json`) carries a `
 - `src/lib/screens/`, `src/lib/components/`: Svelte screens and components; `src/lib/styles/tokens.css`: color tokens; `src/lib/bindings.ts`: generated
 - `.github/workflows/`: `release.yml`, the release workflow triggered by a `vX.Y.Z` tag; `conservation.yml`, purge of old installers on promotion to stable
 - `scripts/`: `check-bundle.sh` (macOS), `set-version.mjs` (writes the tag's version), `changelog-section.mjs` (extracts the version's section from `CHANGELOG.md`), `release-notes.mjs` (release body), `conservation-releases.mjs` (assets to delete)
-- `CHANGELOG.md`: changes per version, `## Unreleased` section at the top; each story adds its own there
+- `CHANGELOG.md`: changes per version, `## Unreleased` section at the top; each user-visible change adds its own there
 - `assets/icons/`: supplied icons, source of `src-tauri/icons/` (`octogit.icns` copied as is to `icon.icns`, `octogit.ico` copied as is to `icon.ico`). To regenerate the PNGs: `pnpm tauri icon assets/icons/octogit-original-1024.png --output <temporary folder>`, keep only `32x32.png`, `128x128.png`, `128x128@2x.png` and `icon.png` in `src-tauri/icons/`
 - `e2e/`: Playwright tests; `fixtures/`: scripts that build the sample repositories and the fake test `ssh`
-- `docs/brief.md`, `docs/ux.md`, `docs/stack.md`, `docs/specs/`, `docs/ux/`, `docs/maquettes/`, `plan.md`, `stories/`: method deliverables
+- `docs/brief.md`, `docs/ux.md`, `docs/stack.md`, `docs/specs/`, `docs/ux/`, `docs/maquettes/`: product framing and specs; `docs/known-limits.md`: known limits and accepted risks

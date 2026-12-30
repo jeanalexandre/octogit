@@ -72,12 +72,18 @@
   .panel { border-left: 1px solid #bbb; padding: 10px; background: #f7f7f7; display: flex; flex-direction: column; gap: 4px; }
   .item.open { background: #ddd; box-shadow: inset 3px 0 0 #333; }
   .dcode { padding: 0 0 8px; }
+  /* Overview band: whole height of the diff; removed on the left half, added on the right half, frame = visible part. */
+  .withov { display: flex; } .withov > .code { flex: 1; min-width: 0; }
+  .ov { position: relative; flex: none; width: 16px; border-left: 1px solid #bbb; }
+  .ov i { position: absolute; width: 50%; min-height: 2px; } .ov .d { left: 0; background: #c81e1e; } .ov .a { right: 0; background: #126b31; }
+  .ov b { position: absolute; left: 0; right: 0; border: 1px solid #222; border-radius: 3px; background: rgba(0,0,0,.14); }
+  .under { margin-right: 66px; }
   .split { display: grid; grid-template-columns: 1fr 1fr; } .split > div + div { border-left: 1px solid #bbb; }
 </style>
 </head>
 <body>
 <h1>DiffView</h1>
-<p class="note">Low fidelity (colours: <code>docs/ux/direction/neon.html</code>). Opened by clicking a file in WorkingChanges (working diff, staging) or in CommitDetail (commit diff, read only). It takes the place of the graph only: toolbar, BranchSidebar and right panel stay visible and usable, and the open file is marked in the right panel. Esc returns to the same place in the graph; selecting another row of the graph closes the diff. Added / deleted lines carry a + / − sign, never colour alone. When an added line replaces a deleted one, the changed words get a stronger background; no highlight on a line only added, only deleted or almost entirely rewritten. Code is coloured by the language of the file (shown in section 1: keywords, strings, numbers, functions, types, comments; the rest in ink); a changed word keeps its stronger background and is written in ink. Plain text for an unknown file type, a diff of more than 5 000 lines or a line of more than 1 000 characters.</p>
+<p class="note">Low fidelity (colours: <code>docs/ux/direction/neon.html</code>). Opened by clicking a file in WorkingChanges (working diff, staging) or in CommitDetail (commit diff, read only). It takes the place of the graph only: toolbar, BranchSidebar and right panel stay visible and usable, and the open file is marked in the right panel. Esc returns to the same place in the graph; selecting another row of the graph closes the diff. The diff opens on its first hunk, 3 lines of context above it; “Hunk i / n” sits right under “File i / n”, between Previous hunk and Next hunk (disabled when there is no hunk that way). After Stage hunk, the next hunk is aligned the same way. The band at the right edge stands for the whole file: deleted lines on its left half (danger), added lines on its right half (success), a frame around the visible part; click or drag to scroll, it replaces the vertical scrollbar. No hunk buttons, counter or band for a binary file, a folded diff or “No more changes in this file”. Added / deleted lines carry a + / − sign, never colour alone. When an added line replaces a deleted one, the changed words get a stronger background; no highlight on a line only added, only deleted or almost entirely rewritten. Code is coloured by the language of the file (shown in section 1: keywords, strings, numbers, functions, types, comments; the rest in ink); a changed word keeps its stronger background and is written in ink. Plain text for an unknown file type, a diff of more than 5 000 lines or a line of more than 1 000 characters.</p>
 
 <h2>1 · Working diff (unified): stage file, hunk or lines</h2>
 <div class="frame">
@@ -113,9 +119,9 @@
   <div class="dhead">
     <span class="st" title="Modified">✎</span><span class="mono cut"><span class="muted">src-tauri/src/profile/</span>inject.rs</span><span class="muted small">+12 −3</span>
     <span class="grow"></span>
-    <span class="btn"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>Stage selected lines</span><span class="btn primary"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>Stage file</span>
+    <span class="btn"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>Stage selected lines</span><span class="btn primary"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>Stage file</span><span class="btn sm disabled"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg></span><span class="muted small">Hunk 1 / 2</span><span class="btn sm"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></span>
   </div>
-  <div class="code dcode">
+  <div class="withov"><div class="code dcode">
     <div class="hunk">@@ -10,7 +10,16 @@ pub fn git_args(p: &amp;Profile) <span class="grow"></span><span class="btn sm"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>Stage hunk</span></div>
     <div class="ln ctx"><span class="n">10</span><span><span class="yk">use</span> <span class="yk">crate</span>::profile::<span class="yt">Profile</span>;</span></div>
     <div class="ln ctx"><span class="n">11</span><span><span class="yc">// Arguments for every git call of a profile, 2 at most</span></span></div>
@@ -130,7 +136,7 @@
     <div class="ln del"><span class="n">50</span><span>    <span class="yt">String</span>::<span class="yf">new</span>()</span></div>
     <div class="ln add"><span class="n">50</span><span>    <span class="yf">format!</span>(<span class="ys">"ssh -i </span>{}<span class="ys">"</span>, p.<span class="yf">ssh_key_path</span>().<span class="yf">display</span>())</span></div>
     <div class="ln ctx"><span class="n">51</span>}</div>
-  </div>
+  </div><div class="ov"><i class="d" style="top:12%;height:1%"></i><i class="a" style="top:13%;height:3%"></i><i class="d" style="top:52%;height:1%"></i><i class="a" style="top:53%;height:1%"></i><b style="top:8%;height:48%"></b></div></div>
     </div>
     <div class="panel">
       <h3>Working changes · 4 files</h3>
@@ -181,14 +187,16 @@
   </div>
   <div class="dhead">
     <span class="st" title="Modified">✎</span><span class="mono cut"><span class="muted">git/</span>command.rs</span><span class="muted small">+2 −1</span>
+    <span class="grow"></span>
+    <span class="btn sm disabled"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg></span><span class="muted small">Hunk 1 / 1</span><span class="btn sm disabled under"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></span>
   </div>
-  <div class="code dcode">
+  <div class="withov"><div class="code dcode">
     <div class="ln ctx"><span class="n">20</span>let mut cmd = Command::new("git");</div>
     <div class="ln del"><span class="n">21</span>cmd.args(<span class="w">args</span>);</div>
     <div class="ln add"><span class="n">21</span>cmd.args(<span class="w">profile::git_args(&amp;p, &amp;repo)</span>);</div>
     <div class="ln add"><span class="n">22</span>cmd.args(args);</div>
     <div class="ln ctx"><span class="n">23</span>cmd.current_dir(dir);</div>
-  </div>
+  </div><div class="ov"><i class="d" style="top:48%;height:2%"></i><i class="a" style="top:50%;height:4%"></i><b style="top:42%;height:22%"></b></div></div>
     </div>
     <div class="panel">
       <div><span class="mono">a3f9c21</span> <span class="muted small">Signed</span></div>
@@ -215,11 +223,13 @@
     <div><span class="btn">Show diff</span> <span class="btn primary"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>Stage file</span></div></div></div>
   <div class="state"><div class="label">Added file (one side only)</div><div class="card">
     <div><span class="st" title="Added">+</span> <span class="mono"><span class="muted">lib/</span>ProfileBadge.svelte</span> <span class="muted small">new · 41 lines</span></div>
-    <div class="code"><div class="ln add"><span class="n">1</span>&lt;script lang="ts"&gt;</div><div class="ln add"><span class="n">2</span>  export let profile: Profile;</div></div>
+    <div><span class="btn sm disabled"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg></span><span class="muted small">Hunk 1 / 1</span><span class="btn sm disabled"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></span></div>
+    <div class="withov"><div class="code"><div class="ln add"><span class="n">1</span>&lt;script lang="ts"&gt;</div><div class="ln add"><span class="n">2</span>  export let profile: Profile;</div></div><div class="ov"><i class="a" style="top:0%;height:100%"></i><b style="top:0%;height:40%"></b></div></div>
     <div class="muted small">Split view shows a single column.</div></div></div>
   <div class="state"><div class="label">Deleted file</div><div class="card">
     <div><span class="st" title="Deleted">−</span> <span class="mono"><span class="muted">src/lib/</span>OldBadge.svelte</span> <span class="muted small">deleted · 28 lines</span></div>
-    <div class="code"><div class="ln del"><span class="n">1</span>&lt;script&gt;</div></div></div></div>
+    <div><span class="btn sm disabled"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg></span><span class="muted small">Hunk 1 / 1</span><span class="btn sm disabled"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></span></div>
+    <div class="withov"><div class="code"><div class="ln del"><span class="n">1</span>&lt;script&gt;</div></div><div class="ov"><i class="d" style="top:0%;height:100%"></i><b style="top:0%;height:60%"></b></div></div></div></div>
 </div>
 
 </body>

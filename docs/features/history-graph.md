@@ -242,6 +242,15 @@ This page describes the `History` screen: the commit graph, its columns, the WIP
     - No color in a diff of more than 5,000 lines shown by **Show diff**, nor on a line of more than 1,000 characters.
     - The grammars (Shiki) ship with the application: nothing is downloaded. How it works: `docs/architecture.md`, "Coloration syntaxique".
   - "File i / n" framed by Previous file / Next file (disabled at the first and last file of the commit's list).
+  - **Opening position** (all modes): a diff opens on its first block (a run of consecutive changed lines), with 3 lines above it, or at the top or bottom limit of the file. It never shows the top of the file first and then jumps. Same after Previous file, Next file and **Show diff**.
+  - **Previous hunk / Next hunk** (all modes) frame "Hunk i / n" on the second line of the header, right under "File i / n". Each aligns the neighboring block the same way, and is disabled when there is none in its direction.
+    - "Hunk i / n" is the block that was aimed at, even if the end of the file keeps it from being aligned. After a scroll by hand, it is the first visible block, or else the last one above, or else 1; the buttons then start from the visible area.
+  - **Overview band** (all modes, `DiffOverview`): a 16 px strip at the right edge stands for the whole height of the diff. Removed lines are marked in `danger` on its left half, added lines in `success` on its right half, at least 2 px high; a frame shows the visible part.
+    - A click brings that place on screen, a drag scrolls continuously. The band replaces the vertical scrollbar; wheel, trackpad and keyboard scroll as usual. Side by side, one band serves both sides.
+    - It is hidden from the keyboard and from screen readers, which have the hunk buttons.
+  - Switching between unified and side by side keeps the same line of code at the top. The arrival of the syntax colors does not move the diff.
+  - A file only added or deleted opens on line 1, with "Hunk 1 / 1" and a band marked all along. A binary file, a collapsed diff and "No more changes in this file" have no hunk buttons, no counter and no band. A file renamed without any change has a band without marks, and no hunk buttons.
+  - How positions are computed: `docs/architecture.md`, "Diff ouvert dans `History`".
   - Added or deleted file: a single side.
   - Binary file (null byte, like Git): "Binary file · 7 B → 11 B. No text diff.", without content (Stage file stays available in working and staged modes).
   - Diff of more than 5,000 lines (the number of lines `DiffView` would display): collapsed, without rendering any line, with "Diff too large to display (6 214 lines)." and a **Show diff** button that displays it on demand (collapsed again when changing file), Stage file staying available in working and staged modes; at 5,000 lines or fewer, direct display.
@@ -256,13 +265,15 @@ This page describes the `History` screen: the commit graph, its columns, the WIP
   - While a diff is open, ↑ and ↓ do not change the selection of the graph.
 - **Focus** (all modes): Page Down and Page Up scroll the diff as soon as it opens, without a click. The browser only scrolls the focused element or its ancestors, so the focus must be on `.scroller`, not on the "File diff" region around it. The region has it while the diff is read, then `.scroller` takes it from the region only (`takeFocus` in `DiffView.svelte`), never from another element such as the right panel. When another file or another reading replaces `.scroller` while it is focused, the focus stays in the diff.
 - The diff is read with `gix` (feature `blob-diff`, Myers algorithm) in `crates/git/src/diff.rs` (`read_file_diff`), command `commit_file_diff`; no staging from commit mode (read-only).
-- Tests: `crates/git/src/lib.rs`, `src/lib/screens/DiffView.test.ts`, `src/lib/screens/DiffViewWorking.test.ts`, `src/App.diff.test.ts`, `src/lib/changedWords.test.ts`, `src/lib/screens/DiffViewSyntax.test.ts`, `src/lib/syntax.test.ts`, `src/lib/syntaxGrammars.test.ts`, `src/lib/keepTextSelection.test.ts`, `e2e/syntax.spec.ts`, `e2e/diff-view.spec.ts`, `e2e/diff-in-place.spec.ts`, `e2e/big-diff.spec.ts`, `e2e/changed-words.spec.ts`, `e2e/contrast.spec.ts`.
+- Tests: `crates/git/src/lib.rs`, `src/lib/screens/DiffView.test.ts`, `src/lib/screens/DiffViewWorking.test.ts`, `src/lib/screens/DiffViewHunks.test.ts`, `src/lib/diffMap.test.ts`, `src/App.diff.test.ts`, `src/lib/changedWords.test.ts`, `src/lib/screens/DiffViewSyntax.test.ts`, `src/lib/syntax.test.ts`, `src/lib/syntaxGrammars.test.ts`, `src/lib/keepTextSelection.test.ts`, `e2e/syntax.spec.ts`, `e2e/diff-view.spec.ts`, `e2e/diff-in-place.spec.ts`, `e2e/diff-hunks.spec.ts`, `e2e/big-diff.spec.ts`, `e2e/changed-words.spec.ts`, `e2e/contrast.spec.ts`.
 
 ### DiffView in working and staged modes
 
 - A click on a file of `WorkingChanges` opens `DiffView` in **working** mode (unstaged file: working tree against index; an untracked file is a complete addition) or **staged** mode (index against `HEAD`), always unified, in place of the graph (the WIP row stays selected). Place, mark of the open file and closing: see "DiffView in commit mode".
   - Header: **Stage file** / **Unstage file**, **Stage selected lines** / **Unstage selected lines** (disabled without a chosen line) and "File i / n" among the files of the clicked group (Previous file / Next file).
   - Each block (consecutive modified lines) has its "Hunk k / n" bar with **Stage hunk** / **Unstage hunk**.
+  - Opening position, Previous hunk / Next hunk and overview band: as in commit mode. The Stage or Unstage buttons of the header are to the left of the hunk buttons.
+  - After **Stage hunk** / **Unstage hunk**, the diff aligns on the first block left below, or on the first block of the file. Stage or Unstage selected lines, a refusal by Git and a re-read after a change of the working tree keep the scroll position.
   - Changed words are highlighted, and the code is colored, by the same rules as in commit mode.
   - Lines are chosen in the margin (checkbox to the left of the numbers): click or drag, Shift+click to extend from the last chosen line, and from the keyboard (Enter or Space toggles the focused line, Shift+Enter extends).
   - A binary has only Stage file / Unstage file.
@@ -271,7 +282,7 @@ This page describes the `History` screen: the commit graph, its columns, the WIP
   - If the open file leaves its list through a gesture made outside `DiffView` (Commit, Stage all, Unstage all, Discard, terminal), the diff closes. If it stays in the list, its diff is read again and "File i / n" follows the list.
   - Esc (or "Back to graph") returns to the graph with the WIP row selected.
 - Rust side: `crates/git/src/diff.rs` (`read_working_diff`) and `crates/git/src/stage.rs` (`stage_file`, `unstage_file`, `stage_lines`, `unstage_lines`: the index's new content is computed line by line then written by `git hash-object -w` and `git update-index --cacheinfo`, without a patch; `discard_file`), commands `working_file_diff`, `move_file`, `move_lines` (lines are designated by their rank in the diff; a block is the set of its lines) and `discard_file`.
-- Tests: `crates/git/tests/stage.rs`, `src/lib/screens/DiffViewWorking.test.ts`, `src/lib/components/WorkingChangesFiles.test.ts`, `e2e/stage-lines.spec.ts`, `e2e/changed-words.spec.ts`.
+- Tests: `crates/git/tests/stage.rs`, `src/lib/screens/DiffViewWorking.test.ts`, `src/lib/screens/DiffViewHunks.test.ts`, `src/lib/components/WorkingChangesFiles.test.ts`, `e2e/stage-lines.spec.ts`, `e2e/diff-hunks.spec.ts`, `e2e/changed-words.spec.ts`.
 
 ## Discard
 

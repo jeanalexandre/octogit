@@ -14,7 +14,7 @@ ARG CARGO_AUDIT_VERSION=0.22.2
 # version à l'autre (la 2.47 répond sur une ligne là où la 2.56 en donne trois).
 ARG GIT_VERSION=2.56.1
 
-# Outils de build, dépendances de Tauri 2 sous Linux (WebKitGTK 4.1, GTK 3), libdbus (crate keyring),
+# Outils de build, dépendances de Tauri 2 sous Linux (WebKitGTK 4.1, GTK 3, libdbus),
 # OpenSSH (ssh-keygen et ssh-agent des tests du crate identity), en-têtes pour compiler git.
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
       build-essential ca-certificates curl git xz-utils pkg-config file \

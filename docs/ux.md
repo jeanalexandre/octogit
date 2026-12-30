@@ -114,6 +114,8 @@
 **J-23 · Travailler dans plusieurs worktrees.** `BranchSidebar`, section Worktrees juste après Local : le principal, puis les autres (dossier, branche ou SHA abrégé), celui ouvert marqué courant ; dans le graphe, une icône d'arbre sur la branche occupée par un autre worktree et une étiquette au nom du dossier sur le commit d'une HEAD détachée. Double-clic, ou clic droit › « Open worktree » → `History` montre ce worktree dans la même fenêtre ; retour au principal de la même façon. Tout checkout d'une branche occupée ouvre son worktree ; « Delete local » y est désactivé, un merge ou un rebase qui devrait y basculer est refusé par un `Toast` (« Checked out in worktree slot-1. »). Le profil est toujours celui du dépôt principal, qui se rouvre au relancement.
 *Moment de vérité* : du worktree d'un agent à celui d'un autre en un double-clic, sans terminal ni branche déplacée.
 
+**J-24 · Lire les gitmoji.** Les codes gitmoji (`:bug:`) s'affichent en emoji (🐛) partout où un message de commit se lit ; les champs de saisie montrent le texte brut. Aucun réglage.
+
 ## Écrans
 | Écran | Rôle | Détail et états |
 |---|---|---|

@@ -12,4 +12,4 @@
 ## Composants
 | Composant | Rôle | Écrans | Variantes et états |
 |---|---|---|---|
-| `RebaseTodoList` | Actions du rebase | InteractiveRebase | pick · reword (« New message ») · squash (messages combinés éditables, indenté) · fixup (indenté) · drop (résumé barré) |
+| `RebaseTodoList` | Actions du rebase | InteractiveRebase | pick · reword (« New message ») · squash (messages combinés éditables, indenté) · fixup (indenté) · drop (résumé barré) ; codes gitmoji en emoji dans les résumés et l'aperçu, texte brut dans les champs de message |

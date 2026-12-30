@@ -34,6 +34,7 @@
   import CommitNode from "./CommitNode.svelte";
   import FileStatusIcon from "./FileStatusIcon.svelte";
   import RefLabel from "./RefLabel.svelte";
+  import { withEmoji } from "../gitmoji";
 
   let {
     commits,
@@ -934,7 +935,7 @@
               >
                 {#if faults[commit.id]}<span class="fault-mark">
                     ✕ {faults[commit.id]}
-                  </span>{/if}{commit.summary}
+                  </span>{/if}{withEmoji(commit.summary)}
               </button>
               {#if shown("author")}
                 <span class="who">

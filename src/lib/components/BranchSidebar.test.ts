@@ -342,3 +342,19 @@ describe("BranchSidebar checkout gestures", () => {
     expect(screen.getByRole("navigation", { name: "Branches" })).toBeInTheDocument();
   });
 });
+
+describe("BranchSidebar gitmoji", () => {
+  it("explorer-l-historique CA-70: a stash summary reads with emoji, a branch name does not change", () => {
+    render(
+      BranchSidebar,
+      props({
+        refs: [ref("fix/:bug:", "branch"), ref("stash@{0}", "stash")],
+        stashTitles: { "stash@{0}": "On main: :bug: token check" },
+      }),
+    );
+    expect(screen.getByRole("button", { name: /stash@\{0\}/ })).toHaveTextContent(
+      "On main: 🐛 token check",
+    );
+    expect(document.querySelector('[data-ref-name="fix/:bug:"]')).toHaveTextContent(":bug:");
+  });
+});

@@ -17,6 +17,7 @@
     type RebaseAction,
     type RebaseState,
   } from "../rebasePlan";
+  import { withEmoji } from "../gitmoji";
 
   /**
    * Actions du rebase, du plus ancien commit (en haut) au plus récent. Le parent garde l'état : `plan` et la ligne
@@ -301,6 +302,7 @@
 >
   {#each plan.lines as line, i (line.id)}
     {@const combined = combinedAfter.get(line.id)}
+    {@const summary = withEmoji(line.summary)}
     <li
       class="row"
       class:selected={selected === line.id}
@@ -315,7 +317,7 @@
           <button
             type="button"
             class="move"
-            aria-label="Move {line.summary} up"
+            aria-label="Move {summary} up"
             disabled={i === 0}
             onclick={() => move(line.id, -1)}
           >
@@ -324,7 +326,7 @@
           <button
             type="button"
             class="move"
-            aria-label="Move {line.summary} down"
+            aria-label="Move {summary} down"
             disabled={i === plan.lines.length - 1}
             onclick={() => move(line.id, 1)}
           >
@@ -334,7 +336,7 @@
         <select
           class="action"
           data-action={line.action}
-          aria-label="Action for {line.summary}"
+          aria-label="Action for {summary}"
           value={line.action}
           onchange={(event) => {
             if (selected !== line.id) onselect(line.id);
@@ -353,7 +355,7 @@
         >
           <span class="node" aria-hidden="true">{line.initials}</span>
           <span class="summary" data-summary>
-            {#if line.action === "drop"}<s>{line.summary}</s>{:else}{line.summary}{/if}
+            {#if line.action === "drop"}<s>{summary}</s>{:else}{summary}{/if}
           </span>
           <code class="sha">{line.shortId}</code>
         </button>

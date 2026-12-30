@@ -7,6 +7,7 @@ This page describes the `History` screen: the commit graph, its columns, the WIP
 - The graph is a virtualized list (only the visible rows, plus a few of margin, exist in the DOM).
   - Colored lanes are drawn in SVG, row by row.
   - Nodes are circles filled with the branch color, with the author's initials in bold `on-label` (white in light theme, dark in dark theme). A stash is a square with the same fill, an `on-label` archive icon and no initials. A merge commit is a solid 12 px dot with no initials, in the color of the first parent's lane. The node of a commit (circle or merge dot) is focusable and has the same "Name `<address>`" tooltip as the Author column, on hover and on focus, opened above the node without covering the row's message; the WIP row and a stash have none and are not focusable.
+  - Gitmoji codes of a commit message (`:bug:`) read as emoji wherever a message is displayed (`src/lib/gitmoji.ts`); input fields, search and Git keep the raw text. Tests: `src/lib/gitmoji.test.ts`, `e2e/gitmoji.spec.ts`.
   - Dates are relative. The absolute time is shown on hover over the date, and also when the row's summary button has keyboard focus: "2026-11-04 14:32", local time zone.
   - A help bar sits at the bottom.
   - Up to 10,000 commits are read.

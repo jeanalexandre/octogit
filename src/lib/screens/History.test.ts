@@ -1474,6 +1474,16 @@ describe("History", () => {
       expect(matched()[1]).toContain("Add profiles");
     });
 
+    it("explorer-l-historique CA-72: the search reads the raw message, :bug: finds the commit shown with its emoji", async () => {
+      const [first, ...others] = noStash.commits;
+      const commits = [{ ...first, summary: ":bug: fix the token check" }, ...others];
+      render(History, props({ repository: { ...noStash, commits } }));
+      await search(":bug:");
+      await vi.waitFor(() => expect(count()).toHaveTextContent("1 / 1"));
+      expect(matched()).toHaveLength(1);
+      expect(matched()[0]).toContain("🐛 fix the token check");
+    });
+
     it("explorer-l-historique CA-18: author name and SHA are searched too", async () => {
       render(History, props({ repository: noStash }));
       await search("bob durand");

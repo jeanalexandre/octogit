@@ -40,3 +40,10 @@ describe("DropStashDialog", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 });
+
+describe("DropStashDialog gitmoji", () => {
+  it("explorer-l-historique CA-70: the stash summary reads with emoji", () => {
+    render(DropStashDialog, props({ summary: "On main: :bug: token check" }));
+    expect(screen.getByRole("dialog")).toHaveTextContent("On main: 🐛 token check");
+  });
+});

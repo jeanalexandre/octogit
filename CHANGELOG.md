@@ -5,6 +5,7 @@ Chaque PR ajoute ses changements visibles par l'utilisateur sous « Unreleased �
 ## Unreleased
 
 - Sous Linux, Octogit se connecte au trousseau (Secret Service) une seule fois, au premier usage : si le service est absent à ce moment, ou s'il redémarre ensuite, il faut relancer Octogit pour lire ou enregistrer une passphrase. Les passphrases déjà enregistrées sont gardées sur les trois systèmes. Quand le trousseau est indisponible, enregistrer une passphrase affiche aussi « The keychain is unavailable: … », avec la cause.
+- Les codes gitmoji des messages de commit se lisent en emoji : « :bug: fix the token check » s'affiche « 🐛 fix the token check » dans le graphe, le détail d'un commit, l'en-tête d'un diff, le rebase interactif, la liste des stashes et les confirmations de Hard reset et de Drop. Les champs de saisie gardent le texte brut, les messages enregistrés par Git ne changent pas, et la recherche trouve toujours `:bug:`.
 
 ## 0.3.0
 

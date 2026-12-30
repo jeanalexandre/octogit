@@ -665,3 +665,23 @@ describe("CommitDetail description bornée à 8 lignes (S-98)", () => {
     }
   });
 });
+
+describe("CommitDetail gitmoji", () => {
+  const coded = { ...detail, message: ":bug: fix the token check\n\nSee :memo: and `:bug:`.\n" };
+
+  it("explorer-l-historique CA-70: the summary and the description read with emoji", () => {
+    const { container } = render(CommitDetail, { detail: coded });
+    expect(screen.getByRole("heading", { name: "🐛 fix the token check" })).toBeInTheDocument();
+    expect(container.querySelector(".body")).toHaveTextContent("See 📝 and `:bug:`.");
+  });
+
+  it("preparer-un-commit CA-53: the Amend fields show and send the raw text", async () => {
+    const onamend = vi.fn(async () => {});
+    render(CommitDetail, { detail: coded, editable: true, onamend });
+    expect(screen.getByLabelText("Summary")).toHaveValue(":bug: fix the token check");
+    expect(screen.getByLabelText("Description")).toHaveValue("See :memo: and `:bug:`.");
+    await fireEvent.input(screen.getByLabelText("Description"), { target: { value: "Shorter." } });
+    await fireEvent.click(screen.getByRole("button", { name: /^Amend a3f9c21/ }));
+    expect(onamend).toHaveBeenCalledWith(":bug: fix the token check", "Shorter.");
+  });
+});

@@ -658,3 +658,41 @@ describe("InteractiveRebase, glisser une ligne", () => {
     expect(screen.getByRole("textbox", { name: "New message" })).toHaveValue("wip ssh");
   });
 });
+
+describe("InteractiveRebase gitmoji", () => {
+  const coded = [
+    commit(1, ":bug: fix the token check", "See :memo: too."),
+    commit(2, ":art: tidy"),
+    commit(3, ":fire: drop the cache"),
+  ];
+
+  it("nettoyer-une-branche CA-28: the list, its accessible names and the preview read with emoji", async () => {
+    open({ commits: coded });
+    expect(order()).toEqual(["🐛 fix the token check", "🎨 tidy", "🔥 drop the cache"]);
+    expect(screen.getByRole("button", { name: "Move 🎨 tidy up" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Move 🎨 tidy down" })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Action for 🎨 tidy" })).toBeInTheDocument();
+    await fireEvent.change(select("drop the cache"), { target: { value: "drop" } });
+    expect(rowOf("drop the cache").querySelector("s")).toHaveTextContent("🔥 drop the cache");
+    expect(previewItems(/^Before/)[0]).toContain("🐛 fix the token check");
+    expect(previewItems(/^After/)[0]).toContain("🐛 fix the token check");
+  });
+
+  it("nettoyer-une-branche CA-28: the message fields stay raw, and Git receives the raw text", async () => {
+    const { props } = open({ commits: coded });
+    await fireEvent.change(select("fix the token check"), { target: { value: "reword" } });
+    expect(screen.getByRole("textbox", { name: "New message" })).toHaveValue(
+      ":bug: fix the token check\n\nSee :memo: too.",
+    );
+    await fireEvent.change(select("drop the cache"), { target: { value: "squash" } });
+    expect(screen.getByRole("textbox", { name: "Combined message" })).toHaveValue(
+      ":art: tidy\n\n:fire: drop the cache",
+    );
+    await fireEvent.click(screen.getByRole("button", { name: "Start rebase" }));
+    expect(props.onstart).toHaveBeenCalledWith([
+      expect.objectContaining({ message: ":bug: fix the token check\n\nSee :memo: too." }),
+      expect.objectContaining({ message: ":art: tidy\n\n:fire: drop the cache" }),
+      expect.objectContaining({ action: "squash", message: null }),
+    ]);
+  });
+});

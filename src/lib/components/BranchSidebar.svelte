@@ -22,6 +22,7 @@
     type WorktreeNode,
   } from "../sidebarTree";
   import { worktreeHead, worktreeTitle } from "../worktrees";
+  import { withEmoji } from "../gitmoji";
 
   let {
     refs,
@@ -306,7 +307,7 @@
       ▸
     </span>{/if}
   {#if node.ref.kind === "stash" && stashTitles[node.ref.name]}
-    <span class="note">{stashTitles[node.ref.name]}</span>
+    <span class="note">{withEmoji(stashTitles[node.ref.name])}</span>
   {:else if node.ref.kind === "branch" && !node.ref.upstream}
     <!-- Locale sans suivi (jamais publiée ou suivi retiré par « Delete from origin ») : Git ne les distingue pas. -->
     <span class="note keep">Not published</span>

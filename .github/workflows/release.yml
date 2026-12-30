@@ -23,10 +23,10 @@ jobs:
     outputs:
       tag: ${{ steps.pending.outputs.tag }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
       - name: Version sans tag dans CHANGELOG.md, avec une section non vide
@@ -43,10 +43,10 @@ jobs:
     if: needs.changelog.outputs.tag != ''
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
       - name: pnpm
@@ -60,7 +60,7 @@ jobs:
         run: node scripts/set-version.mjs "$TAG"
       - name: Installateur
         run: pnpm tauri build --bundles dmg
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: installer-macos
           path: target/release/bundle/dmg/*.dmg
@@ -74,10 +74,10 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
       - name: pnpm
@@ -91,7 +91,7 @@ jobs:
         run: node scripts/set-version.mjs "$TAG"
       - name: Installateur
         run: pnpm tauri build --bundles nsis
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: installer-windows
           path: target/release/bundle/nsis/*.exe
@@ -102,10 +102,10 @@ jobs:
     if: needs.changelog.outputs.tag != ''
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
       - name: Prérequis système de Tauri
@@ -123,7 +123,7 @@ jobs:
         run: node scripts/set-version.mjs "$TAG"
       - name: Installateur
         run: pnpm tauri build --bundles deb
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: installer-linux
           path: target/release/bundle/deb/*.deb
@@ -137,13 +137,13 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true

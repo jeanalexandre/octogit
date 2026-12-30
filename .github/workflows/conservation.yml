@@ -29,10 +29,10 @@ jobs:
     if: ${{ !github.event.release.prerelease && !github.event.release.draft }}
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
       - name: Liste des releases

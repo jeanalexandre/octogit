@@ -4,6 +4,8 @@ Chaque PR ajoute ses changements visibles par l'utilisateur sous « Unreleased �
 
 ## Unreleased
 
+## 0.3.0
+
 - Le force push se confirme par un second clic sur Push, sans dialogue. Après une réécriture de commits déjà poussés, un premier clic ne pousse rien : le bouton devient « Force push », en rouge, et une barre sous la barre d'outils annonce « 2 commits on origin/… will be overwritten. ». Un second clic pousse ; Échap, un clic ailleurs ou un changement de la branche annulent, et un double-clic ne pousse rien. La liste des commits écrasés n'est plus affichée. Un refus (la branche distante a reçu un commit) et les autres échecs s'affichent en notification avec « Details », y compris hors réseau.
 - Dans le graphe, le nœud d'un commit (cercle aux initiales) et celui d'un stash (carré à icône d'archive) sont remplis de la couleur pleine de leur branche, au lieu d'une version pâle. Les initiales, en gras, et l'icône sont blanches en thème clair et foncées en thème sombre, comme le texte des étiquettes de branche.
 - Le diff d'un fichier s'ouvre à la place du graphe : la barre d'outils, les branches et le panneau de droite restent visibles et utilisables. Le fichier ouvert est marqué dans sa liste, un clic sur un autre fichier l'affiche aussitôt. Échap ramène au même endroit du graphe ; sélectionner une autre ligne (recherche, branche du panneau de gauche) ferme le diff et la montre. Le diff d'un commit s'ouvre en unifié, et le choix entre unifié et côte à côte est mémorisé pour tous les dépôts.

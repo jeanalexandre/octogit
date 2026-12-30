@@ -6,6 +6,7 @@
   import Trash2 from "@lucide/svelte/icons/trash-2";
   import User from "@lucide/svelte/icons/user";
   import type { RecentView } from "../bindings";
+  import FilePath from "../components/FilePath.svelte";
   import ProfileBadge from "../components/ProfileBadge.svelte";
   import RepoPicker from "../components/RepoPicker.svelte";
   import { currentOs, shortcutLabel } from "../modifier";
@@ -196,7 +197,7 @@
               <button type="button" onclick={() => onopen(repo.path)}>
                 <span class="identity">
                   <strong>{repo.name}</strong>
-                  <span class="path">{repo.path}</span>
+                  <FilePath path={repo.path} muted />
                 </span>
               </button>
               <ProfileBadge profile={repo.profile ?? null} />
@@ -333,7 +334,11 @@
     background: var(--selection);
   }
 
-  /* Le bouton couvre toute la ligne (badge et date compris) : un clic n'importe où ouvre le dépôt. */
+  /*
+   * Le bouton couvre toute la ligne (badge et date compris) : un clic n'importe où ouvre le dépôt. En `::before`, sa
+   * zone cliquable passe sous le chemin, qui garde son survol, sans `z-index` : l'infobulle du chemin y serait
+   * enfermée, et peinte sous les lignes suivantes.
+   */
   .recent button {
     flex: 1;
     min-width: 0;
@@ -346,7 +351,7 @@
     cursor: pointer;
   }
 
-  .recent button::after {
+  .recent button::before {
     content: "";
     position: absolute;
     inset: 0;
@@ -356,7 +361,7 @@
     outline: none;
   }
 
-  .recent button:focus-visible::after {
+  .recent button:focus-visible::before {
     outline: 2px solid var(--focus);
     outline-offset: -2px;
   }
@@ -366,15 +371,6 @@
     flex-direction: column;
     gap: 2px;
     min-width: 0;
-  }
-
-  .path {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    color: var(--muted);
-    font-family: var(--font-mono);
-    font-size: 12px;
   }
 
   .date {

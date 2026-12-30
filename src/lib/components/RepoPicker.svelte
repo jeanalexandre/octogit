@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { ProfileBadgeView, RecentView } from "../bindings";
   import { formatRelative } from "../relativeTime";
+  import FilePath from "./FilePath.svelte";
   import ProfileBadge from "./ProfileBadge.svelte";
   import ReasonTip from "./ReasonTip.svelte";
 
@@ -160,7 +161,7 @@
                   onclick={() => !operationBlocked && pick(() => onopen(repo.path))}
                 >
                   <strong class="name">{repo.name}</strong>
-                  <span class="path">{repo.path}</span>
+                  <FilePath path={repo.path} muted tooltip={!operationBlocked} />
                   {#if filter === ALL}
                     <ProfileBadge profile={repo.profile ?? null} />
                   {/if}
@@ -222,6 +223,7 @@
     top: calc(100% + 4px);
     left: 0;
     min-width: 320px;
+    max-width: 640px;
     padding: 4px 0;
     background: var(--surface-raised);
     border: 1px solid var(--border-strong);
@@ -268,16 +270,6 @@
   .name {
     flex-shrink: 0;
     white-space: nowrap;
-  }
-
-  .path {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    color: var(--muted);
-    font-family: var(--font-mono);
-    font-size: 12px;
   }
 
   .date {

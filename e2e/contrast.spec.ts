@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { focusRingProblem, FIXTURE_IDENTITY, Workspace } from "./helpers";
 
@@ -349,6 +349,53 @@ for (const appearance of APPEARANCES) {
       .getByRole("button", { name: /lines\.txt/ })
       .click();
     await expectIconsContrast(page.getByRole("region", { name: "File diff" }), 1);
+  });
+
+  test(`explorer-l-historique CA-83 : un chemin de fichier en ${name(appearance)}, dossiers en muted et nom en ink tiennent AA, ligne sélectionnée comprise`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1500, height: 900 });
+    ws.rememberAppearance(appearance);
+    const repo = ws.repo("simple");
+    const folder = "packages/desktop/src/lib/components/graph";
+    mkdirSync(join(repo, folder), { recursive: true });
+    for (const file of ["CommitGraph.svelte", "CommitNode.svelte"])
+      writeFileSync(join(repo, folder, file), "one\n");
+    ws.rememberRecent([repo]);
+    await page.goto(ws.url);
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.dataset.palette))
+      .toBe(appearance.palette);
+    const rows = page
+      .getByRole("region", { name: "Working changes" })
+      .getByRole("list", { name: "Unstaged", exact: true })
+      .getByRole("button");
+    await rows.first().click();
+    await expect(rows.first()).toHaveAttribute("aria-current", "true");
+    const token = (token: string) =>
+      page.evaluate((name) => {
+        const probe = document.createElement("span");
+        probe.style.color = `var(--${name})`;
+        document.body.append(probe);
+        const color = getComputedStyle(probe).color;
+        probe.remove();
+        return color;
+      }, token);
+    const header = page.getByRole("region", { name: "File diff" }).locator("header");
+    for (const [place, scope] of [
+      ["ligne sélectionnée", rows.first()],
+      ["ligne", rows.nth(1)],
+      ["DiffView", header],
+    ] as const) {
+      const folders = scope.locator(".folders");
+      const file = scope.locator(".name[data-text]");
+      await expect(folders).toHaveCSS("color", await token("muted"));
+      await expect(file).toHaveCSS("color", await token("ink"));
+      const weight = await folders.evaluate((el) => getComputedStyle(el).fontWeight);
+      await expect(file).toHaveCSS("font-weight", weight);
+      expect(await contrast(folders, "text"), `dossiers, ${place}`).toBeGreaterThanOrEqual(AA_TEXT);
+      expect(await contrast(file, "text"), `nom, ${place}`).toBeGreaterThanOrEqual(AA_TEXT);
+    }
   });
 
   test(`choisir-l-apparence CA-18 : ConflictResolver en ${name(appearance)}, chaque icône de statut tient 3:1 sur le fond de sa ligne, sélectionnée ou non`, async ({

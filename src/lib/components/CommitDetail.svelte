@@ -10,6 +10,7 @@
   import { DESCRIPTION_MAX_HEIGHT, fitDescription } from "../descriptionBox";
   import { splitGitError } from "../gitError";
   import { emit } from "../toasts.svelte";
+  import FilePath from "./FilePath.svelte";
   import FileStatusIcon from "./FileStatusIcon.svelte";
   import ReasonTip from "./ReasonTip.svelte";
   import { formatAbsolute, formatRelative } from "../relativeTime";
@@ -398,7 +399,7 @@
           onclick={() => onopenfile?.(i)}
         >
           <FileStatusIcon status={file.status} />
-          <span class="path">{file.path}</span>
+          <FilePath path={file.path} />
         </button>
       </li>
     {/each}
@@ -496,8 +497,7 @@
     background: var(--selection);
   }
 
-  .sha,
-  .path {
+  .sha {
     font-family: var(--font-mono);
     font-size: 12px;
     overflow-wrap: anywhere;

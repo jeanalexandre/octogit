@@ -88,6 +88,14 @@ Règles à garder :
 - `DiffView` ne pose les couleurs que sur les blocs de lignes proches de la zone visible (`near`) et les retire quand ils s'éloignent : des centaines de milliers d'éléments figent la page, puis la font planter. Tout changement de couleurs passe par `keepTextSelection`, sinon un texte sélectionné perd ses bouts quand les nœuds de sa ligne sont remplacés.
 - Les couleurs ne changent ni les lignes ni leurs rangs : Stage et Unstage n'en dépendent pas.
 
+### Afficher un chemin
+
+Un chemin de fichier ou de dépôt passe par `FilePath` (règle dans `docs/ux/ecrans/communs.md`, « Chemins » ; calcul dans `src/lib/pathCut.ts`), posé sur `TruncatedText`, qui porte la mesure et l'infobulle de tout texte coupé. Trois choix à garder :
+
+- Le chemin complet est le seul texte du document, transparent, à sa place : il donne la largeur, le nom accessible et la sélection des tests. Ce qui se voit est peint par-dessus en contenu CSS (`data-text`), `aria-hidden`.
+- Un seul `ResizeObserver` mesure tous les textes ensemble, et l'essai d'une coupure se mesure sur un canevas. Mesurer chaque texte dans son propre effet refait la mise en page à chaque ligne : 13 s pour un commit de 5 000 fichiers.
+- L'infobulle est en `position: fixed`, placée par le script : les panneaux qui défilent la rogneraient. Un ancêtre avec `transform`, `filter` ou `container-type` la décalerait ; une ligne de liste avec un `z-index` la ferait passer sous les lignes suivantes.
+
 ### Glisser un élément à la souris
 
 Un glisser de l'interface passe par les événements `pointer*` et `setPointerCapture` (`RebaseTodoList.svelte`, `BranchSidebar.svelte`, `CommitGraph.svelte`), jamais par le glisser-déposer HTML5 (`draggable`, `drag*`) : dans Tauri, celui-ci ne fonctionne pas sous Windows tant que `dragDropEnabled` garde sa valeur par défaut, et les e2e, joués dans Chromium, ne le montreraient pas.

@@ -3,6 +3,7 @@
   import Check from "@lucide/svelte/icons/check";
   import ExternalLink from "@lucide/svelte/icons/external-link";
   import ConflictPane from "../components/ConflictPane.svelte";
+  import FilePath from "../components/FilePath.svelte";
   import ReasonTip from "../components/ReasonTip.svelte";
   import { splitGitError } from "../gitError";
   import { emit } from "../toasts.svelte";
@@ -248,12 +249,12 @@
                     onclick={() => select(file.path)}
                   >
                     <FileStatusIcon status={statusOf(file)} />
-                    <span class="path">{file.path}</span>
+                    <FilePath path={file.path} />
                   </button>
                 {:else}
                   <span class="file">
                     <FileStatusIcon status={statusOf(file)} />
-                    <span class="path">{file.path}</span>
+                    <FilePath path={file.path} />
                   </span>
                 {/if}
               </li>
@@ -388,6 +389,7 @@
     display: flex;
     align-items: center;
     gap: 6px;
+    box-sizing: border-box;
     width: 100%;
     padding: 3px 6px;
     border: 0;
@@ -415,11 +417,6 @@
   button.file:focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: 1px;
-  }
-
-  .path {
-    font-family: var(--font-mono);
-    overflow-wrap: anywhere;
   }
 
   .main {

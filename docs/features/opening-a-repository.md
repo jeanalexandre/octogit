@@ -24,7 +24,7 @@
 
 ## From Welcome
 
-- From `Welcome`: **Open folder…** (Cmd+O) opens the folder picker. The **Recent** list (name, path, relative date of last opening, and the `ProfileBadge` of the attached profile or "No profile"), from most recent to oldest, opens a repository with one click.
+- From `Welcome`: **Open folder…** (Cmd+O) opens the folder picker. The **Recent** list (name, path cut in its middle folders if needed, relative date of last opening, and the `ProfileBadge` of the attached profile or "No profile"), from most recent to oldest, opens a repository with one click.
   - The badge state of each recent entry is read without opening the repository and without writing anything (remembered manual profile, otherwise rules; reading of the local `.git/config`).
   - A recent entry whose folder has disappeared (or is no longer a Git repository) keeps its profile and does not display "identity mismatch": there is nothing to compare.
 
@@ -54,7 +54,7 @@
   - **During a merge, rebase, cherry-pick or revert in progress** (including one started in the terminal, `operationBlocked`):
     - The profile selector and the recent list of `RepoPicker` are disabled and dimmed, with no text added in the menu.
     - The selector has its own tooltip "Operation in progress." (hover and keyboard focus). The list has a single tooltip for all its rows (hover on any row, focus of the list) and a single focus stop (`tabindex="0"` on the list, rows in `tabindex="-1"` and `aria-disabled`).
-    - The rows can be traversed one by one again, without a tooltip, when the operation is finished (Open folder… and Clone… stay active).
+    - The rows can be traversed one by one again, without a tooltip, when the operation is finished (Open folder… and Clone… stay active); only the cut paths then have one.
     - `switchProfile` and `open` of `App.svelte` also refuse to open another repository; once the operation is finished or abandoned, they become active again.
   - Tests: `RepoPicker.test.ts`, `Welcome.test.ts`, `App.test.ts`, `e2e/switch-profile.spec.ts`, `e2e/operation-guard.spec.ts`.
   - See [profiles.md](profiles.md) for profiles and `ProfileSettings`.

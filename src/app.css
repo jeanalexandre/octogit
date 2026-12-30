@@ -39,6 +39,26 @@ textarea,
   -webkit-user-select: text;
 }
 
+/* Couleurs de syntaxe du code (`DiffView`, Ours et Theirs de `ConflictPane`) ; le reste, et un mot modifié, en `ink`. */
+[data-syntax="keyword"] {
+  color: var(--syntax-keyword);
+}
+[data-syntax="string"] {
+  color: var(--syntax-string);
+}
+[data-syntax="number"] {
+  color: var(--syntax-number);
+}
+[data-syntax="function"] {
+  color: var(--syntax-function);
+}
+[data-syntax="type"] {
+  color: var(--syntax-type);
+}
+[data-syntax="comment"] {
+  color: var(--syntax-comment);
+}
+
 :focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;

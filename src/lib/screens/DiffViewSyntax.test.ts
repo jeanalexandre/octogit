@@ -1,53 +1,15 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import { tick } from "svelte";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import DiffView from "./DiffView.svelte";
 import type {
   DiffLineView_Serialize as DiffLineView,
   FileChangeView,
   FileDiffView_Serialize as FileDiffView,
 } from "../bindings";
-import type { SyntaxMessage, SyntaxRequest } from "../syntax";
-import { tokenizeDiff } from "../syntaxGrammars";
+import { FakeWorker, useFakeWorker, worker } from "../../test-syntax-worker";
 
-/** Le Web Worker, que jsdom n'a pas : `run` colore pour de vrai ce qui lui a été demandé. */
-class FakeWorker {
-  static all: FakeWorker[] = [];
-  onmessage: ((event: { data: SyntaxMessage }) => void) | null = null;
-  onerror: (() => void) | null = null;
-  request: SyntaxRequest | null = null;
-  terminated = false;
-  constructor() {
-    FakeWorker.all.push(this);
-  }
-  postMessage(request: SyntaxRequest) {
-    this.request = structuredClone(request);
-  }
-  terminate() {
-    this.terminated = true;
-  }
-  async run() {
-    const { language, lines } = this.request!;
-    this.request = null;
-    await tokenizeDiff(language, lines, (data) => this.onmessage?.({ data }));
-    this.onmessage?.({ data: "done" });
-    await tick();
-  }
-}
-
-/** Le processus à qui un travail vient d'être donné. */
-async function worker(): Promise<FakeWorker> {
-  await waitFor(() => expect(FakeWorker.all.some((w) => w.request && !w.terminated)).toBe(true));
-  return FakeWorker.all.find((w) => w.request && !w.terminated)!;
-}
-
-beforeEach(() => vi.stubGlobal("Worker", FakeWorker));
-afterEach(() => {
-  // Un processus au repos resterait dans le module : ses erreurs l'arrêtent.
-  for (const w of FakeWorker.all) w.onerror?.();
-  FakeWorker.all = [];
-  vi.unstubAllGlobals();
-});
+useFakeWorker();
 
 const L = (
   kind: DiffLineView["kind"],
@@ -227,12 +189,14 @@ describe("DiffView, syntax colors", () => {
     vi.stubGlobal(
       "IntersectionObserver",
       class {
-        constructor(private callback: (entries: { isIntersecting: boolean }[]) => void) {}
-        observe() {
-          this.callback([{ isIntersecting: false }]);
-          observers.push((isIntersecting) => this.callback([{ isIntersecting }]));
+        constructor(
+          private callback: (entries: { target: Element; isIntersecting: boolean }[]) => void,
+        ) {}
+        observe(target: Element) {
+          this.callback([{ target, isIntersecting: false }]);
+          observers.push((isIntersecting) => this.callback([{ target, isIntersecting }]));
         }
-        disconnect() {}
+        unobserve() {}
       },
     );
     const lines = Array.from({ length: 25 }, (_, i) => L("added", null, i + 1, "let a;"));

@@ -1,7 +1,7 @@
 /**
- * Coloration syntaxique du diff (`DiffView`), côté page : le langage d'un fichier, la demande au Web Worker qui
- * colore (`syntax.worker.ts`), et le découpage d'une ligne en parties à afficher. Aucun import de Shiki ici : les
- * grammaires ne vivent que dans le Worker.
+ * Coloration syntaxique du diff (`DiffView`) et des conflits (`ConflictPane`), côté page : le langage d'un fichier,
+ * la demande au Web Worker qui colore (`syntax.worker.ts`), et le découpage d'une ligne en parties à afficher. Aucun
+ * import de Shiki ici : les grammaires ne vivent que dans le Worker.
  */
 import type { DiffLineView_Serialize as DiffLineView } from "./bindings";
 import type { Segment } from "./changedWords";

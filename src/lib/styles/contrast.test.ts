@@ -166,6 +166,23 @@ describe("WCAG AA contrast of tokens.css", () => {
         }
       });
 
+      it("resoudre-les-conflits CA-29: gives every syntax color 4.5:1 on Ours and Theirs, and on a line to do whatever the lane", () => {
+        const pane = readFileSync(
+          join(process.cwd(), "src/lib/components/ConflictPane.svelte"),
+          "utf8",
+        );
+        const percent = /\.ln\.hl \{[^}]*var\(--tint\) (\d+)%, transparent/.exec(pane)?.[1];
+        expect(percent).toBeDefined();
+        for (const kind of SYNTAX_KINDS) {
+          const front = c(`syntax-${kind}`);
+          check(`syntax-${kind}`, front, c("surface-raised"), 4.5);
+          for (const lane of LANES) {
+            const back = mix(c(lane), Number(percent) / 100, c("surface-raised"));
+            check(`syntax-${kind} on a ${lane} line to do`, front, back, 4.5);
+          }
+        }
+      });
+
       it("keeps lane, focus and border-strong 3:1 on the derived tints", () => {
         const alpha = dark ? 0.14 : 0.1;
         for (const lane of LANES) {

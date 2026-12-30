@@ -16,6 +16,7 @@
   } from "../bindings";
   import { pairLines, wordSegments } from "../changedWords";
   import FileStatusIcon from "../components/FileStatusIcon.svelte";
+  import FilePath from "../components/FilePath.svelte";
   import TruncatedText from "../components/TruncatedText.svelte";
   import { keepTextSelection } from "../keepTextSelection";
   import { OVERLAYS, TEXT_FIELDS } from "../overlays";
@@ -450,7 +451,7 @@
     </div>
     <div class="line">
       <FileStatusIcon status={file.status} />
-      <TruncatedText text={file.path} class="path" mono />
+      <FilePath path={file.path} />
       {#if loaded.kind === "ready" && !loaded.diff.binary}
         {@const total = counts(loaded.diff.lines)}
         <span class="stats">+{total.added} −{total.removed}</span>

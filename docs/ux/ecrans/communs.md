@@ -11,6 +11,15 @@ Le menu natif de la vue web (Reload, Inspect Element…) n'apparaît jamais, sur
 Icône de 16 px devant chaque nom de fichier (`WorkingChanges`, `CommitDetail`, `ConflictResolver`, `DiffView`), plus aucune lettre ; la forme porte l'information, la couleur la renforce : crayon `warning` (modifié) · + `success` (ajouté) · − `danger` (supprimé) · → (renommé) · ? (non suivi) · ⚠ (conflit) · ✓ (résolu, `ConflictResolver` seulement). Infobulle du nom du statut (« Modified », « Added », « Deleted », « Renamed », « Untracked », « Conflict », « Resolved »). Les mêmes icônes et couleurs servent aux compteurs de la ligne WIP (`docs/ux/ecrans/history.md`, « Compteurs de la ligne WIP ») ; un fichier non suivi y compte dans le « + », alors qu'il garde « ? » dans les listes de fichiers.
 - **Renommé** (28/11/2026, décisions de l'humain sur S-76) : → apparaît dans `WorkingChanges` (fichiers indexés seulement), `CommitDetail` et `DiffView`, à partir de 50 % de similarité ; un fichier déplacé mais non indexé reste − (supprimé) et ? (non suivi), comme `git status` ; le nouveau chemin seul est affiché, sans « ancien → nouveau ».
 
+## Chemins
+Un chemin tient sur une seule ligne et garde son nom lisible quand la place manque.
+- **Coupure** : un chemin qui tient s'affiche entier, sans « … ». Trop long, il perd des dossiers entiers, remplacés par un seul « … », en commençant par les plus proches du nom, et garde autant de dossiers du début que la place le permet : `src/lib/components/graph/CommitGraph.svelte` → `src/lib/…/CommitGraph.svelte` → `…/CommitGraph.svelte`. Si le nom ne tient pas seul, il est coupé en son milieu et garde son extension : `CommitG…ph.svelte`. La coupure suit la largeur disponible et le fichier affiché.
+- **Couleurs** : chemin de fichier, dossiers (« / » final compris) en `muted`, nom en `ink`, même graisse ; un fichier à la racine n'a que son nom, en `ink`. Chemin de dépôt, entièrement en `muted`.
+- **Infobulle** : un chemin coupé s'affiche entier en infobulle, au survol et au focus clavier ; un chemin entier n'en a pas. Dans une liste dont la ligne reçoit déjà le focus, elle s'ouvre au focus de la ligne, sans arrêt de tabulation en plus ; dans une liste, elle ne retient pas la souris, qui atteint la ligne voisine. Les technologies d'assistance lisent toujours le chemin complet.
+- **Chemins de fichier** : `WorkingChanges`, `CommitDetail`, en-tête de `DiffView`, `ConflictResolver` (trois groupes), `ConflictPane`, `ResetHardDialog`.
+- **Chemins de dépôt** : dépôts récents de `Welcome` et de `RepoPicker` ; le dernier dossier joue le rôle du nom, et un chemin Windows (`C:\Dev\Pro\octogit`) est coupé sur « \ ». La liste de `RepoPicker` ne dépasse pas 640 px ; désactivée pendant une opération, elle garde sa seule infobulle « Operation in progress. ».
+- **Inchangés** : chemins dans une phrase, un `Toast`, un champ ou une infobulle, `DeleteWorktreeDialog`, `IdentityMismatch`, `ProfileSettings`, `CloneDialog`. Noms de branches et `RefLabel` : coupés à la fin.
+
 ## Composants
 | Composant | Rôle | Écrans | Variantes et états |
 |---|---|---|---|

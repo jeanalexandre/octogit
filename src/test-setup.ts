@@ -15,3 +15,11 @@ globalThis.IntersectionObserver ??= class {
 // jsdom se présente comme Linux : les tests tournent sous macOS (Cmd) sauf s'ils choisissent un autre système.
 beforeEach(() => setOsForTests("macos"));
 afterEach(() => cleanup());
+
+// jsdom ne dessine pas : un canevas qui mesure 10 px par caractère, pour les chemins coupés (`FilePath`).
+// Un test en environnement `node` n'a pas de canevas.
+if (typeof HTMLCanvasElement !== "undefined") {
+  HTMLCanvasElement.prototype.getContext = (() => ({
+    measureText: (text: string) => ({ width: text.length * 10 }),
+  })) as never;
+}

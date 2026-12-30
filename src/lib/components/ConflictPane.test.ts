@@ -108,7 +108,7 @@ describe("resoudre-les-conflits CA-2 : Ours, Theirs, Result", () => {
     open();
 
     const path = screen.getByText("settings.txt", { selector: ".path" });
-    expect(path.closest(".bar")?.firstElementChild).toBe(path);
+    expect(path.closest(".bar")?.firstElementChild).toContainElement(path);
   });
 
   it("puts Conflict i / n between the two arrows", () => {

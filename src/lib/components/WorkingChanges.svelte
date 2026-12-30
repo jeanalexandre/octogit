@@ -10,6 +10,7 @@
   import type { FileChangeView, MismatchView, WorkingTreeView } from "../bindings";
   import { splitGitError } from "../gitError";
   import { emit } from "../toasts.svelte";
+  import FilePath from "./FilePath.svelte";
   import FileStatusIcon from "./FileStatusIcon.svelte";
   import ReasonTip from "./ReasonTip.svelte";
 
@@ -321,7 +322,7 @@
           }}
         >
           <FileStatusIcon status={file.status} />
-          <span class="path">{file.path}</span>
+          <FilePath path={file.path} />
           {#if file.status === "conflicted"}<span class="conflict">Conflict</span>{/if}
         </button>
       </li>
@@ -565,6 +566,7 @@
     flex: 1;
     gap: 8px;
     align-items: center;
+    min-width: 0;
     padding: 2px 4px;
     border: 0;
     border-radius: 5px;
@@ -582,12 +584,6 @@
   /* Fichier ouvert dans `DiffView` : un trait à gauche, pas seulement le fond. */
   .files .file[aria-current="true"] {
     box-shadow: inset 3px 0 0 var(--focus);
-  }
-
-  .path {
-    font-family: var(--font-mono);
-    font-size: 12px;
-    overflow-wrap: anywhere;
   }
 
   .conflicts,

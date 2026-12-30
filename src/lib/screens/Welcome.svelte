@@ -6,6 +6,7 @@
   import Trash2 from "@lucide/svelte/icons/trash-2";
   import User from "@lucide/svelte/icons/user";
   import type { RecentView } from "../bindings";
+  import FilePath from "../components/FilePath.svelte";
   import ProfileBadge from "../components/ProfileBadge.svelte";
   import RepoPicker from "../components/RepoPicker.svelte";
   import { currentOs, shortcutLabel } from "../modifier";
@@ -196,7 +197,7 @@
               <button type="button" onclick={() => onopen(repo.path)}>
                 <span class="identity">
                   <strong>{repo.name}</strong>
-                  <span class="path">{repo.path}</span>
+                  <span class="place"><FilePath path={repo.path} muted /></span>
                 </span>
               </button>
               <ProfileBadge profile={repo.profile ?? null} />
@@ -368,13 +369,10 @@
     min-width: 0;
   }
 
-  .path {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    color: var(--muted);
-    font-family: var(--font-mono);
-    font-size: 12px;
+  /* Au-dessus de la zone cliquable du bouton : le survol du chemin ouvre son infobulle, un clic ouvre toujours le dépôt. */
+  .place {
+    position: relative;
+    z-index: 1;
   }
 
   .date {

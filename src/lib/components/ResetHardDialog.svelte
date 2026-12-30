@@ -8,6 +8,7 @@
   import { restoreFocus } from "../restoreFocus";
   import X from "@lucide/svelte/icons/x";
   import type { FileChangeView, LostCommitView } from "../bindings";
+  import FilePath from "./FilePath.svelte";
   import FileStatusIcon from "./FileStatusIcon.svelte";
   import { withEmoji } from "../gitmoji";
 
@@ -60,15 +61,16 @@
       event.preventDefault();
       oncancel();
     } else if (event.key === "Tab") {
-      const buttons = [
-        ...(dialog?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)") ?? []),
+      // Les boutons, et les chemins coupés : le focus les donne entiers.
+      const stops = [
+        ...(dialog?.querySelectorAll<HTMLElement>('button:not(:disabled), [tabindex="0"]') ?? []),
       ];
-      if (buttons.length === 0) return;
+      if (stops.length === 0) return;
       event.preventDefault();
-      const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
+      const index = stops.indexOf(document.activeElement as HTMLElement);
       const step = event.shiftKey ? -1 : 1;
-      const next = index === -1 ? (step === 1 ? 0 : buttons.length - 1) : index + step;
-      buttons[(next + buttons.length) % buttons.length].focus();
+      const next = index === -1 ? (step === 1 ? 0 : stops.length - 1) : index + step;
+      stops[(next + stops.length) % stops.length].focus();
     }
   }
 </script>
@@ -97,7 +99,7 @@
         {#each files as file (file.path)}
           <li>
             <FileStatusIcon status={file.status} />
-            {file.path}
+            <FilePath path={file.path} />
           </li>
         {/each}
       </ul>

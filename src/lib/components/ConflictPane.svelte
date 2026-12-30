@@ -8,6 +8,7 @@
   import Merge from "@lucide/svelte/icons/merge";
   import { onMount, tick, untrack } from "svelte";
   import Trash2 from "@lucide/svelte/icons/trash-2";
+  import FilePath from "./FilePath.svelte";
   import type {
     ConflictContentView,
     ConflictSideView,
@@ -190,8 +191,8 @@
 
 <section class="pane" aria-label={file}>
   {#if !content.mergeable}
-    <div class="bar">
-      <span class="path">{file}</span>
+    <div class="bar whole">
+      <FilePath path={file} />
       <span class="kind">{KIND_LABEL[kind ?? "binary"]}</span>
     </div>
     <p class="notice">No Result to edit : keep one version of the whole file.</p>
@@ -210,8 +211,7 @@
     </div>
   {:else}
     <div class="bar">
-      <span class="path">{file}</span>
-      <span class="grow"></span>
+      <span class="file"><FilePath path={file} /></span>
       <button
         type="button"
         class="control icon"
@@ -334,6 +334,10 @@
     gap: 8px;
   }
 
+  .bar.whole {
+    flex-wrap: nowrap;
+  }
+
   .take {
     display: inline-flex;
     gap: 4px;
@@ -350,13 +354,14 @@
     color: var(--muted);
   }
 
-  .path {
-    font-family: var(--font-mono);
-    font-size: 12px;
-    font-weight: 600;
+  /* Le chemin prend la place que laissent les boutons ; sous 200 px, ils passent à la ligne. */
+  .file {
+    flex: 1 1 200px;
+    min-width: 0;
   }
 
   .kind {
+    flex: none;
     padding: 1px 8px;
     border: 1px solid var(--warning);
     border-radius: 7px;

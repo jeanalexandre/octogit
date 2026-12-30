@@ -9,7 +9,7 @@
 | `border` | `#2a2c31` | `#e3e6eb` | `#2a3140` | `#dde1ea` | séparateurs décoratifs |
 | `border-strong` | `#7a7e88` | `#7b818c` | `#7c8699` | `#707a8a` | champs, cases, étiquettes de tag |
 | `ink` | `#e8e9ec` | `#1f2328` | `#e6e9ef` | `#161a22` | texte principal |
-| `muted` | `#a2a5ad` | `#5c6370` | `#9aa3b2` | `#566070` | texte secondaire (dates, chemins, compteurs) |
+| `muted` | `#a2a5ad` | `#5c6370` | `#9aa3b2` | `#566070` | texte secondaire (dates, compteurs, dossiers d'un chemin de fichier, chemins de dépôt) ; le nom du fichier est en `ink` |
 | `brand` | `#2563eb` | `#2563eb` | `#2dd4bf` | `#0f766e` | action principale, segment actif, compteur de Push |
 | `on-brand` | `#ffffff` | `#ffffff` | `#062b27` | `#ffffff` | texte sur `brand` |
 | `link` | `#6ea0ff` | `#1d5bd8` | `#5eead4` | `#0f6b64` | actions texte (Stage all, Details) |

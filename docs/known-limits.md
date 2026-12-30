@@ -52,6 +52,7 @@ Ce qu'Octogit ne fait pas, ou fait imparfaitement, en connaissance de cause. Une
 - Le test de connexion accepte la clé d'hôte de github.com au premier contact (`accept-new`), sans clé épinglée.
 - Une clé générée pendant un changement de profil reste sur le disque et dans le trousseau, sans profil ni message.
 - Modifier ou supprimer un profil ne touche que les dépôts de Recent.
+- Sous Linux, Octogit se connecte au Secret Service une seule fois, au premier usage du trousseau. S'il est absent à ce moment, « The keychain is unavailable: … » s'affiche jusqu'au relancement d'Octogit, même une fois le service démarré.
 - Remove from recent garde le rattachement manuel du chemin, comme la suppression du profil rattaché.
 
 ## Données et mises à jour
@@ -66,4 +67,4 @@ Ce qu'Octogit ne fait pas, ou fait imparfaitement, en connaissance de cause. Une
 
 ## Dépendances
 
-- `pnpm audit:deps` ignore cinq avis de sécurité acceptés : GHSA-gcqx-w48m-w2h4 (`deepmerge`), GHSA-fc5q-39xc-vjpf (`picomatch`), RUSTSEC-2026-0724 et RUSTSEC-2026-0740 (`zbus`), RUSTSEC-2026-0741 (`zvariant`). Chaque exception RUSTSEC vaut pour toutes les versions du paquet, pas seulement pour la 4.x visée : l'audit ne signale pas une version 5.x touchée par le même avis. Raisons et conditions de retrait : `docs/stack.md`, « Audit des dépendances ».
+- `pnpm audit:deps` ignore deux avis de sécurité acceptés : GHSA-gcqx-w48m-w2h4 (`deepmerge`) et GHSA-fc5q-39xc-vjpf (`picomatch`). Raisons et conditions de retrait : `docs/stack.md`, « Audit des dépendances ».

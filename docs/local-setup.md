@@ -10,7 +10,7 @@
   - Client missing: a readable error on the first use of a key; nothing is checked at launch.
 - Rust, version pinned by `rust-toolchain.toml` (installed by `rustup`)
 - To build (`pnpm tauri dev`, `pnpm tauri build`): the Tauri 2 system prerequisites (https://v2.tauri.app/start/prerequisites/).
-  - Ubuntu: `libwebkit2gtk-4.1-dev`, `build-essential`, `curl`, `wget`, `file`, `libxdo-dev`, `libssl-dev`, `libayatana-appindicator3-dev`, `librsvg2-dev`, plus `libdbus-1-dev` and `pkg-config` (the Secret Service keyring of `keyring` links the libdbus library).
+  - Ubuntu: `libwebkit2gtk-4.1-dev`, `build-essential`, `curl`, `wget`, `file`, `libxdo-dev`, `libssl-dev`, `libayatana-appindicator3-dev`, `librsvg2-dev`, plus `libdbus-1-dev` and `pkg-config` (Tauri links the libdbus library).
   - Windows: the Visual Studio C++ build tools (MSVC and Windows SDK) and WebView2 (already present on Windows 10 22H2 and 11, otherwise Microsoft's Evergreen Runtime).
   - macOS: the Xcode Command Line Tools.
 - Node 26.13.0 (pinned by `.nvmrc`: `nvm install`) and pnpm 12.18.0 (`npm i -g pnpm@12`; corepack does not run pnpm 12)

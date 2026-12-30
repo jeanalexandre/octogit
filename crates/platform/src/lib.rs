@@ -890,11 +890,31 @@ pub fn keychain_kind(os: Os) -> &'static str {
 }
 
 /// Trousseau du système (macOS, Gestionnaire d'identification de Windows, Secret Service sous Linux), par
-/// le crate `keyring` dont la fonctionnalité est choisie à la compilation. Non couvert par les tests
-/// automatiques (test manuel sur chaque système).
+/// le crate `keyring`, qui choisit le trousseau à la compilation. Le vrai trousseau n'est pas couvert par les
+/// tests automatiques (test manuel sur chaque système).
 pub struct KeychainStore;
 
 const KEYCHAIN_SERVICE: &str = "Octogit SSH passphrase";
+
+/// Entrée de la clé `key_path`, sans cible ni attribut ajouté : une autre recherche ne trouverait plus les
+/// passphrases déjà enregistrées. `keyring` se connecte au trousseau une seule fois par processus et garde l'échec :
+/// `Entry::new` ne dit alors que « No default store », la cause est dans `store_status`.
+fn keychain_entry(key_path: &str) -> Result<keyring::Entry, String> {
+    let unavailable = |e: &keyring::Error| format!("The keychain is unavailable: {e}");
+    keyring::Entry::store_status()
+        .as_ref()
+        .map_err(unavailable)?;
+    keyring::Entry::new(KEYCHAIN_SERVICE, key_path).map_err(|e| unavailable(&e))
+}
+
+/// Une passphrase absente du trousseau n'est pas une erreur.
+fn read_passphrase(read: keyring::Result<String>) -> Result<Option<String>, String> {
+    match read {
+        Ok(passphrase) => Ok(Some(passphrase)),
+        Err(keyring::Error::NoEntry) => Ok(None),
+        Err(e) => Err(format!("The keychain could not be read: {e}")),
+    }
+}
 
 impl PassphraseStore for KeychainStore {
     fn kind(&self) -> &'static str {
@@ -902,18 +922,12 @@ impl PassphraseStore for KeychainStore {
     }
 
     fn get(&self, key_path: &str) -> Result<Option<String>, String> {
-        let entry = keyring::Entry::new(KEYCHAIN_SERVICE, key_path)
-            .map_err(|e| format!("The keychain is unavailable: {e}"))?;
-        match entry.get_password() {
-            Ok(passphrase) => Ok(Some(passphrase)),
-            Err(keyring::Error::NoEntry) => Ok(None),
-            Err(e) => Err(format!("The keychain could not be read: {e}")),
-        }
+        read_passphrase(keychain_entry(key_path)?.get_password())
     }
 
     fn set(&self, key_path: &str, passphrase: &str) -> Result<(), String> {
-        keyring::Entry::new(KEYCHAIN_SERVICE, key_path)
-            .and_then(|entry| entry.set_password(passphrase))
+        keychain_entry(key_path)?
+            .set_password(passphrase)
             .map_err(|e| format!("The passphrase could not be saved in the keychain: {e}"))
     }
 }
@@ -1328,6 +1342,60 @@ mod tests {
         // Service `Octogit SSH passphrase`, compte = chemin de la clé privée : une version plus ancienne
         // relit la passphrase enregistrée seulement si ce nom ne change jamais.
         assert_eq!(KEYCHAIN_SERVICE, "Octogit SSH passphrase");
+    }
+
+    #[test]
+    fn configurer_les_profils_ca_15_a_passphrase_missing_from_the_keychain_is_not_an_error() {
+        assert_eq!(
+            read_passphrase(Ok("s3cret".to_string())),
+            Ok(Some("s3cret".to_string()))
+        );
+        assert_eq!(read_passphrase(Err(keyring::Error::NoEntry)), Ok(None));
+        let locked = keyring::Error::NoStorageAccess("the prompt was dismissed".into());
+        let error = read_passphrase(Err(locked)).unwrap_err();
+        assert!(
+            error.starts_with("The keychain could not be read: ")
+                && error.contains("the prompt was dismissed"),
+            "{error}"
+        );
+    }
+
+    /// Le bus de session est remplacé par une adresse où rien n'écoute : le vrai trousseau n'est jamais joint.
+    /// `keyring` garde l'état du trousseau pour tout le processus : le test se relance dans le sien.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn an_unavailable_keychain_is_reported_with_its_real_cause() {
+        const BUS: &str = "DBUS_SESSION_BUS_ADDRESS";
+        const NO_BUS: &str = "unix:path=/nonexistent/octogit-test-bus";
+        if process_env(BUS).is_some_and(|address| address == NO_BUS) {
+            // Le second appel lit l'échec gardé en mémoire : même message.
+            for _ in 0..2 {
+                for error in [
+                    KeychainStore.get("/keys/id").unwrap_err(),
+                    KeychainStore.set("/keys/id", "s3cret").unwrap_err(),
+                ] {
+                    assert!(
+                        error.starts_with("The keychain is unavailable: ")
+                            && error.contains("No such file or directory"),
+                        "{error}"
+                    );
+                }
+            }
+            return;
+        }
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "tests::an_unavailable_keychain_is_reported_with_its_real_cause",
+            ])
+            .env(BUS, NO_BUS)
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            output.status.success() && text.contains("1 passed"),
+            "{text}"
+        );
     }
 
     #[test]

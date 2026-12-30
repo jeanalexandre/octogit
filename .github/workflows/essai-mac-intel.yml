@@ -1,0 +1,75 @@
+name: essai-mac-intel
+
+on:
+  push:
+    branches: [test/mac-intel]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  PNPM_VERSION: 12.18.0
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  app:
+    runs-on: macos-15-intel
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Outils
+        run: |
+          npm i -g "pnpm@$PNPM_VERSION"
+          rustup toolchain install
+          pnpm install --frozen-lockfile
+      - name: Installateur
+        run: pnpm tauri build --bundles app,dmg
+      - name: L'application est Intel et reste ouverte 20 secondes
+        run: |
+          app=target/release/bundle/macos/Octogit.app
+          exe="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")"
+          [ "$(lipo -archs "$app/Contents/MacOS/$exe")" = x86_64 ]
+          "$app/Contents/MacOS/$exe" &
+          pid=$!
+          sleep 20
+          kill -0 "$pid"
+          kill "$pid"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: octogit-mac-intel
+          path: target/release/bundle/dmg/*.dmg
+          if-no-files-found: error
+      - name: Tests
+        run: pnpm test
+
+  e2e:
+    runs-on: macos-15-intel
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Outils
+        run: |
+          npm i -g "pnpm@$PNPM_VERSION"
+          rustup toolchain install
+          pnpm install --frozen-lockfile
+          pnpm exec playwright install chromium
+      - name: Pont de test
+        run: |
+          pnpm build
+          cargo build -p octogit-app --example octogit-bridge
+      - name: Tests de bout en bout
+        run: pnpm e2e --retries=2

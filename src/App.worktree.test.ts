@@ -136,6 +136,9 @@ async function start() {
   await screen.findByRole("navigation", { name: "Branches" });
 }
 
+/** Les réponses déjà rendues par les commandes sont toutes arrivées : un tour de la boucle d'événements, pas un délai. */
+const delivered = () => new Promise((resolve) => setTimeout(resolve));
+
 async function shows(name: string) {
   await waitFor(() => expect(section(new RegExp(`^${name}`))).toHaveAttribute("aria-current"));
 }
@@ -494,9 +497,11 @@ describe("App, worktrees", () => {
         "b".repeat(40),
       ),
     );
+    // Retenir Recent retient la fin du retour au principal, donc l'échec : il arrive après la sélection du même commit.
+    let release: (recent: unknown[]) => void = () => undefined;
+    const recent = new Promise((resolve) => (release = resolve));
+    bindings.fns.listRecentRepositories = vi.fn(() => recent);
     settle({ status: "error", error: "Not a Git repository." });
-    await waitFor(() => expect(texts()).not.toEqual([]));
-    bindings.listeners.worktreesChanged({ payload: { path: "/work/slot-1" } });
     await shows("my-repo");
     await waitFor(() =>
       expect(bindings.commands.getCommitDetail).toHaveBeenCalledWith(
@@ -504,8 +509,93 @@ describe("App, worktrees", () => {
         "b".repeat(40),
       ),
     );
+    release([]);
+    await delivered();
     expect(texts()).toEqual(["Folder not found: /work/slot-1"]);
   });
+
+  const menuEntry = async (target: HTMLElement, name: string) => {
+    await fireEvent.contextMenu(target);
+    await fireEvent.click(screen.getByRole("menuitem", { name }));
+  };
+  /** Lectures demandées par un geste : leur nom, la commande qui échoue, et le geste qui la lance sur `slot-1`. */
+  const reads: [string, string, () => Promise<unknown>][] = [
+    [
+      "du diff d'un commit",
+      "commitFileDiff",
+      async () => fireEvent.click(await screen.findByRole("button", { name: /main\.txt/ })),
+    ],
+    [
+      "avant « Delete worktree »",
+      "planDeleteWorktree",
+      () => menuEntry(section(/^slot-2/), "Delete worktree"),
+    ],
+    [
+      "avant « Delete local »",
+      "planDeleteBranch",
+      () => menuEntry(branchRow("topic"), "Delete local"),
+    ],
+    [
+      "avant « Delete from origin »",
+      "planDeleteRemoteBranch",
+      () => menuEntry(branchRow("origin/feature"), "Delete from origin"),
+    ],
+    [
+      "avant « Reset › Hard »",
+      "previewResetHard",
+      async () => {
+        await menuEntry(branchRow("topic"), "Reset feature to here ›");
+        await fireEvent.click(screen.getByRole("menuitem", { name: /^Hard/ }));
+      },
+    ],
+  ];
+
+  /** `slot-1` affiché, avec une branche libre et un commit d'un fichier ; `command` échoue. */
+  async function failingRead(command: string, after: ReturnType<typeof view>) {
+    bindings.fns.getCommitDetail = vi.fn(async (_path: string, id: string) => ({
+      status: "ok",
+      data: {
+        id,
+        message: "Second",
+        author: "Alice Martin",
+        email: "alice@example.com",
+        timestamp: 1705310400,
+        signed: false,
+        parents: [],
+        files: [{ path: "main.txt", status: "modified" }],
+      },
+    }));
+    bindings.defaults[command] = { status: "error", error: "The read failed." };
+    const before = view("slot-1");
+    before.refs.push(ref("topic", "branch", "a"));
+    await openThenLose(after, before);
+  }
+
+  it.each(reads)(
+    "utiliser-les-worktrees CA-10 : le worktree affiché, disparu pendant la lecture %s, n'annonce que sa disparition",
+    async (_, command, gesture) => {
+      await failingRead(command, withoutSlot1());
+      await gesture();
+      await waitFor(() => expect(texts()).not.toEqual([]));
+      bindings.listeners.worktreesChanged({ payload: { path: "/work/slot-1" } });
+      await shows("my-repo");
+      await delivered();
+      expect(bindings.commands[command]).toHaveBeenCalledOnce();
+      expect(texts()).toEqual(["Folder not found: /work/slot-1"]);
+      expect(screen.queryByRole("region", { name: "File diff" })).toBeNull();
+    },
+  );
+
+  it.each(reads)(
+    "utiliser-les-worktrees CA-10 : l'échec de la lecture %s est annoncé si le worktree est toujours là",
+    async (_, command, gesture) => {
+      await failingRead(command, view("my-repo"));
+      await gesture();
+      await waitFor(() => expect(texts()).toEqual(["The read failed."]));
+      await shows("slot-1");
+      await waitFor(() => expect(screen.queryByRole("region", { name: "File diff" })).toBeNull());
+    },
+  );
 
   it("utiliser-les-worktrees CA-10 : l'échec du fetch automatique d'un worktree toujours là, lisible ou non, est annoncé", async () => {
     for (const readable of [true, false]) {

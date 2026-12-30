@@ -1,6 +1,10 @@
-import { fireEvent, render, screen } from "@testing-library/svelte";
+import { fireEvent, render, screen, within } from "@testing-library/svelte";
 import { describe, expect, it, vi } from "vitest";
 import ThemeSwitch from "./ThemeSwitch.svelte";
+
+/** Une entrée d'un groupe du menu : Neon et Kraken existent dans « Dark palette » et dans « Light palette ». */
+const inGroup = (group: string, name: string) =>
+  within(screen.getByRole("group", { name: group })).getByRole("menuitemradio", { name });
 
 describe("ThemeSwitch", () => {
   it("choisir-l-apparence CA-1: renders three icon-only radios Light, Dark, System followed by the arrow, and marks the active theme", () => {
@@ -54,24 +58,41 @@ describe("ThemeSwitch", () => {
     }
   });
 
-  it("choisir-l-apparence CA-4: the arrow opens a menu with Theme, Palette and the Halo box", async () => {
-    render(ThemeSwitch, { theme: "dark", palette: "neon", halo: true });
+  it("choisir-l-apparence CA-4: the arrow opens a menu with Theme, Dark palette, Light palette and the Halo box, the chosen palette checked in each group", async () => {
+    render(ThemeSwitch, {
+      theme: "dark",
+      palettes: { dark: "neon", light: "kraken" },
+      halo: true,
+    });
     expect(screen.queryByRole("menu")).toBeNull();
     await fireEvent.click(screen.getByRole("button", { name: "Appearance" }));
     expect(screen.getByRole("menu")).toBeVisible();
-    const themes = screen
-      .getAllByRole("menuitemradio")
-      .map((e) => e.textContent?.replace("✓", "").trim());
-    expect(themes).toEqual(["Dark", "Light", "System", "Neon", "Kraken"]);
+    const groups = screen.getAllByRole("group").map((group) => ({
+      name: group.getAttribute("aria-label"),
+      entries: within(group)
+        .getAllByRole("menuitemradio")
+        .map((e) => `${e.textContent?.trim()} ${e.getAttribute("aria-checked")}`),
+    }));
+    expect(groups).toEqual([
+      { name: "Theme", entries: ["Dark true", "Light false", "System false"] },
+      { name: "Dark palette", entries: ["Neon true", "Kraken false"] },
+      { name: "Light palette", entries: ["Neon false", "Kraken true"] },
+    ]);
+    for (const { name } of groups) expect(screen.getByText(name!)).toBeVisible();
     const halo = screen.getByRole("menuitemcheckbox", { name: "Halo (dark theme only)" });
     expect(halo.getAttribute("aria-checked")).toBe("true");
-    expect(screen.getByRole("menuitemradio", { name: "Neon" }).getAttribute("aria-checked")).toBe(
-      "true",
-    );
+    expect(
+      screen.getAllByRole("group")[2].compareDocumentPosition(halo) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
-  it("choisir-l-apparence CA-4: the menu marks the chosen Theme and Palette by radio dots, not by a tick", async () => {
-    render(ThemeSwitch, { theme: "light", palette: "kraken", halo: true });
+  it("choisir-l-apparence CA-4: the menu marks the chosen Theme and palettes by radio dots, not by a tick", async () => {
+    render(ThemeSwitch, {
+      theme: "light",
+      palettes: { dark: "neon", light: "kraken" },
+      halo: true,
+    });
     await fireEvent.click(screen.getByRole("button", { name: "Appearance" }));
     const radios = screen.getAllByRole("menuitemradio");
     for (const radio of radios) {
@@ -79,19 +100,19 @@ describe("ThemeSwitch", () => {
       expect(radio.querySelector(".radio")).not.toBeNull();
     }
     const on = radios.filter((r) => r.querySelector(".radio.on")).map((r) => r.textContent?.trim());
-    expect(on).toEqual(["Light", "Kraken"]);
+    expect(on).toEqual(["Light", "Neon", "Kraken"]);
   });
 
   it("choisir-l-apparence CA-4: Escape and a click outside close the menu without changing anything", async () => {
     const onchange = vi.fn();
-    const onpalettechange = vi.fn();
+    const onpaletteschange = vi.fn();
     const onhalochange = vi.fn();
     render(ThemeSwitch, {
       theme: "dark",
-      palette: "neon",
+      palettes: { dark: "neon", light: "neon" },
       halo: true,
       onchange,
-      onpalettechange,
+      onpaletteschange,
       onhalochange,
     });
     await fireEvent.click(screen.getByRole("button", { name: "Appearance" }));
@@ -102,25 +123,27 @@ describe("ThemeSwitch", () => {
     await fireEvent.click(document.body);
     expect(screen.queryByRole("menu")).toBeNull();
     expect(onchange).not.toHaveBeenCalled();
-    expect(onpalettechange).not.toHaveBeenCalled();
+    expect(onpaletteschange).not.toHaveBeenCalled();
     expect(onhalochange).not.toHaveBeenCalled();
   });
 
   it("choisir-l-apparence CA-6: choosing a palette, a theme or the Halo box reports it", async () => {
     const onchange = vi.fn();
-    const onpalettechange = vi.fn();
+    const onpaletteschange = vi.fn();
     const onhalochange = vi.fn();
     render(ThemeSwitch, {
       theme: "dark",
-      palette: "neon",
+      palettes: { dark: "neon", light: "neon" },
       halo: true,
       onchange,
-      onpalettechange,
+      onpaletteschange,
       onhalochange,
     });
     await fireEvent.click(screen.getByRole("button", { name: "Appearance" }));
-    await fireEvent.click(screen.getByRole("menuitemradio", { name: "Kraken" }));
-    expect(onpalettechange).toHaveBeenCalledWith("kraken");
+    await fireEvent.click(inGroup("Dark palette", "Kraken"));
+    expect(onpaletteschange).toHaveBeenLastCalledWith({ dark: "kraken", light: "neon" });
+    await fireEvent.click(inGroup("Light palette", "Kraken"));
+    expect(onpaletteschange).toHaveBeenLastCalledWith({ dark: "neon", light: "kraken" });
     await fireEvent.click(screen.getByRole("menuitemradio", { name: "Light" }));
     expect(onchange).toHaveBeenCalledWith("light");
     await fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "Halo (dark theme only)" }));
@@ -128,7 +151,7 @@ describe("ThemeSwitch", () => {
   });
 
   it("choisir-l-apparence CA-14: the arrow, the arrow keys and Escape reach every choice of the menu and give the focus back to the arrow", async () => {
-    render(ThemeSwitch, { theme: "dark", palette: "neon", halo: true });
+    render(ThemeSwitch, { theme: "dark", palettes: { dark: "neon", light: "neon" }, halo: true });
     const arrow = screen.getByRole("button", { name: "Appearance" });
     // Les segments et la flèche sont de vrais boutons : Tab les atteint, Entrée et Espace les activent.
     for (const button of [...screen.getAllByRole("radio"), arrow]) {
@@ -145,13 +168,15 @@ describe("ThemeSwitch", () => {
       "System",
       "Neon",
       "Kraken",
+      "Neon",
+      "Kraken",
       "✓ Halo (dark theme only)",
     ]);
-    // Le focus va à l'entrée cochée, les flèches font le tour des cinq choix et de la case.
+    // Le focus va à l'entrée cochée, les flèches font le tour des sept choix et de la case.
     const menu = screen.getByRole("menu");
     await vi.waitFor(() => expect(document.activeElement?.textContent?.trim()).toBe("Dark"));
     const seen: string[] = [];
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < entries.length; i++) {
       seen.push(document.activeElement?.textContent?.trim() ?? "");
       await fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
     }
@@ -166,7 +191,7 @@ describe("ThemeSwitch", () => {
   });
 
   it("choisir-l-apparence CA-9: the Halo box stays enabled with a light theme", async () => {
-    render(ThemeSwitch, { theme: "light", palette: "neon", halo: true });
+    render(ThemeSwitch, { theme: "light", palettes: { dark: "neon", light: "neon" }, halo: true });
     await fireEvent.click(screen.getByRole("button", { name: "Appearance" }));
     const halo = screen.getByRole("menuitemcheckbox", { name: "Halo (dark theme only)" });
     expect(halo.getAttribute("aria-disabled")).not.toBe("true");

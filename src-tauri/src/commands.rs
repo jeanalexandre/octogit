@@ -15,7 +15,7 @@ use crate::fetch;
 use crate::launch::{self, GitInstallRefusal, LaunchState, RepositoryView};
 use crate::open::{self, OpenError, RecentView};
 use crate::preferences::{
-    self, Column, ColumnWidth, DiffLayout, Palette, SectionLayoutView, SyncAction, Theme,
+    self, Column, ColumnWidth, DiffLayout, Palettes, SectionLayoutView, SyncAction, Theme,
 };
 use crate::profiles::{self, ProfileView};
 use crate::propagate::{self, SavedProfileView};
@@ -1600,18 +1600,18 @@ pub fn set_theme(theme: Theme) {
     preferences::set_theme(&Store::new(data_dir()), theme);
 }
 
-/// Palette de l'interface, commune à tous les dépôts (Neon au premier lancement).
+/// Palettes du thème sombre et du thème clair, communes à tous les dépôts (Neon au premier lancement).
 #[tauri::command]
 #[specta::specta]
-pub fn get_palette() -> Palette {
-    preferences::palette(&Store::new(data_dir()))
+pub fn get_palettes() -> Palettes {
+    preferences::palettes(&Store::new(data_dir()))
 }
 
-/// Mémorise la palette de l'interface. Un échec d'écriture est ignoré.
+/// Mémorise les palettes des deux thèmes. Un échec d'écriture est ignoré.
 #[tauri::command]
 #[specta::specta]
-pub fn set_palette(palette: Palette) {
-    preferences::set_palette(&Store::new(data_dir()), palette);
+pub fn set_palettes(palettes: Palettes) {
+    preferences::set_palettes(&Store::new(data_dir()), palettes);
 }
 
 /// Case Halo (lueur du thème sombre), commune à tous les dépôts (cochée au premier lancement).

@@ -90,7 +90,7 @@ beforeEach(() => {
   for (const key of Object.keys(commandMock.defaults)) delete commandMock.defaults[key];
   Object.assign(commandMock.defaults, {
     getTheme: "dark",
-    getPalette: "neon",
+    getPalettes: { dark: "neon", light: "neon" },
     getHalo: "off",
     listRecentRepositories: [
       { name: "slow", path: "/work/slow", lastOpened: 200, profile: null },

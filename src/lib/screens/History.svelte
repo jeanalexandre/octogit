@@ -11,7 +11,7 @@
     RecentView,
     RepositoryView,
     SyncAction,
-    Palette,
+    Palettes,
     Theme,
     WorkingTreeView,
   } from "../bindings";
@@ -137,17 +137,17 @@
     onrevert,
     theme = "system",
     onthemechange,
-    palette = "neon",
-    onpalettechange,
+    palettes,
+    onpaletteschange,
     halo = true,
     onhalochange,
     onreportbug,
   }: {
     /** Icône « Report a bug » de la `Toolbar` : ouvre `ReportBugDialog`. */
     onreportbug?: () => void;
-    /** Palette et Halo choisis, globaux (menu de la flèche de `ThemeSwitch`). */
-    palette?: Palette;
-    onpalettechange?: (palette: Palette) => void;
+    /** Palettes (thème sombre, thème clair) et Halo choisis, globaux (menu de la flèche de `ThemeSwitch`). */
+    palettes?: Palettes;
+    onpaletteschange?: (palettes: Palettes) => void;
     halo?: boolean;
     onhalochange?: (halo: boolean) => void;
     /** Thème choisi, global (`ThemeSwitch` de la seconde ligne de l'en-tête). */
@@ -1005,10 +1005,10 @@
         />
         <ThemeSwitch
           {theme}
-          {palette}
+          {palettes}
           {halo}
           onchange={onthemechange}
-          {onpalettechange}
+          {onpaletteschange}
           {onhalochange}
         />
       {/snippet}

@@ -250,6 +250,7 @@ test("choisir-l-apparence CA-16 : les icônes des boutons prennent la couleur du
   const light = await snapshot();
   await page
     .getByRole("menu", { name: "Appearance" })
+    .getByRole("group", { name: "Light palette" })
     .getByRole("menuitemradio", { name: "Kraken", exact: true })
     .click();
   // La palette change la couleur du texte du bouton Commit (brand) : l'icône la suit.

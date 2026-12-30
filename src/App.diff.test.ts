@@ -119,7 +119,7 @@ beforeEach(() => {
   for (const key of Object.keys(mocks.defaults)) delete mocks.defaults[key];
   Object.assign(mocks.defaults, {
     getTheme: "dark",
-    getPalette: "neon",
+    getPalettes: { dark: "neon", light: "neon" },
     getHalo: "off",
     getDiffLayout: "unified",
     listRecentRepositories: [

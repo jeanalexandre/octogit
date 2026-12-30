@@ -503,7 +503,10 @@ export class Workspace {
     );
   }
 
-  /** Mémorise le thème, la palette et le Halo, comme le ferait une session précédente (`preferences.json`). */
+  /**
+   * Mémorise le thème, la palette et le Halo, comme le ferait une version précédente (`preferences.json` 6) : les
+   * deux thèmes reprennent cette palette.
+   */
   rememberAppearance(appearance: {
     theme: "dark" | "light";
     palette: "neon" | "kraken";
@@ -565,7 +568,8 @@ export class Workspace {
     version?: number;
     sync_action?: string;
     theme?: string;
-    palette?: string;
+    dark_palette?: string;
+    light_palette?: string;
     halo?: boolean;
     column_widths?: Record<string, number>;
   } {

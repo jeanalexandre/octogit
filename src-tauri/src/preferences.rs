@@ -185,19 +185,37 @@ impl Palette {
             Palette::Kraken => "kraken",
         }
     }
-}
 
-/// Palette, commune à tous les dépôts ; une valeur absente ou inconnue du fichier donne Neon.
-pub fn palette(store: &Store) -> Palette {
-    match store.palette().as_str() {
-        "kraken" => Palette::Kraken,
-        _ => Palette::Neon,
+    fn from_name(name: &str) -> Self {
+        match name {
+            "kraken" => Palette::Kraken,
+            _ => Palette::Neon,
+        }
     }
 }
 
-/// Mémorise la palette. Un échec d'écriture est ignoré.
-pub fn set_palette(store: &Store, palette: Palette) {
-    let _ = store.set_palette(palette.name());
+/// Palette de chaque thème effectif.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct Palettes {
+    pub dark: Palette,
+    pub light: Palette,
+}
+
+/// Palettes, communes à tous les dépôts ; une valeur absente ou inconnue du fichier donne Neon.
+pub fn palettes(store: &Store) -> Palettes {
+    let stored = store.palettes();
+    Palettes {
+        dark: Palette::from_name(&stored.dark),
+        light: Palette::from_name(&stored.light),
+    }
+}
+
+/// Mémorise les palettes. Un échec d'écriture est ignoré.
+pub fn set_palettes(store: &Store, palettes: Palettes) {
+    let _ = store.set_palettes(octogit_store::Palettes {
+        dark: palettes.dark.name().to_string(),
+        light: palettes.light.name().to_string(),
+    });
 }
 
 /// Halo coché ? Absent du fichier : coché.
@@ -333,17 +351,36 @@ mod tests {
     }
 
     #[test]
-    fn choisir_l_apparence_ca_5_ca_10_palette_is_neon_and_halo_checked_then_remembered_and_an_unknown_palette_means_neon(
+    fn choisir_l_apparence_ca_5_ca_10_palettes_are_neon_and_halo_checked_then_remembered_and_an_unknown_palette_means_neon(
     ) {
         let (store, dir) = store("palette");
-        assert_eq!(palette(&store), Palette::Neon);
+        let both_neon = Palettes {
+            dark: Palette::Neon,
+            light: Palette::Neon,
+        };
+        assert_eq!(palettes(&store), both_neon);
         assert!(halo(&store));
-        set_palette(&store, Palette::Kraken);
+        let chosen = Palettes {
+            dark: Palette::Neon,
+            light: Palette::Kraken,
+        };
+        set_palettes(&store, chosen);
         set_halo(&store, false);
-        assert_eq!(palette(&Store::new(store.dir())), Palette::Kraken);
+        assert_eq!(palettes(&Store::new(store.dir())), chosen);
         assert!(!halo(&Store::new(store.dir())));
-        store.set_palette("sepia").unwrap();
-        assert_eq!(palette(&store), Palette::Neon);
+        store
+            .set_palettes(octogit_store::Palettes {
+                dark: "kraken".into(),
+                light: "sepia".into(),
+            })
+            .unwrap();
+        assert_eq!(
+            palettes(&store),
+            Palettes {
+                dark: Palette::Kraken,
+                light: Palette::Neon,
+            }
+        );
         let _ = std::fs::remove_dir_all(dir);
     }
 

@@ -280,7 +280,13 @@ test("explorer-l-historique CA-60 : unifié la première fois, le choix côte à
   await page.getByRole("radio", { name: "Side by side" }).click();
   await expect
     .poll(() => ws.storedPreferences())
-    .toMatchObject({ diff_layout: "split", theme: "light", palette: "kraken", halo: false });
+    .toMatchObject({
+      diff_layout: "split",
+      theme: "light",
+      dark_palette: "kraken",
+      light_palette: "kraken",
+      halo: false,
+    });
 
   ws.rememberRecent([second]);
   await page.goto(ws.urlWithFetchInterval(3_600_000));

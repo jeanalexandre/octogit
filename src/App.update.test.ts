@@ -10,7 +10,7 @@ type UpdateView = {
 const mock = vi.hoisted(() => {
   const defaults: Record<string, unknown> = {
     getTheme: "dark",
-    getPalette: "neon",
+    getPalettes: { dark: "neon", light: "neon" },
     getHalo: "off",
     listRecentRepositories: [],
     getHiddenColumns: [],

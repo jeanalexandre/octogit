@@ -700,7 +700,7 @@ test("demarrer-un-depot CA-24 : Welcome s'atteint à Tab, avec un contour visibl
 // ThemeSwitch, date au focus, focus et Halo.
 // ---------------------------------------------------------------------------------------------
 
-test("choisir-l-apparence CA-14 : la flèche, les groupes Theme et Palette et la case Halo s'atteignent et s'activent au clavier seul, Échap ferme et rend le focus", async ({
+test("choisir-l-apparence CA-14 : la flèche, les groupes Theme, Dark palette et Light palette et la case Halo s'atteignent et s'activent au clavier seul, Échap ferme et rend le focus", async ({
   page,
 }) => {
   await page.emulateMedia({ colorScheme: "dark" });
@@ -726,32 +726,36 @@ test("choisir-l-apparence CA-14 : la flèche, les groupes Theme et Palette et la
   await expect(menu.getByRole("menuitemradio", { name: "Dark" })).toBeFocused();
   await expectRing(page);
 
-  const order = ["Dark", "Light", "System", "Neon", "Kraken", "Halo (dark theme only)"];
-  for (const name of order.slice(1)) {
+  // Un groupe nommé distingue le Neon de « Dark palette » de celui de « Light palette ».
+  const radio = (group: string, name: string) =>
+    menu.getByRole("group", { name: group }).getByRole("menuitemradio", { name });
+  const halo = menu.getByRole("menuitemcheckbox", { name: "Halo (dark theme only)" });
+  for (const next of [
+    radio("Theme", "Light"),
+    radio("Theme", "System"),
+    radio("Dark palette", "Neon"),
+    radio("Dark palette", "Kraken"),
+    radio("Light palette", "Neon"),
+    radio("Light palette", "Kraken"),
+    halo,
+  ]) {
     await page.keyboard.press("ArrowDown");
-    await expect(
-      menu
-        .getByRole("menuitem", { name })
-        .or(menu.getByRole("menuitemradio", { name }))
-        .or(menu.getByRole("menuitemcheckbox", { name }))
-        .first(),
-    ).toBeFocused();
+    await expect(next).toBeFocused();
     await expectRing(page);
   }
-  // Retour à Kraken, choisi à Entrée ; puis Halo à Espace.
-  await page.keyboard.press("ArrowUp");
-  await expect(menu.getByRole("menuitemradio", { name: "Kraken" })).toBeFocused();
-  await page.keyboard.press("Enter");
-  await expect.poll(() => dataset("palette")).toBe("kraken");
-  await page.keyboard.press("ArrowDown");
-  await expect(menu.getByRole("menuitemcheckbox")).toBeFocused();
+  // Halo à Espace, puis le Kraken de Light à Entrée : en sombre, l'écran garde Neon.
   await page.keyboard.press("Space");
   await expect.poll(() => dataset("halo")).toBe("off");
   await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("Enter");
+  await expect(radio("Light palette", "Kraken")).toHaveAttribute("aria-checked", "true");
+  expect(await dataset("palette")).toBe("neon");
+  // Le Kraken de Dark à Espace : l'écran le prend.
   await page.keyboard.press("ArrowUp");
-  await expect(menu.getByRole("menuitemradio", { name: "Neon" })).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(radio("Dark palette", "Kraken")).toBeFocused();
   await page.keyboard.press("Space");
-  await expect.poll(() => dataset("palette")).toBe("neon");
+  await expect.poll(() => dataset("palette")).toBe("kraken");
 
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);

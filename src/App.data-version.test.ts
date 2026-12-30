@@ -5,7 +5,7 @@ const commandMock = vi.hoisted(() => {
   const fns: Record<string, ReturnType<typeof vi.fn>> = {};
   const defaults: Record<string, unknown> = {
     getTheme: "dark",
-    getPalette: "neon",
+    getPalettes: { dark: "neon", light: "neon" },
     getHalo: "off",
     listRecentRepositories: [],
     getHiddenColumns: [],

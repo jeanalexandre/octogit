@@ -12,7 +12,7 @@ pub const REPOSITORIES_FILE: &str = "repositories.json";
 pub const REPOSITORIES_VERSION: u32 = 6;
 
 pub const PREFERENCES_FILE: &str = "preferences.json";
-pub const PREFERENCES_VERSION: u32 = 8;
+pub const PREFERENCES_VERSION: u32 = 9;
 
 pub const PROFILES_FILE: &str = "profiles.json";
 pub const PROFILES_VERSION: u32 = 3;
@@ -88,9 +88,15 @@ struct PreferencesFile {
     /// Thème de l'interface : `dark`, `light` ou `system` (version 5 ; absent avant : System).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     theme: Option<String>,
-    /// Palette : `neon` ou `kraken` (version 6 ; absente avant : Neon).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// Palette unique des versions 6 à 8 : lue pour être reprise par les deux thèmes, jamais écrite.
+    #[serde(default, skip_serializing)]
     palette: Option<String>,
+    /// Palette du thème sombre : `neon` ou `kraken` (version 9 ; absente : Neon).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    dark_palette: Option<String>,
+    /// Palette du thème clair : `neon` ou `kraken` (version 9 ; absente : Neon).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    light_palette: Option<String>,
     /// Halo (lueur du thème sombre) coché ou non (version 6 ; absent avant : coché).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     halo: Option<bool>,
@@ -106,8 +112,15 @@ struct PreferencesFile {
 /// Affichage du diff d'un commit tant que rien n'est mémorisé.
 pub const DEFAULT_DIFF_LAYOUT: &str = "unified";
 
-/// Palette de l'interface tant que rien n'est mémorisé.
+/// Palette de chaque thème tant que rien n'est mémorisé.
 pub const DEFAULT_PALETTE: &str = "neon";
+
+/// Palettes de l'interface, une par thème effectif, communes à tous les dépôts.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Palettes {
+    pub dark: String,
+    pub light: String,
+}
 
 /// Action par défaut de `SyncButton` tant que rien n'est mémorisé.
 pub const DEFAULT_SYNC_ACTION: &str = "fetch_all";
@@ -384,14 +397,20 @@ impl Store {
     }
 
     /// Préférences au format courant. Fichier absent, illisible ou d'une version inconnue : vides.
-    /// Les versions 1 à 3 sont migrées à la lecture (sans hauteurs ni repli, puis sans repli du panneau,
-    /// puis sans action de `SyncButton`).
+    /// Les versions précédentes sont migrées à la lecture : un champ apparu depuis prend son défaut, et la
+    /// palette unique des versions 6 à 8 devient celle des deux thèmes.
     fn read_preferences(&self) -> PreferencesFile {
         let Ok(content) = fs::read_to_string(self.dir.join(PREFERENCES_FILE)) else {
             return PreferencesFile::default();
         };
         match serde_json::from_str::<PreferencesFile>(&content) {
-            Ok(file) if matches!(file.version, 1..=PREFERENCES_VERSION) => file,
+            Ok(mut file) if matches!(file.version, 1..=PREFERENCES_VERSION) => {
+                if let Some(palette) = file.palette.take() {
+                    file.dark_palette = Some(palette.clone());
+                    file.light_palette = Some(palette);
+                }
+                file
+            }
             _ => PreferencesFile::default(),
         }
     }
@@ -495,17 +514,21 @@ impl Store {
         self.write_preferences(file)
     }
 
-    /// Palette de l'interface, commune à tous les dépôts ; absente : Neon.
-    pub fn palette(&self) -> String {
-        self.read_preferences()
-            .palette
-            .unwrap_or_else(|| DEFAULT_PALETTE.to_string())
+    /// Palettes du thème sombre et du thème clair ; absente : Neon.
+    pub fn palettes(&self) -> Palettes {
+        let file = self.read_preferences();
+        let or_default = |palette: Option<String>| palette.unwrap_or(DEFAULT_PALETTE.to_string());
+        Palettes {
+            dark: or_default(file.dark_palette),
+            light: or_default(file.light_palette),
+        }
     }
 
-    /// Mémorise la palette de l'interface.
-    pub fn set_palette(&self, palette: &str) -> io::Result<()> {
+    /// Mémorise les palettes des deux thèmes.
+    pub fn set_palettes(&self, palettes: Palettes) -> io::Result<()> {
         let mut file = self.read_preferences();
-        file.palette = Some(palette.to_string());
+        file.dark_palette = Some(palettes.dark);
+        file.light_palette = Some(palettes.light);
         self.write_preferences(file)
     }
 
@@ -659,6 +682,17 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
+    }
+
+    fn palettes(dark: &str, light: &str) -> Palettes {
+        Palettes {
+            dark: dark.to_string(),
+            light: light.to_string(),
+        }
+    }
+
+    fn both(palette: &str) -> Palettes {
+        palettes(palette, palette)
     }
 
     fn names(dir: &Path) -> Vec<String> {
@@ -841,7 +875,7 @@ mod tests {
         assert!(store.column_widths().is_empty());
         assert_eq!(store.hidden_columns(), ["date"]);
         assert_eq!(store.theme(), "light");
-        assert_eq!(store.palette(), "kraken");
+        assert_eq!(store.palettes(), both("kraken"));
         assert!(!store.halo());
         store
             .set_column_widths(&BTreeMap::from([("author".to_string(), 200)]))
@@ -853,7 +887,7 @@ mod tests {
         assert_eq!(store.column_widths()["author"], 200);
         assert_eq!(store.hidden_columns(), ["date"]);
         assert_eq!(store.section_layout().heights["local"], 192);
-        assert_eq!(store.palette(), "kraken");
+        assert_eq!(store.palettes(), both("kraken"));
         assert!(!store.halo());
     }
 
@@ -1024,11 +1058,11 @@ mod tests {
     fn choisir_l_apparence_ca_5_palette_defaults_to_neon_and_halo_to_checked() {
         let tmp = TempDir::new();
         let data = tmp.0.join("data");
-        assert_eq!(Store::new(&data).palette(), "neon");
+        assert_eq!(Store::new(&data).palettes(), both("neon"));
         assert!(Store::new(&data).halo());
         let store = Store::new(&data);
         store.set_theme("dark").unwrap();
-        assert_eq!(store.palette(), "neon");
+        assert_eq!(store.palettes(), both("neon"));
         assert!(store.halo());
     }
 
@@ -1038,15 +1072,17 @@ mod tests {
         let data = tmp.0.join("data");
         let store = Store::new(&data);
         store.set_theme("light").unwrap();
-        store.set_palette("kraken").unwrap();
+        store.set_palettes(palettes("neon", "kraken")).unwrap();
         store.set_halo(false).unwrap();
-        assert_eq!(Store::new(&data).palette(), "kraken");
+        assert_eq!(Store::new(&data).palettes(), palettes("neon", "kraken"));
         assert!(!Store::new(&data).halo());
         assert_eq!(Store::new(&data).theme(), "light");
         Store::new(&data).set_halo(true).unwrap();
-        Store::new(&data).set_palette("neon").unwrap();
+        Store::new(&data)
+            .set_palettes(palettes("kraken", "neon"))
+            .unwrap();
         assert!(Store::new(&data).halo());
-        assert_eq!(Store::new(&data).palette(), "neon");
+        assert_eq!(Store::new(&data).palettes(), palettes("kraken", "neon"));
     }
 
     #[test]
@@ -1059,15 +1095,16 @@ mod tests {
             include_str!("../tests-data/preferences-v5.json"),
         )
         .unwrap();
-        assert_eq!(store.palette(), "neon");
+        assert_eq!(store.palettes(), both("neon"));
         assert!(store.halo());
         assert_eq!(store.theme(), "light");
-        store.set_palette("kraken").unwrap();
+        store.set_palettes(palettes("kraken", "neon")).unwrap();
         let json: serde_json::Value =
             serde_json::from_str(&fs::read_to_string(tmp.0.join(PREFERENCES_FILE)).unwrap())
                 .unwrap();
         assert_eq!(json["version"], PREFERENCES_VERSION);
-        assert_eq!(json["palette"], "kraken");
+        assert_eq!(json["dark_palette"], "kraken");
+        assert_eq!(json["light_palette"], "neon");
         assert_eq!(json["theme"], "light");
         assert_eq!(store.sync_action(), "pull_rebase");
         assert!(store.panel_collapsed());
@@ -1101,7 +1138,7 @@ mod tests {
         let json: serde_json::Value =
             serde_json::from_str(&fs::read_to_string(tmp.0.join(PREFERENCES_FILE)).unwrap())
                 .unwrap();
-        assert_eq!(json["version"], 8);
+        assert_eq!(json["version"], PREFERENCES_VERSION);
         assert_eq!(json["diff_layout"], "split");
         assert_eq!(store.hidden_columns(), ["date"]);
         assert_eq!(store.section_layout().heights["local"], 192);
@@ -1109,7 +1146,43 @@ mod tests {
         assert!(store.panel_collapsed());
         assert_eq!(store.sync_action(), "pull_rebase");
         assert_eq!(store.theme(), "light");
-        assert_eq!(store.palette(), "kraken");
+        assert_eq!(store.palettes(), both("kraken"));
+        assert!(!store.halo());
+        assert_eq!(store.column_widths()["refs"], 260);
+    }
+
+    #[test]
+    fn choisir_l_apparence_ca_27_the_single_palette_of_version_8_goes_to_both_themes_without_loss()
+    {
+        let tmp = TempDir::new();
+        let store = Store::new(&tmp.0);
+        let old = include_str!("../tests-data/preferences-v8.json");
+        fs::write(tmp.0.join(PREFERENCES_FILE), old).unwrap();
+        assert_eq!(store.palettes(), both("kraken"));
+
+        // Un autre réglage suffit à réécrire le fichier : la palette reprise n'est pas perdue.
+        store.set_theme("dark").unwrap();
+        assert_eq!(store.palettes(), both("kraken"));
+        let json: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(tmp.0.join(PREFERENCES_FILE)).unwrap())
+                .unwrap();
+        assert_eq!(json["version"], 9);
+        assert_eq!(json["dark_palette"], "kraken");
+        assert_eq!(json["light_palette"], "kraken");
+        assert!(json.get("palette").is_none());
+        assert_eq!(
+            fs::read(tmp.0.join("preferences.v8.bak")).unwrap(),
+            old.as_bytes()
+        );
+
+        store.set_palettes(palettes("neon", "kraken")).unwrap();
+        assert_eq!(Store::new(&tmp.0).palettes(), palettes("neon", "kraken"));
+        assert_eq!(store.diff_layout(), "split");
+        assert_eq!(store.hidden_columns(), ["date"]);
+        assert_eq!(store.section_layout().heights["local"], 192);
+        assert_eq!(store.section_layout().collapsed, ["tags"]);
+        assert!(store.panel_collapsed());
+        assert_eq!(store.sync_action(), "pull_rebase");
         assert!(!store.halo());
         assert_eq!(store.column_widths()["refs"], 260);
     }
@@ -1690,7 +1763,7 @@ mod tests {
             PREFERENCES_FILE => vec![
                 store.set_hidden_columns(&["author".to_string()]),
                 store.set_theme("dark"),
-                store.set_palette("kraken"),
+                store.set_palettes(palettes("kraken", "neon")),
                 store.set_halo(false),
             ],
             _ => vec![store.set_profiles(&[profile("p")])],

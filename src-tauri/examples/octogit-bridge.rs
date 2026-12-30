@@ -181,8 +181,8 @@ struct ThemeArgs {
 }
 
 #[derive(Deserialize)]
-struct PaletteArgs {
-    palette: octogit_app::preferences::Palette,
+struct PalettesArgs {
+    palettes: octogit_app::preferences::Palettes,
 }
 
 #[derive(Deserialize)]
@@ -1520,13 +1520,13 @@ fn main() {
             octogit_app::commands::set_theme(args.theme);
             (serde_json::to_string(&()), 0)
         }
-        "get_palette" => (
-            serde_json::to_string(&octogit_app::commands::get_palette()),
+        "get_palettes" => (
+            serde_json::to_string(&octogit_app::commands::get_palettes()),
             0,
         ),
-        "set_palette" => {
-            let args: PaletteArgs = serde_json::from_str(&input).expect("arguments { palette }");
-            octogit_app::commands::set_palette(args.palette);
+        "set_palettes" => {
+            let args: PalettesArgs = serde_json::from_str(&input).expect("arguments { palettes }");
+            octogit_app::commands::set_palettes(args.palettes);
             (serde_json::to_string(&()), 0)
         }
         "get_halo" => (serde_json::to_string(&octogit_app::commands::get_halo()), 0),

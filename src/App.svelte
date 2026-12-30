@@ -27,7 +27,7 @@
     type SectionLayoutView,
     type RepositoryView,
     type ResetModeView,
-    type Palette,
+    type Palettes,
     type SyncAction,
     type Theme,
     type DataVersionErrorView,
@@ -1178,24 +1178,26 @@
   /** Apparence de macOS (suivie à chaud) ; avant la lecture de la fenêtre, celle du moteur web. */
   let systemDark = $state(window.matchMedia("(prefers-color-scheme: dark)").matches);
 
-  /** Le thème effectif est posé sur la racine du document, au-dessus de tous les écrans et dialogues. */
-  $effect(() => {
-    document.documentElement.dataset.theme = effectiveTheme(theme, systemDark);
-  });
+  const shownTheme = $derived(effectiveTheme(theme, systemDark));
 
-  /** Palette et Halo choisis, globaux : lus au lancement ; Neon et coché tant que rien n'est lu. */
-  let palette: Palette = $state("neon");
+  /** Palette de chaque thème et Halo choisis, globaux : lus au lancement ; Neon et coché tant que rien n'est lu. */
+  let palettes: Palettes = $state({ dark: "neon", light: "neon" });
   let halo = $state(true);
 
-  /** Simples attributs de la racine : ni le dépôt ni l'écran ne sont remontés, sélection et défilement restent. */
+  /**
+   * Le thème effectif, sa palette et le Halo sont posés sur la racine du document, au-dessus de tous les écrans et
+   * dialogues. Simples attributs : ni le dépôt ni l'écran ne sont remontés, sélection et défilement restent.
+   */
   $effect(() => {
-    document.documentElement.dataset.palette = palette;
-    document.documentElement.dataset.halo = halo ? "on" : "off";
+    const { dataset } = document.documentElement;
+    dataset.theme = shownTheme;
+    dataset.palette = palettes[shownTheme];
+    dataset.halo = halo ? "on" : "off";
   });
 
-  async function choosePalette(next: Palette) {
-    palette = next;
-    await commands.setPalette(next);
+  async function choosePalettes(next: Palettes) {
+    palettes = next;
+    await commands.setPalettes(next);
   }
 
   async function chooseHalo(next: boolean) {
@@ -2575,7 +2577,7 @@
     theme = await commands.getTheme();
     await applyWindowTheme(theme);
     systemDark = await systemIsDark();
-    palette = await commands.getPalette();
+    palettes = await commands.getPalettes();
     halo = await commands.getHalo();
     recent = await commands.listRecentRepositories();
     hiddenColumns = await commands.getHiddenColumns();
@@ -3146,8 +3148,8 @@
       onsyncaction={chooseSyncAction}
       {theme}
       onthemechange={chooseTheme}
-      {palette}
-      onpalettechange={choosePalette}
+      {palettes}
+      onpaletteschange={choosePalettes}
       {halo}
       onhalochange={chooseHalo}
       onreportbug={openReportBug}

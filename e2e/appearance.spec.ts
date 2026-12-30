@@ -147,7 +147,7 @@ test("choisir-l-apparence CA-10 : le thème choisi est écrit dans preferences.j
 
   await choice(page, "Light").click();
   await expect.poll(() => ws.storedPreferences().theme).toBe("light");
-  expect(ws.storedPreferences().version).toBe(8);
+  expect(ws.storedPreferences().version).toBe(9);
 
   await page.goto(ws.url);
   await expect(choice(page, "Light")).toHaveAttribute("aria-checked", "true");
@@ -276,8 +276,10 @@ const PALETTES = {
 
 const arrow = (page: Page) => page.getByRole("button", { name: "Appearance" });
 const menu = (page: Page) => page.getByRole("menu", { name: "Appearance" });
-const entry = (page: Page, name: string) =>
-  menu(page).getByRole("menuitemradio", { name, exact: true });
+const entry = (page: Page, group: "Theme" | "Dark palette" | "Light palette", name: string) =>
+  menu(page)
+    .getByRole("group", { name: group, exact: true })
+    .getByRole("menuitemradio", { name, exact: true });
 const haloBox = (page: Page) =>
   menu(page).getByRole("menuitemcheckbox", { name: "Halo (dark theme only)" });
 
@@ -323,7 +325,7 @@ async function openRefs(page: Page, colorScheme: "dark" | "light" = "dark") {
 }
 
 for (const size of sizes) {
-  test(`choisir-l-apparence CA-4, CA-5 : la flèche ouvre le menu Theme, Palette, Halo ; au premier lancement System, Neon et Halo sont cochés ; Échap et un clic dehors le ferment sans rien changer (${size.width}x${size.height})`, async ({
+  test(`choisir-l-apparence CA-4, CA-5 : la flèche ouvre le menu Theme, Dark palette, Light palette, Halo ; au premier lancement System, Neon et Halo sont cochés ; Échap et un clic dehors le ferment sans rien changer (${size.width}x${size.height})`, async ({
     page,
   }) => {
     await page.setViewportSize(size);
@@ -338,11 +340,15 @@ for (const size of sizes) {
       /System/,
       /Neon/,
       /Kraken/,
+      /Neon/,
+      /Kraken/,
     ]);
-    await expect(entry(page, "System")).toHaveAttribute("aria-checked", "true");
-    await expect(entry(page, "Dark")).toHaveAttribute("aria-checked", "false");
-    await expect(entry(page, "Neon")).toHaveAttribute("aria-checked", "true");
-    await expect(entry(page, "Kraken")).toHaveAttribute("aria-checked", "false");
+    await expect(entry(page, "Theme", "System")).toHaveAttribute("aria-checked", "true");
+    await expect(entry(page, "Theme", "Dark")).toHaveAttribute("aria-checked", "false");
+    for (const group of ["Dark palette", "Light palette"] as const) {
+      await expect(entry(page, group, "Neon")).toHaveAttribute("aria-checked", "true");
+      await expect(entry(page, group, "Kraken")).toHaveAttribute("aria-checked", "false");
+    }
     await expect(haloBox(page)).toHaveAttribute("aria-checked", "true");
 
     await page.keyboard.press("Escape");
@@ -356,7 +362,8 @@ for (const size of sizes) {
     expect(await dataset(page, "palette")).toBe("neon");
     expect(await dataset(page, "halo")).toBe("on");
     expect(await dataset(page, "theme")).toBe("dark");
-    expect(ws.storedPreferences().palette).toBeUndefined();
+    expect(ws.storedPreferences().dark_palette).toBeUndefined();
+    expect(ws.storedPreferences().light_palette).toBeUndefined();
     expect(ws.storedPreferences().halo).toBeUndefined();
   });
 }
@@ -368,19 +375,79 @@ test("choisir-l-apparence CA-6, CA-16 : Neon puis Kraken, en sombre et en clair,
   await markPage(page);
   for (const theme of ["Dark", "Light"] as const) {
     const mode = theme === "Dark" ? "dark" : "light";
+    const group = theme === "Dark" ? "Dark palette" : "Light palette";
     await choice(page, theme).click();
     for (const palette of ["kraken", "neon", "kraken"] as const) {
       await openMenu(page);
-      await entry(page, palette === "neon" ? "Neon" : "Kraken").click();
+      await entry(page, group, palette === "neon" ? "Neon" : "Kraken").click();
       await expect.poll(() => dataset(page, "palette")).toBe(palette);
       await expect.poll(() => colors(page)).toEqual(PALETTES[palette][mode]);
-      await expect(entry(page, palette === "neon" ? "Neon" : "Kraken")).toHaveAttribute(
+      await expect(entry(page, group, palette === "neon" ? "Neon" : "Kraken")).toHaveAttribute(
         "aria-checked",
         "true",
       );
     }
   }
   expect(await pageKept(page)).toBe(true);
+});
+
+test("choisir-l-apparence CA-6 : choisir la palette de l'autre thème ne change rien à l'écran et se mémorise ; l'interface la prend au changement de thème ou d'apparence du système", async ({
+  page,
+}) => {
+  await openRefs(page);
+  await markPage(page);
+  await openMenu(page);
+
+  // En sombre, « Light palette » : mémorisé, rien ne change.
+  await entry(page, "Light palette", "Kraken").click();
+  await expect(entry(page, "Light palette", "Kraken")).toHaveAttribute("aria-checked", "true");
+  await expect(entry(page, "Dark palette", "Neon")).toHaveAttribute("aria-checked", "true");
+  await expect
+    .poll(() => ws.storedPreferences())
+    .toMatchObject({ dark_palette: "neon", light_palette: "kraken" });
+  expect(await colors(page)).toEqual(PALETTES.neon.dark);
+
+  // System : le système passe en clair puis revient en sombre.
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect.poll(() => colors(page)).toEqual(PALETTES.kraken.light);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect.poll(() => colors(page)).toEqual(PALETTES.neon.dark);
+
+  // Dark puis Light par les icônes.
+  await choice(page, "Dark").click();
+  await expect.poll(() => colors(page)).toEqual(PALETTES.neon.dark);
+  await choice(page, "Light").click();
+  await expect.poll(() => colors(page)).toEqual(PALETTES.kraken.light);
+
+  // En clair, « Dark palette » : symétrique. La palette choisie diffère de celle affichée, sinon rien ne pourrait
+  // changer à l'écran et le test ne prouverait rien.
+  await openMenu(page);
+  await entry(page, "Light palette", "Neon").click();
+  await expect.poll(() => colors(page)).toEqual(PALETTES.neon.light);
+  await entry(page, "Dark palette", "Kraken").click();
+  await expect(entry(page, "Dark palette", "Kraken")).toHaveAttribute("aria-checked", "true");
+  await expect(entry(page, "Light palette", "Neon")).toHaveAttribute("aria-checked", "true");
+  await expect
+    .poll(() => ws.storedPreferences())
+    .toMatchObject({ dark_palette: "kraken", light_palette: "neon" });
+  expect(await colors(page)).toEqual(PALETTES.neon.light);
+  await choice(page, "Dark").click();
+  await expect.poll(() => colors(page)).toEqual(PALETTES.kraken.dark);
+  expect(await pageKept(page)).toBe(true);
+});
+
+test("choisir-l-apparence CA-27 : la palette unique d'une version précédente vaut pour les deux thèmes", async ({
+  page,
+}) => {
+  ws.rememberAppearance({ theme: "dark", palette: "kraken", halo: true });
+  await openRefs(page);
+  await expect.poll(() => colors(page)).toEqual(PALETTES.kraken.dark);
+  await openMenu(page);
+  for (const group of ["Dark palette", "Light palette"] as const) {
+    await expect(entry(page, group, "Kraken")).toHaveAttribute("aria-checked", "true");
+  }
+  await choice(page, "Light").click();
+  await expect.poll(() => colors(page)).toEqual(PALETTES.kraken.light);
 });
 
 test("choisir-l-apparence CA-7 : thème, palette et halo changent sans bouger la sélection ni le défilement du graphe, sans relire le dépôt", async ({
@@ -415,7 +482,14 @@ test("choisir-l-apparence CA-7 : thème, palette et halo changent sans bouger la
       "palette",
       async () => {
         await openMenu(page);
-        await entry(page, "Kraken").click();
+        await entry(page, "Dark palette", "Kraken").click();
+      },
+    ],
+    [
+      "palette",
+      async () => {
+        await openMenu(page);
+        await entry(page, "Light palette", "Kraken").click();
       },
     ],
     [
@@ -437,6 +511,21 @@ test("choisir-l-apparence CA-7 : thème, palette et halo changent sans bouger la
   }
   expect(await dataset(page, "palette")).toBe("kraken");
   expect(await dataset(page, "halo")).toBe("off");
+
+  // Un diff ouvert le reste, quelle que soit la palette changée.
+  await page.keyboard.press("Escape");
+  await page
+    .getByRole("region", { name: "Commit detail" })
+    .getByRole("button", { name: /notes\.txt/ })
+    .click();
+  const diff = page.getByRole("region", { name: "File diff" });
+  await expect(diff).toContainText("notes.txt");
+  await openMenu(page);
+  for (const group of ["Dark palette", "Light palette"] as const) {
+    await entry(page, group, "Neon").click();
+    await expect(entry(page, group, "Neon")).toHaveAttribute("aria-checked", "true");
+    await expect(diff).toContainText("notes.txt");
+  }
   expect(opens()).toBe(loaded);
 });
 
@@ -514,17 +603,23 @@ test("choisir-l-apparence CA-9 : en thème effectif clair la case Halo reste mod
   expect(await glows(page)).toEqual(none);
 });
 
-test("choisir-l-apparence CA-10 : thème, palette et halo choisis sont écrits dans preferences.json et restaurés à la relance", async ({
+test("choisir-l-apparence CA-10 : thème, palettes et halo choisis sont écrits dans preferences.json et restaurés à la relance", async ({
   page,
 }) => {
   await openRefs(page);
   await openMenu(page);
-  await entry(page, "Kraken").click();
+  await entry(page, "Light palette", "Kraken").click();
   await haloBox(page).click();
-  await entry(page, "Light").click();
+  await entry(page, "Theme", "Light").click();
   await expect
     .poll(() => ws.storedPreferences())
-    .toMatchObject({ version: 8, palette: "kraken", halo: false, theme: "light" });
+    .toMatchObject({
+      version: 9,
+      dark_palette: "neon",
+      light_palette: "kraken",
+      halo: false,
+      theme: "light",
+    });
 
   await page.goto(ws.url);
   await expect(page.getByRole("heading", { name: "my-repo" })).toBeVisible();
@@ -532,8 +627,9 @@ test("choisir-l-apparence CA-10 : thème, palette et halo choisis sont écrits d
   await expect.poll(() => dataset(page, "halo")).toBe("off");
   await expect.poll(() => colors(page)).toEqual(PALETTES.kraken.light);
   await openMenu(page);
-  await expect(entry(page, "Light")).toHaveAttribute("aria-checked", "true");
-  await expect(entry(page, "Kraken")).toHaveAttribute("aria-checked", "true");
+  await expect(entry(page, "Theme", "Light")).toHaveAttribute("aria-checked", "true");
+  await expect(entry(page, "Dark palette", "Neon")).toHaveAttribute("aria-checked", "true");
+  await expect(entry(page, "Light palette", "Kraken")).toHaveAttribute("aria-checked", "true");
   await expect(haloBox(page)).toHaveAttribute("aria-checked", "false");
 });
 
@@ -547,9 +643,11 @@ test("choisir-l-apparence CA-11 : Kraken et Halo décoché choisis dans History 
   await expect(page.getByRole("button", { name: "Filler 60" })).toBeVisible();
   await choice(page, "Dark").click();
   await openMenu(page);
-  await entry(page, "Kraken").click();
+  await entry(page, "Dark palette", "Kraken").click();
   await haloBox(page).click();
-  await expect.poll(() => ws.storedPreferences()).toMatchObject({ palette: "kraken", halo: false });
+  await expect
+    .poll(() => ws.storedPreferences())
+    .toMatchObject({ dark_palette: "kraken", halo: false });
   const kraken = async () => {
     expect(await dataset(page, "palette")).toBe("kraken");
     expect(await dataset(page, "halo")).toBe("off");
@@ -776,7 +874,7 @@ test("explorer-l-historique CA-12, CA-30 : le nœud d'un commit et d'un stash es
     await choice(page, theme).click();
     for (const palette of ["Neon", "Kraken"] as const) {
       await openMenu(page);
-      await entry(page, palette).click();
+      await entry(page, `${theme} palette`, palette).click();
       await page.keyboard.press("Escape");
       await expect.poll(() => dataset(page, "theme")).toBe(theme.toLowerCase());
       await expect.poll(() => dataset(page, "palette")).toBe(palette.toLowerCase());

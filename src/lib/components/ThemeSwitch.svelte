@@ -3,31 +3,32 @@
   import Monitor from "@lucide/svelte/icons/monitor";
   import Moon from "@lucide/svelte/icons/moon";
   import Sun from "@lucide/svelte/icons/sun";
-  import type { Palette, Theme } from "../bindings";
+  import type { Palette, Palettes, Theme } from "../bindings";
 
   /**
    * Choix du thème de l'interface en un clic : trois icônes seules (soleil, lune, écran) exclusives, le thème actif
    * en `brand`, son nom en infobulle au survol et au focus. La flèche
-   * ouvre le menu d'apparence : Theme, Palette (Neon, Kraken) et la case Halo (thème sombre seulement).
+   * ouvre le menu d'apparence : Theme, Dark palette et Light palette (Neon, Kraken) et la case Halo (thème sombre
+   * seulement).
    */
   let {
     theme,
-    palette = "neon",
+    palettes = { dark: "neon", light: "neon" },
     halo = true,
     onchange,
-    onpalettechange,
+    onpaletteschange,
     onhalochange,
   }: {
     /** Thème choisi (System : l'apparence de macOS). */
     theme: Theme;
-    /** Palette choisie. */
-    palette?: Palette;
+    /** Palette choisie pour chaque thème effectif. */
+    palettes?: Palettes;
     /** Case Halo cochée (la lueur ne s'affiche qu'en thème effectif sombre, mais la case reste modifiable). */
     halo?: boolean;
     /** Clic sur un segment ou une entrée Theme du menu : le thème demandé. */
     onchange?: (theme: Theme) => void;
-    /** Une entrée Palette du menu est choisie. */
-    onpalettechange?: (palette: Palette) => void;
+    /** Une entrée Dark palette ou Light palette du menu est choisie : les deux palettes demandées. */
+    onpaletteschange?: (palettes: Palettes) => void;
     /** La case Halo change d'état : la valeur demandée. */
     onhalochange?: (halo: boolean) => void;
   } = $props();
@@ -50,9 +51,14 @@
   let focused: Theme | null = $state(null);
   const tipFor = $derived(hovered ?? focused);
 
-  const palettes: { palette: Palette; label: string }[] = [
+  const paletteChoices: { palette: Palette; label: string }[] = [
     { palette: "neon", label: "Neon" },
     { palette: "kraken", label: "Kraken" },
+  ];
+
+  const paletteGroups: { mode: keyof Palettes; label: string }[] = [
+    { mode: "dark", label: "Dark palette" },
+    { mode: "light", label: "Light palette" },
   ];
 
   let open = $state(false);
@@ -136,29 +142,37 @@
 
   {#if open}
     <div class="menu" role="menu" aria-label="Appearance" tabindex="-1" onkeydown={onmenukeydown}>
-      <p class="hint">Theme</p>
-      {#each themes as entry (entry.theme)}
-        <button
-          type="button"
-          role="menuitemradio"
-          aria-checked={entry.theme === theme}
-          onclick={() => onchange?.(entry.theme)}
-        >
-          <span class="radio" class:on={entry.theme === theme} aria-hidden="true"></span>
-          {entry.label}
-        </button>
-      {/each}
-      <p class="hint">Palette</p>
-      {#each palettes as entry (entry.palette)}
-        <button
-          type="button"
-          role="menuitemradio"
-          aria-checked={entry.palette === palette}
-          onclick={() => onpalettechange?.(entry.palette)}
-        >
-          <span class="radio" class:on={entry.palette === palette} aria-hidden="true"></span>
-          {entry.label}
-        </button>
+      <!-- Un groupe nommé par bloc : il dit à un lecteur d'écran de quelle palette vient un « Neon ». -->
+      <div role="group" aria-label="Theme">
+        <p class="hint" aria-hidden="true">Theme</p>
+        {#each themes as entry (entry.theme)}
+          <button
+            type="button"
+            role="menuitemradio"
+            aria-checked={entry.theme === theme}
+            onclick={() => onchange?.(entry.theme)}
+          >
+            <span class="radio" class:on={entry.theme === theme} aria-hidden="true"></span>
+            {entry.label}
+          </button>
+        {/each}
+      </div>
+      {#each paletteGroups as { mode, label } (mode)}
+        <div role="group" aria-label={label}>
+          <p class="hint" aria-hidden="true">{label}</p>
+          {#each paletteChoices as entry (entry.palette)}
+            <button
+              type="button"
+              role="menuitemradio"
+              aria-checked={entry.palette === palettes[mode]}
+              onclick={() => onpaletteschange?.({ ...palettes, [mode]: entry.palette })}
+            >
+              <span class="radio" class:on={entry.palette === palettes[mode]} aria-hidden="true"
+              ></span>
+              {entry.label}
+            </button>
+          {/each}
+        </div>
       {/each}
       <hr />
       <button

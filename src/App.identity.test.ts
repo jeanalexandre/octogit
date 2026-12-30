@@ -125,7 +125,7 @@ beforeEach(() => {
   commandMock.fns.getCommitDetail = vi.fn(() => new Promise(() => undefined));
   Object.assign(commandMock.defaults, {
     getTheme: "dark",
-    getPalette: "neon",
+    getPalettes: { dark: "neon", light: "neon" },
     getHalo: "off",
     listRecentRepositories: [],
     getHiddenColumns: [],

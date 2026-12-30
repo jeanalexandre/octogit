@@ -141,6 +141,10 @@ export default defineConfig(({ mode }) => ({
     strictPort: true,
     watch: { ignored: ["**/target/**", "**/.dev-data/**"] },
   },
+  // Le Worker de la coloration (`src/lib/syntax.worker.ts`) lit ses grammaires à la demande : il lui faut des modules.
+  worker: { format: "es" },
+  // Servi tel quel en développement : découvert en route, il ferait recharger la page.
+  optimizeDeps: { exclude: ["shiki"] },
   test: {
     environment: "jsdom",
     setupFiles: ["src/test-setup.ts"],

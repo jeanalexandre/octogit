@@ -95,7 +95,8 @@ function weight(token: string): number {
 
 const total = (list: string[]) => list.reduce((sum, token) => sum + weight(token), 0);
 
-function tooLong(text: string): boolean {
+/** Plus de 1 000 caractères : ni mot surligné, ni coloration syntaxique. */
+export function tooLong(text: string): boolean {
   if (text.length <= LENGTH_LIMIT) return false;
   // Un caractère occupe au plus deux unités UTF-16 : inutile de compter ceux d'une très longue ligne.
   return text.length > 2 * LENGTH_LIMIT || [...text].length > LENGTH_LIMIT;

@@ -233,6 +233,13 @@ This page describes the `History` screen: the commit graph, its columns, the WIP
     - No highlight on a line only added or only removed, on a line almost entirely rewritten (40% or less in common), or when either line has more than 1,000 characters. In a diff with more than 10,000 highlighted parts (runs of changed words, punctuation or spaces), a pair keeps its highlights only if neither line has more than two: each part is a page element, and hundreds of thousands of them freeze or crash the view. A collapsed diff gets its highlights after **Show diff**.
     - The highlight is the same side by side and unified, and copied text stays exactly the text of the line.
     - Computed in the interface, in `src/lib/changedWords.ts`, from the lines the core returns: line ranks, and so staging, do not depend on it.
+  - Syntax colors: keywords, strings, numbers and constants, functions, types and tags, and comments each have their color (tokens `--syntax-*`), the rest of the code stays in `ink`.
+    - The language comes from the file name (`languageOf` in `src/lib/syntax.ts`: extension, or whole name such as `Dockerfile`). Any other file shows as plain text.
+    - A removed line is colored from the old version of the file, an added line from the new one. An unchanged line follows the new version when unified, and the version of its side when side by side.
+    - A changed word keeps its stronger background and is written in `ink`.
+    - The text shows first, the colors come after it without moving anything. If coloring fails, the diff stays in plain text, without a message.
+    - No color in a diff of more than 5,000 lines shown by **Show diff**, nor on a line of more than 1,000 characters.
+    - The grammars (Shiki) ship with the application: nothing is downloaded. How it works: `docs/architecture.md`, "Coloration syntaxique du diff".
   - "File i / n" framed by Previous file / Next file (disabled at the first and last file of the commit's list).
   - Added or deleted file: a single side.
   - Binary file (null byte, like Git): "Binary file · 7 B → 11 B. No text diff.", without content (Stage file stays available in working and staged modes).
@@ -247,14 +254,14 @@ This page describes the `History` screen: the commit graph, its columns, the WIP
   - Also closed by: another repository or worktree, a name typed in the graph (Branch, Create branch here, Create tag, Rename), a full screen (`ProfileSettings`, `ConflictResolver`, `InteractiveRebase`), and the replacement of the displayed commit (Amend, here or in a terminal). An automatic fetch does not close it, unless it is the first to read a local rewrite made in a terminal: a local branch that moved and whose former tip left the graph (`rewrittenLocally` of `src/App.svelte`). A missing tip alone proves nothing, since a branch older than `COMMIT_LIMIT` has no node. Limit: `RepositoryView` does not carry a detached HEAD, so an Amend made on one in a terminal and first read by an automatic fetch leaves the diff open.
   - While a diff is open, ↑ and ↓ do not change the selection of the graph.
 - The diff is read with `gix` (feature `blob-diff`, Myers algorithm) in `crates/git/src/diff.rs` (`read_file_diff`), command `commit_file_diff`; no staging from commit mode (read-only).
-- Tests: `crates/git/src/lib.rs`, `src/lib/screens/DiffView.test.ts`, `src/lib/screens/DiffViewWorking.test.ts`, `src/App.diff.test.ts`, `src/lib/changedWords.test.ts`, `e2e/diff-view.spec.ts`, `e2e/diff-in-place.spec.ts`, `e2e/big-diff.spec.ts`, `e2e/changed-words.spec.ts`, `e2e/contrast.spec.ts`.
+- Tests: `crates/git/src/lib.rs`, `src/lib/screens/DiffView.test.ts`, `src/lib/screens/DiffViewWorking.test.ts`, `src/App.diff.test.ts`, `src/lib/changedWords.test.ts`, `src/lib/screens/DiffViewSyntax.test.ts`, `src/lib/syntax.test.ts`, `src/lib/syntaxGrammars.test.ts`, `src/lib/keepTextSelection.test.ts`, `e2e/syntax.spec.ts`, `e2e/diff-view.spec.ts`, `e2e/diff-in-place.spec.ts`, `e2e/big-diff.spec.ts`, `e2e/changed-words.spec.ts`, `e2e/contrast.spec.ts`.
 
 ### DiffView in working and staged modes
 
 - A click on a file of `WorkingChanges` opens `DiffView` in **working** mode (unstaged file: working tree against index; an untracked file is a complete addition) or **staged** mode (index against `HEAD`), always unified, in place of the graph (the WIP row stays selected). Place, mark of the open file and closing: see "DiffView in commit mode".
   - Header: **Stage file** / **Unstage file**, **Stage selected lines** / **Unstage selected lines** (disabled without a chosen line) and "File i / n" among the files of the clicked group (Previous file / Next file).
   - Each block (consecutive modified lines) has its "Hunk k / n" bar with **Stage hunk** / **Unstage hunk**.
-  - Changed words are highlighted by the same rules as in commit mode.
+  - Changed words are highlighted, and the code is colored, by the same rules as in commit mode.
   - Lines are chosen in the margin (checkbox to the left of the numbers): click or drag, Shift+click to extend from the last chosen line, and from the keyboard (Enter or Space toggles the focused line, Shift+Enter extends).
   - A binary has only Stage file / Unstage file.
   - After each gesture, the core returns the re-read state: `WorkingChanges`, the WIP row and the diff update without waiting for the watching.

@@ -100,6 +100,8 @@ test("integrer-une-branche CA-19 : une branche déjà à jour est refusée aussi
 }) => {
   await page.setViewportSize({ width: 1500, height: 900 });
   const repo = await openRefs(page, "mismatch");
+  // Première lecture de l'arbre faite, dernier commit sélectionné : la ligne WIP apparaît sans prendre la sélection.
+  await expect(page.getByRole("region", { name: "Commit detail" })).toBeVisible();
   makeDirty(repo);
   const before = state(repo);
 
@@ -112,6 +114,7 @@ test("integrer-une-branche CA-19 : une branche déjà à jour est refusée aussi
   expect(state(repo)).toEqual(before);
   await closeToast(page);
 
+  await page.getByRole("button", { name: /^WIP/ }).click();
   const fix = page
     .getByRole("region", { name: "Working changes" })
     .getByRole("button", { name: "Fix repository identity" });

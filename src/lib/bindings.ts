@@ -27,9 +27,10 @@ export const commands = {
 	openGitInstallPage: () => typedError<null, GitInstallRefusal>(__TAURI_INVOKE("open_git_install_page")),
 	/**
 	 *  Vérifie les releases publiées (lecture seule) : la plus récente stable strictement supérieure à la version
-	 *  installée, ou `None` (aucune, hors ligne, GitHub injoignable : jamais d'erreur remontée).
+	 *  installée, ou `None` si aucune. Erreur (hors ligne, GitHub injoignable, réponse illisible, 10 s sans réponse) :
+	 *  cause en une ligne, que l'interface tait au lancement.
 	 */
-	checkUpdate: () => __TAURI_INVOKE<UpdateView | null>("check_update"),
+	checkUpdate: () => typedError<UpdateView | null, string>(__TAURI_INVOKE("check_update")),
 	/**
 	 *  Ouvre la page d'une release d'Octogit (`https://github.com/jeanalexandre/octogit/releases/…` seulement) dans le
 	 *  navigateur par défaut. Erreur : message d'une ligne.

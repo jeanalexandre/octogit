@@ -678,7 +678,8 @@
 
   /**
    * Release stable plus récente (`UpdateBanner`, sur tous les écrans) : trouvée au lancement par `checkUpdate`, puis
-   * par la minuterie de Rust (toutes les 24 h, événement `UpdateAvailable`). Un échec de vérification ne montre rien.
+   * par la minuterie de Rust (toutes les 24 h, événement `UpdateAvailable`) ou depuis `AboutDialog`. Un échec de
+   * vérification ne change rien ici.
    * Fermé, le bandeau ne revient pas pendant la session (état en mémoire, jamais écrit : il revient au lancement).
    */
   let update: UpdateView | null = $state(null);
@@ -692,25 +693,29 @@
   /**
    * Résultat de la dernière vérification (S-115) : `ChangelogDialog` en montre les versions, même si le bandeau est
    * fermé ou si le dialogue est déjà ouvert. Une release retirée en cours de session ne se voit qu'à la vérification
-   * suivante qui en trouve encore une (limite connue : une vérification qui ne trouve rien ne change rien).
+   * suivante qui en trouve encore une, ou à une vérification depuis `AboutDialog` (limite connue : une vérification
+   * automatique qui ne trouve rien ne change rien).
    */
   let latestUpdate: UpdateView | null = $state(null);
   let changelogOpen = $state(false);
+  function offerUpdate(found: UpdateView) {
+    latestUpdate = found;
+    if (!updateDismissed) update = found;
+  }
   $effect(() => {
     if (!dataChecked || dataError !== null) return;
     let stale = false;
     let unlisten: (() => void) | undefined;
-    const offer = (found: UpdateView | null) => {
-      if (stale || found === null) return;
-      latestUpdate = found;
-      if (!updateDismissed) update = found;
-    };
     void commands
       .checkUpdate()
-      .then(offer)
+      .then((result) => {
+        if (!stale && result.status === "ok" && result.data !== null) offerUpdate(result.data);
+      })
       .catch(() => undefined);
     void events.updateAvailable
-      .listen((event) => offer(event.payload))
+      .listen((event) => {
+        if (!stale) offerUpdate(event.payload);
+      })
       .then((off) => {
         if (stale) off();
         else unlisten = off;
@@ -720,6 +725,26 @@
       unlisten?.();
     };
   });
+  async function runUpdateCheck() {
+    // Un rejet (panne de la commande elle-même) est un échec comme un autre.
+    const result = await commands.checkUpdate().catch(() => null);
+    if (result?.status !== "ok") return "failed";
+    if (result.data !== null) {
+      offerUpdate(result.data);
+      return "available";
+    }
+    // La release annoncée a été retirée : ni bandeau ni changelog. Le bandeau n'est pas « fermé » pour autant.
+    update = null;
+    latestUpdate = null;
+    changelogOpen = false;
+    return "upToDate";
+  }
+  /** « Check for updates » d'`AboutDialog` : fermé puis rouvert pendant une vérification, il attend la même. */
+  let updateCheck: ReturnType<typeof runUpdateCheck> | null = null;
+  function checkForUpdates() {
+    updateCheck ??= runUpdateCheck().finally(() => (updateCheck = null));
+    return updateCheck;
+  }
   function dismissUpdate() {
     updateDismissed = true;
     update = null;
@@ -3365,7 +3390,14 @@
 {/if}
 
 {#if aboutOpen && dataError === null}
-  <AboutDialog onclose={() => (aboutOpen = false)} />
+  <AboutDialog
+    available={latestUpdate?.version ?? null}
+    covered={changelogOpen}
+    oncheck={checkForUpdates}
+    onwhatsnew={() => (changelogOpen = true)}
+    onopen={openReleasePage}
+    onclose={() => (aboutOpen = false)}
+  />
 {/if}
 
 {#if reportBugOpen && dataError === null}

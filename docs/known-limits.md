@@ -58,7 +58,7 @@ Ce qu'Octogit ne fait pas, ou fait imparfaitement, en connaissance de cause. Une
 ## Données et mises à jour
 
 - Un échec d'écriture de `preferences.json`, ou dans `repositories.json` de Recent, du profil choisi au clone ou de l'état des dossiers de `BranchSidebar`, est ignoré sans message. Deux clics très rapprochés sur des dossiers peuvent perdre l'un des deux états.
-- Une release retirée pendant la session laisse `UpdateBanner` et `ChangelogDialog` inchangés jusqu'au lancement suivant.
+- Une release retirée pendant la session laisse `UpdateBanner` et `ChangelogDialog` inchangés jusqu'au lancement suivant ou jusqu'à une vérification manuelle réussie (« Check for updates » d'`AboutDialog`).
 
 ## Windows
 

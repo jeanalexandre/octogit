@@ -7,7 +7,8 @@ const BLOCK = 10;
  * Suit, par blocs, les lignes de code proches de la zone visible, seules à recevoir leurs couleurs : chaque partie
  * colorée est un élément de la page, et un fichier aux lignes denses en compterait des centaines de milliers, qui la
  * figent. `root` contient les lignes (éléments `.t`) dont le texte sélectionné est gardé ; `scroller` est le sélecteur
- * de la zone qui les fait défiler.
+ * de la zone qui les fait défiler. Chaque ligne doit être aussi large que la plus longue : une ligne observée sortie du
+ * champ au défilement horizontal ferait perdre ses couleurs à tout son bloc.
  */
 export function nearRows(root: () => Element | undefined, scroller: string) {
   /** Par rang de bloc ; un objet, pas un `SvelteSet` : un bloc qui change ne fait relire que ses lignes. */

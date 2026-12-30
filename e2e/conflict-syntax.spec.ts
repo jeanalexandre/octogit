@@ -121,6 +121,38 @@ test("resoudre-les-conflits CA-27, CA-28, CA-29, CA-31 : Ours et Theirs colorés
   expect(readFileSync(join(repo, "user.ts"), "utf8")).toBe(TAKEN);
 });
 
+test("resoudre-les-conflits CA-27, CA-29 : défiler vers la fin d'une ligne longue garde les couleurs et le fond du bloc", async ({
+  page,
+}) => {
+  // La première ligne de chaque bloc suivi par `nearRows` est courte : la longue est après elle.
+  const long = `f(${Array.from({ length: 80 }, (_, i) => `"é${i}", ${i}`).join(", ")});`;
+  const version = (line: string) => ["let a;", long, line];
+  conflict({
+    "user.ts": { base: version("x"), ours: version("let b;"), theirs: version("let c;") },
+  });
+  await openConflicts(page);
+  for (const name of ["Ours", "Theirs"] as const) {
+    const pre = zone(page, name).locator("pre");
+    const parts = pre.locator("[data-syntax]");
+    await expect(pre.locator(".ln").nth(2).locator("[data-syntax]")).toHaveText("let");
+    const before = await parts.count();
+    expect(before).toBeGreaterThan(160);
+    for (const share of [0.25, 0.5, 1]) {
+      const lit = await pre.evaluate(async (el, s) => {
+        el.scrollLeft = (el.scrollWidth - el.clientWidth) * s;
+        // Un observateur d'intersection répond après l'affichage qui suit le défilement.
+        for (let i = 0; i < 3; i++) await new Promise((done) => requestAnimationFrame(done));
+        const end =
+          el.getBoundingClientRect().right - parseFloat(getComputedStyle(el).paddingRight);
+        const line = el.querySelector(".ln.hl")!.getBoundingClientRect();
+        return { scrolled: el.scrollLeft > el.clientWidth, reachesEnd: line.right >= end - 1 };
+      }, share);
+      expect(await parts.count()).toBe(before);
+      expect(lit).toEqual({ scrolled: true, reachesEnd: true });
+    }
+  }
+});
+
 test("resoudre-les-conflits CA-30 : l'arrivée des couleurs ne change ni les lignes, ni l'alignement sur le bloc, ni le défilement lié, ni le texte sélectionné", async ({
   page,
 }) => {

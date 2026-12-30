@@ -235,7 +235,7 @@
 <!-- Sans espace ni retour à la ligne entre les balises : le texte copié est exactement celui des lignes. -->
 <!-- prettier-ignore -->
 {#snippet code(side: "ours" | "theirs", { isNear, watchRow }: ReturnType<typeof nearRows>)}
-  {#each rows(side) as row, i (i)}<span class="ln t" class:hl={row.lit} use:watchRow={i}>{#each lineParts(row.line, undefined, isNear(i) ? syntax?.[side][i] : []) as part, k (k)}{#if part.syntax}<span data-syntax={part.syntax}>{part.text}</span>{:else}{part.text}{/if}{/each}</span>{/each}
+  <span class="lines">{#each rows(side) as row, i (i)}<span class="ln t" class:hl={row.lit} use:watchRow={i}>{#each lineParts(row.line, undefined, isNear(i) ? syntax?.[side][i] : []) as part, k (k)}{#if part.syntax}<span data-syntax={part.syntax}>{part.text}</span>{:else}{part.text}{/if}{/each}</span>{/each}</span>
 {/snippet}
 
 <section class="pane" aria-label={file}>
@@ -418,6 +418,16 @@
     flex-wrap: wrap;
     align-items: baseline;
     gap: 8px;
+  }
+
+  /*
+   * Aussi large que la plus longue ligne : au défilement horizontal, le fond des lignes suit, et la ligne observée par
+   * `nearRows` reste dans la zone visible.
+   */
+  .lines {
+    display: block;
+    width: max-content;
+    min-width: 100%;
   }
 
   .ln {

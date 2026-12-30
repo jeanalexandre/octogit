@@ -52,7 +52,7 @@ Ce qu'Octogit ne fait pas, ou fait imparfaitement, en connaissance de cause. Une
 - Le test de connexion accepte la clé d'hôte de github.com au premier contact (`accept-new`), sans clé épinglée.
 - Une clé générée pendant un changement de profil reste sur le disque et dans le trousseau, sans profil ni message.
 - Modifier ou supprimer un profil ne touche que les dépôts de Recent.
-- Sous Linux, Octogit se connecte au Secret Service une seule fois, au premier usage du trousseau. S'il est absent à ce moment, « The keychain is unavailable: … » s'affiche jusqu'au relancement d'Octogit, même une fois le service démarré.
+- Sous Linux, Octogit se connecte au Secret Service une seule fois, au premier usage du trousseau. S'il est absent à ce moment, « The keychain is unavailable: … » s'affiche jusqu'au relancement d'Octogit, même une fois le service démarré. S'il redémarre pendant qu'Octogit tourne, la connexion gardée ne vaut plus rien : les passphrases ne sont plus ni lues ni enregistrées (« The keychain could not be read: … », « The passphrase could not be saved in the keychain: … ») jusqu'au relancement d'Octogit.
 - Remove from recent garde le rattachement manuel du chemin, comme la suppression du profil rattaché.
 
 ## Données et mises à jour

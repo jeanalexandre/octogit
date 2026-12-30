@@ -4,6 +4,8 @@ Chaque PR ajoute ses changements visibles par l'utilisateur sous « Unreleased �
 
 ## Unreleased
 
+- Sous Linux, Octogit se connecte au trousseau (Secret Service) une seule fois, au premier usage : si le service est absent à ce moment, ou s'il redémarre ensuite, il faut relancer Octogit pour lire ou enregistrer une passphrase. Les passphrases déjà enregistrées sont gardées sur les trois systèmes. Quand le trousseau est indisponible, enregistrer une passphrase affiche aussi « The keychain is unavailable: … », avec la cause.
+
 ## 0.3.0
 
 - Le force push se confirme par un second clic sur Push, sans dialogue. Après une réécriture de commits déjà poussés, un premier clic ne pousse rien : le bouton devient « Force push », en rouge, et une barre sous la barre d'outils annonce « 2 commits on origin/… will be overwritten. ». Un second clic pousse ; Échap, un clic ailleurs ou un changement de la branche annulent, et un double-clic ne pousse rien. La liste des commits écrasés n'est plus affichée. Un refus (la branche distante a reçu un commit) et les autres échecs s'affichent en notification avec « Details », y compris hors réseau.

@@ -1344,6 +1344,18 @@ mod tests {
         assert_eq!(KEYCHAIN_SERVICE, "Octogit SSH passphrase");
     }
 
+    /// Construire l'entrée ne lit pas le trousseau sous macOS et Windows ; sous Linux, il faudrait s'y connecter.
+    /// Sous Windows, une cible ajoutée donnerait `None`.
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[test]
+    fn distribuer_et_mettre_a_jour_ca_9_a_keychain_entry_is_the_service_and_the_key_path_only() {
+        let entry = keychain_entry("/keys/id").unwrap();
+        assert_eq!(
+            entry.inner.get_specifiers(),
+            Some(("Octogit SSH passphrase".to_string(), "/keys/id".to_string()))
+        );
+    }
+
     #[test]
     fn configurer_les_profils_ca_15_a_passphrase_missing_from_the_keychain_is_not_an_error() {
         assert_eq!(

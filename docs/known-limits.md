@@ -66,4 +66,4 @@ Ce qu'Octogit ne fait pas, ou fait imparfaitement, en connaissance de cause. Une
 
 ## Dépendances
 
-- `pnpm audit:deps` ignore trois avis de sécurité acceptés : GHSA-gcqx-w48m-w2h4 (`deepmerge`), GHSA-fc5q-39xc-vjpf (`picomatch`) et RUSTSEC-2026-0724 (`zbus`). Raisons et conditions de retrait : `docs/stack.md`, « Audit des dépendances ».
+- `pnpm audit:deps` ignore cinq avis de sécurité acceptés : GHSA-gcqx-w48m-w2h4 (`deepmerge`), GHSA-fc5q-39xc-vjpf (`picomatch`), RUSTSEC-2026-0724 et RUSTSEC-2026-0740 (`zbus`), RUSTSEC-2026-0741 (`zvariant`). Chaque exception RUSTSEC vaut pour toutes les versions du paquet, pas seulement pour la 4.x visée : l'audit ne signale pas une version 5.x touchée par le même avis. Raisons et conditions de retrait : `docs/stack.md`, « Audit des dépendances ».

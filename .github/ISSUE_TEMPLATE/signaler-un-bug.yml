@@ -1,6 +1,6 @@
 name: Signaler un bug
 description: Quelque chose ne marche pas comme prévu
-labels: [bug, needs-human]
+labels: [bug, needs-decision]
 body:
   - type: textarea
     id: steps

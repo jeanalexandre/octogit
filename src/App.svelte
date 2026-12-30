@@ -423,13 +423,14 @@
   async function loadFileDiff(file: string) {
     const asked = diff;
     if (screen?.screen !== "history" || asked === null) throw "No file is open.";
+    const path = screen.repository.path;
     const result =
       asked.mode === "commit"
-        ? await commands.commitFileDiff(screen.repository.path, asked.commit, file)
-        : await commands.workingFileDiff(screen.repository.path, file, asked.mode === "staged");
+        ? await commands.commitFileDiff(path, asked.commit, file)
+        : await commands.workingFileDiff(path, file, asked.mode === "staged");
     if (result.status === "ok") return result.data;
-    // Un autre fichier est ouvert depuis, ou plus aucun : cet échec ne le concerne pas.
-    if (asked.mode === "commit" && diff === asked) {
+    // Un autre fichier est ouvert depuis, ou plus aucun, ou le worktree a disparu : cet échec ne le concerne pas.
+    if (asked.mode === "commit" && !(await goneAfterReread(path)) && diff === asked) {
       // Lecture du diff d'un commit en échec : `Toast` d'erreur, la vue se ferme et le graphe reste tel quel.
       emitGitError(result.error);
       diff = null;
@@ -552,6 +553,8 @@
         const result = await commands.fetchRepository(path);
         if (screen?.screen !== "history" || screen.repository.path !== path) return;
         if (result.status !== "ok") {
+          // Le worktree a disparu pendant le fetch : c'est sa disparition qui est annoncée, pas l'échec.
+          if (await goneAfterReread(path)) return;
           // Réseau coupé : « offline » seul, le dernier âge est gardé ; un autre échec (le réseau répond) garde
           // l'affichage normal. Dans les deux cas un seul `Toast` d'erreur tant qu'aucun fetch n'a réussi.
           fetchOffline = result.error.kind === "offline";
@@ -1649,6 +1652,19 @@
     return true;
   }
 
+  /**
+   * Une lecture ou un fetch automatique de `path` a échoué. L'échec arrive souvent avant l'événement de la
+   * surveillance : `path` est relu ici, sans rien écrire, et si c'est un worktree lié qui n'est plus là, le principal
+   * prend sa place. `true` : `path` n'est plus affiché, l'échec ne s'annonce pas.
+   */
+  async function goneAfterReread(path: string): Promise<boolean> {
+    if (openPath === path && worktrees().some((w) => w.current && !w.main)) {
+      const read = await commands.readRepository(path);
+      if (openPath === path && read.status !== "ok") return leaveMissingWorktree(path);
+    }
+    return openPath !== path;
+  }
+
   /** Dépôt dont un checkout est en cours (`null` : aucun) : un seul à la fois. */
   let checkoutPath: string | null = $state(null);
   /** Nombre de checkouts lancés : `BranchSidebar` s'en sert pour fermer son volet flottant. */
@@ -1821,7 +1837,7 @@
       const plan = await commands.planDeleteWorktree(path, worktree);
       if (openPath !== path) return;
       if (plan.status === "ok") worktreeDialog = { path, plan: plan.data, busy: false };
-      else emitGitError(plan.error);
+      else if (!(await goneAfterReread(path))) emitGitError(plan.error);
     } catch {
       // Lecture impossible : rien n'est supprimé.
     }
@@ -1973,8 +1989,11 @@
         if (checkoutPath !== null || operationBlocked) throw "Operation in progress.";
         // Aperçu en lecture seule : rien n'est modifié avant la confirmation.
         const preview = await commands.previewResetHard(path, target);
-        if (preview.status !== "ok") throw preview.error;
         if (openPath !== path) return;
+        if (preview.status !== "ok") {
+          if (await goneAfterReread(path)) return;
+          throw preview.error;
+        }
         resetHardDialog = {
           path,
           branch,
@@ -2377,7 +2396,7 @@
       const plan = await commands.planDeleteBranch(path, name);
       if (openPath !== path) return;
       if (plan.status !== "ok") {
-        emitGitError(plan.error);
+        if (!(await goneAfterReread(path))) emitGitError(plan.error);
         return;
       }
       if (plan.data.kind === "direct") {
@@ -2493,7 +2512,7 @@
       const plan = await commands.planDeleteRemoteBranch(path, branch);
       if (openPath !== path) return;
       if (plan.status !== "ok") {
-        emitGitError(plan.error);
+        if (!(await goneAfterReread(path))) emitGitError(plan.error);
         return;
       }
       remoteDeleteConfirm = { path, branch, locals: plan.data };
@@ -2699,8 +2718,11 @@
 
   async function loadDetail(id: string) {
     if (screen?.screen !== "history") throw "No repository is open.";
-    const result = await commands.getCommitDetail(screen.repository.path, id);
+    const path = screen.repository.path;
+    const result = await commands.getCommitDetail(path, id);
     if (result.status === "ok") return result.data;
+    // Worktree disparu : `History` montre déjà un autre dépôt quand l'échec lui arrive, et l'ignore.
+    await goneAfterReread(path);
     throw result.error;
   }
 

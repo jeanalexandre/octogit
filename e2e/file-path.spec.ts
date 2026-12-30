@@ -70,19 +70,33 @@ async function expectNoOverlap(row: Locator, zone: Locator) {
   });
 }
 
-/** L'infobulle donne le chemin entier et reste dans la fenêtre. */
+/** L'infobulle donne le chemin entier, reste dans la fenêtre et rien ne la recouvre. */
 async function expectTip(page: Page, path: string) {
   await expect(tip(page)).toHaveText(path);
   const box = (await tip(page).boundingBox())!;
   expect(box.x).toBeGreaterThanOrEqual(0);
   expect(box.x + box.width).toBeLessThanOrEqual(1280);
   expect(box.y + box.height).toBeLessThanOrEqual(720);
+  const covers = await tip(page).evaluate((el) => {
+    // Dans une liste, l'infobulle laisse passer la souris : le temps de la mesure, elle la reprend.
+    el.style.pointerEvents = "auto";
+    const { left, top, width, height } = el.getBoundingClientRect();
+    const found = [0.02, 0.25, 0.5, 0.75, 0.98].flatMap((x) =>
+      [0.1, 0.5, 0.9]
+        .map((y) => document.elementFromPoint(left + width * x, top + height * y))
+        .filter((hit) => hit !== el)
+        .map((hit) => hit?.outerHTML.slice(0, 120)),
+    );
+    el.style.pointerEvents = "";
+    return found;
+  });
+  expect(covers).toEqual([]);
 }
 
 /** Nom affiché entier, coupure faite dans les dossiers : `packages/…/CommitGraphHeader.svelte`. */
 const CUT = new RegExp(`^(packages/(desktop/(src/(lib/(components/)?)?)?)?)?…/${NAME}$`);
 
-test("explorer-l-historique CA-73, preparer-un-commit CA-3 : WorkingChanges, CommitDetail et DiffView coupent un chemin long dans ses dossiers, sur une ligne", async ({
+test("explorer-l-historique CA-83, preparer-un-commit CA-3 : WorkingChanges, CommitDetail et DiffView coupent un chemin long dans ses dossiers, sur une ligne", async ({
   page,
 }) => {
   const repo = ws.repo("simple");
@@ -127,6 +141,12 @@ test("explorer-l-historique CA-73, preparer-un-commit CA-3 : WorkingChanges, Com
   await page.keyboard.press("Shift+Tab");
   await expect(row).toBeFocused();
   await expectTip(page, LONG);
+  // Fenêtre rétrécie : l'infobulle ouverte suit sa ligne.
+  const gap = async () => (await tip(page).boundingBox())!.x - (await block.boundingBox())!.x;
+  const before = await gap();
+  await page.setViewportSize({ width: 1180, height: 720 });
+  await expect.poll(async () => Math.abs((await gap()) - before)).toBeLessThanOrEqual(1);
+  await page.setViewportSize({ width: 1280, height: 720 });
 
   // En-tête de DiffView : un autre fichier recalcule la coupure.
   await row.click();
@@ -161,7 +181,7 @@ test("explorer-l-historique CA-73, preparer-un-commit CA-3 : WorkingChanges, Com
   await expectTip(page, LONG_NAME);
 });
 
-test("explorer-l-historique CA-73 : une ligne qui a le focus disparaît de la liste sans erreur, infobulle comprise", async ({
+test("explorer-l-historique CA-83 : une ligne qui a le focus disparaît de la liste sans erreur, infobulle comprise", async ({
   page,
 }) => {
   const errors: string[] = [];
@@ -304,7 +324,9 @@ test("demarrer-un-depot CA-32 : Welcome et RepoPicker coupent le chemin d'un dé
   const folder = "a-folder-with-a-rather-long-name/".repeat(6);
   mkdirSync(join(ws.root, folder), { recursive: true });
   const long = ws.repo("simple", `${folder}octogit`);
-  ws.rememberRecent([ws.repo("simple"), long]);
+  // D'autres chemins longs sous celui qui est survolé : l'infobulle passe au-dessus d'eux.
+  const below = ["second", "third"].map((name) => ws.repo("simple", `${folder}${name}`));
+  ws.rememberRecent([ws.repo("simple"), long, ...below]);
   // Dernier dépôt introuvable : `Welcome` s'affiche, avec ses récents.
   rmSync(join(ws.root, "my-repo"), { recursive: true });
   await page.goto(ws.url);
@@ -325,6 +347,11 @@ test("demarrer-un-depot CA-32 : Welcome et RepoPicker coupent le chemin d'un dé
   await block.hover();
   await expectTip(page, long);
   await page.mouse.move(0, 0);
+  await expect(tip(page)).toHaveCount(0);
+  await welcome.getByRole("button").first().focus();
+  await page.keyboard.press("Tab");
+  await expect(row).toBeFocused();
+  await expectTip(page, long);
   await page.locator(".picker .trigger").click();
   const item = page
     .getByRole("menu", { name: "Recent repositories" })
@@ -338,4 +365,8 @@ test("demarrer-un-depot CA-32 : Welcome et RepoPicker coupent le chemin d'un dé
   await page.keyboard.press("Tab");
   await item.focus();
   await expectTip(page, long);
+  // Un clic sur le chemin lui-même ouvre le dépôt.
+  await page.keyboard.press("Escape");
+  await block.click();
+  await expect(page.locator("[data-commit]").first()).toBeVisible();
 });

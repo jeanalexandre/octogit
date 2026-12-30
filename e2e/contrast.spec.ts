@@ -351,7 +351,7 @@ for (const appearance of APPEARANCES) {
     await expectIconsContrast(page.getByRole("region", { name: "File diff" }), 1);
   });
 
-  test(`explorer-l-historique CA-73 : un chemin de fichier en ${name(appearance)}, dossiers en muted et nom en ink tiennent AA, ligne sélectionnée comprise`, async ({
+  test(`explorer-l-historique CA-83 : un chemin de fichier en ${name(appearance)}, dossiers en muted et nom en ink tiennent AA, ligne sélectionnée comprise`, async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1500, height: 900 });

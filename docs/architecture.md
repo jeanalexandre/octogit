@@ -94,7 +94,7 @@ Un chemin de fichier ou de dépôt passe par `FilePath` (règle dans `docs/ux/ec
 
 - Le chemin complet est le seul texte du document, transparent, à sa place : il donne la largeur, le nom accessible et la sélection des tests. Ce qui se voit est peint par-dessus en contenu CSS (`data-text`), `aria-hidden`.
 - Un seul `ResizeObserver` mesure tous les textes ensemble, et l'essai d'une coupure se mesure sur un canevas. Mesurer chaque texte dans son propre effet refait la mise en page à chaque ligne : 13 s pour un commit de 5 000 fichiers.
-- L'infobulle est en `position: fixed`, placée par le script : les panneaux qui défilent la rogneraient. Un ancêtre avec `transform`, `filter` ou `container-type` la décalerait.
+- L'infobulle est en `position: fixed`, placée par le script : les panneaux qui défilent la rogneraient. Un ancêtre avec `transform`, `filter` ou `container-type` la décalerait ; une ligne de liste avec un `z-index` la ferait passer sous les lignes suivantes.
 
 ### Glisser un élément à la souris
 

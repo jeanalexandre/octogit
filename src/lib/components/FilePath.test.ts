@@ -51,7 +51,7 @@ const shown = () => `${part("folders")}${part("name")}`;
 const tooltip = () => document.querySelector('[role="tooltip"]');
 
 describe("FilePath", () => {
-  it("explorer-l-historique CA-73: a path that fits is whole, folders and name apart, without tooltip nor tab stop", async () => {
+  it("explorer-l-historique CA-83: a path that fits is whole, folders and name apart, without tooltip nor tab stop", async () => {
     render(FilePath, { path: GRAPH });
     expect(part("folders")).toBe("src/lib/components/graph/");
     expect(part("name")).toBe("CommitGraph.svelte");
@@ -61,7 +61,7 @@ describe("FilePath", () => {
     expect(tooltip()).toBeNull();
   });
 
-  it("explorer-l-historique CA-73: a cut path keeps its whole text for assistive technologies and opens its tooltip on hover and focus", async () => {
+  it("explorer-l-historique CA-83: a cut path keeps its whole text for assistive technologies and opens its tooltip on hover and focus", async () => {
     columns = 28;
     render(FilePath, { path: GRAPH });
     await tick();
@@ -77,7 +77,7 @@ describe("FilePath", () => {
     expect(screen.getByRole("tooltip")).toHaveTextContent(GRAPH);
   });
 
-  it("explorer-l-historique CA-73: the cut follows the width and the file", async () => {
+  it("explorer-l-historique CA-83: the cut follows the width and the file", async () => {
     const { rerender } = render(FilePath, { path: GRAPH });
     columns = 20;
     resize();
@@ -91,7 +91,7 @@ describe("FilePath", () => {
 });
 
 describe("in a list", () => {
-  it("explorer-l-historique CA-73: the row that has the focus opens the tooltip, without a tab stop nor a doubled name", async () => {
+  it("explorer-l-historique CA-83: the row that has the focus opens the tooltip, without a tab stop nor a doubled name", async () => {
     columns = 28;
     render(CommitDetail, {
       detail: {

@@ -128,9 +128,11 @@
     place();
     window.addEventListener("keydown", onkeydown, true);
     window.addEventListener("scroll", place, true);
+    window.addEventListener("resize", place);
     return () => {
       window.removeEventListener("keydown", onkeydown, true);
       window.removeEventListener("scroll", place, true);
+      window.removeEventListener("resize", place);
     };
   });
 </script>

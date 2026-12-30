@@ -10,7 +10,7 @@ function cut(path: string, columns: number): string {
 const GRAPH = "src/lib/components/graph/CommitGraph.svelte";
 
 describe("splitPath", () => {
-  it("explorer-l-historique CA-73: the folders keep their final separator, a file at the root has none", () => {
+  it("explorer-l-historique CA-83: the folders keep their final separator, a file at the root has none", () => {
     expect(splitPath("src/lib/a.ts")).toEqual({ folders: "src/lib/", name: "a.ts" });
     expect(splitPath("README.md")).toEqual({ folders: "", name: "README.md" });
   });
@@ -33,7 +33,7 @@ describe("splitPath", () => {
 });
 
 describe("cutPath", () => {
-  it("explorer-l-historique CA-73: whole folders go, the closest to the name first, for a single …", () => {
+  it("explorer-l-historique CA-83: whole folders go, the closest to the name first, for a single …", () => {
     expect(cut(GRAPH, 40)).toBe("src/lib/components/…/CommitGraph.svelte");
     expect(cut(GRAPH, 38)).toBe("src/lib/…/CommitGraph.svelte");
     expect(cut(GRAPH, 28)).toBe("src/lib/…/CommitGraph.svelte");
@@ -41,7 +41,7 @@ describe("cutPath", () => {
     expect(cut(GRAPH, 20)).toBe("…/CommitGraph.svelte");
   });
 
-  it("explorer-l-historique CA-73: a name that does not fit alone is cut in its middle and keeps its extension", () => {
+  it("explorer-l-historique CA-83: a name that does not fit alone is cut in its middle and keeps its extension", () => {
     expect(cut(GRAPH, 18)).toBe("CommitGraph.svelte");
     expect(cut(GRAPH, 17)).toBe("CommitG…ph.svelte");
     expect(cut("CommitGraph.svelte", 17)).toBe("CommitG…ph.svelte");

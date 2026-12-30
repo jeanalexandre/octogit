@@ -197,7 +197,7 @@
               <button type="button" onclick={() => onopen(repo.path)}>
                 <span class="identity">
                   <strong>{repo.name}</strong>
-                  <span class="place"><FilePath path={repo.path} muted /></span>
+                  <FilePath path={repo.path} muted />
                 </span>
               </button>
               <ProfileBadge profile={repo.profile ?? null} />
@@ -334,7 +334,11 @@
     background: var(--selection);
   }
 
-  /* Le bouton couvre toute la ligne (badge et date compris) : un clic n'importe où ouvre le dépôt. */
+  /*
+   * Le bouton couvre toute la ligne (badge et date compris) : un clic n'importe où ouvre le dépôt. En `::before`, sa
+   * zone cliquable passe sous le chemin, qui garde son survol, sans `z-index` : l'infobulle du chemin y serait
+   * enfermée, et peinte sous les lignes suivantes.
+   */
   .recent button {
     flex: 1;
     min-width: 0;
@@ -347,7 +351,7 @@
     cursor: pointer;
   }
 
-  .recent button::after {
+  .recent button::before {
     content: "";
     position: absolute;
     inset: 0;
@@ -357,7 +361,7 @@
     outline: none;
   }
 
-  .recent button:focus-visible::after {
+  .recent button:focus-visible::before {
     outline: 2px solid var(--focus);
     outline-offset: -2px;
   }
@@ -367,12 +371,6 @@
     flex-direction: column;
     gap: 2px;
     min-width: 0;
-  }
-
-  /* Au-dessus de la zone cliquable du bouton : le survol du chemin ouvre son infobulle, un clic ouvre toujours le dépôt. */
-  .place {
-    position: relative;
-    z-index: 1;
   }
 
   .date {

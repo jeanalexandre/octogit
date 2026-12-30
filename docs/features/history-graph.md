@@ -240,7 +240,7 @@ This page describes the `History` screen: the commit graph, its columns, the WIP
     - A changed word keeps its stronger background and is written in `ink`.
     - The text shows first, the colors come after it without moving anything. If coloring fails, the diff stays in plain text, without a message.
     - No color in a diff of more than 5,000 lines shown by **Show diff**, nor on a line of more than 1,000 characters.
-    - The grammars (Shiki) ship with the application: nothing is downloaded. How it works: `docs/architecture.md`, "Coloration syntaxique du diff".
+    - The grammars (Shiki) ship with the application: nothing is downloaded. How it works: `docs/architecture.md`, "Coloration syntaxique".
   - "File i / n" framed by Previous file / Next file (disabled at the first and last file of the commit's list).
   - Added or deleted file: a single side.
   - Binary file (null byte, like Git): "Binary file · 7 B → 11 B. No text diff.", without content (Stage file stays available in working and staged modes).
@@ -395,6 +395,10 @@ This page describes the `History` screen: the commit graph, its columns, the WIP
   - The arrows of "Conflict i / n" align the three areas on the targeted block, even after keyboard input in Result.
   - After Take this block, the three areas jump to the next block still in conflict (further down, otherwise the first remaining above) and "Conflict i / n" takes its rank; if Result was edited by keyboard since the last Take (or since opening), nothing moves but the displayed rank is that of the next block, and the next Take re-aligns.
   - No jump when no block remains, after Take all ours / theirs, nor for a non-mergeable file.
+- Syntax colors in Ours and Theirs: same languages and colors as `DiffView`, each side read from its own version of the file; Result stays plain text.
+  - The text shows first, the colors come after it without moving anything; the lines of the blocks to do keep the background and the edge of their lane.
+  - Plain text, without a message: a file of another type, a version of more than 5,000 lines (the other side keeps its colors), a line of more than 1,000 characters, or coloring that fails.
+  - Tests: `src/lib/components/ConflictPaneSyntax.test.ts`, `src/lib/styles/contrast.test.ts`, `e2e/conflict-syntax.spec.ts`. How it works: `docs/architecture.md`, "Coloration syntaxique".
 - Mark as resolved stays disabled as long as a `<<<<<<<`, `=======` or `>>>>>>>` line remains; it writes Result byte for byte (`textarea` returns `\n`: each line gets back the line ending it had, `restoreEndings`; a new line takes the file's most frequent one, so a file with mixed endings stays mixed, as closely as possible) then `git add`, the file moves to Resolved and the next conflicted file is displayed; when nothing is in conflict anymore: "✓ n resolved · m auto-merged".
 - A non-mergeable file (binary, deletion on one side, renamed, symbolic link or file under a linked folder: never read or written through the link) is listed in Conflicted with its type, without Result (Keep ours, Keep theirs, Delete: see S-41 below).
 

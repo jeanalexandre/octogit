@@ -74,19 +74,24 @@ L'état du diff (`diff`) vit dans `App.svelte`. Un nouveau geste n'a pas à ferm
 
 Échap : `DiffView` regarde en phase de capture si un élément de `OVERLAYS` (`src/lib/overlays.ts`) est ouvert, et ne se ferme pas dans ce cas. Un nouveau menu, sélecteur ou dialogue porte donc un des rôles de cette liste.
 
-### Coloration syntaxique du diff
+### Coloration syntaxique
 
-Le découpage d'un fichier en couleurs se fait dans un Web Worker : lire une grammaire puis la première ligne d'un gros langage prend jusqu'à une demi-seconde. Trois modules dans `src/lib/` :
+Le découpage d'un fichier en couleurs se fait dans un Web Worker : lire une grammaire puis la première ligne d'un gros langage prend jusqu'à une demi-seconde. `DiffView`, et Ours et Theirs de `ConflictPane`, partagent les modules de `src/lib/` :
 
 - `syntax.ts` (page) : langage d'après le nom du fichier, demande au Worker (`colorize`), découpage d'une ligne en parties à afficher (`lineParts`). Il n'importe pas Shiki, qui entrerait sinon dans le paquet de la page.
 - `syntax.worker.ts` puis `syntaxGrammars.ts` (Worker) : grammaires, et table `SCOPES` qui range les portées TextMate dans les six couleurs. Un langage s'ajoute dans `EXTENSIONS` et `GRAMMARS`, avec un extrait dans `syntaxGrammars.test.ts`.
+- `nearRows.svelte.ts` (page) : lignes proches de la zone visible, seules colorées.
+
+Les règles CSS `[data-syntax]` sont dans `src/app.css`.
 
 Règles à garder :
 
-- Un Worker ne sert qu'un diff à la fois. Quitter le fichier arrête un Worker au travail ; seul un Worker au repos resservira. Rien d'un fichier quitté ne peut donc arriver, et une expression régulière qui s'emballe ne bloque pas le fichier suivant.
+- Un Worker ne sert qu'un fichier à la fois. Quitter le fichier arrête un Worker au travail ; seul un Worker au repos resservira. Rien d'un fichier quitté ne peut donc arriver, et une expression régulière qui s'emballe ne bloque pas le fichier suivant.
 - Le diff contient tout le fichier : une seule passe suit l'état de l'ancienne et de la nouvelle version, ligne à ligne. Une ligne trop longue pour être colorée est quand même lue, car elle peut ouvrir un commentaire.
-- `DiffView` ne pose les couleurs que sur les blocs de lignes proches de la zone visible (`near`) et les retire quand ils s'éloignent : des centaines de milliers d'éléments figent la page, puis la font planter. Tout changement de couleurs passe par `keepTextSelection`, sinon un texte sélectionné perd ses bouts quand les nœuds de sa ligne sont remplacés.
-- Les couleurs ne changent ni les lignes ni leurs rangs : Stage et Unstage n'en dépendent pas.
+- `ConflictPane` demande ses deux versions en un seul diff sans ligne commune, Ours en lignes supprimées puis Theirs en lignes ajoutées : chacune se lit d'après elle seule, dans un seul Worker. Deux demandes `colorize` en même temps laisseraient un Worker de trop au repos.
+- Les couleurs ne se posent que sur les blocs de lignes proches de la zone visible (`nearRows`) et se retirent quand ils s'éloignent : des centaines de milliers d'éléments figent la page, puis la font planter. Seule la première ligne d'un bloc est observée : toutes les lignes d'une zone sont donc aussi larges que la plus longue (`.lines`), sinon un défilement horizontal retire les couleurs du bloc. Tout changement de couleurs passe par `keepTextSelection`, sinon un texte sélectionné perd ses bouts quand les nœuds de sa ligne sont remplacés.
+- Les couleurs ne changent ni les lignes ni leurs rangs : Stage, Unstage et Take this block n'en dépendent pas.
+- Un fond posé sous du code coloré garde chaque `syntax-*` à 4,5:1, vérifié par `contrast.test.ts` : c'est ce qui limite à 18 % la teinte de lane des blocs de `ConflictPane`.
 
 ### Afficher un chemin
 

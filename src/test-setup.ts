@@ -5,11 +5,13 @@ import { setOsForTests } from "./lib/modifier";
 
 // jsdom ne met rien en page et n'a pas d'`IntersectionObserver` : tout élément observé est visible.
 globalThis.IntersectionObserver ??= class {
-  constructor(private callback: (entries: { isIntersecting: boolean }[]) => void) {}
-  observe() {
-    this.callback([{ isIntersecting: true }]);
+  constructor(
+    private callback: (entries: { target: Element; isIntersecting: boolean }[]) => void,
+  ) {}
+  observe(target: Element) {
+    this.callback([{ target, isIntersecting: true }]);
   }
-  disconnect() {}
+  unobserve() {}
 } as unknown as typeof IntersectionObserver;
 
 // jsdom se présente comme Linux : les tests tournent sous macOS (Cmd) sauf s'ils choisissent un autre système.

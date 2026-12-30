@@ -27,6 +27,9 @@
     takeBlock,
     type Side,
   } from "../conflictBlocks";
+  import { keepTextSelection } from "../keepTextSelection";
+  import { nearRows } from "../nearRows.svelte";
+  import { colorize, languageOf, lineParts, type Spans } from "../syntax";
 
   let {
     file,
@@ -82,14 +85,54 @@
   /** Numéro d'origine du bloc courant ; quand plus aucun ne reste, le dernier rang montré. */
   const rank = $derived(blocks.length === 0 ? lastRank : (pending[index] ?? index) + 1);
   const lane = (i: number) => (Math.max(0, Math.floor(i)) % 6) + 1;
+  const plain = (side: "ours" | "theirs") => content[side].replace(/\r\n/g, "\n");
+  /** Texte des lignes d'un volet. */
+  function linesOf(side: "ours" | "theirs") {
+    const lines = plain(side).split("\n");
+    if (lines.length > 1 && lines[lines.length - 1] === "") lines.pop();
+    return lines;
+  }
   /** Lignes d'un volet, avec celles des blocs à faire marquées. */
   function rows(side: "ours" | "theirs") {
-    const plain = content[side].replace(/\r\n/g, "\n");
-    const lines = plain.split("\n");
-    if (lines.length > 1 && lines[lines.length - 1] === "") lines.pop();
-    const lit = conflictLines(plain, original, side, pending);
-    return lines.map((line, i) => ({ line, lit: lit.has(i) }));
+    const lit = conflictLines(plain(side), original, side, pending);
+    return linesOf(side).map((line, i) => ({ line, lit: lit.has(i) }));
   }
+
+  /** Une version de plus de lignes reste en texte uni, comme un diff de cette taille. */
+  const LINE_LIMIT = 5000;
+  let sidesEl: HTMLElement | undefined = $state();
+  type Colors = { ours: Spans[]; theirs: Spans[] };
+  /** Couleurs reçues pour chaque ligne d'Ours et de Theirs ; `null` : texte uni. Un nouvel objet à chaque lot reçu. */
+  let syntax: Colors | null = $state.raw(null);
+  const nearOurs = nearRows(() => sidesEl, "pre");
+  const nearTheirs = nearRows(() => sidesEl, "pre");
+
+  // Le texte est déjà affiché : ses couleurs arrivent ensuite, par lots. Le Worker lit un diff : Ours y est l'ancienne
+  // version, Theirs la nouvelle, sans ligne commune, et chacune se colore d'après elle seule.
+  $effect(() => {
+    syntax = null;
+    const language = content.mergeable ? languageOf(file) : null;
+    if (!language) return;
+    const [ours, theirs] = (["ours", "theirs"] as const).map((side) => {
+      const lines = linesOf(side);
+      return lines.length > LINE_LIMIT ? [] : lines;
+    });
+    const received: Colors = { ours: [], theirs: [] };
+    return colorize(
+      language,
+      [
+        ...ours.map((text) => ({ kind: "removed" as const, text })),
+        ...theirs.map((text) => ({ kind: "added" as const, text })),
+      ],
+      (colored) => {
+        for (const { before, after } of colored ?? []) {
+          if (before) received.ours.push(before);
+          if (after) received.theirs.push(after);
+        }
+        keepTextSelection(sidesEl, () => (syntax = colored && { ...received }));
+      },
+    );
+  });
 
   /** Lignes de contexte au-dessus d'un bloc aligné. */
   const CONTEXT = 3;
@@ -134,7 +177,7 @@
   }
 
   function starts(side: "ours" | "theirs") {
-    return sideStarts(content[side].replace(/\r\n/g, "\n"), original, side);
+    return sideStarts(plain(side), original, side);
   }
 
   onMount(() => {
@@ -188,6 +231,12 @@
   };
   const resolvable = $derived(content.mergeable && !markers && !busy);
 </script>
+
+<!-- Sans espace ni retour à la ligne entre les balises : le texte copié est exactement celui des lignes. -->
+<!-- prettier-ignore -->
+{#snippet code(side: "ours" | "theirs", { isNear, watchRow }: ReturnType<typeof nearRows>)}
+  <span class="lines">{#each rows(side) as row, i (i)}<span class="ln t" class:hl={row.lit} use:watchRow={i}>{#each lineParts(row.line, undefined, isNear(i) ? syntax?.[side][i] : []) as part, k (k)}{#if part.syntax}<span data-syntax={part.syntax}>{part.text}</span>{:else}{part.text}{/if}{/each}</span>{/each}</span>
+{/snippet}
 
 <section class="pane" aria-label={file}>
   {#if !content.mergeable}
@@ -263,24 +312,20 @@
       </button>
     </div>
 
-    <div class="sides">
+    <div class="sides" bind:this={sidesEl}>
       <section class="side" aria-label="Ours" data-lane={lane(oursLane)}>
         <h3>Ours · <span class="ref">{ours.name} · {ours.sha}</span></h3>
-        <pre
-          bind:this={oursEl}
-          onscroll={() => oursEl && follow(oursEl)}>{#each rows("ours") as row, i (i)}<span
-              class="ln"
-              class:hl={row.lit}>{row.line}</span
-            >{/each}</pre>
+        <pre bind:this={oursEl} onscroll={() => oursEl && follow(oursEl)}>{@render code(
+            "ours",
+            nearOurs,
+          )}</pre>
       </section>
       <section class="side" aria-label="Theirs" data-lane={lane(theirsLane)}>
         <h3>Theirs · <span class="ref">{theirs.name} · {theirs.sha}</span></h3>
-        <pre
-          bind:this={theirsEl}
-          onscroll={() => theirsEl && follow(theirsEl)}>{#each rows("theirs") as row, i (i)}<span
-              class="ln"
-              class:hl={row.lit}>{row.line}</span
-            >{/each}</pre>
+        <pre bind:this={theirsEl} onscroll={() => theirsEl && follow(theirsEl)}>{@render code(
+            "theirs",
+            nearTheirs,
+          )}</pre>
       </section>
     </div>
 
@@ -375,6 +420,16 @@
     gap: 8px;
   }
 
+  /*
+   * Aussi large que la plus longue ligne : au défilement horizontal, le fond des lignes suit, et la ligne observée par
+   * `nearRows` reste dans la zone visible.
+   */
+  .lines {
+    display: block;
+    width: max-content;
+    min-width: 100%;
+  }
+
   .ln {
     display: block;
     min-height: var(--line);
@@ -385,7 +440,8 @@
 
   .ln.hl {
     border-left-color: var(--tint);
-    background: color-mix(in srgb, var(--tint) 22%, transparent);
+    /* Au-delà de 18 %, une couleur de syntaxe passe sous 4,5:1 (`docs/specs/resoudre-les-conflits.md`, CA-29). */
+    background: color-mix(in srgb, var(--tint) 18%, transparent);
   }
 
   .notice {

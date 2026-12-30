@@ -54,6 +54,8 @@
   .ln.add { background: #e4e4e4; } .ln.add::before { content: "+"; width: 12px; }
   .ln.del { background: #d0d0d0; text-decoration: line-through; text-decoration-color: #999; } .ln.del::before { content: "−"; width: 12px; }
   .ln.ctx::before { content: " "; width: 12px; }
+  /* Syntax colours: docs/ux/tokens.md, syntax-*, Neon light. */
+  .yk { color: #6d28d9; } .ys { color: #0b5f58; } .yf { color: #1d4ed8; } .yt { color: #a8174f; }
   .ln.hl { background: #e2e2e2; } .ln.conf { background: #ccc; font-weight: 600; }
   .ln.pick { outline: 2px solid #555; outline-offset: -2px; }
   .hunk { background: #eee; color: #666; padding: 3px 8px; font-family: ui-monospace, Menlo, monospace; font-size: 12px; display: flex; gap: 8px; align-items: center; }
@@ -87,7 +89,7 @@
 </head>
 <body>
 <h1>ConflictResolver</h1>
-<p class="note">Low fidelity (colours: <code>docs/ux/direction/neon.html</code>). Opened by a merge, rebase, cherry-pick or pull in conflict. Ours / theirs headers carry the lane of their branch. The banner stays on every screen until Continue or Abort. Update of 28/11/2026: a disabled button (Continue, Done, Mark as resolved) is dimmed with no text added, its reason is a tooltip on hover and keyboard focus; refusals and errors of Continue, Abort, Done, Mark as resolved, Keep ours, Keep theirs and Delete are an error Toast (bottom left, stays until closed, « Details » = raw output of Git), not a message in the screen.</p>
+<p class="note">Low fidelity (colours: <code>docs/ux/direction/neon.html</code>). Opened by a merge, rebase, cherry-pick or pull in conflict. Ours / theirs headers carry the lane of their branch. The banner stays on every screen until Continue or Abort. Update of 28/11/2026: a disabled button (Continue, Done, Mark as resolved) is dimmed with no text added, its reason is a tooltip on hover and keyboard focus; refusals and errors of Continue, Abort, Done, Mark as resolved, Keep ours, Keep theirs and Delete are an error Toast (bottom left, stays until closed, « Details » = raw output of Git), not a message in the screen. Ours and Theirs are coloured by the language of the file (keywords, strings, numbers, functions, types, comments), each from its own version, with the colours of DiffView; Result stays plain text.</p>
 
 <h2>1 · Conflicts remaining</h2>
 <div class="frame">
@@ -128,20 +130,20 @@
         <div class="pane">
           <div class="band"><span class="node">VO</span><strong>Ours</strong><span class="muted">feature/profils · a3f9c21</span><span class="grow"></span><label class="check"><input type="checkbox"> Take this block</label></div>
           <div class="code">
-<div class="ln"><span class="n">12</span>pub fn git_args(p: &amp;Profile) -&gt; Vec&lt;String&gt; {</div>
-<div class="ln"><span class="n">13</span>    let mut args = vec![];</div>
-<div class="ln hl"><span class="n">14</span>    args.push(format!("user.email={}", p.email));</div>
-<div class="ln hl"><span class="n">15</span>    args.push(format!("core.sshCommand={}", ssh_cmd(p)));</div>
+<div class="ln"><span class="n">12</span><span><span class="yk">pub</span> <span class="yk">fn</span> <span class="yf">git_args</span>(p: &amp;<span class="yt">Profile</span>) -&gt; <span class="yt">Vec</span>&lt;<span class="yt">String</span>&gt; {</span></div>
+<div class="ln"><span class="n">13</span><span>    <span class="yk">let</span> <span class="yk">mut</span> args = <span class="yf">vec!</span>[];</span></div>
+<div class="ln hl"><span class="n">14</span><span>    args.<span class="yf">push</span>(<span class="yf">format!</span>(<span class="ys">"user.email=</span>{}<span class="ys">"</span>, p.email));</span></div>
+<div class="ln hl"><span class="n">15</span><span>    args.<span class="yf">push</span>(<span class="yf">format!</span>(<span class="ys">"core.sshCommand=</span>{}<span class="ys">"</span>, <span class="yf">ssh_cmd</span>(p)));</span></div>
 <div class="ln"><span class="n">16</span>    args</div>
 <div class="ln"><span class="n">17</span>}</div></div>
         </div>
         <div class="pane">
           <div class="band l2"><span class="node">JG</span><strong>Theirs</strong><span class="muted">develop · e92a6b3</span><span class="grow"></span><label class="check"><input type="checkbox" checked> Take this block</label></div>
           <div class="code">
-<div class="ln"><span class="n">12</span>pub fn git_args(p: &amp;Profile) -&gt; Vec&lt;String&gt; {</div>
-<div class="ln"><span class="n">13</span>    let mut args = vec![];</div>
-<div class="ln hl"><span class="n">14</span>    for (k, v) in p.config_pairs() {</div>
-<div class="ln hl"><span class="n">15</span>        args.extend(["-c".into(), format!("{k}={v}")]);</div>
+<div class="ln"><span class="n">12</span><span><span class="yk">pub</span> <span class="yk">fn</span> <span class="yf">git_args</span>(p: &amp;<span class="yt">Profile</span>) -&gt; <span class="yt">Vec</span>&lt;<span class="yt">String</span>&gt; {</span></div>
+<div class="ln"><span class="n">13</span><span>    <span class="yk">let</span> <span class="yk">mut</span> args = <span class="yf">vec!</span>[];</span></div>
+<div class="ln hl"><span class="n">14</span><span>    <span class="yk">for</span> (k, v) <span class="yk">in</span> p.<span class="yf">config_pairs</span>() {</span></div>
+<div class="ln hl"><span class="n">15</span><span>        args.<span class="yf">extend</span>([<span class="ys">"-c"</span>.<span class="yf">into</span>(), <span class="yf">format!</span>(<span class="ys">"</span>{k}<span class="ys">=</span>{v}<span class="ys">"</span>)]);</span></div>
 <div class="ln hl"><span class="n">16</span>    }</div>
 <div class="ln"><span class="n">17</span>    args</div>
 <div class="ln"><span class="n">18</span>}</div></div>

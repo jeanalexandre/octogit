@@ -19,6 +19,7 @@
   import FilePath from "../components/FilePath.svelte";
   import TruncatedText from "../components/TruncatedText.svelte";
   import { keepTextSelection } from "../keepTextSelection";
+  import { nearRows } from "../nearRows.svelte";
   import { OVERLAYS, TEXT_FIELDS } from "../overlays";
   import { withEmoji } from "../gitmoji";
   import { colorize, languageOf, lineParts, type Spans, type SyntaxLine } from "../syntax";
@@ -140,42 +141,14 @@
     );
   });
 
-  /**
-   * Seules les lignes proches de la zone visible sont colorées, par blocs de `BLOCK` : chaque partie colorée est un
-   * élément de la page, et un diff aux lignes denses en compterait des centaines de milliers, qui la figent.
-   */
-  const BLOCK = 10;
-  /** Par rang de bloc ; un objet, pas un `SvelteSet` : un bloc qui change ne fait relire que ses lignes. */
-  const near: Record<number, boolean> = $state({});
-
-  /** Sur la première ligne de chaque bloc : le colore quand il approche, le rend au texte uni quand il s'éloigne. */
-  function watchBlock(node: HTMLElement, row: number) {
-    if (row % BLOCK !== 0) return;
-    const block = row / BLOCK;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const close = entries[entries.length - 1].isIntersecting;
-        if (close !== (near[block] ?? false))
-          keepTextSelection(section, () => (near[block] = close));
-      },
-      // Plus que la hauteur d'un bloc, barres « Hunk » comprises : son début peut être loin au-dessus de l'écran.
-      { root: node.closest(".scroller"), rootMargin: "400px 0px" },
-    );
-    observer.observe(node);
-    return {
-      destroy() {
-        observer.disconnect();
-        near[block] = false;
-      },
-    };
-  }
+  const { isNear, watchRow } = nearRows(() => section, ".scroller");
 
   /**
    * Couleurs d'une ligne affichée au rang `row`, d'après l'ancienne version du fichier (`before`) ou la nouvelle ;
    * aucune tant qu'elle est loin de la zone visible.
    */
   function spansOf(line: DiffLineView, row: number, version: keyof SyntaxLine): Spans | undefined {
-    if (!near[Math.floor(row / BLOCK)]) return undefined;
+    if (!isNear(row)) return undefined;
     return syntax?.of.get(line)?.[version] ?? undefined;
   }
 
@@ -519,7 +492,7 @@
               {/if}
               <div
                 class="ln unified work"
-                use:watchBlock={i}
+                use:watchRow={i}
                 data-kind={line.kind}
                 data-selected={selected.includes(i) ? "true" : undefined}
               >
@@ -553,7 +526,7 @@
         {#if layout === "unified"}
           <div class="pane" data-layout="unified">
             {#each diff.lines as line, i (i)}
-              <div class="ln unified" data-kind={line.kind} use:watchBlock={i}>
+              <div class="ln unified" data-kind={line.kind} use:watchRow={i}>
                 <span class="n">{line.oldNumber ?? ""}</span>
                 <span class="n">{line.newNumber ?? ""}</span>
                 <span class="mark">{MARKS[line.kind]}</span>
@@ -572,13 +545,13 @@
                   </div>
                   {#each rows as row, i (i)}
                     {#if row.before}
-                      <div class="ln" data-kind={row.before.kind} use:watchBlock={i}>
+                      <div class="ln" data-kind={row.before.kind} use:watchRow={i}>
                         <span class="n">{row.before.oldNumber ?? ""}</span>
                         <span class="mark">{MARKS[row.before.kind]}</span>
                         {@render text(row.before, i, "before")}
                       </div>
                     {:else}
-                      <div class="ln filler" aria-hidden="true" use:watchBlock={i}></div>
+                      <div class="ln filler" aria-hidden="true" use:watchRow={i}></div>
                     {/if}
                   {/each}
                 </div>
@@ -592,13 +565,13 @@
                   </div>
                   {#each rows as row, i (i)}
                     {#if row.after}
-                      <div class="ln" data-kind={row.after.kind} use:watchBlock={i}>
+                      <div class="ln" data-kind={row.after.kind} use:watchRow={i}>
                         <span class="n">{row.after.newNumber ?? ""}</span>
                         <span class="mark">{MARKS[row.after.kind]}</span>
                         {@render text(row.after, i, "after")}
                       </div>
                     {:else}
-                      <div class="ln filler" aria-hidden="true" use:watchBlock={i}></div>
+                      <div class="ln filler" aria-hidden="true" use:watchRow={i}></div>
                     {/if}
                   {/each}
                 </div>
@@ -890,26 +863,6 @@
 
   .ln[data-kind="removed"] .word {
     background: color-mix(in srgb, var(--danger) 30%, transparent);
-  }
-
-  /* Couleurs de syntaxe ; le reste du code, et un mot modifié, gardent `ink`. */
-  [data-syntax="keyword"] {
-    color: var(--syntax-keyword);
-  }
-  [data-syntax="string"] {
-    color: var(--syntax-string);
-  }
-  [data-syntax="number"] {
-    color: var(--syntax-number);
-  }
-  [data-syntax="function"] {
-    color: var(--syntax-function);
-  }
-  [data-syntax="type"] {
-    color: var(--syntax-type);
-  }
-  [data-syntax="comment"] {
-    color: var(--syntax-comment);
   }
 
   .ln.filler {

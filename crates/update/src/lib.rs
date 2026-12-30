@@ -1,5 +1,6 @@
 //! Vérification des versions publiées d'Octogit : lecture seule de l'API publique des releases, sans
-//! compte ni jeton. Rien n'est téléchargé ni installé ; toute erreur rend « rien », sans bruit.
+//! compte ni jeton. Rien n'est téléchargé ni installé. Un échec (`Err`, sa cause en une ligne) se distingue de « à
+//! jour » (`Ok(None)`) : la vérification automatique le tait, celle d'`AboutDialog` le dit.
 
 use std::time::Duration;
 
@@ -13,7 +14,7 @@ pub const DEFAULT_RELEASES_URL: &str =
 /// Cadence de production : une vérification au lancement, puis toutes les 24 h.
 pub const DEFAULT_INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
 
-/// Délai maximal d'une vérification (réseau lent ou coupé : « rien », sans bruit).
+/// Délai maximal d'une vérification, corps de la réponse compris (réseau lent ou coupé : échec).
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Une release stable plus récente que la version installée, avec son changelog.
@@ -51,11 +52,12 @@ struct Release {
 }
 
 /// Les releases stables de `json` (liste de l'API) strictement supérieures à `installed`, de la plus récente à la
-/// plus ancienne ; rien si aucune. Brouillons, pré-versions et tags qui ne sont pas `vX.Y.Z` sont écartés ; une
-/// release retirée n'est plus dans la liste. Fonction pure : aucun accès réseau.
-pub fn newest_update(json: &str, installed: &str) -> Option<Update> {
-    let installed = Version::parse(installed).ok()?;
-    let releases: Vec<Release> = serde_json::from_str(json).ok()?;
+/// plus ancienne ; `Ok(None)` si aucune, `Err` si `json` ou `installed` est illisible. Brouillons, pré-versions et
+/// tags qui ne sont pas `vX.Y.Z` sont écartés ; une release retirée n'est plus dans la liste. Fonction pure :
+/// aucun accès réseau.
+pub fn newest_update(json: &str, installed: &str) -> Result<Option<Update>, String> {
+    let installed = Version::parse(installed).map_err(|e| e.to_string())?;
+    let releases: Vec<Release> = serde_json::from_str(json).map_err(|e| e.to_string())?;
     let mut newer: Vec<(Version, ReleaseNotes)> = releases
         .into_iter()
         .filter(|release| !release.draft && !release.prerelease)
@@ -74,34 +76,33 @@ pub fn newest_update(json: &str, installed: &str) -> Option<Update> {
         .collect();
     newer.sort_by(|(a, _), (b, _)| b.cmp(a));
     let releases: Vec<ReleaseNotes> = newer.into_iter().map(|(_, notes)| notes).collect();
-    let newest = releases.first()?;
-    Some(Update {
-        version: newest.version.clone(),
-        url: newest.url.clone(),
+    Ok(releases.first().cloned().map(|newest| Update {
+        version: newest.version,
+        url: newest.url,
         releases,
-    })
+    }))
 }
 
-/// Lit la liste des releases à `url` et rend la mise à jour disponible. Toute erreur (réseau, statut, JSON) rend `None`.
-pub fn check_at(url: &str, installed: &str) -> Option<Update> {
+/// Lit la liste des releases à `url` et rend la mise à jour disponible, `Ok(None)` si aucune. `Err` :
+/// réseau, délai, statut d'erreur ou réponse illisible.
+pub fn check_at(url: &str, installed: &str) -> Result<Option<Update>, String> {
     let client = reqwest::blocking::Client::builder()
-        .timeout(REQUEST_TIMEOUT)
         .user_agent(concat!("octogit/", env!("CARGO_PKG_VERSION")))
         .build()
-        .ok()?;
+        .map_err(|e| e.to_string())?;
     let response = client
         .get(url)
         .header("accept", "application/vnd.github+json")
+        // Sur la requête : réglé sur le client, le délai repartirait de zéro pour le corps.
+        .timeout(REQUEST_TIMEOUT)
         .send()
-        .ok()?;
-    if !response.status().is_success() {
-        return None;
-    }
-    newest_update(&response.text().ok()?, installed)
+        .and_then(|response| response.error_for_status())
+        .map_err(|e| e.to_string())?;
+    newest_update(&response.text().map_err(|e| e.to_string())?, installed)
 }
 
 /// Comme `check_at`, à l'adresse de `OCTOGIT_RELEASES_URL` (défaut : l'API publique de `jeanalexandre/octogit`).
-pub fn check(installed: &str) -> Option<Update> {
+pub fn check(installed: &str) -> Result<Option<Update>, String> {
     let url = std::env::var("OCTOGIT_RELEASES_URL")
         .ok()
         .filter(|url| !url.is_empty())

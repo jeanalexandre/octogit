@@ -571,14 +571,11 @@ fn main() {
         // Vérification des releases : l'adresse de l'API vient de `OCTOGIT_RELEASES_URL`, la version installée de
         // `OCTOGIT_APP_VERSION` (`0.0.0` par défaut) ; l'ouverture de la page passe par le même faux ouvreur.
         // Sans `OCTOGIT_RELEASES_URL` : rien, sans accès réseau.
-        "check_update" => (
-            serde_json::to_string(
-                &releases_url_set()
-                    .then(|| octogit_app::update::check_update(&installed_version()))
-                    .flatten(),
-            ),
-            0,
-        ),
+        "check_update" if !releases_url_set() => (serde_json::to_string(&()), 0),
+        "check_update" => match octogit_app::update::check_update(&installed_version()) {
+            Ok(update) => (serde_json::to_string(&update), 0),
+            Err(message) => (serde_json::to_string(&message), 3),
+        },
         "open_release_page" => {
             let args: UrlArgs = serde_json::from_str(&input).expect("arguments { url }");
             match octogit_platform::open_release_page_in(&args.url, &fake_open) {

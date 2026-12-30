@@ -92,15 +92,17 @@ pub fn open_git_install_page(app: tauri::AppHandle) -> Result<(), GitInstallRefu
 }
 
 /// Vérifie les releases publiées (lecture seule) : la plus récente stable strictement supérieure à la version
-/// installée, ou `None` (aucune, hors ligne, GitHub injoignable : jamais d'erreur remontée).
+/// installée, ou `None` si aucune. Erreur (hors ligne, GitHub injoignable, réponse illisible, 10 s sans réponse) :
+/// cause en une ligne, que l'interface tait au lancement.
 #[tauri::command]
 #[specta::specta]
-pub async fn check_update(app: tauri::AppHandle) -> Option<crate::update::UpdateView> {
+pub async fn check_update(
+    app: tauri::AppHandle,
+) -> Result<Option<crate::update::UpdateView>, String> {
     let installed = app.package_info().version.to_string();
     tauri::async_runtime::spawn_blocking(move || crate::update::check_update(&installed))
         .await
-        .ok()
-        .flatten()
+        .map_err(|e| e.to_string())?
 }
 
 /// Ouvre la page d'une release d'Octogit (`https://github.com/jeanalexandre/octogit/releases/…` seulement) dans le

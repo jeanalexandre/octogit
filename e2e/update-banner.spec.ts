@@ -6,19 +6,25 @@ import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { Workspace } from "./helpers";
 
-type Release = { tag: string; draft?: boolean; prerelease?: boolean };
+type Release = { tag: string; draft?: boolean; prerelease?: boolean; body?: string };
 
 /** Serveur d'exemple de l'API des releases (jamais GitHub) : une liste modifiable, les requêtes comptées. */
 class Releases {
   requests: string[] = [];
+  /** Statut des réponses (500 : GitHub en erreur). */
+  status = 200;
+  /** Réponses retenues tant que cette promesse n'est pas tenue (réseau lent). */
+  gate: Promise<void> = Promise.resolve();
   private releases: Release[];
   private server: Server;
   private port = 0;
 
   constructor(releases: Release[]) {
     this.releases = releases;
-    this.server = createServer((request, response) => {
+    this.server = createServer(async (request, response) => {
       this.requests.push(`${request.method} ${request.url}`);
+      await this.gate;
+      response.statusCode = this.status;
       response.setHeader("content-type", "application/json");
       response.end(
         JSON.stringify(
@@ -27,6 +33,7 @@ class Releases {
             draft: release.draft ?? false,
             prerelease: release.prerelease ?? false,
             html_url: `https://github.com/jeanalexandre/octogit/releases/tag/${release.tag}`,
+            body: release.body ?? null,
           })),
         ),
       );
@@ -371,4 +378,132 @@ test("distribuer-et-mettre-a-jour CA-4 : avec une opération en cours, les deux 
       return top && below ? Math.round(below.y - (top.y + top.height)) : null;
     })
     .toBe(0);
+});
+
+const about = (page: Page) => page.getByRole("dialog", { name: "Octogit" });
+const changelog = (page: Page) => page.getByRole("dialog", { name: "What's new" });
+const checkButton = (page: Page) => about(page).getByRole("button", { name: "Check for updates" });
+/** La minuterie ne se déclenche pas : seules les vérifications du lancement et d'`AboutDialog` ont lieu. */
+const MANUAL = { update_interval_ms: "86400000" };
+
+async function openAbout(page: Page) {
+  await page.evaluate(() => window.__octogitOpenAbout?.());
+  await expect(about(page)).toBeVisible();
+}
+
+for (const size of sizes) {
+  test(`distribuer-et-mettre-a-jour CA-23 CA-25 CA-26 CA-29 CA-32 : au clavier seul, Check for updates trouve 1.3.0, What's new s'ouvre par-dessus et Échap y revient (${size.width}x${size.height})`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(size);
+    const server = await serve([{ tag: "v1.2.0" }]);
+    ws.rememberLastRepository(ws.repo("simple"));
+    await page.goto(address(server, MANUAL));
+    await expect(page.getByRole("heading", { name: "my-repo" })).toBeVisible();
+    await checked(server, 1);
+
+    await openAbout(page);
+    const close = about(page).getByRole("button", { name: "Close" });
+    await expect(close).toBeFocused();
+    await expect(about(page).getByRole("status")).toHaveText("");
+    // Le bouton est sous la version, à côté de Close.
+    const version = await about(page).getByText("1.2.0").boundingBox();
+    const left = await checkButton(page).boundingBox();
+    const right = await close.boundingBox();
+    expect(left?.y).toBeGreaterThan((version?.y ?? 0) + (version?.height ?? 0) - 1);
+    expect(left?.y).toBe(right?.y);
+    expect(server.requests).toHaveLength(1);
+
+    server.set([
+      { tag: "v1.2.0" },
+      { tag: "v1.2.1", body: "Patch notes." },
+      { tag: "v1.3.0", body: "Minor notes." },
+    ]);
+    await page.keyboard.press("Shift+Tab");
+    await expect(checkButton(page)).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(about(page).getByRole("status")).toHaveText("Octogit 1.3.0 is available.");
+    await expect(checkButton(page)).toBeFocused();
+    await expect(banner(page)).toContainText("Octogit 1.3.0 is available.");
+
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Enter");
+    await expect
+      .poll(() => ws.openedPages())
+      .toEqual(["https://github.com/jeanalexandre/octogit/releases/tag/v1.3.0"]);
+
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Enter");
+    await expect(changelog(page).getByRole("heading", { level: 3 })).toHaveText(["1.3.0", "1.2.1"]);
+    await expect(changelog(page)).toContainText("Minor notes.");
+    await page.keyboard.press("Escape");
+    await expect(changelog(page)).toHaveCount(0);
+    await expect(about(page).getByRole("status")).toHaveText("Octogit 1.3.0 is available.");
+    await expect(about(page).getByRole("button", { name: "What's new" })).toBeFocused();
+
+    await page.keyboard.press("Escape");
+    await expect(about(page)).toHaveCount(0);
+  });
+}
+
+test("distribuer-et-mettre-a-jour CA-24 CA-27 CA-28 CA-30 : Checking… sans seconde requête, échec sans toucher au bandeau, puis à jour et le bandeau de la release retirée disparaît", async ({
+  page,
+}) => {
+  const server = await serve(STABLE);
+  await page.goto(address(server, MANUAL));
+  await expect(banner(page)).toBeVisible();
+  await openAbout(page);
+  const status = about(page).getByRole("status");
+
+  let release = () => undefined as void;
+  server.gate = new Promise<void>((resolve) => (release = resolve));
+  server.status = 500;
+  await checkButton(page).click();
+  const checking = about(page).getByRole("button", { name: "Checking…" });
+  await expect(checking).toBeVisible();
+  await checked(server, 2);
+  // `force` : Playwright attendrait sinon la fin de `aria-disabled`.
+  await checking.click({ force: true });
+  release();
+  await expect(status).toHaveText("Could not check for updates.");
+  expect(server.requests).toHaveLength(2);
+  await expect(banner(page)).toBeVisible();
+
+  server.status = 200;
+  server.set([{ tag: "v1.2.0" }, { tag: "v1.3.0", prerelease: true }]);
+  await checkButton(page).click();
+  await expect(status).toHaveText("Octogit is up to date.");
+  await expect(banner(page)).toHaveCount(0);
+
+  await server.stop();
+  await checkButton(page).click();
+  await expect(status).toHaveText("Could not check for updates.");
+});
+
+test("distribuer-et-mettre-a-jour CA-29 CA-31 : fermé pendant la vérification, le dialogue ne dit rien ; un bandeau fermé ne revient pas", async ({
+  page,
+}) => {
+  const server = await serve([{ tag: "v1.2.0" }]);
+  await page.goto(address(server, MANUAL));
+  await checked(server, 1);
+  await openAbout(page);
+
+  let release = () => undefined as void;
+  server.gate = new Promise<void>((resolve) => (release = resolve));
+  server.set(STABLE);
+  await checkButton(page).click();
+  await checked(server, 2);
+  await page.keyboard.press("Escape");
+  await expect(about(page)).toHaveCount(0);
+  release();
+  await expect(banner(page)).toContainText("Octogit 1.3.0 is available.");
+  await expect(about(page)).toHaveCount(0);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+
+  await banner(page).getByRole("button", { name: "Dismiss" }).click();
+  await openAbout(page);
+  await expect(about(page).getByRole("status")).toHaveText("");
+  await checkButton(page).click();
+  await expect(about(page).getByRole("status")).toHaveText("Octogit 1.3.0 is available.");
+  await expect(banner(page)).toHaveCount(0);
 });

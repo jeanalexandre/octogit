@@ -1,6 +1,7 @@
 //! Bandeau de mise à jour : vérification des releases publiées (crate `octogit-update`, lecture seule) au
-//! lancement par la commande `check_update`, puis toutes les 24 h par une minuterie de Rust qui émet
-//! l'événement `update-available`. Une erreur de vérification n'est jamais remontée : « aucune mise à jour ».
+//! lancement et depuis `AboutDialog` par la commande `check_update`, puis toutes les 24 h par une minuterie de
+//! Rust qui émet l'événement `update-available`. La minuterie tait un échec ; la commande le rend, et l'interface
+//! ne le montre que pour une vérification demandée dans `AboutDialog`.
 
 use std::time::Duration;
 
@@ -31,9 +32,11 @@ pub struct UpdateView {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type, tauri_specta::Event)]
 pub struct UpdateAvailable(pub UpdateView);
 
-/// Une vérification maintenant, à l'adresse de `OCTOGIT_RELEASES_URL` (défaut : l'API publique).
-pub fn check_update(installed: &str) -> Option<UpdateView> {
-    octogit_update::check(installed).map(|update| UpdateView {
+/// Une vérification maintenant, à l'adresse de `OCTOGIT_RELEASES_URL` (défaut : l'API publique) : `Ok(None)` si
+/// Octogit est à jour, `Err` (cause en une ligne) si la vérification a échoué.
+pub fn check_update(installed: &str) -> Result<Option<UpdateView>, String> {
+    let found = octogit_update::check(installed)?;
+    Ok(found.map(|update| UpdateView {
         version: update.version,
         url: update.url,
         releases: update
@@ -45,7 +48,7 @@ pub fn check_update(installed: &str) -> Option<UpdateView> {
                 notes: release.notes,
             })
             .collect(),
-    })
+    }))
 }
 
 /// Minuterie : toutes les `interval` (la vérification du lancement est celle de `check_update`), cherche une
@@ -57,7 +60,7 @@ pub fn spawn_timer(
 ) {
     std::thread::spawn(move || loop {
         std::thread::sleep(interval);
-        if let Some(update) = check_update(&installed) {
+        if let Ok(Some(update)) = check_update(&installed) {
             on_update(update);
         }
     });

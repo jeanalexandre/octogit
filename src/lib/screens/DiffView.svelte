@@ -17,8 +17,10 @@
   import { pairLines, wordSegments } from "../changedWords";
   import FileStatusIcon from "../components/FileStatusIcon.svelte";
   import TruncatedText from "../components/TruncatedText.svelte";
+  import { keepTextSelection } from "../keepTextSelection";
   import { OVERLAYS, TEXT_FIELDS } from "../overlays";
   import { withEmoji } from "../gitmoji";
+  import { colorize, languageOf, lineParts, type Spans, type SyntaxLine } from "../syntax";
 
   let {
     mode = "commit",
@@ -114,6 +116,74 @@
     return read.kind === "ready" && !folded ? wordSegments(read.diff.lines) : null;
   });
 
+  /** Couleurs reçues pour les lignes du diff affiché ; `null` : texte uni. Un nouvel objet à chaque lot reçu. */
+  let syntax: { of: WeakMap<DiffLineView, SyntaxLine> } | null = $state.raw(null);
+
+  // Le diff est déjà affiché en texte uni : ses couleurs arrivent ensuite, par lots. Jamais au-delà de `LINE_LIMIT`.
+  $effect(() => {
+    const read = loaded as Loaded;
+    syntax = null;
+    if (read.kind !== "ready" || read.diff.lines.length > LINE_LIMIT) return;
+    const language = languageOf(read.diff.path);
+    if (!language) return;
+    const lines = read.diff.lines;
+    const of = new WeakMap<DiffLineView, SyntaxLine>();
+    let next = 0;
+    return colorize(
+      language,
+      untrack(() => lines.map(({ kind, text }) => ({ kind, text }))),
+      (colored) => {
+        for (const line of colored ?? []) of.set(lines[next++], line);
+        keepTextSelection(section, () => (syntax = colored && { of }));
+      },
+    );
+  });
+
+  /**
+   * Seules les lignes proches de la zone visible sont colorées, par blocs de `BLOCK` : chaque partie colorée est un
+   * élément de la page, et un diff aux lignes denses en compterait des centaines de milliers, qui la figent.
+   */
+  const BLOCK = 10;
+  /** Par rang de bloc ; un objet, pas un `SvelteSet` : un bloc qui change ne fait relire que ses lignes. */
+  const near: Record<number, boolean> = $state({});
+
+  /** Sur la première ligne de chaque bloc : le colore quand il approche, le rend au texte uni quand il s'éloigne. */
+  function watchBlock(node: HTMLElement, row: number) {
+    if (row % BLOCK !== 0) return;
+    const block = row / BLOCK;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const close = entries[entries.length - 1].isIntersecting;
+        if (close !== (near[block] ?? false))
+          keepTextSelection(section, () => (near[block] = close));
+      },
+      // Plus que la hauteur d'un bloc, barres « Hunk » comprises : son début peut être loin au-dessus de l'écran.
+      { root: node.closest(".scroller"), rootMargin: "400px 0px" },
+    );
+    observer.observe(node);
+    return {
+      destroy() {
+        observer.disconnect();
+        near[block] = false;
+      },
+    };
+  }
+
+  /**
+   * Couleurs d'une ligne affichée au rang `row`, d'après l'ancienne version du fichier (`before`) ou la nouvelle ;
+   * aucune tant qu'elle est loin de la zone visible.
+   */
+  function spansOf(line: DiffLineView, row: number, version: keyof SyntaxLine): Spans | undefined {
+    if (!near[Math.floor(row / BLOCK)]) return undefined;
+    return syntax?.of.get(line)?.[version] ?? undefined;
+  }
+
+  /** Les parties d'une ligne ; `null` : son texte, d'un seul tenant. */
+  function partsOf(line: DiffLineView, spans: Spans | undefined) {
+    const marked = words?.get(line);
+    return marked || spans?.length ? lineParts(line.text, marked, spans) : null;
+  }
+
   /** « 6 214 » : milliers séparés par une espace. */
   const grouped = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
 
@@ -138,15 +208,11 @@
     untrack(() => loadDiff(path))
       .then((diff) => {
         if (stale) return;
+        // Relu à l'identique : le diff affiché reste, avec ses couleurs et ses lignes choisies.
+        if (loaded.kind === "ready" && JSON.stringify(loaded.diff) === JSON.stringify(diff)) return;
         // Les lignes choisies sont des rangs : dans un autre diff du même fichier, elles en désigneraient d'autres.
-        if (
-          selected.length > 0 &&
-          loaded.kind === "ready" &&
-          JSON.stringify(loaded.diff.lines) !== JSON.stringify(diff.lines)
-        ) {
-          selected = [];
-          anchor = null;
-        }
+        selected = [];
+        anchor = null;
         loaded = { kind: "ready", diff };
       })
       .catch((e: unknown) => {
@@ -314,9 +380,10 @@
 
 <!-- Sans espace ni retour à la ligne entre les balises : le texte copié est exactement celui de la ligne. -->
 <!-- prettier-ignore -->
-{#snippet text(line: DiffLineView)}
-  {@const parts = words?.get(line)}
-  <span class="t">{#if parts}{#each parts as part, i (i)}{#if part.changed}<span class="word">{part.text}</span>{:else}{part.text}{/if}{/each}{:else}{line.text}{/if}</span>
+{#snippet text(line: DiffLineView, row: number, version: keyof SyntaxLine)}
+  {@const spans = spansOf(line, row, version)}
+  {@const parts = partsOf(line, spans)}
+  <span class="t">{#if parts}{#each parts as part, i (i)}{#if part.changed}<span class="word">{part.text}</span>{:else if part.syntax}<span data-syntax={part.syntax}>{part.text}</span>{:else}{part.text}{/if}{/each}{:else}{line.text}{/if}</span>
 {/snippet}
 
 <section class="diff" aria-label="File diff" tabindex="-1" bind:this={section} use:focusOnMount>
@@ -451,6 +518,7 @@
               {/if}
               <div
                 class="ln unified work"
+                use:watchBlock={i}
                 data-kind={line.kind}
                 data-selected={selected.includes(i) ? "true" : undefined}
               >
@@ -473,7 +541,7 @@
                 <span class="n">{line.oldNumber ?? ""}</span>
                 <span class="n">{line.newNumber ?? ""}</span>
                 <span class="mark">{MARKS[line.kind]}</span>
-                {@render text(line)}
+                {@render text(line, i, line.kind === "removed" ? "before" : "after")}
               </div>
             {/each}
           </div>
@@ -484,11 +552,11 @@
         {#if layout === "unified"}
           <div class="pane" data-layout="unified">
             {#each diff.lines as line, i (i)}
-              <div class="ln unified" data-kind={line.kind}>
+              <div class="ln unified" data-kind={line.kind} use:watchBlock={i}>
                 <span class="n">{line.oldNumber ?? ""}</span>
                 <span class="n">{line.newNumber ?? ""}</span>
                 <span class="mark">{MARKS[line.kind]}</span>
-                {@render text(line)}
+                {@render text(line, i, line.kind === "removed" ? "before" : "after")}
               </div>
             {/each}
           </div>
@@ -503,13 +571,13 @@
                   </div>
                   {#each rows as row, i (i)}
                     {#if row.before}
-                      <div class="ln" data-kind={row.before.kind}>
+                      <div class="ln" data-kind={row.before.kind} use:watchBlock={i}>
                         <span class="n">{row.before.oldNumber ?? ""}</span>
                         <span class="mark">{MARKS[row.before.kind]}</span>
-                        {@render text(row.before)}
+                        {@render text(row.before, i, "before")}
                       </div>
                     {:else}
-                      <div class="ln filler" aria-hidden="true"></div>
+                      <div class="ln filler" aria-hidden="true" use:watchBlock={i}></div>
                     {/if}
                   {/each}
                 </div>
@@ -523,13 +591,13 @@
                   </div>
                   {#each rows as row, i (i)}
                     {#if row.after}
-                      <div class="ln" data-kind={row.after.kind}>
+                      <div class="ln" data-kind={row.after.kind} use:watchBlock={i}>
                         <span class="n">{row.after.newNumber ?? ""}</span>
                         <span class="mark">{MARKS[row.after.kind]}</span>
-                        {@render text(row.after)}
+                        {@render text(row.after, i, "after")}
                       </div>
                     {:else}
-                      <div class="ln filler" aria-hidden="true"></div>
+                      <div class="ln filler" aria-hidden="true" use:watchBlock={i}></div>
                     {/if}
                   {/each}
                 </div>
@@ -821,6 +889,26 @@
 
   .ln[data-kind="removed"] .word {
     background: color-mix(in srgb, var(--danger) 30%, transparent);
+  }
+
+  /* Couleurs de syntaxe ; le reste du code, et un mot modifié, gardent `ink`. */
+  [data-syntax="keyword"] {
+    color: var(--syntax-keyword);
+  }
+  [data-syntax="string"] {
+    color: var(--syntax-string);
+  }
+  [data-syntax="number"] {
+    color: var(--syntax-number);
+  }
+  [data-syntax="function"] {
+    color: var(--syntax-function);
+  }
+  [data-syntax="type"] {
+    color: var(--syntax-type);
+  }
+  [data-syntax="comment"] {
+    color: var(--syntax-comment);
   }
 
   .ln.filler {

@@ -50,10 +50,10 @@ function walk(dir: string, out: string[] = []): string[] {
 
 describe("tokens.css", () => {
   it("reads the whole table of docs/ux/tokens.md, Neon then Kraken", () => {
-    expect(tableTokens(0).size).toBe(22);
+    expect(tableTokens(0).size).toBe(28);
     expect(tableTokens(0).get("brand")).toBe("#2563eb");
     expect(tableTokens(1).get("lane-6")).toBe("#126b31");
-    expect(tableTokens(2).size).toBe(22);
+    expect(tableTokens(2).size).toBe(28);
     expect(tableTokens(2).get("brand")).toBe("#2dd4bf");
     expect(tableTokens(3).get("lane-6")).toBe("#11692f");
   });

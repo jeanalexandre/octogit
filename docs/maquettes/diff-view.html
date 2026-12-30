@@ -55,6 +55,8 @@
   .ln.del { background: #d0d0d0; text-decoration: line-through; text-decoration-color: #999; } .ln.del::before { content: "−"; width: 12px; }
   .ln.ctx::before { content: " "; width: 12px; }
   .ln .w { border-radius: 2px; } .ln.add .w { background: #bdbdbd; } .ln.del .w { background: #a8a8a8; }
+  /* Syntax colours: docs/ux/tokens.md, syntax-*, Neon light. */
+  .yk { color: #6d28d9; } .ys { color: #0b5f58; } .yn { color: #8a3f07; } .yf { color: #1d4ed8; } .yt { color: #a8174f; } .yc { color: #565d69; }
   .ln.hl { background: #e2e2e2; } .ln.conf { background: #ccc; font-weight: 600; }
   .ln.pick { outline: 2px solid #555; outline-offset: -2px; }
   .hunk { background: #eee; color: #666; padding: 3px 8px; font-family: ui-monospace, Menlo, monospace; font-size: 12px; display: flex; gap: 8px; align-items: center; }
@@ -75,7 +77,7 @@
 </head>
 <body>
 <h1>DiffView</h1>
-<p class="note">Low fidelity (colours: <code>docs/ux/direction/neon.html</code>). Opened by clicking a file in WorkingChanges (working diff, staging) or in CommitDetail (commit diff, read only). It takes the place of the graph only: toolbar, BranchSidebar and right panel stay visible and usable, and the open file is marked in the right panel. Esc returns to the same place in the graph; selecting another row of the graph closes the diff. Added / deleted lines carry a + / − sign, never colour alone. When an added line replaces a deleted one, the changed words get a stronger background; no highlight on a line only added, only deleted or almost entirely rewritten.</p>
+<p class="note">Low fidelity (colours: <code>docs/ux/direction/neon.html</code>). Opened by clicking a file in WorkingChanges (working diff, staging) or in CommitDetail (commit diff, read only). It takes the place of the graph only: toolbar, BranchSidebar and right panel stay visible and usable, and the open file is marked in the right panel. Esc returns to the same place in the graph; selecting another row of the graph closes the diff. Added / deleted lines carry a + / − sign, never colour alone. When an added line replaces a deleted one, the changed words get a stronger background; no highlight on a line only added, only deleted or almost entirely rewritten. Code is coloured by the language of the file (shown in section 1: keywords, strings, numbers, functions, types, comments; the rest in ink); a changed word keeps its stronger background and is written in ink. Plain text for an unknown file type, a diff of more than 5 000 lines or a line of more than 1 000 characters.</p>
 
 <h2>1 · Working diff (unified): stage file, hunk or lines</h2>
 <div class="frame">
@@ -115,18 +117,18 @@
   </div>
   <div class="code dcode">
     <div class="hunk">@@ -10,7 +10,16 @@ pub fn git_args(p: &amp;Profile) <span class="grow"></span><span class="btn sm"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>Stage hunk</span></div>
-    <div class="ln ctx"><span class="n">10</span>use crate::profile::Profile;</div>
-    <div class="ln ctx"><span class="n">11</span></div>
-    <div class="ln del"><span class="n">12</span>pub fn git_args(p: &amp;Profile) -&gt; Vec&lt;String&gt; {</div>
-    <div class="ln add pick"><span class="n">12</span>pub fn git_args(p: &amp;Profile<span class="w">, repo: &amp;Repo</span>) -&gt; Vec&lt;String&gt; {</div>
-    <div class="ln add pick"><span class="n">13</span>    let key = p.ssh_key_path();</div>
-    <div class="ln add"><span class="n">14</span>    let ssh = format!("ssh -i {} -o IdentitiesOnly=yes", key.display());</div>
-    <div class="ln ctx"><span class="n">15</span>    let mut args = vec![];</div>
+    <div class="ln ctx"><span class="n">10</span><span><span class="yk">use</span> <span class="yk">crate</span>::profile::<span class="yt">Profile</span>;</span></div>
+    <div class="ln ctx"><span class="n">11</span><span><span class="yc">// Arguments for every git call of a profile, 2 at most</span></span></div>
+    <div class="ln del"><span class="n">12</span><span><span class="yk">pub</span> <span class="yk">fn</span> <span class="yf">git_args</span>(p: &amp;<span class="yt">Profile</span>) -&gt; <span class="yt">Vec</span>&lt;<span class="yt">String</span>&gt; {</span></div>
+    <div class="ln add pick"><span class="n">12</span><span><span class="yk">pub</span> <span class="yk">fn</span> <span class="yf">git_args</span>(p: &amp;<span class="yt">Profile</span><span class="w">, repo: &amp;Repo</span>) -&gt; <span class="yt">Vec</span>&lt;<span class="yt">String</span>&gt; {</span></div>
+    <div class="ln add pick"><span class="n">13</span><span>    <span class="yk">let</span> key = p.<span class="yf">ssh_key_path</span>();</span></div>
+    <div class="ln add"><span class="n">14</span><span>    <span class="yk">let</span> ssh = <span class="yf">format!</span>(<span class="ys">"ssh -i </span>{}<span class="ys"> -o IdentitiesOnly=yes"</span>, key.<span class="yf">display</span>());</span></div>
+    <div class="ln ctx"><span class="n">15</span><span>    <span class="yk">let</span> <span class="yk">mut</span> args = <span class="yt">Vec</span>::<span class="yf">with_capacity</span>(<span class="yn">2</span>);</span></div>
     <div class="hunk">2 lines selected <span class="grow"></span><span class="btn sm"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>Stage selected lines</span><span class="muted small">Shift+click or drag in the gutter</span></div>
     <div class="hunk">@@ -40,4 +49,7 @@ fn ssh_cmd <span class="grow"></span><span class="btn sm"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>Stage hunk</span></div>
-    <div class="ln ctx"><span class="n">49</span>fn ssh_cmd(p: &amp;Profile) -&gt; String {</div>
-    <div class="ln del"><span class="n">50</span>    String::new()</div>
-    <div class="ln add"><span class="n">50</span>    format!("ssh -i {}", p.ssh_key_path().display())</div>
+    <div class="ln ctx"><span class="n">49</span><span><span class="yk">fn</span> <span class="yf">ssh_cmd</span>(p: &amp;<span class="yt">Profile</span>) -&gt; <span class="yt">String</span> {</span></div>
+    <div class="ln del"><span class="n">50</span><span>    <span class="yt">String</span>::<span class="yf">new</span>()</span></div>
+    <div class="ln add"><span class="n">50</span><span>    <span class="yf">format!</span>(<span class="ys">"ssh -i </span>{}<span class="ys">"</span>, p.<span class="yf">ssh_key_path</span>().<span class="yf">display</span>())</span></div>
     <div class="ln ctx"><span class="n">51</span>}</div>
   </div>
     </div>

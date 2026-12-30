@@ -74,6 +74,20 @@ L'état du diff (`diff`) vit dans `App.svelte`. Un nouveau geste n'a pas à ferm
 
 Échap : `DiffView` regarde en phase de capture si un élément de `OVERLAYS` (`src/lib/overlays.ts`) est ouvert, et ne se ferme pas dans ce cas. Un nouveau menu, sélecteur ou dialogue porte donc un des rôles de cette liste.
 
+### Coloration syntaxique du diff
+
+Le découpage d'un fichier en couleurs se fait dans un Web Worker : lire une grammaire puis la première ligne d'un gros langage prend jusqu'à une demi-seconde. Trois modules dans `src/lib/` :
+
+- `syntax.ts` (page) : langage d'après le nom du fichier, demande au Worker (`colorize`), découpage d'une ligne en parties à afficher (`lineParts`). Il n'importe pas Shiki, qui entrerait sinon dans le paquet de la page.
+- `syntax.worker.ts` puis `syntaxGrammars.ts` (Worker) : grammaires, et table `SCOPES` qui range les portées TextMate dans les six couleurs. Un langage s'ajoute dans `EXTENSIONS` et `GRAMMARS`, avec un extrait dans `syntaxGrammars.test.ts`.
+
+Règles à garder :
+
+- Un Worker ne sert qu'un diff à la fois. Quitter le fichier arrête un Worker au travail ; seul un Worker au repos resservira. Rien d'un fichier quitté ne peut donc arriver, et une expression régulière qui s'emballe ne bloque pas le fichier suivant.
+- Le diff contient tout le fichier : une seule passe suit l'état de l'ancienne et de la nouvelle version, ligne à ligne. Une ligne trop longue pour être colorée est quand même lue, car elle peut ouvrir un commentaire.
+- `DiffView` ne pose les couleurs que sur les blocs de lignes proches de la zone visible (`near`) et les retire quand ils s'éloignent : des centaines de milliers d'éléments figent la page, puis la font planter. Tout changement de couleurs passe par `keepTextSelection`, sinon un texte sélectionné perd ses bouts quand les nœuds de sa ligne sont remplacés.
+- Les couleurs ne changent ni les lignes ni leurs rangs : Stage et Unstage n'en dépendent pas.
+
 ### Glisser un élément à la souris
 
 Un glisser de l'interface passe par les événements `pointer*` et `setPointerCapture` (`RebaseTodoList.svelte`, `BranchSidebar.svelte`, `CommitGraph.svelte`), jamais par le glisser-déposer HTML5 (`draggable`, `drag*`) : dans Tauri, celui-ci ne fonctionne pas sous Windows tant que `dragDropEnabled` garde sa valeur par défaut, et les e2e, joués dans Chromium, ne le montreraient pas.

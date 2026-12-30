@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { SYNTAX_KINDS } from "../syntax";
 
 const css = readFileSync(join(process.cwd(), "src/lib/styles/tokens.css"), "utf8");
 
@@ -149,6 +150,19 @@ describe("WCAG AA contrast of tokens.css", () => {
       it("choisir-l-apparence CA-26: gives rebase-squash 4.5:1 on surface, surface-raised and selection", () => {
         for (const back of ["surface", "surface-raised", "selection"]) {
           check(`rebase-squash on ${back}`, c("rebase-squash"), c(back), 4.5);
+        }
+      });
+
+      it("explorer-l-historique CA-77: gives every syntax color 4.5:1 on an unchanged, added and removed line", () => {
+        const lines = {
+          unchanged: c("surface"),
+          added: mix(c("success"), 0.18, c("surface")),
+          removed: mix(c("danger"), 0.18, c("surface")),
+        };
+        for (const kind of SYNTAX_KINDS) {
+          for (const [line, back] of Object.entries(lines)) {
+            check(`syntax-${kind} on an ${line} line`, c(`syntax-${kind}`), back, 4.5);
+          }
         }
       });
 

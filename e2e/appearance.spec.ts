@@ -419,17 +419,20 @@ test("choisir-l-apparence CA-6 : choisir la palette de l'autre thème ne change 
   await choice(page, "Light").click();
   await expect.poll(() => colors(page)).toEqual(PALETTES.kraken.light);
 
-  // En clair, « Dark palette » : symétrique.
+  // En clair, « Dark palette » : symétrique. La palette choisie diffère de celle affichée, sinon rien ne pourrait
+  // changer à l'écran et le test ne prouverait rien.
   await openMenu(page);
-  await entry(page, "Dark palette", "Kraken").click();
-  await expect
-    .poll(() => ws.storedPreferences())
-    .toMatchObject({ dark_palette: "kraken", light_palette: "kraken" });
   await entry(page, "Light palette", "Neon").click();
   await expect.poll(() => colors(page)).toEqual(PALETTES.neon.light);
-  await entry(page, "Dark palette", "Neon").click();
-  await expect(entry(page, "Dark palette", "Neon")).toHaveAttribute("aria-checked", "true");
+  await entry(page, "Dark palette", "Kraken").click();
+  await expect(entry(page, "Dark palette", "Kraken")).toHaveAttribute("aria-checked", "true");
+  await expect(entry(page, "Light palette", "Neon")).toHaveAttribute("aria-checked", "true");
+  await expect
+    .poll(() => ws.storedPreferences())
+    .toMatchObject({ dark_palette: "kraken", light_palette: "neon" });
   expect(await colors(page)).toEqual(PALETTES.neon.light);
+  await choice(page, "Dark").click();
+  await expect.poll(() => colors(page)).toEqual(PALETTES.kraken.dark);
   expect(await pageKept(page)).toBe(true);
 });
 

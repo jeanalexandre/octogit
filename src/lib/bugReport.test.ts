@@ -129,8 +129,8 @@ describe("GitHub issue form", () => {
     expect(values(yaml, "id")).toEqual(filled);
   });
 
-  it("signaler-un-bug CA-10: the form is « Signaler un bug » and its labels are exactly bug and needs-human", () => {
+  it("signaler-un-bug CA-10: the form is « Signaler un bug » and its labels are exactly bug and needs-decision", () => {
     expect(values(yaml, "name")).toEqual(["Signaler un bug"]);
-    expect(values(yaml, "labels")).toEqual(["[bug, needs-human]"]);
+    expect(values(yaml, "labels")).toEqual(["[bug, needs-decision]"]);
   });
 });

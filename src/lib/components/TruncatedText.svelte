@@ -40,6 +40,7 @@
 
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import { on } from "svelte/events";
   import { OVERLAYS, TEXT_FIELDS } from "../overlays";
 
   /**
@@ -92,13 +93,13 @@
     const button = row;
     if (!button) return;
     // Un clic donne aussi le focus à la ligne : seul celui du clavier ouvre l'infobulle.
-    const onfocus = () => (focused = button.matches(":focus-visible"));
-    const onblur = () => (focused = false);
-    button.addEventListener("focus", onfocus);
-    button.addEventListener("blur", onblur);
+    const offFocus = on(button, "focus", () => (focused = button.matches(":focus-visible")));
+    // `on`, pas `addEventListener` : retirer une ligne qui a le focus émet « blur » pendant un calcul de Svelte, qui
+    // refuserait alors le changement d'état.
+    const offBlur = on(button, "blur", () => (focused = false));
     return () => {
-      button.removeEventListener("focus", onfocus);
-      button.removeEventListener("blur", onblur);
+      offFocus();
+      offBlur();
     };
   });
 

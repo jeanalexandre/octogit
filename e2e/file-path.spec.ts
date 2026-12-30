@@ -161,6 +161,33 @@ test("explorer-l-historique CA-73, preparer-un-commit CA-3 : WorkingChanges, Com
   await expectTip(page, LONG_NAME);
 });
 
+test("explorer-l-historique CA-73 : une ligne qui a le focus disparaît de la liste sans erreur, infobulle comprise", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  const repo = ws.repo("simple");
+  write(repo, LONG, "one\n");
+  commit(repo, "Add a long path");
+  write(repo, LONG, "two\n");
+  write(repo, "root.txt", "one\n");
+  ws.rememberRecent([repo]);
+  await page.goto(ws.url);
+
+  const list = page
+    .getByRole("region", { name: "Working changes" })
+    .getByRole("list", { name: "Unstaged", exact: true });
+  const row = list.getByRole("button", { name: LONG });
+  await list.getByRole("button", { name: "root.txt" }).focus();
+  await row.focus();
+  await expectTip(page, LONG);
+  // Annulé dans un terminal : la ligne est retirée, et le navigateur émet « blur » pendant le retrait.
+  ws.git(repo, "checkout", "--", LONG);
+  await expect(row).toHaveCount(0);
+  await expect(tip(page)).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
 test("resoudre-les-conflits CA-1, preparer-un-commit CA-3 : les trois groupes de ConflictResolver, ConflictPane et la mention « Conflict » tiennent avec un chemin long", async ({
   page,
 }) => {

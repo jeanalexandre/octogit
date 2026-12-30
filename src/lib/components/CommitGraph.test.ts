@@ -915,3 +915,19 @@ describe("CommitGraph WIP counters", () => {
     expect(counters()).toHaveLength(0);
   });
 });
+
+describe("CommitGraph gitmoji", () => {
+  it("explorer-l-historique CA-70: a gitmoji code of the message reads as its emoji, accessible name included", () => {
+    render(CommitGraph, {
+      commits: [commit("a", ":bug: fix the token check")],
+      refs: [],
+      selected: null,
+      hiddenColumns: [],
+      onselect: vi.fn(),
+      onhidecolumns: vi.fn(),
+    });
+    expect(screen.getByRole("button", { name: "🐛 fix the token check" })).toHaveAttribute(
+      "data-commit",
+    );
+  });
+});

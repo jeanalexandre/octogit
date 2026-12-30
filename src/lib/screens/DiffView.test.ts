@@ -394,3 +394,17 @@ describe("DiffView", () => {
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("boom"));
   });
 });
+
+describe("DiffView gitmoji", () => {
+  it("explorer-l-historique CA-70: the commit summary reads with emoji, cut or whole in its tooltip", async () => {
+    const cut = vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(900);
+    try {
+      open(0, { summary: ":bug: fix the token check" });
+      const text = screen.getByText("🐛 fix the token check");
+      await fireEvent.focus(text);
+      expect(screen.getByRole("tooltip")).toHaveTextContent("🐛 fix the token check");
+    } finally {
+      cut.mockRestore();
+    }
+  });
+});

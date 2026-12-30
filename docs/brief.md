@@ -39,6 +39,7 @@ Je veux un client Git de bureau complet que je contrôle entièrement : gratuit,
 - **J-21** (ajouté le 18/12/2026) : Quand une version récente pose problème, je veux retrouver les deux ou trois derniers builds stables sur GitHub et réinstaller l'un d'eux, pour continuer à travailler pendant que le défaut est corrigé.
 - **J-22** : Quand je rencontre un bug dans Octogit, je veux le décrire dans l'application et le retrouver dans une issue GitHub pré-remplie avec la version installée, pour qu'il soit qualifié puis corrigé.
 - **J-23** : Quand un dépôt a plusieurs worktrees, je veux les voir dans le graphe et le panneau latéral, passer de l'un à l'autre et les supprimer proprement, pour suivre plusieurs travaux en parallèle sans terminal.
+- **J-24** : Quand je lis l'historique d'un projet qui utilise gitmoji, je veux voir les codes comme `:bug:` en emoji, pour reconnaître la nature d'un commit d'un coup d'œil.
 
 ## Non-objectifs
 - Contributions de code par des tiers.
@@ -59,6 +60,7 @@ Je veux un client Git de bureau complet que je contrôle entièrement : gratuit,
 - Favoris ou épinglage de dépôts, regroupement des dépôts par dossier ou par espace de travail.
 - (ajouté le 18/12/2026) Installation automatique des mises à jour, canal bêta, retour à la version précédente depuis l'application, réglage de la fréquence de vérification ou « ne plus me prévenir ».
 - (ajouté le 18/12/2026) Signature et notarisation des installateurs, publication dans Homebrew, winget, apt ou Flathub.
+- Sélecteur de gitmoji à la saisie d'un message de commit.
 
 ## Hypothèses risquées
 | Hypothèse | Comment la vérifier |

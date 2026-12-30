@@ -9,6 +9,7 @@
   import X from "@lucide/svelte/icons/x";
   import type { FileChangeView, LostCommitView } from "../bindings";
   import FileStatusIcon from "./FileStatusIcon.svelte";
+  import { withEmoji } from "../gitmoji";
 
   let {
     branch,
@@ -87,7 +88,7 @@
     {#if commits.length > 0}
       <ul class="list" aria-label="Commits">
         {#each commits as commit (commit.id)}
-          <li><span class="sha">{commit.id.slice(0, 7)}</span> {commit.summary}</li>
+          <li><span class="sha">{commit.id.slice(0, 7)}</span> {withEmoji(commit.summary)}</li>
         {/each}
       </ul>
     {/if}

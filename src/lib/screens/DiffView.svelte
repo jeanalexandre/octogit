@@ -18,6 +18,7 @@
   import FileStatusIcon from "../components/FileStatusIcon.svelte";
   import TruncatedText from "../components/TruncatedText.svelte";
   import { OVERLAYS, TEXT_FIELDS } from "../overlays";
+  import { withEmoji } from "../gitmoji";
 
   let {
     mode = "commit",
@@ -329,7 +330,7 @@
         <span class="summary">{mode === "staged" ? "Staged changes" : "Working changes"}</span>
       {:else}
         <span class="sha">{commit.slice(0, 7)}</span>
-        <span class="summary"><TruncatedText text={summary} /></span>
+        <span class="summary"><TruncatedText text={withEmoji(summary)} /></span>
       {/if}
       <span class="grow"></span>
       <span class="pager">

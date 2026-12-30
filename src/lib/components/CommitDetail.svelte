@@ -13,6 +13,7 @@
   import FileStatusIcon from "./FileStatusIcon.svelte";
   import ReasonTip from "./ReasonTip.svelte";
   import { formatAbsolute, formatRelative } from "../relativeTime";
+  import { withEmoji } from "../gitmoji";
 
   let {
     detail,
@@ -144,7 +145,7 @@
   }
 
   const isMerge = $derived(detail.parents.length > 1);
-  const lines = $derived(detail.message.replace(/\n+$/, "").split("\n"));
+  const lines = $derived(withEmoji(detail.message).replace(/\n+$/, "").split("\n"));
   const title = $derived(lines[0] ?? "");
   const body = $derived(lines.slice(1).join("\n").replace(/^\n+/, ""));
 

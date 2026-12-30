@@ -87,3 +87,7 @@ La confirmation est un état d'`App.svelte` (`forcePush` : `reading`, `armed`, `
 - Rien ne bouge entre les deux clics : `ForcePushWarning` se pose par-dessus le contenu, jamais par `--banner-h`, et `PushButton` élargi couvre toujours sa place au repos : il s'étend des deux côtés quand le groupe de boutons de la `Toolbar` est centré, vers la gauche seulement quand la largeur manque (1280×720).
 
 `PushButton` écoute Échap, les clics et le focus sur la fenêtre, en capture, tant que la confirmation est en attente : sous WebKit, un clic ne donne pas le focus au bouton.
+
+### Afficher un message de commit
+
+Un message de commit reste brut dans le cœur, le contrat et l'état de l'interface. Tout endroit qui l'affiche en lecture, nom accessible compris, le passe par `withEmoji` (`src/lib/gitmoji.ts`) au moment du rendu, jamais avant : un texte converti plus tôt pourrait finir dans un champ de saisie, dans la recherche ou dans un message écrit par Git. La table des codes est une copie de la liste officielle, à compléter à la main quand gitmoji en ajoute un ; le paquet npm `gitmojis` (3.15.0) est en retard sur elle.

@@ -17,6 +17,7 @@
     type RebaseState,
     type TodoEntry,
   } from "../rebasePlan";
+  import { withEmoji } from "../gitmoji";
 
   /**
    * Composition d'un rebase interactif, par-dessus `History`. Cancel, Échap et Back to graph rendent le graphe tel
@@ -139,7 +140,9 @@
             <ul>
               {#each column.items as item (item.id)}
                 <li data-action={item.action}>
-                  <span class="node" aria-hidden="true">{item.initials}</span>{item.summary}
+                  <span class="node" aria-hidden="true">{item.initials}</span>{withEmoji(
+                    item.summary,
+                  )}
                 </li>
               {/each}
               <li class="base"><code>{column.base}</code> <span class="muted">base</span></li>

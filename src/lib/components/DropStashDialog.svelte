@@ -2,6 +2,7 @@
   import Trash2 from "@lucide/svelte/icons/trash-2";
   import { restoreFocus } from "../restoreFocus";
   import X from "@lucide/svelte/icons/x";
+  import { withEmoji } from "../gitmoji";
 
   /**
    * Confirmation de Drop : nomme le stash. Cancel (Échap) ne change rien. Le parent garde l'état et fait l'action.
@@ -64,7 +65,7 @@
   >
     <h2 id="drop-stash-title">Drop {stash}?</h2>
     {#if summary}
-      <p class="summary">{summary}</p>
+      <p class="summary">{withEmoji(summary)}</p>
     {/if}
     <p class="muted">The stash leaves the list and its changes are lost. This cannot be undone.</p>
     <div class="choices">

@@ -655,3 +655,19 @@ describe("WorkingChanges Description bornée à 8 lignes (S-98)", () => {
     }
   });
 });
+
+describe("WorkingChanges gitmoji", () => {
+  it("preparer-un-commit CA-53: Summary and Description keep the raw text, typed or loaded by Amend, and commit it", async () => {
+    const p = props({ onloadlast: vi.fn(async () => ":bug: fix it\n\nSee :memo: too.\n") });
+    render(WorkingChanges, p);
+    await fireEvent.input(summary(), { target: { value: ":art: tidy" } });
+    expect(summary()).toHaveValue(":art: tidy");
+    await fireEvent.click(screen.getByRole("checkbox", { name: "Amend last commit" }));
+    await waitFor(() => expect(summary()).toHaveValue(":bug: fix it"));
+    expect(description()).toHaveValue("See :memo: too.");
+    await fireEvent.keyDown(summary(), { key: "Enter", metaKey: true });
+    await waitFor(() =>
+      expect(p.oncommit).toHaveBeenCalledWith(":bug: fix it", "See :memo: too.", true),
+    );
+  });
+});

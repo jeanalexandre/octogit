@@ -129,3 +129,12 @@ describe("ResetHardDialog", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("fatal: nope");
   });
 });
+
+describe("ResetHardDialog gitmoji", () => {
+  it("explorer-l-historique CA-70: the lost commits read with emoji", () => {
+    open({ commits: [commit(1, ":bug: fix the token check")] });
+    expect(
+      within(screen.getByRole("list", { name: "Commits" })).getByRole("listitem"),
+    ).toHaveTextContent("1111111 🐛 fix the token check");
+  });
+});

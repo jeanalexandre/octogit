@@ -1,13 +1,18 @@
 import { describe, expect, it } from "vitest";
 import {
-  blockCounter,
+  blockLines,
   conflictLines,
+  editDraft,
   hasMarkers,
+  isByHand,
+  isResolved,
+  openDraft,
   parseBlocks,
-  remainingRanks,
   restoreEndings,
+  sideStarts,
   takeAll,
   takeBlock,
+  type Draft,
 } from "./conflictBlocks";
 
 describe("resoudre-les-conflits CA-5 : fins de ligne gardées ligne à ligne", () => {
@@ -39,6 +44,17 @@ describe("resoudre-les-conflits CA-2 : lignes du bloc en conflit dans Ours et Th
     expect([...conflictLines(ours, result, "ours", [1])]).toEqual([4]);
     expect([...conflictLines(ours, result, "ours", [])]).toEqual([]);
   });
+
+  it("places a block without a line on a side between its neighbours, not after the block before", () => {
+    const head = "<<<<<<< HEAD";
+    const text = [
+      ...["a", head, "x", "=======", "y", ">>>>>>> d"],
+      ...["}", "b", "}", head, "=======", "z", ">>>>>>> d", "end", ""],
+    ].join("\n");
+    expect(sideStarts("a\nx\n}\nb\n}\nend\n", text, "ours")).toEqual([1, 5]);
+    // Une ligne fusionnée d'un seul côté décale la zone : les lignes voisines retrouvent la place.
+    expect(sideStarts("a\nx\n}\n}\nend\n", text, "ours")).toEqual([1, 4]);
+  });
 });
 
 const two = [
@@ -69,7 +85,7 @@ describe("resoudre-les-conflits CA-3 : Take this block", () => {
   });
 
   it("takes Ours only in place of the markers", () => {
-    expect(takeBlock(two, 0, "ours")).toBe(
+    expect(takeBlock(openDraft(two), 0, "ours").text).toBe(
       [
         "top",
         "first ours",
@@ -87,65 +103,188 @@ describe("resoudre-les-conflits CA-3 : Take this block", () => {
   });
 
   it("takes Theirs only", () => {
-    const text = takeBlock(two, 1, "theirs");
+    const { text } = takeBlock(openDraft(two), 1, "theirs");
     expect(text).toContain("second theirs\nbottom");
     expect(text).not.toContain("second ours");
     expect(parseBlocks(text)).toHaveLength(1);
   });
 
   it("takes both sides, Ours then Theirs", () => {
-    const text = takeBlock(two, 0, "both");
+    const { text } = takeBlock(openDraft(two), 0, "both");
     expect(text.startsWith("top\nfirst ours\nfirst theirs\nmiddle\n")).toBe(true);
     expect(parseBlocks(text)).toHaveLength(1);
   });
 
   it("Take all ours and Take all theirs resolve every block", () => {
-    const ours = takeAll(two, "ours");
-    const theirs = takeAll(two, "theirs");
-    expect(ours).toBe("top\nfirst ours\nmiddle\nsecond ours 1\nsecond ours 2\nbottom\n");
-    expect(theirs).toBe("top\nfirst theirs\nmiddle\nsecond theirs\nbottom\n");
-    expect(hasMarkers(ours) || hasMarkers(theirs)).toBe(false);
+    const ours = takeAll(openDraft(two), "ours");
+    const theirs = takeAll(openDraft(two), "theirs");
+    expect(ours.text).toBe("top\nfirst ours\nmiddle\nsecond ours 1\nsecond ours 2\nbottom\n");
+    expect(theirs.text).toBe("top\nfirst theirs\nmiddle\nsecond theirs\nbottom\n");
+    expect(hasMarkers(ours.text) || hasMarkers(theirs.text)).toBe(false);
   });
 
   it("keeps CRLF line endings and a missing final newline", () => {
     const crlf = "a\r\n<<<<<<< HEAD\r\nours\r\n=======\r\ntheirs\r\n>>>>>>> x\r\nz";
-    expect(takeBlock(crlf, 0, "both")).toBe("a\r\nours\r\ntheirs\r\nz");
+    expect(takeBlock(openDraft(crlf), 0, "both").text).toBe("a\r\nours\r\ntheirs\r\nz");
   });
 
   it("ignores a block number that does not exist", () => {
-    expect(takeBlock(two, 5, "ours")).toBe(two);
+    expect(takeBlock(openDraft(two), 5, "ours").text).toBe(two);
+  });
+
+  it("adds no final newline to a block that ends the file without one", () => {
+    const text = "a\n<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> x";
+    expect(takeBlock(openDraft(text), 0, "both").text).toBe("a\nours\ntheirs");
+    expect(takeAll(openDraft(text), "ours").text).toBe("a\nours");
+  });
+
+  it("changes a choice as many times as needed, without touching the rest", () => {
+    let draft = takeBlock(openDraft(two), 0, "ours");
+    draft = takeBlock(draft, 1, "both");
+    draft = takeBlock(draft, 0, "both");
+    draft = takeBlock(draft, 1, "theirs");
+    draft = takeBlock(draft, 0, "theirs");
+    expect(draft.text).toBe("top\nfirst theirs\nmiddle\nsecond theirs\nbottom\n");
+    expect(states(draft)).toBe("resolved resolved");
+  });
+
+  it("keeps the place of a block whose choice left no line", () => {
+    const text = "a\n<<<<<<< HEAD\n=======\ntheirs\n>>>>>>> x\nz\n";
+    const emptied = takeBlock(openDraft(text), 0, "ours");
+    expect(emptied.text).toBe("a\nz\n");
+    expect(blockLines(emptied)).toEqual([{ start: 1, end: 1 }]);
+    expect(takeBlock(emptied, 0, "theirs").text).toBe("a\ntheirs\nz\n");
   });
 });
 
-describe("resoudre-les-conflits CA-3 : rangs des blocs restants après édition à la main", () => {
-  const block = (n: number, ours = `ours ${n}`) =>
-    [`<<<<<<< HEAD`, ours, `=======`, `theirs ${n}`, `>>>>>>> d`].join("\n");
-  const original = [block(0), "m1", block(1), "m2", block(2), "end"].join("\n");
+/** « todo » ou « resolved » par bloc, suivi de « by hand » si les boutons Take lui sont fermés. */
+const states = (draft: Draft) =>
+  draft.blocks
+    .map(
+      (block) =>
+        (isResolved(draft.text, block) ? "resolved" : "todo") +
+        (isByHand(draft.text, block) ? " by hand" : ""),
+    )
+    .join(" ");
 
-  it("keeps the rank of a block whose lines were edited", () => {
-    const text = [block(0), "m1", block(1, "ours 1 edited"), "m2", block(2), "end"].join("\n");
-    expect(remainingRanks(text, original, [0, 1, 2])).toEqual([0, 1, 2]);
+/** Remplace `what` (la première fois après `after`) comme une frappe : le curseur finit derrière `by`. */
+function type(draft: Draft, what: string, by: string, after = "") {
+  const at = draft.text.indexOf(what, draft.text.indexOf(after));
+  const text = draft.text.slice(0, at) + by + draft.text.slice(at + what.length);
+  return editDraft(draft, text, at + by.length);
+}
+
+describe("resoudre-les-conflits CA-3, CA-35 : blocs suivis pendant une édition à la main", () => {
+  const taken = () => takeBlock(openDraft(two), 0, "ours");
+
+  it("an edit outside a block moves it without touching it, and a new choice still lands on it", () => {
+    let draft = type(taken(), "top\n", "");
+    draft = type(draft, "middle", "typed 1\ntyped 2\nmiddle");
+    expect(states(draft)).toBe("resolved todo");
+    draft = takeBlock(takeBlock(draft, 1, "theirs"), 0, "both");
+    expect(draft.text).toBe(
+      "first ours\nfirst theirs\ntyped 1\ntyped 2\nmiddle\nsecond theirs\nbottom\n",
+    );
   });
 
-  it("drops the last block when it is removed", () => {
-    const text = [block(0), "m1", block(1), "m2", "ours 2", "end"].join("\n");
-    expect(remainingRanks(text, original, [0, 1, 2])).toEqual([0, 1]);
+  it("an edit inside a taken block marks it as edited by hand, undoing it opens it again", () => {
+    const draft = type(taken(), "first ours", "first ours!");
+    expect(states(draft)).toBe("resolved by hand todo");
+    expect(states(type(draft, "ours!", "ours"))).toBe("resolved todo");
   });
 
-  it("drops a block that is not the last one", () => {
-    const text = [block(0), "m1", "ours 1", "m2", block(2), "end"].join("\n");
-    expect(remainingRanks(text, original, [0, 1, 2])).toEqual([0, 2]);
+  it("a whole block resolved by hand is resolved, by hand", () => {
+    const block = two.slice(two.indexOf("<<<"), two.indexOf("middle"));
+    expect(states(type(openDraft(two), block, "typed\n"))).toBe("resolved by hand todo");
+    expect(states(type(openDraft(two), block, ""))).toBe("resolved by hand todo");
   });
 
-  it("returns nothing when every block is removed", () => {
-    expect(remainingRanks("m1\nm2\nend", original, [0, 1, 2])).toEqual([]);
+  it("a block stays to do until its last marker line is gone", () => {
+    let draft = type(openDraft(two), "<<<<<<< HEAD\n", "");
+    expect(states(draft)).toBe("todo by hand todo");
+    draft = type(draft, "=======\n", "");
+    expect(states(draft)).toBe("todo by hand todo");
+    draft = type(draft, ">>>>>>> feature/profiles\n", "");
+    expect(states(draft)).toBe("resolved by hand todo");
   });
 
-  it("only maps onto the blocks still to do", () => {
-    const text = [block(0), "m1", "ours 1", "m2", block(2), "end"].join("\n");
-    expect(remainingRanks(text, original, [0, 2])).toEqual([0, 2]);
-    const afterFirst = [block(1), "m2", "ours 2", "end"].join("\n");
-    expect(remainingRanks(afterFirst, original, [1, 2])).toEqual([1]);
+  it("undoing a deletion puts a block to do back as it was", () => {
+    const draft = openDraft(two);
+    const cut = (from: string, to: string) => {
+      const [a, b] = [two.indexOf(from), two.indexOf(to)];
+      return editDraft(draft, two.slice(0, a) + two.slice(b), a);
+    };
+    // Le bloc entier ; avec des lignes autour ; une partie de la première ligne ; la dernière ligne.
+    for (const [from, to] of [
+      ["<<<", "middle"],
+      ["op", "dle"],
+      ["<<<", "t ours"],
+      [">>>", "middle"],
+    ]) {
+      const undone = editDraft(cut(from, to), two, two.indexOf(to));
+      expect(states(undone)).toBe("todo todo");
+      expect(takeBlock(undone, 0, "ours").text).toContain("top\nfirst ours\nmiddle");
+    }
+  });
+
+  it("undoing marker lines deleted one by one puts the block back as it was", () => {
+    const steps = [openDraft(two)];
+    for (const line of ["<<<<<<< HEAD\n", ">>>>>>> feature/profiles\n", "=======\n"])
+      steps.push(type(steps[steps.length - 1], line, ""));
+    expect(states(steps[3])).toBe("resolved by hand todo");
+    let draft = steps[3];
+    for (const { text } of [steps[2], steps[1]]) {
+      draft = editDraft(draft, text, text.length);
+      expect(states(draft)).toBe("todo by hand todo");
+    }
+    expect(states(editDraft(draft, two, two.length))).toBe("todo todo");
+  });
+
+  it("text typed on the edges of a block, on its own lines, is outside", () => {
+    const draft = takeBlock(openDraft(two), 0, "ours");
+    // Entrée au bout de la ligne d'avant, collage au début du bloc, frappe au début de la ligne d'après.
+    expect(states(type(draft, "top", "top\n"))).toBe("resolved todo");
+    expect(states(type(draft, "first ours", "pasted\nfirst ours"))).toBe("resolved todo");
+    expect(states(type(draft, "middle", "the middle"))).toBe("resolved todo");
+  });
+
+  it("a block joined to the line above is touched, until the line break is back", () => {
+    const joined = type(taken(), "top\n", "top");
+    expect(states(joined)).toBe("resolved by hand todo");
+    expect(states(type(joined, "top", "top\n"))).toBe("resolved todo");
+  });
+
+  it("tells which of two identical lines was deleted, by the caret", () => {
+    const text = "a\n<<<<<<< HEAD\nsame\n=======\nother\n>>>>>>> x\nsame\nz\n";
+    const draft = takeBlock(openDraft(text), 0, "ours");
+    // « a same same z » : la première ligne est au bloc, la seconde non ; le texte obtenu est le même.
+    expect(states(editDraft(draft, "a\nsame\nz\n", 2))).toBe("resolved by hand");
+    expect(states(editDraft(draft, "a\nsame\nz\n", 7))).toBe("resolved");
+  });
+
+  it("finds the blocks left as they were in a text pasted over the whole file", () => {
+    const three = two + "<<<<<<< HEAD\nthird ours\n=======\nthird theirs\n>>>>>>> x\nend\n";
+    const pasted = three
+      .replace(/<<<<<<< HEAD\nfirst[^>]*>>>>>>> .*\n/, "pasted\n")
+      .replace("top", "new top")
+      .replace("end", "new end");
+    const draft = editDraft(openDraft(three), pasted, pasted.length);
+    expect(states(draft)).toBe("resolved by hand todo todo");
+    expect(takeBlock(draft, 2, "ours").text).toContain("bottom\nthird ours\nnew end");
+  });
+
+  it("Take all only changes the blocks to do", () => {
+    let draft = takeBlock(openDraft(two), 0, "both");
+    draft = type(draft, "first ours", "first by hand");
+    draft = takeAll(draft, "theirs");
+    expect(draft.text).toBe("top\nfirst by hand\nfirst theirs\nmiddle\nsecond theirs\nbottom\n");
+  });
+
+  it("a marker-like line brought by a choice is not a marker of the block", () => {
+    const text = "<<<<<<< HEAD\na\n=======\nTitle\n=======\n>>>>>>> x\n";
+    const draft = takeBlock(openDraft(text), 0, "theirs");
+    expect(draft.text).toBe("Title\n=======\n");
+    expect(states(draft)).toBe("resolved");
   });
 });
 
@@ -160,12 +299,5 @@ describe("resoudre-les-conflits CA-4 : marker lines", () => {
   it("sees none in a resolved text or in a line that only contains seven signs", () => {
     expect(hasMarkers("a\nb\n")).toBe(false);
     expect(hasMarkers("x <<<<<<< y\n  =======\n========\n<<<<<<<<")).toBe(false);
-  });
-
-  it("counts blocks resolved and to do", () => {
-    expect(blockCounter(2, [1])).toBe("Block 1 resolved · Block 2 to do");
-    expect(blockCounter(2, [0, 1])).toBe("Blocks 1, 2 to do");
-    expect(blockCounter(3, [1])).toBe("Blocks 1, 3 resolved · Block 2 to do");
-    expect(blockCounter(2, [])).toBe("Blocks 1, 2 resolved");
   });
 });

@@ -41,6 +41,24 @@ function open(extra: Record<string, unknown> = {}) {
 }
 
 const resultBox = () => screen.getByRole("textbox", { name: "Result" }) as HTMLTextAreaElement;
+const arrow = (name: "Previous" | "Next") =>
+  screen.getByRole("button", { name: `${name} conflict` }) as HTMLButtonElement;
+const takeButton = (side: "ours" | "theirs" | "both") =>
+  screen.getByRole("button", { name: `Take ${side}` });
+/** « ✓ Conflict 1 / 2 » : la coche est une image nommée « resolved ». */
+const position = () => {
+  const el = screen.getByText(/^Conflict \d+ \/ \d+$/);
+  const check = el.querySelector('[role="img"][aria-label="resolved"]');
+  return (check ? "✓ " : "") + el.textContent?.trim();
+};
+/** Remplace `what` dans Result comme une frappe : le curseur finit derrière `by`. */
+async function typeOver(what: string, by: string) {
+  const { value } = resultBox();
+  const at = value.indexOf(what);
+  resultBox().value = value.slice(0, at) + by + value.slice(at + what.length);
+  resultBox().setSelectionRange(at + by.length, at + by.length);
+  await fireEvent.input(resultBox());
+}
 
 describe("resoudre-les-conflits CA-2 : Ours, Theirs, Result", () => {
   it("labels Ours and Theirs with their branch and short SHA, tinted by their lane", () => {
@@ -57,51 +75,37 @@ describe("resoudre-les-conflits CA-2 : Ours, Theirs, Result", () => {
     expect(resultBox().value).toBe(result);
   });
 
-  it("walks the conflict blocks with Conflict i / n and the arrows", async () => {
+  it("walks every block with the arrows, resolved or not, and stops at both ends", async () => {
     open();
 
-    expect(screen.getByText("Conflict 1 / 2")).toBeTruthy();
-    await fireEvent.click(screen.getByRole("button", { name: "Next conflict" }));
-    expect(screen.getByText("Conflict 2 / 2")).toBeTruthy();
-    await fireEvent.click(screen.getByRole("button", { name: "Next conflict" }));
-    expect(screen.getByText("Conflict 1 / 2")).toBeTruthy();
-    await fireEvent.click(screen.getByRole("button", { name: "Previous conflict" }));
-    expect(screen.getByText("Conflict 2 / 2")).toBeTruthy();
+    expect(position()).toBe("Conflict 1 / 2");
+    expect([arrow("Previous").disabled, arrow("Next").disabled]).toEqual([true, false]);
+    await fireEvent.click(arrow("Next"));
+    expect(position()).toBe("Conflict 2 / 2");
+    expect([arrow("Previous").disabled, arrow("Next").disabled]).toEqual([false, true]);
+    await fireEvent.click(takeButton("ours"));
+    expect(position()).toBe("Conflict 1 / 2");
+    await fireEvent.click(arrow("Next"));
+    expect(position()).toBe("✓ Conflict 2 / 2");
   });
 
-  it("counts the blocks of the file and numbers the current one by its original rank", async () => {
-    open();
-
-    await fireEvent.click(screen.getByRole("button", { name: "Take ours" }));
-    expect(screen.getByText("Conflict 2 / 2")).toBeTruthy();
-    expect(screen.getByText("Block 1 resolved · Block 2 to do")).toBeTruthy();
-    await fireEvent.click(screen.getByRole("button", { name: "Take ours" }));
-    expect(screen.getByText("Conflict 2 / 2")).toBeTruthy();
-    expect(screen.queryByText("Conflict 0 / 2")).toBeNull();
-  });
-
-  it("keeps the last rank, never 0, once every block is taken", async () => {
+  it("keeps the arrows once every block is resolved, and the current block after Take all", async () => {
     open();
 
     await fireEvent.click(screen.getByRole("button", { name: "Take all theirs" }));
-    expect(screen.getByText("Blocks 1, 2 resolved")).toBeTruthy();
-    expect(screen.getByText("Conflict 2 / 2")).toBeTruthy();
-    expect(screen.queryByText(/Conflict 0/)).toBeNull();
+    expect(position()).toBe("✓ Conflict 1 / 2");
+    await fireEvent.click(arrow("Next"));
+    expect(position()).toBe("✓ Conflict 2 / 2");
+    await fireEvent.click(arrow("Previous"));
+    expect(position()).toBe("✓ Conflict 1 / 2");
   });
 
-  it("keeps the count right after the markers of a block that is not the last are removed by hand", async () => {
+  it("keeps the current block when its markers are removed by hand", async () => {
     open();
 
-    await fireEvent.input(resultBox(), {
-      target: {
-        value: result.replace(
-          /<<<<<<< HEAD\nfirst ours\n=======\nfirst theirs\n>>>>>>> develop\n/,
-          "typed\n",
-        ),
-      },
-    });
-    expect(screen.getByText("Block 1 resolved · Block 2 to do")).toBeTruthy();
-    expect(screen.getByText("Conflict 2 / 2")).toBeTruthy();
+    await typeOver("<<<<<<< HEAD\nfirst ours\n=======\nfirst theirs\n>>>>>>> develop\n", "typed\n");
+    expect(position()).toBe("✓ Conflict 1 / 2");
+    expect(screen.getByText("1 / 2 resolved")).toBeTruthy();
   });
 
   it("shows the path of the file, in monospace, at the head of the bar", () => {
@@ -121,14 +125,13 @@ describe("resoudre-les-conflits CA-2 : Ours, Theirs, Result", () => {
     expect(position.nextElementSibling).toBe(next);
   });
 
-  it("shows the count and the editable note in the band of Result", () => {
+  it("says that Result is editable in its band", () => {
     open();
 
-    const band = screen.getByText("Blocks 1, 2 to do").closest(".band");
+    const band = screen.getByText("Result", { selector: "label" }).closest(".band");
     expect(band?.textContent).toContain(
       "editable · written to the file and staged on “Mark as resolved”",
     );
-    expect(band?.closest(".result")).not.toBeNull();
   });
 
   it("highlights the lines of the blocks to do in Ours and Theirs", async () => {
@@ -174,6 +177,40 @@ describe("resoudre-les-conflits CA-3 : Take this block", () => {
     expect(resultBox().value).toContain("middle\nsecond ours\nbottom");
   });
 
+  it("changes the choice of a resolved block, then goes to the next block to do", async () => {
+    open();
+
+    await fireEvent.click(takeButton("ours"));
+    await fireEvent.click(arrow("Previous"));
+    await fireEvent.click(takeButton("both"));
+    expect(resultBox().value).toBe(
+      result.replace(
+        /<<<<<<< HEAD\n(first ours\n)=======\n(first theirs\n)>>>>>>> develop\n/,
+        "$1$2",
+      ),
+    );
+    expect(position()).toBe("Conflict 2 / 2");
+
+    await fireEvent.click(takeButton("ours"));
+    // Plus aucun bloc à résoudre : le bloc courant ne change pas, son choix se change sur place.
+    expect(position()).toBe("✓ Conflict 2 / 2");
+    await fireEvent.click(takeButton("theirs"));
+    expect(position()).toBe("✓ Conflict 2 / 2");
+    expect(resultBox().value).toBe(
+      "top\nfirst ours\nfirst theirs\nmiddle\nsecond theirs\nbottom\n",
+    );
+  });
+
+  it("changes a choice made by Take all, after an edit outside the block", async () => {
+    open();
+
+    await fireEvent.click(screen.getByRole("button", { name: "Take all ours" }));
+    await typeOver("top\n", "typed 1\ntyped 2\n");
+    expect(takeButton("theirs").getAttribute("aria-disabled")).toBe("false");
+    await fireEvent.click(takeButton("theirs"));
+    expect(resultBox().value).toBe("typed 1\ntyped 2\nfirst theirs\nmiddle\nsecond ours\nbottom\n");
+  });
+
   it("Take all ours and Take all theirs resolve every block", async () => {
     open();
     await fireEvent.click(screen.getByRole("button", { name: "Take all ours" }));
@@ -197,15 +234,15 @@ describe("resoudre-les-conflits CA-3 : Take this block", () => {
 });
 
 describe("resoudre-les-conflits CA-4 : Mark as resolved", () => {
-  it("is disabled while a marker line remains, and the counter says which blocks are left", async () => {
+  it("is disabled while a marker line remains, and the counter says how many blocks are resolved", async () => {
     open();
 
     const mark = screen.getByRole("button", { name: "Mark as resolved" }) as HTMLButtonElement;
     expect(mark.disabled).toBe(true);
-    expect(screen.getByText("Blocks 1, 2 to do")).toBeTruthy();
+    expect(screen.getByText("0 / 2 resolved")).toBeTruthy();
     await fireEvent.click(screen.getByRole("button", { name: "Take ours" }));
     expect(mark.disabled).toBe(true);
-    expect(screen.getByText("Block 1 resolved · Block 2 to do")).toBeTruthy();
+    expect(screen.getByText("1 / 2 resolved")).toBeTruthy();
   });
 
   it("is enabled once no marker line remains, including after a manual edit", async () => {
@@ -218,6 +255,97 @@ describe("resoudre-les-conflits CA-4 : Mark as resolved", () => {
     expect(mark.disabled).toBe(true);
     await fireEvent.input(resultBox(), { target: { value: "a\nb\n" } });
     expect(mark.disabled).toBe(false);
+  });
+});
+
+describe("resoudre-les-conflits CA-34 : avancement", () => {
+  it("counts the resolved blocks after each Take, edit and Take all", async () => {
+    open();
+
+    expect(screen.getByText("0 / 2 resolved")).toBeTruthy();
+    await typeOver("<<<<<<< HEAD\nsecond ours\n=======\nsecond theirs\n>>>>>>> develop\n", "");
+    expect(screen.getByText("1 / 2 resolved")).toBeTruthy();
+    await fireEvent.click(screen.getByRole("button", { name: "Take all ours" }));
+    expect(screen.getByText("2 / 2 resolved")).toBeTruthy();
+    expect(resultBox().value).toBe("top\nfirst ours\nmiddle\nbottom\n");
+    expect(screen.queryByText(/to do/)).toBeNull();
+  });
+
+  it("says that marker lines remain when only isolated ones are left", async () => {
+    open();
+
+    await fireEvent.click(takeButton("ours"));
+    expect(screen.queryByText("Marker lines remain")).toBeNull();
+    await typeOver("<<<<<<< HEAD\nsecond ours\n", "");
+    expect(screen.getByText("Marker lines remain")).toBeTruthy();
+    expect(screen.getByText("1 / 2 resolved")).toBeTruthy();
+    const mark = screen.getByRole("button", { name: "Mark as resolved" }) as HTMLButtonElement;
+    expect(mark.disabled).toBe(true);
+    await typeOver("=======\nsecond theirs\n>>>>>>> develop\n", "");
+    expect(screen.queryByText("Marker lines remain")).toBeNull();
+    expect(screen.getByText("2 / 2 resolved")).toBeTruthy();
+    expect(mark.disabled).toBe(false);
+  });
+
+  it("shows Conflict 1 / 1, both arrows disabled, the count and the band for a single block", () => {
+    open({ content: doc([5]) });
+
+    expect(position()).toBe("Conflict 1 / 1");
+    expect([arrow("Previous").disabled, arrow("Next").disabled]).toEqual([true, true]);
+    expect(screen.getByText("0 / 1 resolved")).toBeTruthy();
+    expect(document.querySelector(".overview")).not.toBeNull();
+  });
+
+  it("shows no arrow, no count and no band for a file that is not mergeable", () => {
+    open({ content: { mergeable: false, ours: "", theirs: "", result: "" }, kind: "binary" });
+
+    expect(screen.queryByRole("button", { name: /conflict$/ })).toBeNull();
+    expect(screen.queryByText(/Conflict \d|resolved$/)).toBeNull();
+    expect(document.querySelector(".overview")).toBeNull();
+  });
+});
+
+describe("resoudre-les-conflits CA-35 : ne pas perdre une saisie", () => {
+  const sides = ["ours", "theirs", "both"] as const;
+  const closed = () => sides.map((side) => takeButton(side).getAttribute("aria-disabled"));
+
+  it("closes the three Take buttons on a block edited by hand, with the reason", async () => {
+    open();
+    await fireEvent.click(takeButton("ours"));
+    await fireEvent.click(arrow("Previous"));
+    await typeOver("first ours", "first ours, edited");
+
+    expect(position()).toBe("✓ Conflict 1 / 2");
+    expect(closed()).toEqual(["true", "true", "true"]);
+    const before = resultBox().value;
+    for (const side of sides) await fireEvent.click(takeButton(side));
+    expect(resultBox().value).toBe(before);
+    for (const side of sides) {
+      await fireEvent.focus(takeButton(side));
+      expect(screen.getByRole("tooltip").textContent?.trim()).toBe("Edited by hand in Result.");
+      await fireEvent.blur(takeButton(side));
+    }
+
+    await fireEvent.click(arrow("Next"));
+    expect(closed()).toEqual(["false", "false", "false"]);
+    await fireEvent.focus(takeButton("ours"));
+    expect(screen.queryByRole("tooltip")).toBeNull();
+  });
+
+  it("closes them on a block resolved by hand, and Take all leaves it alone", async () => {
+    open();
+    await typeOver("<<<<<<< HEAD\nfirst ours\n=======\nfirst theirs\n>>>>>>> develop\n", "typed\n");
+
+    expect(closed()).toEqual(["true", "true", "true"]);
+    await fireEvent.click(screen.getByRole("button", { name: "Take all theirs" }));
+    expect(resultBox().value).toBe("top\ntyped\nmiddle\nsecond theirs\nbottom\n");
+  });
+
+  it("Take all leaves the choices already made", async () => {
+    open();
+    await fireEvent.click(takeButton("ours"));
+    await fireEvent.click(screen.getByRole("button", { name: "Take all theirs" }));
+    expect(resultBox().value).toBe("top\nfirst ours\nmiddle\nsecond theirs\nbottom\n");
   });
 });
 
@@ -386,6 +514,27 @@ describe("resoudre-les-conflits CA-2 : flèches alignées", () => {
 
     // Result décalé d'une ligne par la saisie : bloc 2 à la ligne 26 ; Ours et Theirs : ligne 21.
     expect(firstLines()).toEqual([19, 19, 24]);
+  });
+});
+
+describe("resoudre-les-conflits CA-2 : un bloc sans ligne reste atteignable", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("aligns Result on the place of a resolved block whose choice left no line", async () => {
+    lineHeight(LINE);
+    const content = doc([10, 10]);
+    content.ours = content.ours.replace("o1\n", "");
+    content.result = content.result.replace("o1\n", "");
+    open({ content });
+    await click("Next conflict");
+    await click("Take ours");
+    expect(position()).toBe("Conflict 1 / 2");
+
+    await click("Next conflict");
+
+    expect(position()).toBe("✓ Conflict 2 / 2");
+    // Result : 10 + 5 + 10 lignes avant le bloc ; Ours et Theirs : 10 + 1 + 10.
+    expect(firstLines()).toEqual([19, 19, 23]);
   });
 });
 

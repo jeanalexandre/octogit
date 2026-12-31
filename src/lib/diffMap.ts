@@ -86,7 +86,14 @@ export function blockAround({ blocks, blockTop }: DiffMap, top: number, height: 
   };
 }
 
-export type Mark = { top: number; height: number };
+/** Une marque de la bande, en px. `block` : rang du bloc qu'un clic dessus choisit. */
+export type Mark = { top: number; height: number; block?: number };
+
+/** Marque des rangs `start` à `end` (non compris) sur `total`, dans une bande haute de `height` px. */
+export function markOf(start: number, end: number, total: number, height: number): Mark {
+  const top = Math.min(Math.round((start / total) * height), height - MIN_MARK);
+  return { top, height: Math.max(Math.round((end / total) * height) - top, MIN_MARK) };
+}
 
 /** Marques de la bande d'aperçu, haute de `height` px : celles qui se touchent n'en font qu'une. */
 export function marksOf(rows: Row[], height: number): { removed: Mark[]; added: Mark[] } {
@@ -95,12 +102,11 @@ export function marksOf(rows: Row[], height: number): { removed: Mark[]; added: 
     if (height <= 0) return out;
     rows.forEach((row, i) => {
       if (!row[kind]) return;
-      const top = Math.min(Math.round((i / rows.length) * height), height - MIN_MARK);
-      const end = Math.max(Math.round(((i + 1) / rows.length) * height), top + MIN_MARK);
+      const mark = markOf(i, i + 1, rows.length, height);
       const last = out[out.length - 1];
-      if (last && top <= last.top + last.height)
-        last.height = Math.max(last.height, end - last.top);
-      else out.push({ top, height: end - top });
+      if (last && mark.top <= last.top + last.height)
+        last.height = Math.max(last.height, mark.top + mark.height - last.top);
+      else out.push(mark);
     });
     return out;
   };

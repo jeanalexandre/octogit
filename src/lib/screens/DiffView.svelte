@@ -21,7 +21,7 @@
   import FileStatusIcon from "../components/FileStatusIcon.svelte";
   import FilePath from "../components/FilePath.svelte";
   import TruncatedText from "../components/TruncatedText.svelte";
-  import { BAR, LINE, blockAround, diffMap, type Row } from "../diffMap";
+  import { BAR, LINE, blockAround, diffMap, marksOf, type Row } from "../diffMap";
   import { keepTextSelection } from "../keepTextSelection";
   import { nearRows } from "../nearRows.svelte";
   import { OVERLAYS, TEXT_FIELDS } from "../overlays";
@@ -782,7 +782,8 @@
         </div>
         {#if rows.length > 0}
           <DiffOverview
-            {rows}
+            total={rows.length}
+            marks={(height) => marksOf(rows, height)}
             from={map.rowAt(scrollTop)}
             to={map.rowAt(scrollTop + viewHeight)}
             ongrab={grab}

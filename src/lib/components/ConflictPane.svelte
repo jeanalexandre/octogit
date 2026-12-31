@@ -3,12 +3,14 @@
   import ArrowRight from "@lucide/svelte/icons/arrow-right";
   import Check from "@lucide/svelte/icons/check";
   import CheckCheck from "@lucide/svelte/icons/check-check";
-  import ChevronLeft from "@lucide/svelte/icons/chevron-left";
-  import ChevronRight from "@lucide/svelte/icons/chevron-right";
+  import ChevronDown from "@lucide/svelte/icons/chevron-down";
+  import ChevronUp from "@lucide/svelte/icons/chevron-up";
   import Merge from "@lucide/svelte/icons/merge";
   import { onMount, tick, untrack } from "svelte";
   import Trash2 from "@lucide/svelte/icons/trash-2";
+  import DiffOverview from "./DiffOverview.svelte";
   import FilePath from "./FilePath.svelte";
+  import ReasonTip from "./ReasonTip.svelte";
   import type {
     ConflictContentView,
     ConflictSideView,
@@ -16,17 +18,21 @@
     NonMergeableView,
   } from "../bindings";
   import {
-    blockCounter,
+    blockLines,
     conflictLines,
+    editDraft,
     hasMarkers,
+    isByHand,
+    isResolved,
+    openDraft,
     parseBlocks,
-    remainingRanks,
     restoreEndings,
     sideStarts,
     takeAll,
     takeBlock,
     type Side,
   } from "../conflictBlocks";
+  import { markOf, type Mark } from "../diffMap";
   import { keepTextSelection } from "../keepTextSelection";
   import { nearRows } from "../nearRows.svelte";
   import { colorize, languageOf, lineParts, type Spans } from "../syntax";
@@ -64,26 +70,27 @@
   // Le parent remonte ce composant (`{#key file}`) à chaque fichier : l'état part du contenu reçu.
   // Un `textarea` rend ses fins de ligne en `\n` : à l'écriture, chaque ligne retrouve celle qu'elle avait.
   const original = untrack(() => content.result.replace(/\r\n/g, "\n"));
-  let text = $state(original);
-  /** Rangs (depuis 0, dans le fichier d'origine) des blocs qui restent à faire, dans l'ordre du texte. */
-  let pending: number[] = $state(
-    Array.from({ length: untrack(() => parseBlocks(text).length) }, (_, i) => i),
-  );
-  const total = untrack(() => pending.length);
+  /** Result et ses blocs : un nouvel objet à chaque Take et à chaque saisie. */
+  let draft = $state.raw(openDraft(original));
+  const text = $derived(draft.text);
+  const total = untrack(() => draft.blocks.length);
+  /** Rang (depuis 0) du bloc courant, celui sur lequel agit Take, parmi tous les blocs du fichier. */
   let current = $state(0);
-  let lastRank = $state(1);
   let box: HTMLTextAreaElement | undefined = $state();
   let oursEl: HTMLElement | undefined = $state();
   let theirsEl: HTMLElement | undefined = $state();
 
-  const blocks = $derived(parseBlocks(text));
   const markers = $derived(hasMarkers(text));
-  const index = $derived(Math.min(current, Math.max(blocks.length - 1, 0)));
-  const counter = $derived(
-    markers && blocks.length === 0 ? "Marker lines remain" : blockCounter(total, pending),
+  /** Il ne reste que des lignes de marqueur isolées : aucun bloc entier. */
+  const stray = $derived(markers && parseBlocks(text).length === 0);
+  /** Rangs des blocs à résoudre. En texte : une saisie qui n'en change aucun ne fait pas relire Ours et Theirs. */
+  const todo = $derived(
+    draft.blocks.flatMap((block, i) => (isResolved(text, block) ? [] : [i])).join(" "),
   );
-  /** Numéro d'origine du bloc courant ; quand plus aucun ne reste, le dernier rang montré. */
-  const rank = $derived(blocks.length === 0 ? lastRank : (pending[index] ?? index) + 1);
+  const pending = $derived(todo === "" ? [] : todo.split(" ").map(Number));
+  const resolved = $derived(!pending.includes(current));
+  const byHand = $derived(total > 0 && isByHand(text, draft.blocks[current]));
+  const lines = $derived(blockLines(draft));
   const lane = (i: number) => (Math.max(0, Math.floor(i)) % 6) + 1;
   const plain = (side: "ours" | "theirs") => content[side].replace(/\r\n/g, "\n");
   /** Texte des lignes d'un volet. */
@@ -148,6 +155,7 @@
 
   /** Une zone défile (molette, barre, clavier) : les deux autres la suivent, sans rebond. */
   function follow(zone: HTMLElement) {
+    if (zone === box) look();
     if (echo.get(zone) === zone.scrollTop) {
       echo.delete(zone);
       return;
@@ -156,72 +164,118 @@
     for (const other of zones()) if (other !== zone) setTop(other, zone.scrollTop);
   }
 
+  /** Hauteur d'une ligne, en px ; 0 si la page ne la donne pas (tests). */
+  function lineHeight() {
+    return (box && parseFloat(getComputedStyle(box).lineHeight)) || 0;
+  }
+
+  /** Partie affichée de Result, en rangs de ligne : le cadre de la bande d'aperçu. */
+  let view = $state.raw({ from: 0, to: 0 });
+
+  function look() {
+    const height = lineHeight();
+    if (!box || !height) return;
+    view = { from: box.scrollTop / height, to: (box.scrollTop + box.clientHeight) / height };
+  }
+
+  // Un texte plus court peut ramener le défilement à sa limite.
+  $effect(() => {
+    void draft;
+    look();
+  });
+
+  function watchHeight(node: HTMLElement) {
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(look);
+    observer.observe(node);
+    return { destroy: () => observer.disconnect() };
+  }
+
   /** Aligne Ours, Theirs et Result sur le bloc `i` : 3 lignes de contexte au-dessus (ligne 1 au plus haut). */
-  function align(i: number, caret = false) {
-    const block = parseBlocks(text)[i];
-    if (!block || !box) return;
-    const height = parseFloat(getComputedStyle(box).lineHeight);
-    if (!Number.isFinite(height)) return;
+  function align(i: number) {
+    const block = lines[i];
+    const height = lineHeight();
+    if (!block || !box || !height) return;
     const top = (line: number | null | undefined) => Math.max(0, (line ?? 0) - CONTEXT) * height;
-    const origin = pending[i] ?? i;
-    if (caret) {
-      const offset = text
-        .split("\n")
-        .slice(0, block.start)
-        .reduce((n, l) => n + l.length + 1, 0);
-      box.setSelectionRange(offset, offset);
-    }
     setTop(box, top(block.start));
-    if (oursEl) setTop(oursEl, top(starts("ours")[origin] ?? block.start));
-    if (theirsEl) setTop(theirsEl, top(starts("theirs")[origin] ?? block.start));
+    if (oursEl) setTop(oursEl, top(starts("ours")[i] ?? block.start));
+    if (theirsEl) setTop(theirsEl, top(starts("theirs")[i] ?? block.start));
+    look();
   }
 
   function starts(side: "ours" | "theirs") {
     return sideStarts(plain(side), original, side);
   }
 
-  onMount(() => {
-    if (blocks.length > 0) align(0);
-  });
+  onMount(() => align(0));
 
-  function go(delta: number) {
-    if (blocks.length === 0) return;
-    current = (index + delta + blocks.length) % blocks.length;
-    align(current, true);
+  /** Une flèche, ou un clic sur la marque du bloc dans la bande. */
+  function go(i: number) {
+    current = i;
+    const { from } = draft.blocks[i];
+    box?.setSelectionRange(from, from);
+    align(i);
   }
 
   /** Édité au clavier depuis le dernier Take this block (ou l'ouverture) : le Take suivant ne défile pas. */
   let typed = false;
 
   function take(side: Side) {
-    if (blocks.length === 0) return;
-    lastRank = rank;
-    const taken = index;
-    text = takeBlock(text, taken, side);
-    pending = pending.filter((_, k) => k !== taken);
-    const left = pending.length;
-    // Premier bloc encore en conflit sous le bloc pris, sinon le premier du fichier.
-    current = taken < left ? taken : 0;
+    if (total === 0 || byHand) return;
+    draft = takeBlock(draft, current, side);
     const still = typed;
     typed = false;
-    if (left > 0 && !still) tick().then(() => align(current));
+    // Premier bloc encore à résoudre sous le bloc pris, sinon le premier du fichier.
+    const next = pending.find((i) => i > current) ?? pending[0];
+    if (next === undefined) return;
+    current = next;
+    if (!still) tick().then(() => align(next));
   }
 
-  function takeEvery(side: "ours" | "theirs") {
-    if (blocks.length > 0) lastRank = (pending[pending.length - 1] ?? total - 1) + 1;
-    text = takeAll(text, side);
-    pending = [];
-  }
-
-  function edited() {
+  function edited(event: Event & { currentTarget: HTMLTextAreaElement }) {
     typed = true;
-    const count = parseBlocks(text).length;
-    if (pending.length > count) {
-      const kept = remainingRanks(text, original, pending);
-      if (kept.length === 0) lastRank = (pending[pending.length - 1] ?? 0) + 1;
-      pending = kept;
-    }
+    const { value, selectionEnd } = event.currentTarget;
+    draft = editDraft(draft, value, selectionEnd);
   }
+
+  /** Marques de la bande : les blocs à résoudre se peignent sur les autres. */
+  function marks(height: number) {
+    const out: { resolved: Mark[]; todo: Mark[] } = { resolved: [], todo: [] };
+    lines.forEach(({ start, end }, block) => {
+      const kind = pending.includes(block) ? "todo" : "resolved";
+      out[kind].push({ ...markOf(start, end, lineCount, height), block });
+    });
+    return out;
+  }
+  const lineCount = $derived(text.split("\n").length);
+
+  /** Lignes entre le haut de la partie affichée et le rang saisi dans la bande. */
+  let held = 0;
+
+  function grab(row: number) {
+    held = row - view.from;
+    if (held >= 0 && row <= view.to) return;
+    held = (view.to - view.from) / 2;
+    drag(row);
+  }
+
+  function drag(row: number) {
+    if (!box) return;
+    box.scrollTop = (row - held) * lineHeight();
+    follow(box);
+  }
+
+  function wheel(event: WheelEvent) {
+    if (!box) return;
+    box.scrollTop += event.deltaY * [1, lineHeight(), box.clientHeight][event.deltaMode];
+    follow(box);
+  }
+
+  const TAKES = [
+    { side: "ours", label: "Take ours", Icon: ArrowLeft },
+    { side: "theirs", label: "Take theirs", Icon: ArrowRight },
+    { side: "both", label: "Take both", Icon: Merge },
+  ] as const;
 
   /** Libellés lisibles sans la couleur. */
   const KIND_LABEL: Record<NonMergeableView, string> = {
@@ -261,89 +315,113 @@
   {:else}
     <div class="bar">
       <span class="file"><FilePath path={file} /></span>
-      <button
-        type="button"
-        class="control icon"
-        aria-label="Previous conflict"
-        disabled={blocks.length < 2}
-        onclick={() => go(-1)}
-      >
-        <ChevronLeft size={16} strokeWidth={1.8} aria-hidden="true" />
-      </button><span class="position">Conflict {rank} / {total}</span><button
-        type="button"
-        class="control icon"
-        aria-label="Next conflict"
-        disabled={blocks.length < 2}
-        onclick={() => go(1)}
-      >
-        <ChevronRight size={16} strokeWidth={1.8} aria-hidden="true" />
-      </button>
+      {#if total > 0}
+        <span class="pager">
+          <button
+            type="button"
+            class="control icon"
+            aria-label="Previous conflict"
+            disabled={current === 0}
+            onclick={() => go(current - 1)}
+          >
+            <ChevronUp size={16} strokeWidth={1.8} aria-hidden="true" />
+          </button>
+          <span class="position" aria-live="polite">
+            {#if resolved}<Check
+                class="check"
+                size={14}
+                strokeWidth={2.4}
+                role="img"
+                aria-label="resolved"
+              />{/if}
+            Conflict {current + 1} / {total}
+          </span>
+          <button
+            type="button"
+            class="control icon"
+            aria-label="Next conflict"
+            disabled={current === total - 1}
+            onclick={() => go(current + 1)}
+          >
+            <ChevronDown size={16} strokeWidth={1.8} aria-hidden="true" />
+          </button>
+        </span>
+        <span class="progress">{total - pending.length} / {total} resolved</span>
+      {/if}
       <div class="take" role="group" aria-label="Take this block">
-        <button
-          type="button"
-          class="control"
-          disabled={blocks.length === 0}
-          onclick={() => take("ours")}
-        >
-          <ArrowLeft size={16} strokeWidth={1.8} aria-hidden="true" />Take ours
-        </button>
-        <button
-          type="button"
-          class="control"
-          disabled={blocks.length === 0}
-          onclick={() => take("theirs")}
-        >
-          <ArrowRight size={16} strokeWidth={1.8} aria-hidden="true" />Take theirs
-        </button>
-        <button
-          type="button"
-          class="control"
-          disabled={blocks.length === 0}
-          onclick={() => take("both")}
-        >
-          <Merge size={16} strokeWidth={1.8} aria-hidden="true" />Take both
-        </button>
+        {#each TAKES as { side, label, Icon } (side)}
+          <ReasonTip reason={byHand ? "Edited by hand in Result." : null} placement="below">
+            {#snippet children(tip)}
+              <button
+                type="button"
+                class="control"
+                aria-disabled={byHand || total === 0}
+                {...tip}
+                onclick={() => take(side)}
+              >
+                <Icon size={16} strokeWidth={1.8} aria-hidden="true" />{label}
+              </button>
+            {/snippet}
+          </ReasonTip>
+        {/each}
       </div>
-      <button type="button" class="control" onclick={() => takeEvery("ours")}>
+      <button type="button" class="control" onclick={() => (draft = takeAll(draft, "ours"))}>
         <CheckCheck size={16} strokeWidth={1.8} aria-hidden="true" />Take all ours
       </button>
-      <button type="button" class="control" onclick={() => takeEvery("theirs")}>
+      <button type="button" class="control" onclick={() => (draft = takeAll(draft, "theirs"))}>
         <CheckCheck size={16} strokeWidth={1.8} aria-hidden="true" />Take all theirs
       </button>
     </div>
 
-    <div class="sides" bind:this={sidesEl}>
-      <section class="side" aria-label="Ours" data-lane={lane(oursLane)}>
-        <h3>Ours · <span class="ref">{ours.name} · {ours.sha}</span></h3>
-        <pre bind:this={oursEl} onscroll={() => oursEl && follow(oursEl)}>{@render code(
-            "ours",
-            nearOurs,
-          )}</pre>
-      </section>
-      <section class="side" aria-label="Theirs" data-lane={lane(theirsLane)}>
-        <h3>Theirs · <span class="ref">{theirs.name} · {theirs.sha}</span></h3>
-        <pre bind:this={theirsEl} onscroll={() => theirsEl && follow(theirsEl)}>{@render code(
-            "theirs",
-            nearTheirs,
-          )}</pre>
-      </section>
-    </div>
+    <div class="zones">
+      <div class="texts">
+        <div class="sides" bind:this={sidesEl}>
+          <section class="side" aria-label="Ours" data-lane={lane(oursLane)}>
+            <h3>Ours · <span class="ref">{ours.name} · {ours.sha}</span></h3>
+            <pre bind:this={oursEl} onscroll={() => oursEl && follow(oursEl)}>{@render code(
+                "ours",
+                nearOurs,
+              )}</pre>
+          </section>
+          <section class="side" aria-label="Theirs" data-lane={lane(theirsLane)}>
+            <h3>Theirs · <span class="ref">{theirs.name} · {theirs.sha}</span></h3>
+            <pre bind:this={theirsEl} onscroll={() => theirsEl && follow(theirsEl)}>{@render code(
+                "theirs",
+                nearTheirs,
+              )}</pre>
+          </section>
+        </div>
 
-    <div class="result">
-      <div class="band">
-        <label for="conflict-result">Result</label>
-        <span class="muted">editable · written to the file and staged on “Mark as resolved”</span>
-        <span class="grow"></span>
-        <span class="counter">{counter}</span>
+        <div class="result">
+          <div class="band">
+            <label for="conflict-result">Result</label>
+            <span class="muted">
+              editable · written to the file and staged on “Mark as resolved”
+            </span>
+            <span class="grow"></span>
+            {#if stray}<span class="muted">Marker lines remain</span>{/if}
+          </div>
+          <textarea
+            id="conflict-result"
+            aria-label="Result"
+            spellcheck="false"
+            bind:this={box}
+            value={text}
+            use:watchHeight
+            onscroll={() => box && follow(box)}
+            oninput={edited}></textarea>
+        </div>
       </div>
-      <textarea
-        id="conflict-result"
-        aria-label="Result"
-        spellcheck="false"
-        bind:this={box}
-        bind:value={text}
-        onscroll={() => box && follow(box)}
-        oninput={edited}></textarea>
+      <DiffOverview
+        total={lineCount}
+        {marks}
+        from={view.from}
+        to={Math.min(view.to, lineCount)}
+        ongrab={grab}
+        ondrag={drag}
+        onpick={go}
+        onwheel={wheel}
+      />
     </div>
 
     <div class="bar foot">
@@ -393,10 +471,35 @@
   }
 
   .position,
-  .counter,
+  .progress,
   .muted {
     font-size: 12px;
     color: var(--muted);
+  }
+
+  .pager {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  /* Assez large pour « ✓ Conflict 99 / 99 » : la coche ne déplace pas les flèches. */
+  .position {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    min-width: 104px;
+  }
+
+  .position :global(.check) {
+    color: var(--success);
+  }
+
+  .position,
+  .progress {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
 
   /* Le chemin prend la place que laissent les boutons ; sous 200 px, ils passent à la ligne. */
@@ -476,7 +579,7 @@
     color: var(--on-brand);
   }
 
-  .control:hover:not(:disabled) {
+  .control:hover:not(:disabled, [aria-disabled="true"]) {
     background: var(--selection);
   }
 
@@ -485,7 +588,8 @@
     filter: brightness(1.1);
   }
 
-  .control:disabled {
+  .control:disabled,
+  .control[aria-disabled="true"] {
     color: var(--muted);
     border-color: var(--border);
     background: transparent;
@@ -496,6 +600,22 @@
   textarea:focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: 1px;
+  }
+
+  /* La bande d'aperçu longe Ours / Theirs et Result sur toute leur hauteur. */
+  .zones {
+    display: flex;
+    gap: 6px;
+    flex: 1;
+    min-height: 0;
+  }
+
+  .texts {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
   }
 
   .sides {
@@ -586,6 +706,20 @@
     white-space: pre;
     overflow: auto;
     resize: none;
+  }
+
+  /* Elle remplace les barres verticales ; les barres horizontales restent, dessinées ici puisque les autres le sont. */
+  pre::-webkit-scrollbar,
+  textarea::-webkit-scrollbar {
+    width: 0;
+    height: 12px;
+  }
+
+  pre::-webkit-scrollbar-thumb,
+  textarea::-webkit-scrollbar-thumb {
+    border: 3px solid transparent;
+    border-radius: 6px;
+    background: var(--border-strong) content-box;
   }
 
   .foot {

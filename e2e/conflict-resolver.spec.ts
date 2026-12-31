@@ -119,9 +119,9 @@ for (const size of sizes) {
     const mark = button(page, "Mark as resolved");
 
     await expect(mark).toBeDisabled();
-    await expect(resolver(page).getByText("Blocks 1, 2 to do")).toBeVisible();
+    await expect(resolver(page).getByText("0 / 2 resolved")).toBeVisible();
     await button(page, "Take ours").click();
-    await expect(resolver(page).getByText("Block 1 resolved · Block 2 to do")).toBeVisible();
+    await expect(resolver(page).getByText("1 / 2 resolved")).toBeVisible();
     await expect(mark).toBeDisabled();
     await button(page, "Take theirs").click();
     await expect(mark).toBeEnabled();
@@ -209,10 +209,76 @@ for (const size of sizes) {
 
     // Le dernier Take (sans édition entre les deux), puis Take all : aucun saut.
     await button(page, "Take ours").click();
-    await expect(button(page, "Take ours")).toBeDisabled();
+    await expect(resolver(page).getByText("3 / 3 resolved")).toBeVisible();
     const last = await firstLines();
     await button(page, "Take all ours").click();
     expect(await firstLines()).toEqual(last);
+  });
+
+  test(`resoudre-les-conflits CA-3, CA-34, CA-35 : un choix se change, une saisie ferme les boutons Take, les commandes ne se chevauchent pas (${size.width}x${size.height})`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(size);
+    await openAndMerge(page);
+    await fileButton(page, "settings.txt").click();
+
+    await button(page, "Take ours").click();
+    await button(page, "Previous conflict").click();
+    await expect(resolver(page).getByRole("img", { name: "resolved", exact: true })).toBeVisible();
+    await button(page, "Take theirs").click();
+    await expect(resultBox(page)).toHaveValue(/^header\nfirst develop\nline 1\n/);
+    await expect(resolver(page).getByText("Conflict 2 / 2")).toBeVisible();
+
+    // Une frappe au-dessus du bloc 1 ne le ferme pas ; une frappe dans le bloc, oui.
+    await resultBox(page).press("ControlOrMeta+Home");
+    await page.keyboard.type("new\n");
+    await button(page, "Previous conflict").click();
+    await button(page, "Take both").click();
+    await expect(resultBox(page)).toHaveValue(
+      /^new\nheader\nfirst profiles\nfirst develop\nline 1\n/,
+    );
+    await button(page, "Previous conflict").click();
+    await resultBox(page).focus();
+    await page.keyboard.type("my ");
+    await expect(resultBox(page)).toHaveValue(/^new\nheader\nmy first profiles\n/);
+    for (const name of ["Take ours", "Take theirs", "Take both"])
+      await expect(button(page, name)).toHaveAttribute("aria-disabled", "true");
+    await button(page, "Take theirs").hover();
+    await expect(resolver(page).getByRole("tooltip")).toHaveText("Edited by hand in Result.");
+    await expect(resolver(page).getByText("1 / 2 resolved")).toBeVisible();
+
+    // Annuler la frappe rouvre les boutons.
+    await resultBox(page).focus();
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(resultBox(page)).toHaveValue(/^new\nheader\nfirst profiles\n/);
+    await expect(button(page, "Take ours")).toHaveAttribute("aria-disabled", "false");
+
+    const boxes = await Promise.all(
+      [
+        ...["Previous conflict", "Next conflict", "Take ours", "Take theirs", "Take both"],
+        ...["Take all ours", "Take all theirs", "Mark as resolved"],
+      ]
+        .map((name) => button(page, name))
+        .concat(
+          resolver(page).getByText("Conflict 1 / 2"),
+          resolver(page).getByText("1 / 2 resolved"),
+          resultBox(page),
+        )
+        .map(async (target) => {
+          await expect(target).toBeInViewport({ ratio: 1 });
+          return (await target.boundingBox())!;
+        }),
+    );
+    boxes.forEach((a, i) =>
+      boxes.slice(i + 1).forEach((b) => {
+        const apart =
+          a.x + a.width <= b.x ||
+          b.x + b.width <= a.x ||
+          a.y + a.height <= b.y ||
+          b.y + b.height <= a.y;
+        expect(apart).toBe(true);
+      }),
+    );
   });
 
   test(`resoudre-les-conflits CA-3, CA-5 : Take all, Result éditable au clavier, tout résolu (${size.width}x${size.height})`, async ({

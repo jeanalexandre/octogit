@@ -237,6 +237,12 @@ describe("CommitGraph deselection", () => {
     }
   });
 
+  it("preparer-un-commit CA-55: the end of a double-click started on DiffView, that the graph just replaced, selects no row", async () => {
+    const { onselect } = setup(null, true);
+    await fireEvent.click(one(), { detail: 2 });
+    expect(onselect).not.toHaveBeenCalled();
+  });
+
   it("explorer-l-historique CA-48: a click on a row that is not selected selects it at once, without delay", async () => {
     vi.useFakeTimers();
     try {

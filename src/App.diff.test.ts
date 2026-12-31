@@ -64,7 +64,10 @@ const fileDiff = (path: string, text: string) => ({
   binary: false,
   oldSize: null,
   newSize: null,
-  lines: [{ kind: "added", oldNumber: null, newNumber: 1, text }],
+  lines: [
+    { kind: "context", oldNumber: 1, newNumber: 1, text: "top" },
+    { kind: "added", oldNumber: null, newNumber: 2, text },
+  ],
 });
 
 const tree = (unstaged: string[], staged: string[]) => ({
@@ -477,28 +480,158 @@ describe("App, DiffView à la place du graphe", () => {
     expect(diffView()).not.toBeNull();
   });
 
-  it("preparer-un-commit CA-52: the last block staged from DiffView keeps it open, also when the watcher repeats the tree", async () => {
+  /** Un geste de `DiffView` sur le fichier affiché : « file », « hunk » ou « selected lines ». Le clavier d'abord. */
+  async function act(verb: "Stage" | "Unstage", what: string, detail = 0) {
+    if (what === "selected lines")
+      await fireEvent.click(screen.getByRole("button", { name: "Select added line 2" }));
+    const button = screen.getByRole("button", { name: `${verb} ${what}` });
+    button.focus();
+    await fireEvent.click(button, { detail });
+  }
+
+  for (const what of ["file", "hunk", "selected lines"]) {
+    it(`preparer-un-commit CA-52, CA-56: Stage ${what} that takes the open file out of Unstaged shows the file that takes its place, the one above for the last, then the graph`, async () => {
+      await openApp();
+      await openWork("Unstaged", "two.txt");
+      const move = what === "file" ? "moveFile" : "moveLines";
+      mocks.defaults[move] = ok(tree(["one.txt", "both.txt"], ["both.txt", "two.txt"]));
+      await act("Stage", what);
+      await screen.findByText("work both.txt");
+      expect(marked()).toEqual(["unstaged:both.txt"]);
+      expect(screen.getByText("File 2 / 2")).toBeInTheDocument();
+      expect(within(diffView()!).getByRole("group", { name: "Diff content" })).toHaveFocus();
+
+      mocks.defaults[move] = ok(tree(["one.txt"], ["both.txt", "two.txt"]));
+      await act("Stage", what);
+      await screen.findByText("work one.txt");
+      expect(marked()).toEqual(["unstaged:one.txt"]);
+      expect(screen.getByText("File 1 / 1")).toBeInTheDocument();
+      expect(within(diffView()!).getByRole("group", { name: "Diff content" })).toHaveFocus();
+
+      mocks.defaults[move] = ok(tree([], ["both.txt", "one.txt", "two.txt"]));
+      await act("Stage", what);
+      await waitFor(() => expect(diffView()).toBeNull());
+      expect(isInert(graph())).toBe(false);
+      expect(document.querySelector("button[data-wip]")).toHaveAttribute("aria-current", "true");
+      // Comme avec Échap, le focus revient au fichier : il est maintenant dans l'autre liste.
+      await waitFor(() => expect(row("Staged", "one.txt")).toHaveFocus());
+    });
+
+    it(`preparer-un-commit CA-52, CA-56: Unstage ${what} follows the same rule in Staged`, async () => {
+      await openApp();
+      await openWork("Staged", "both.txt");
+      const move = what === "file" ? "moveFile" : "moveLines";
+      mocks.defaults[move] = ok(tree(["both.txt", "one.txt"], ["staged.txt"]));
+      await act("Unstage", what);
+      await screen.findByText("staged staged.txt");
+      expect(marked()).toEqual(["staged:staged.txt"]);
+      expect(screen.getByText("File 1 / 1")).toBeInTheDocument();
+      expect(within(diffView()!).getByRole("group", { name: "Diff content" })).toHaveFocus();
+
+      mocks.defaults[move] = ok(tree(["both.txt", "one.txt", "staged.txt"], []));
+      await act("Unstage", what);
+      await waitFor(() => expect(diffView()).toBeNull());
+      expect(document.querySelector("button[data-wip]")).toHaveAttribute("aria-current", "true");
+    });
+  }
+
+  it("preparer-un-commit CA-52: a gesture that leaves the tree clean closes the diff and takes the WIP row away", async () => {
+    mocks.defaults.getWorkingTree = ok(tree([], ["one.txt"]));
+    await openApp();
+    await openWork("Staged", "one.txt");
+    mocks.defaults.moveFile = ok(tree([], []));
+    await act("Unstage", "file");
+    await waitFor(() => expect(diffView()).toBeNull());
+    await waitFor(() => expect(document.querySelector("button[data-wip]")).toBeNull());
+  });
+
+  it("preparer-un-commit CA-52: a file still in its list after a gesture stays open, even without any line left", async () => {
     await openApp();
     await openWork("Unstaged", "one.txt");
     mocks.fns.workingFileDiff.mockImplementation(async (_p: string, file: string) =>
-      ok(
-        file === "one.txt" ? { ...fileDiff(file, ""), lines: [] } : fileDiff(file, `work ${file}`),
-      ),
+      ok({ ...fileDiff(file, ""), lines: [] }),
     );
-    const after = tree(["two.txt", "both.txt"], ["both.txt", "one.txt", "staged.txt"]);
-    mocks.defaults.moveFile = ok(after);
-    await fireEvent.click(screen.getByRole("button", { name: "Stage file" }));
+    mocks.defaults.moveLines = ok(tree(["one.txt", "two.txt"], ["one.txt"]));
+    await act("Stage", "hunk");
     await screen.findByText("No more changes in this file");
-    publish(after);
-    publish(tree(["two.txt", "both.txt"], []));
-    await waitFor(() => expect(screen.queryByText("Staged · 0")).not.toBeNull());
-    expect(screen.getByText("No more changes in this file")).toBeInTheDocument();
-    expect(marked()).toEqual([]);
-    await fireEvent.click(screen.getByRole("button", { name: "Next file" }));
-    await screen.findByText("work two.txt");
-    expect(marked()).toEqual(["unstaged:two.txt"]);
+    expect(marked()).toEqual(["unstaged:one.txt"]);
     expect(screen.getByText("File 1 / 2")).toBeInTheDocument();
   });
+
+  it("preparer-un-commit CA-52: the tree published before the answer of the gesture does not close the diff", async () => {
+    await openApp();
+    await openWork("Unstaged", "one.txt");
+    let answer: (value: unknown) => void = () => undefined;
+    mocks.fns.moveFile = vi.fn(() => new Promise((resolve) => (answer = resolve)));
+    await act("Stage", "file");
+    const after = tree(["two.txt", "both.txt"], ["both.txt", "one.txt", "staged.txt"]);
+    publish(after);
+    await screen.findByText("Unstaged · 2");
+    expect(diffView()).not.toBeNull();
+    answer(ok(after));
+    await screen.findByText("work two.txt");
+    expect(marked()).toEqual(["unstaged:two.txt"]);
+    expect(within(diffView()!).getByRole("group", { name: "Diff content" })).toHaveFocus();
+  });
+
+  it("preparer-un-commit CA-52: a gesture refused by Git keeps the file, unless a terminal took it out of its list meanwhile", async () => {
+    await openApp();
+    await openWork("Unstaged", "one.txt");
+    mocks.defaults.moveFile = { status: "error", error: "index.lock exists" };
+    await act("Stage", "file");
+    await screen.findByText("index.lock exists");
+    expect(marked()).toEqual(["unstaged:one.txt"]);
+
+    let answer: (value: unknown) => void = () => undefined;
+    mocks.fns.moveFile = vi.fn(() => new Promise((resolve) => (answer = resolve)));
+    await act("Stage", "file");
+    publish(tree(["two.txt"], []));
+    await screen.findByText("Unstaged · 1");
+    answer({ status: "error", error: "index.lock exists" });
+    await waitFor(() => expect(diffView()).toBeNull());
+  });
+
+  it("preparer-un-commit CA-52, CA-56: a file opened from the panel during the gesture stays open and keeps the focus", async () => {
+    await openApp();
+    await openWork("Unstaged", "one.txt");
+    let answer: (value: unknown) => void = () => undefined;
+    mocks.fns.moveFile = vi.fn(() => new Promise((resolve) => (answer = resolve)));
+    await act("Stage", "file");
+    row("Unstaged", "both.txt").focus();
+    await openWork("Unstaged", "both.txt");
+    answer(ok(tree(["two.txt", "both.txt"], ["one.txt"])));
+    await screen.findByText("File 2 / 2");
+    expect(marked()).toEqual(["unstaged:both.txt"]);
+    expect(row("Unstaged", "both.txt")).toHaveFocus();
+  });
+
+  for (const [group, verb] of [
+    ["Unstaged", "Stage"],
+    ["Staged", "Unstage"],
+  ] as const) {
+    it(`preparer-un-commit CA-55: a double-click on ${verb} file only moves the file shown at the first click`, async () => {
+      await openApp();
+      await openWork(group, "both.txt");
+      const left = group === "Unstaged" ? "two.txt" : "staged.txt";
+      mocks.defaults.moveFile = ok(
+        group === "Unstaged"
+          ? tree(["one.txt", "two.txt"], ["both.txt"])
+          : tree(["both.txt"], ["staged.txt"]),
+      );
+      await act(verb, "file", 1);
+      await screen.findByText(`${group === "Unstaged" ? "work" : "staged"} ${left}`);
+      await act(verb, "file", 2);
+      expect(mocks.fns.moveFile).toHaveBeenCalledTimes(1);
+      // Un nouveau clic, lui, vise bien le fichier affiché.
+      await act(verb, "file", 1);
+      expect(mocks.fns.moveFile).toHaveBeenCalledTimes(2);
+      expect(mocks.fns.moveFile).toHaveBeenLastCalledWith(
+        "/work/my-repo",
+        left,
+        group === "Unstaged",
+      );
+    });
+  }
 
   it("preparer-un-commit CA-52: a commit closes the staged diff", async () => {
     await openApp();

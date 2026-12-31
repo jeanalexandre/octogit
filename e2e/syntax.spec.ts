@@ -87,8 +87,7 @@ test("explorer-l-historique CA-73, CA-75, CA-76, CA-80, CA-82 : mêmes couleurs 
     .poll(() => ws.git(repo, "show", ":user.ts"))
     .toBe([BEFORE[0], BEFORE[1], AFTER[2], BEFORE[2], BEFORE[3]].join("\n"));
   await diffView(page).getByRole("button", { name: "Stage file" }).click();
-  await expect(diffView(page)).toContainText("No more changes in this file");
-  await page.keyboard.press("Escape");
+  await expect(diffView(page)).toHaveCount(0);
 
   await file(page, "Staged", "user.ts").click();
   await expect.poll(() => shown(page)).toEqual(UNIFIED);

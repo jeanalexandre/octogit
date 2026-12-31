@@ -17,6 +17,9 @@ pub const PREFERENCES_VERSION: u32 = 9;
 pub const PROFILES_FILE: &str = "profiles.json";
 pub const PROFILES_VERSION: u32 = 3;
 
+pub const PALETTES_FILE: &str = "palettes.json";
+pub const PALETTES_VERSION: u32 = 1;
+
 /// Nombre de copies `<nom>.v<n>.bak` gardées par fichier (les `n` les plus grands).
 pub const BACKUPS_KEPT: usize = 4;
 
@@ -67,6 +70,21 @@ struct ProfilesFile {
     profiles: Vec<Profile>,
 }
 
+/// Palettes personnelles, dans l'ordre de leur création.
+#[derive(Debug, Serialize, Deserialize)]
+struct PalettesFile {
+    version: u32,
+    palettes: Vec<CustomPalette>,
+}
+
+/// Palette personnelle : une couleur `#rrggbb` par nom de token de `docs/ux/tokens.md`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CustomPalette {
+    pub id: String,
+    pub name: String,
+    pub colors: BTreeMap<String, String>,
+}
+
 /// Préférences : colonnes masquées du graphe, hauteurs et repli des sections de `BranchSidebar`
 /// (thème, palette, Halo viendront ensuite). La version 1 n'a que les colonnes.
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -91,10 +109,11 @@ struct PreferencesFile {
     /// Palette unique des versions 6 à 8 : lue pour être reprise par les deux thèmes, jamais écrite.
     #[serde(default, skip_serializing)]
     palette: Option<String>,
-    /// Palette du thème sombre : `neon` ou `kraken` (version 9 ; absente : Neon).
+    /// Palette du thème sombre : `neon`, `kraken` ou l'identifiant d'une palette personnelle (version 9 ; absente :
+    /// Neon).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     dark_palette: Option<String>,
-    /// Palette du thème clair : `neon` ou `kraken` (version 9 ; absente : Neon).
+    /// Palette du thème clair : comme `dark_palette`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     light_palette: Option<String>,
     /// Halo (lueur du thème sombre) coché ou non (version 6 ; absent avant : coché).
@@ -579,6 +598,32 @@ impl Store {
         self.write_atomically(PROFILES_FILE, PROFILES_VERSION, json.as_bytes())
     }
 
+    /// Palettes personnelles. Fichier absent : aucune. Fichier illisible ou d'une version inconnue : une erreur, et non
+    /// une liste vide, pour qu'une écriture qui part de cette liste n'efface pas les palettes qu'il contient encore.
+    pub fn custom_palettes(&self) -> io::Result<Vec<CustomPalette>> {
+        let content = match fs::read_to_string(self.dir.join(PALETTES_FILE)) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+            content => content?,
+        };
+        let file = serde_json::from_str::<PalettesFile>(&content)?;
+        if !matches!(file.version, 1..=PALETTES_VERSION) {
+            return Err(io::Error::other(format!(
+                "{PALETTES_FILE} has an unknown version."
+            )));
+        }
+        Ok(file.palettes)
+    }
+
+    /// Remplace la liste des palettes personnelles.
+    pub fn set_custom_palettes(&self, palettes: &[CustomPalette]) -> io::Result<()> {
+        let file = PalettesFile {
+            version: PALETTES_VERSION,
+            palettes: palettes.to_vec(),
+        };
+        let json = serde_json::to_string_pretty(&file).map_err(io::Error::other)?;
+        self.write_atomically(PALETTES_FILE, PALETTES_VERSION, json.as_bytes())
+    }
+
     /// Champ `version` du fichier `name` ; `None` si le fichier est absent, illisible ou sans `version`
     /// (comportement « vide » inchangé).
     fn file_version(&self, name: &str) -> Option<u64> {
@@ -599,12 +644,13 @@ impl Store {
         }
     }
 
-    /// Examine les trois fichiers de données sans rien écrire : `DataTooNew` si l'un d'eux a un `version`
+    /// Examine les fichiers de données sans rien écrire : `DataTooNew` si l'un d'eux a un `version`
     /// supérieur à celui que cette version connaît.
     pub fn check_compatibility(&self) -> Result<(), DataTooNew> {
         self.guard(REPOSITORIES_FILE, REPOSITORIES_VERSION)?;
         self.guard(PREFERENCES_FILE, PREFERENCES_VERSION)?;
-        self.guard(PROFILES_FILE, PROFILES_VERSION)
+        self.guard(PROFILES_FILE, PROFILES_VERSION)?;
+        self.guard(PALETTES_FILE, PALETTES_VERSION)
     }
 
     /// Avant de remplacer un fichier de version `n` inférieure à la courante : copie `<nom>.v<n>.bak` (une copie
@@ -1110,6 +1156,55 @@ mod tests {
         assert!(store.panel_collapsed());
         assert_eq!(store.hidden_columns(), ["date"]);
         assert_eq!(store.section_layout().collapsed, ["tags"]);
+    }
+
+    fn palette(id: &str, name: &str) -> CustomPalette {
+        CustomPalette {
+            id: id.into(),
+            name: name.into(),
+            colors: BTreeMap::from([("surface".into(), "#101418".into())]),
+        }
+    }
+
+    #[test]
+    fn personnaliser_les_palettes_ca_10_custom_palettes_survive_a_new_store_in_their_own_versioned_file(
+    ) {
+        let tmp = TempDir::new();
+        let data = tmp.0.join("data");
+        assert_eq!(Store::new(&data).custom_palettes().unwrap(), []);
+        let both = [
+            palette("custom-1", "Ocean"),
+            palette("custom-2", "Été 日本"),
+        ];
+        Store::new(&data).set_custom_palettes(&both).unwrap();
+        assert_eq!(Store::new(&data).custom_palettes().unwrap(), both);
+        assert_eq!(names(&data), [PALETTES_FILE]);
+        let json = json_of(&data, PALETTES_FILE);
+        assert_eq!(json["version"], PALETTES_VERSION);
+        assert_eq!(json["palettes"][0]["colors"]["surface"], "#101418");
+    }
+
+    #[test]
+    fn personnaliser_les_palettes_ca_10_an_unreadable_palettes_file_is_an_error_not_an_empty_list()
+    {
+        let tmp = TempDir::new();
+        let store = Store::new(&tmp.0);
+        for content in ["{ not json", r#"{"version": 0, "palettes": []}"#] {
+            fs::write(tmp.0.join(PALETTES_FILE), content).unwrap();
+            assert!(store.custom_palettes().is_err(), "{content}");
+        }
+    }
+
+    #[test]
+    fn personnaliser_les_palettes_ca_10_version_1_palettes_example_file_is_read() {
+        let tmp = TempDir::new();
+        fs::write(
+            tmp.0.join(PALETTES_FILE),
+            include_str!("../tests-data/palettes-v1.json"),
+        )
+        .unwrap();
+        let read = Store::new(&tmp.0).custom_palettes().unwrap();
+        assert_eq!(read, [palette("custom-1", "Ocean")]);
     }
 
     #[test]
@@ -1709,7 +1804,7 @@ mod tests {
 
     // --- S-116 : données trop récentes, copies `.bak`, relecture à format égal ---
 
-    const TOO_NEW: [(&str, u32, &str); 3] = [
+    const TOO_NEW: [(&str, u32, &str); 4] = [
         (
             REPOSITORIES_FILE,
             REPOSITORIES_VERSION,
@@ -1724,6 +1819,11 @@ mod tests {
             PROFILES_FILE,
             PROFILES_VERSION,
             r#"{"version": 99, "profiles": [], "future": []}"#,
+        ),
+        (
+            PALETTES_FILE,
+            PALETTES_VERSION,
+            r#"{"version": 99, "palettes": [], "future": []}"#,
         ),
     ];
 
@@ -1766,6 +1866,7 @@ mod tests {
                 store.set_palettes(palettes("kraken", "neon")),
                 store.set_halo(false),
             ],
+            PALETTES_FILE => vec![store.set_custom_palettes(&[palette("custom-1", "Ocean")])],
             _ => vec![store.set_profiles(&[profile("p")])],
         }
     }

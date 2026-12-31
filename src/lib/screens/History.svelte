@@ -11,6 +11,7 @@
     RecentView,
     RepositoryView,
     SyncAction,
+    CustomPaletteView,
     Palettes,
     Theme,
     WorkingTreeView,
@@ -139,6 +140,9 @@
     onthemechange,
     palettes,
     onpaletteschange,
+    customPalettes,
+    oneditpalettes,
+    covered = false,
     halo = true,
     onhalochange,
     onreportbug,
@@ -148,6 +152,11 @@
     /** Palettes (thème sombre, thème clair) et Halo choisis, globaux (menu de la flèche de `ThemeSwitch`). */
     palettes?: Palettes;
     onpaletteschange?: (palettes: Palettes) => void;
+    /** Palettes personnelles du même menu, et « Edit palettes… ». */
+    customPalettes?: CustomPaletteView[];
+    oneditpalettes?: () => void;
+    /** Un écran plein couvre `History` : ses raccourcis (flèches, Cmd+F) sont sans effet. */
+    covered?: boolean;
     halo?: boolean;
     onhalochange?: (halo: boolean) => void;
     /** Thème choisi, global (`ThemeSwitch` de la seconde ligne de l'en-tête). */
@@ -596,6 +605,7 @@
   }
 
   function onkeydown(event: KeyboardEvent) {
+    if (covered) return;
     // Cmd+F (Ctrl+F hors macOS) : le focus va à `SearchBox`, sa saisie est sélectionnée.
     if (commandKey(event) && !event.altKey && event.key.toLowerCase() === "f") {
       event.preventDefault();
@@ -1009,6 +1019,8 @@
           {halo}
           onchange={onthemechange}
           {onpaletteschange}
+          {customPalettes}
+          {oneditpalettes}
           {onhalochange}
         />
       {/snippet}

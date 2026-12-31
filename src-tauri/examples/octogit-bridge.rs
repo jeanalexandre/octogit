@@ -186,6 +186,11 @@ struct PalettesArgs {
 }
 
 #[derive(Deserialize)]
+struct CustomPaletteArgs {
+    palette: octogit_app::palettes::CustomPaletteView,
+}
+
+#[derive(Deserialize)]
 struct HaloArgs {
     halo: bool,
 }
@@ -1526,8 +1531,29 @@ fn main() {
         ),
         "set_palettes" => {
             let args: PalettesArgs = serde_json::from_str(&input).expect("arguments { palettes }");
-            octogit_app::commands::set_palettes(args.palettes);
-            (serde_json::to_string(&()), 0)
+            match octogit_app::commands::set_palettes(args.palettes) {
+                Ok(()) => (serde_json::to_string(&()), 0),
+                Err(error) => (serde_json::to_string(&error), 3),
+            }
+        }
+        "list_custom_palettes" => (
+            serde_json::to_string(&octogit_app::commands::list_custom_palettes()),
+            0,
+        ),
+        "save_custom_palette" => {
+            let args: CustomPaletteArgs =
+                serde_json::from_str(&input).expect("arguments { palette }");
+            match octogit_app::commands::save_custom_palette(args.palette) {
+                Ok(palette) => (serde_json::to_string(&palette), 0),
+                Err(error) => (serde_json::to_string(&error), 3),
+            }
+        }
+        "delete_custom_palette" => {
+            let args: IdArgs = serde_json::from_str(&input).expect("arguments { id }");
+            match octogit_app::commands::delete_custom_palette(args.id) {
+                Ok(()) => (serde_json::to_string(&()), 0),
+                Err(error) => (serde_json::to_string(&error), 3),
+            }
         }
         "get_halo" => (serde_json::to_string(&octogit_app::commands::get_halo()), 0),
         "set_halo" => {

@@ -41,8 +41,17 @@ describe("Halo tokens (choisir-l-apparence CA-8, explorer-l-historique CA-41)", 
     for (const t of ALL_TOKENS) expect(base[t], t).toBe("none");
   });
 
+  it("personnaliser-les-palettes CA-7: the preview takes its own glow or none, whatever the root shows", () => {
+    // Le bloc sans lueur vaut aussi pour un élément qui porte `data-halo` ; celui de la lueur n'exige pas la racine.
+    expect(tokens).toContain("[data-halo],\n:root {");
+    expect(tokens).not.toContain(':root[data-halo="on"]');
+    const base = haloBlock(":root");
+    expect(base["--halo-blur"]).toBe("0px");
+    expect(base["--halo-soft"]).toBe("0%");
+  });
+
   it("every Halo token is a glow only with dark theme and Halo on", () => {
-    const on = haloBlock(':root[data-halo="on"][data-theme="dark"]');
+    const on = haloBlock('[data-halo="on"][data-theme="dark"]');
     for (const t of ALL_TOKENS) {
       expect(on[t], t).toBeDefined();
       expect(on[t], t).not.toBe("none");
@@ -54,7 +63,7 @@ describe("Halo tokens (choisir-l-apparence CA-8, explorer-l-historique CA-41)", 
   const edgeOpacity = (soft: number) => 1 - 0.5 * (1 - soft / 200);
 
   it("brand, danger, focus and node glows: 8 px blur, 60 % at the edge, no spread (CA-17, CA-24, CA-25)", () => {
-    const on = haloBlock(':root[data-halo="on"][data-theme="dark"]');
+    const on = haloBlock('[data-halo="on"][data-theme="dark"]');
     for (const t of [
       "--halo-brand",
       "--halo-danger",
@@ -77,13 +86,13 @@ describe("Halo tokens (choisir-l-apparence CA-8, explorer-l-historique CA-41)", 
   });
 
   it("the Halo values are shared by the labels : 8 px and 40 % (CA-25)", () => {
-    const on = haloBlock(':root[data-halo="on"][data-theme="dark"]');
+    const on = haloBlock('[data-halo="on"][data-theme="dark"]');
     expect(on["--halo-blur"]).toBe("8px");
     expect(on["--halo-soft"]).toBe("40%");
   });
 
   it("no changed glow token has an inset or a spread above 1 px (CA-25)", () => {
-    const on = haloBlock(':root[data-halo="on"][data-theme="dark"]');
+    const on = haloBlock('[data-halo="on"][data-theme="dark"]');
     for (const t of [
       "--halo-brand",
       "--halo-danger",

@@ -7,11 +7,21 @@
   - The setting is global (all screens, dialogs and repositories) and applied without reloading. With System, Octogit follows the macOS appearance live.
   - It is kept in `preferences.json` (field `theme`: `dark`, `light` or `system`; absent: System).
   - The colors come from `src/lib/styles/tokens.css`, selected by the `data-theme` attribute of the document root (the effective theme: System becomes Dark or Light) and by `data-palette` (Neon, Kraken: the palette chosen for the effective theme).
-- The arrow of `ThemeSwitch` opens a menu: Theme (Dark, Light, System), "Dark palette" (Neon, Kraken), "Light palette" (Neon, Kraken) and a "Halo (dark theme only)" checkbox. Esc or a click elsewhere closes it without changing anything.
+- The arrow of `ThemeSwitch` opens a menu: Theme (Dark, Light, System), "Dark palette" and "Light palette" (Neon, Kraken, then the personal palettes of that side), a "Halo (dark theme only)" checkbox and "Edit palettes…". Esc or a click elsewhere closes it without changing anything.
   - Each theme has its own palette: choosing the palette of the theme on screen applies at once, choosing the other one is only remembered. When the effective theme changes (icon, menu, or the system with System), its palette comes with it. In the menu, each block is a named `group`, so that a screen reader tells the two "Neon" apart.
-  - The palettes and Halo are global, applied live (`data-palette` and `data-halo` attributes of the root: the graph keeps its selection and scroll) and kept in `preferences.json`: `dark_palette` and `light_palette` (`neon` or `kraken`; absent: Neon) and `halo` (boolean; absent: checked). Versions 6 to 8 of the file had a single `palette`: it is read as the palette of both themes.
+  - The palettes and Halo are global, applied live (`data-palette` and `data-halo` attributes of the root: the graph keeps its selection and scroll) and kept in `preferences.json`: `dark_palette` and `light_palette` (`neon`, `kraken` or the `id` of a personal palette; absent: Neon) and `halo` (boolean; absent: checked). Versions 6 to 8 of the file had a single `palette`: it is read as the palette of both themes.
   - Halo adds an outer glow, in the color of the element and tinting nothing underneath, to the graph elements (see "Graph of `History`" in [history-graph.md](history-graph.md)), to solid labels (not to the remote-only label nor to the branch recall, which stay glow-free), to the `brand` and `danger` action buttons and to the focus. It applies only with the dark effective theme: in light, the checkbox stays editable but has no effect, and the glow comes back with the dark theme if the box is checked.
 - Every action button with a label carries a Lucide icon (16 px, 1.8 px stroke, no fill, color of the button's text) before its label, on all screens and dialogs.
+
+## Personal palettes
+
+- "Edit palettes…" opens `PaletteSettings` over `History`, which stays mounted underneath: Esc gives back the same selection and scroll. The shortcuts that open a repository, a clone or the profiles do nothing there, so that no draft is lost.
+- The list shows Neon and Kraken, dark and light, read-only, then the personal palettes in alphabetical order. "New palette" starts a draft from any of them. "Copy from…" replaces the colors of one part, Interface (22 tokens) or Syntax (6).
+- Only the preview (`PalettePreview`) takes the colors of the draft, so the editor stays readable whatever they are. A color being typed is ignored by the preview until it is a valid `#rrggbb`.
+- Save needs a free name, valid colors and every contrast of the list in [tokens.md](../ux/tokens.md); otherwise it is disabled, with one reason in its tooltip. The check happens here only, never at launch.
+- A palette is dark or light according to its `surface`, and is offered for that theme only. When a palette in use is deleted or changes side, its theme goes back to Neon.
+- Data: `palettes.json` (`version` 1, field `palettes`, each with `id`, `name` and `colors` by token name). A palette with a missing or invalid color is ignored but kept in the file; a file that cannot be read gives no palette and is never overwritten (Save then shows the error). How the colors are applied: "Palettes" in [architecture.md](../architecture.md).
+- Tests: `src/lib/palette.test.ts`, `src/lib/screens/PaletteSettings.test.ts`, `src/App.palettes.test.ts`, `e2e/palettes.spec.ts`.
 
 ## Keyboard and contrast
 
@@ -40,7 +50,8 @@
   - inline name entry (Enter confirms, Enter has no effect while an error is displayed, Esc cancels);
   - `InteractiveRebase` (↑ ↓, p r s f d, Alt+↑ ↓, buttons, Reset, Cancel, Start rebase);
   - `ConflictResolver` (files, Take this block, Conflict i / n, Keep ours / Keep theirs / Delete, Mark as resolved, Continue or Done, Abort, Esc or Back to graph);
-  - `ThemeSwitch` (icons, arrow, menu, Halo checkbox).
+  - `ThemeSwitch` (icons, arrow, menu, Halo checkbox);
+  - `PaletteSettings` (list, menus with ↑ ↓, colors, Save, dialogs).
 - Dialogs (`ResetHardDialog`, `DropStashDialog`, `DiscardDialog`, `DeleteWorktreeDialog`, `AbortMergeDialog`, `CloneDialog`, `IdentityMismatch` and the confirmations of Delete local, Delete from origin, Delete tag) place the focus on opening, trap Tab, close on Esc (= Cancel) and give the focus back to the element they were opened from (`src/lib/restoreFocus.ts`), menu included.
 - In the `History` graph, ↑ / ↓ change the selected row (WIP first, no wrap-around) as long as the focus is not in a field, a menu, a dialog or `BranchSidebar` (S-73).
 - Deselection (S-96):
@@ -52,6 +63,6 @@
   - The glow of the `brand` and `danger` action buttons and that of the focus is an outer light of 8 px, at 60 % opacity at the edge, which follows the outline and tints nothing underneath: two `box-shadow` layers with 8 px blur, no spread and no `inset` (one solid layer and one at 40 %), tokens `--halo-brand`, `--halo-danger`, `--halo-focus` of `tokens.css`.
   - Measurement: `e2e/keyboard.spec.ts` (CA-17), Neon and Kraken. CA-25 is checked by eye, with Halo checked then unchecked.
 - WCAG AA contrast of the four combinations Neon / Kraken × dark / light is verified without dependencies:
-  - `src/lib/styles/contrast.test.ts` computes, from `tokens.css`, 4.5:1 for texts (derived tints included, and `rebase-squash` on `surface`, `surface-raised` and `selection`) and 3:1 for lanes, control borders and focus.
+  - `src/lib/styles/contrast.test.ts` measures every pair of `contrasts` (`src/lib/palette.ts`), the list that also validates a personal palette: 4.5:1 for texts, derived tints included, and 3:1 for lanes, icons, control borders and focus.
   - `e2e/contrast.spec.ts` measures the computed colors of real elements (date, labels, lane, field, focus, selector of a squash row of `InteractiveRebase`) in the four combinations, Halo checked and unchecked.
   - `e2e/keyboard.spec.ts` covers the keyboard paths.

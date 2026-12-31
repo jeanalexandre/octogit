@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "palettes": [
+    {
+      "id": "custom-1",
+      "name": "Ocean",
+      "colors": {
+        "surface": "#101418"
+      }
+    }
+  ]
+}

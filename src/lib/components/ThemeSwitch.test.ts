@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/svelte";
 import { describe, expect, it, vi } from "vitest";
+import { BUILT_IN } from "../palette";
 import ThemeSwitch from "./ThemeSwitch.svelte";
 
 /** Une entrée d'un groupe du menu : Neon et Kraken existent dans « Dark palette » et dans « Light palette ». */
@@ -196,5 +197,40 @@ describe("ThemeSwitch", () => {
     const halo = screen.getByRole("menuitemcheckbox", { name: "Halo (dark theme only)" });
     expect(halo.getAttribute("aria-disabled")).not.toBe("true");
     expect((halo as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("personnaliser-les-palettes CA-1, CA-6: the personal palettes are in the group of their side, and Edit palettes… ends the menu", async () => {
+    const onpaletteschange = vi.fn();
+    const oneditpalettes = vi.fn();
+    render(ThemeSwitch, {
+      theme: "dark",
+      palettes: { dark: "custom-1", light: "neon" },
+      customPalettes: [
+        { id: "custom-2", name: "Day", colors: BUILT_IN[1].colors },
+        { id: "custom-1", name: "Night", colors: BUILT_IN[0].colors },
+      ],
+      onpaletteschange,
+      oneditpalettes,
+    });
+    await fireEvent.click(screen.getByRole("button", { name: "Appearance" }));
+    const names = (group: string) =>
+      within(screen.getByRole("group", { name: group }))
+        .getAllByRole("menuitemradio")
+        .map((e) => e.textContent?.trim());
+    expect(names("Dark palette")).toEqual(["Neon", "Kraken", "Night"]);
+    expect(names("Light palette")).toEqual(["Neon", "Kraken", "Day"]);
+    expect(inGroup("Dark palette", "Night")).toHaveAttribute("aria-checked", "true");
+    await fireEvent.click(inGroup("Light palette", "Day"));
+    expect(onpaletteschange).toHaveBeenLastCalledWith({ dark: "custom-1", light: "custom-2" });
+
+    const entries = [...screen.getByRole("menu").querySelectorAll("button")];
+    const edit = screen.getByRole("menuitem", { name: "Edit palettes…" });
+    expect(entries.at(-1)).toBe(edit);
+    entries.at(-2)!.focus();
+    await fireEvent.keyDown(entries.at(-2)!, { key: "ArrowDown" });
+    expect(edit).toHaveFocus();
+    await fireEvent.click(edit);
+    expect(oneditpalettes).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("menu")).toBeNull();
   });
 });

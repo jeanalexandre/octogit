@@ -150,8 +150,9 @@ pub fn repository_view(path: &Path) -> Option<RepositoryView> {
 
 /// Comme `repository_view`, avec au plus `limit` commits (voir `COMMIT_LIMIT` pour les refs au-delà).
 fn repository_view_with_limit(path: &Path, limit: usize) -> Option<RepositoryView> {
+    // Les refs d'abord : déplacée entre les deux lectures, une ref diffère de celles montrées, le watcher la rapporte.
+    let refs = octogit_git::read_refs_shown(path).ok()?;
     let commits = octogit_git::read_commits(path, limit).ok()?;
-    let refs = octogit_git::read_refs(path).ok()?;
     Some(RepositoryView {
         name: folder_name(path),
         path: path.to_string_lossy().into_owned(),

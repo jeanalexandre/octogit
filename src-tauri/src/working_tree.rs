@@ -3,13 +3,13 @@
 
 use std::path::Path;
 
+use octogit_git::RefsWrite;
 use octogit_store::Store;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
 use crate::detail::{ChangeStatusView, FileChangeView};
 use crate::launch::{repository_view, RepositoryView};
-use crate::worktree::WorktreesChanged;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -133,6 +133,7 @@ pub fn commit(
     description: &str,
     amend: bool,
 ) -> Result<CommittedView, String> {
+    let _write = RefsWrite::start(path);
     let tree = octogit_git::commit(path, summary, description, amend).map_err(|e| e.to_string())?;
     committed(path, tree)
 }
@@ -186,6 +187,7 @@ pub const DIRTY_SWITCHING: &str = "Commit or stash your changes before switching
 /// Stash (message optionnel, fichiers non suivis compris) ; rend l'arbre propre et le dépôt relu (le stash
 /// est une ref). Aucun commit de l'historique n'est écrit : pas de contrôle d'identité.
 pub fn stash_changes(path: &Path, message: Option<&str>) -> Result<CommittedView, String> {
+    let _write = RefsWrite::start(path);
     ensure_no_operation(path)?;
     let tree = octogit_git::stash_push(path, message).map_err(|e| e.to_string())?;
     committed(path, tree)
@@ -194,6 +196,7 @@ pub fn stash_changes(path: &Path, message: Option<&str>) -> Result<CommittedView
 /// Pop du stash `stash` (`stash@{n}`), sinon du dernier. Un conflit n'est pas une erreur : le stash reste,
 /// et les fichiers en conflit sont dans l'arbre rendu.
 pub fn pop_stash(path: &Path, stash: Option<&str>) -> Result<CommittedView, String> {
+    let _write = RefsWrite::start(path);
     ensure_no_operation(path)?;
     let tree = octogit_git::stash_pop(path, stash).map_err(|e| e.to_string())?;
     committed(path, tree)
@@ -234,6 +237,7 @@ pub fn reset_branch(
     target: &str,
     mode: ResetModeView,
 ) -> Result<CommittedView, String> {
+    let _write = RefsWrite::start(path);
     ensure_no_operation(path)?;
     ensure_on_branch(path)?;
     let mode = match mode {
@@ -280,6 +284,7 @@ pub fn reset_hard_preview(path: &Path, target: &str) -> Result<ResetLossView, St
 /// Hard reset de la branche courante sur `target` ; rend l'arbre et le dépôt relus. Aucun commit n'est créé :
 /// pas de contrôle d'identité.
 pub fn reset_hard(path: &Path, target: &str) -> Result<CommittedView, String> {
+    let _write = RefsWrite::start(path);
     ensure_no_operation(path)?;
     ensure_on_branch(path)?;
     let tree = octogit_git::reset_hard(path, target).map_err(|e| e.to_string())?;
@@ -288,6 +293,7 @@ pub fn reset_hard(path: &Path, target: &str) -> Result<CommittedView, String> {
 
 /// Drop du stash `stash` (`stash@{n}`).
 pub fn drop_stash(path: &Path, stash: &str) -> Result<CommittedView, String> {
+    let _write = RefsWrite::start(path);
     let tree = octogit_git::stash_drop(path, stash).map_err(|e| e.to_string())?;
     committed(path, tree)
 }
@@ -301,6 +307,7 @@ pub fn amend_message_checked(
     summary: &str,
     description: &str,
 ) -> Result<CommittedView, String> {
+    let _write = RefsWrite::start(path);
     crate::attach::ensure_conform(store, path, home)?;
     let tree = octogit_git::amend_message(path, summary, description).map_err(|e| e.to_string())?;
     committed(path, tree)
@@ -316,6 +323,7 @@ pub fn cherry_pick_checked(
     path: &Path,
     commit: &str,
 ) -> Result<OperationOutcomeView, String> {
+    let _write = RefsWrite::start(path);
     ensure_no_operation(path)?;
     ensure_on_branch(path)?;
     octogit_git::refuse_merge_commit(path, commit).map_err(|e| e.to_string())?;
@@ -332,6 +340,7 @@ pub fn revert_checked(
     path: &Path,
     commit: &str,
 ) -> Result<OperationOutcomeView, String> {
+    let _write = RefsWrite::start(path);
     ensure_no_operation(path)?;
     ensure_on_branch(path)?;
     octogit_git::refuse_merge_commit(path, commit).map_err(|e| e.to_string())?;
@@ -422,6 +431,7 @@ pub fn merge_checked(
     source: &str,
     receiving: &str,
 ) -> Result<OperationOutcomeView, String> {
+    let _write = RefsWrite::start(path);
     ensure_no_operation(path)?;
     crate::attach::ensure_conform(store, path, home)?;
     ensure_clean(path, DIRTY_MERGING)?;
@@ -438,6 +448,7 @@ pub fn continue_operation_checked(
     home: &Path,
     path: &Path,
 ) -> Result<OperationOutcomeView, String> {
+    let _write = RefsWrite::start(path);
     crate::attach::ensure_conform(store, path, home)?;
     let outcome = octogit_git::continue_operation(path).map_err(|e| e.to_string())?;
     outcome_view(path, outcome)
@@ -446,6 +457,7 @@ pub fn continue_operation_checked(
 /// Abort de l'opération en cours : la branche, l'index et l'arbre de travail reviennent comme avant. Aucun commit
 /// n'est créé : pas de contrôle d'identité. Rend l'arbre et le dépôt relus.
 pub fn abort_operation(path: &Path) -> Result<CommittedView, String> {
+    let _write = RefsWrite::start(path);
     let tree = octogit_git::abort_operation(path).map_err(|e| e.to_string())?;
     committed(path, tree)
 }
@@ -459,6 +471,7 @@ pub fn rebase_checked(
     onto: &str,
     receiving: &str,
 ) -> Result<OperationOutcomeView, String> {
+    let _write = RefsWrite::start(path);
     ensure_no_operation(path)?;
     crate::attach::ensure_conform(store, path, home)?;
     ensure_clean(path, DIRTY_REBASING)?;
@@ -488,17 +501,25 @@ pub struct RepoConfigChanged {
     pub path: String,
 }
 
+/// Événement `repository-changed` (typé par tauri-specta) : une branche, un tag, une `origin/…` ou un worktree du dépôt
+/// surveillé a changé hors d'Octogit, le dépôt est à relire.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type, tauri_specta::Event)]
+#[serde(rename_all = "camelCase")]
+pub struct RepositoryChanged {
+    pub path: String,
+}
+
 /// Surveille `path` : `on_change` reçoit l'événement à chaque changement hors d'Octogit, `on_config`
-/// quand le `.git/config` a changé, `on_worktrees` quand un worktree a été ajouté, retiré ou a changé de branche.
+/// quand le `.git/config` a changé, `on_repository` quand une ref ou un worktree a changé hors d'Octogit.
 pub fn watch(
     path: &Path,
     on_change: impl Fn(WorkingTreeChanged) + Send + 'static,
     on_config: impl Fn(RepoConfigChanged) + Send + 'static,
-    on_worktrees: impl Fn(WorktreesChanged) + Send + 'static,
+    on_repository: impl Fn(RepositoryChanged) + Send + 'static,
 ) -> Result<octogit_git::WorkingTreeWatcher, String> {
     let key = path.to_string_lossy().into_owned();
     let config_key = key.clone();
-    let worktrees_key = key.clone();
+    let repository_key = key.clone();
     octogit_git::WorkingTreeWatcher::start_with_events(
         path,
         move |tree| {
@@ -513,8 +534,8 @@ pub fn watch(
             });
         },
         move || {
-            on_worktrees(WorktreesChanged {
-                path: worktrees_key.clone(),
+            on_repository(RepositoryChanged {
+                path: repository_key.clone(),
             });
         },
     )
@@ -528,11 +549,11 @@ pub fn replace_watch(
     path: &str,
     on_change: impl Fn(WorkingTreeChanged) + Send + 'static,
     on_config: impl Fn(RepoConfigChanged) + Send + 'static,
-    on_worktrees: impl Fn(WorktreesChanged) + Send + 'static,
+    on_repository: impl Fn(RepositoryChanged) + Send + 'static,
 ) -> Result<(), String> {
     *slot = None;
     if !path.is_empty() {
-        *slot = Some(watch(Path::new(path), on_change, on_config, on_worktrees)?);
+        *slot = Some(watch(Path::new(path), on_change, on_config, on_repository)?);
     }
     Ok(())
 }

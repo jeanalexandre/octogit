@@ -975,8 +975,8 @@
   }
 
   /**
-   * Relit le dépôt (refs, `ahead` / `behind`) au retour dans la fenêtre : un commit fait au terminal change le
-   * compteur de `PushButton`, un worktree ajouté ou retiré la section Worktrees (relu aussi dès l'événement du cœur).
+   * Relit le dépôt (refs, `ahead` / `behind`) dès qu'une branche, un tag ou un worktree change hors d'Octogit
+   * (événement du cœur), et au retour dans la fenêtre pour le reste.
    * L'affichage n'est remplacé que si les commits, les refs ou les worktrees ont changé ; profil et écart
    * sont gardés. Un worktree lié est relu sans rien écrire : il n'entre pas dans les dépôts récents ; retiré ou
    * supprimé, il laisse la place au principal.
@@ -998,21 +998,37 @@
         );
       return;
     }
-    if (openPath !== path || screen?.screen !== "history") return;
+    if (openPath === path) showReread(result.data);
+  }
+
+  /** Le dépôt affiché, relu : il remplace l'affichage s'il a changé, profil et écart gardés. */
+  function showReread(read: RepositoryView) {
+    if (screen?.screen !== "history") return;
     const current = screen.repository;
     if (
-      JSON.stringify([result.data.refs, result.data.commits, result.data.worktrees]) ===
+      JSON.stringify([read.refs, read.commits, read.worktrees]) ===
       JSON.stringify([current.refs, current.commits, current.worktrees])
     )
       return;
     screen = {
       screen: "history",
       repository: {
-        ...result.data,
+        ...read,
         profile: current.profile,
         mismatch: current.mismatch,
       } satisfies RepositoryView,
     };
+  }
+
+  /**
+   * Relecture de `path` faite après un échec, partie quand `repositorySeq` valait `seq`. Elle est toujours affichée :
+   * le cœur tient ses refs pour montrées et ne rapporterait plus ce qui a changé. Une relecture lancée depuis
+   * l'emporte ; une plus ancienne, encore en route, ne la remplacera pas.
+   */
+  function showRereadAfterFailure(path: string, seq: number, read: RepositoryView) {
+    if (openPath !== path || seq !== repositorySeq) return;
+    repositorySeq++;
+    showReread(read);
   }
 
   /** Commits à pousser du dépôt ouvert et leur classement (J-13), avec le dépôt qu'ils concernent. */
@@ -1061,7 +1077,7 @@
     if (path === null) return;
     let stale = false;
     let unlisten: (() => void) | undefined;
-    let unlistenWorktrees: (() => void) | undefined;
+    let unlistenRepository: (() => void) | undefined;
     const refresh = () => {
       if (stale) return;
       void refreshIdentity(path);
@@ -1084,19 +1100,19 @@
       unlisten = off;
       refresh();
     })();
-    void events.worktreesChanged
+    void events.repositoryChanged
       .listen((event) => {
         if (!stale && event.payload.path === path) void refreshRepository(path);
       })
       .then((off) => {
         if (stale) off();
-        else unlistenWorktrees = off;
+        else unlistenRepository = off;
       });
     window.addEventListener("focus", onFocus);
     return () => {
       stale = true;
       unlisten?.();
-      unlistenWorktrees?.();
+      unlistenRepository?.();
       window.removeEventListener("focus", onFocus);
     };
   });
@@ -1719,36 +1735,25 @@
    */
   async function goneAfterReread(path: string): Promise<boolean> {
     if (openPath === path && worktrees().some((w) => w.current && !w.main)) {
+      const seq = repositorySeq;
       const read = await commands.readRepository(path);
-      if (openPath === path && read.status !== "ok") return leaveMissingWorktree(path);
+      if (read.status === "ok") showRereadAfterFailure(path, seq, read.data);
+      else if (openPath === path) return leaveMissingWorktree(path);
     }
     return openPath !== path;
   }
 
   /**
-   * « Delete local » de `name` a échoué : le dépôt est relu, sans rien écrire. Si la branche n'y est plus (supprimée
-   * hors d'Octogit), le dépôt relu remplace l'affichage. `true` : l'échec ne s'annonce pas, la branche ou le worktree
-   * affiché a disparu.
+   * « Delete local » de `name` a échoué : le dépôt est relu, sans rien écrire, et affiché. `true` : l'échec ne
+   * s'annonce pas, la branche (supprimée hors d'Octogit) ou le worktree affiché a disparu.
    */
   async function branchGoneAfterReread(path: string, name: string): Promise<boolean> {
     const seq = repositorySeq;
     const read = await commands.readRepository(path);
     if (read.status !== "ok") return goneAfterReread(path);
-    if (openPath !== path || screen?.screen !== "history") return true;
-    if (read.data.refs.some((r) => r.kind === "branch" && r.name === name)) return false;
-    // Une relecture lancée depuis a vu la même disparition, et l'emporte ; une plus ancienne montrerait encore la branche.
-    if (seq === repositorySeq) {
-      repositorySeq++;
-      screen = {
-        screen: "history",
-        repository: {
-          ...read.data,
-          profile: screen.repository.profile,
-          mismatch: screen.repository.mismatch,
-        } satisfies RepositoryView,
-      };
-    }
-    return true;
+    if (openPath !== path) return true;
+    showRereadAfterFailure(path, seq, read.data);
+    return !read.data.refs.some((r) => r.kind === "branch" && r.name === name);
   }
 
   /** Dépôt dont un checkout est en cours (`null` : aucun) : un seul à la fois. */
@@ -2420,7 +2425,7 @@
   /**
    * Écriture sur les branches (renommer, supprimer) sous la même garde que le checkout : jamais en même temps qu'un
    * fetch du même dépôt, un seul geste à la fois. Le dépôt relu remplace l'affichage (profil et écart gardés),
-   * l'arbre de travail est relu ; un refus laisse l'affichage tel quel et montre un message d'une ligne, sauf si
+   * l'arbre de travail est relu ; un refus ne change rien au dépôt et montre un message d'une ligne, sauf si
    * `gone` rend `true` : ce que le geste visait a déjà disparu.
    */
   async function writeBranches(

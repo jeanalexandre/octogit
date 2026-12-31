@@ -1214,7 +1214,7 @@ pub async fn watch_working_tree(app: tauri::AppHandle, path: String) -> Result<(
         let state = app.state::<WatchState>();
         let emitter = app.clone();
         let config_emitter = app.clone();
-        let worktrees_emitter = app.clone();
+        let repository_emitter = app.clone();
         let mut slot = state.0.lock().map_err(|_| "Watching failed.".to_string())?;
         working_tree::replace_watch(
             &mut slot,
@@ -1226,7 +1226,7 @@ pub async fn watch_working_tree(app: tauri::AppHandle, path: String) -> Result<(
                 let _ = tauri_specta::Event::emit(&event, &config_emitter);
             },
             move |event| {
-                let _ = tauri_specta::Event::emit(&event, &worktrees_emitter);
+                let _ = tauri_specta::Event::emit(&event, &repository_emitter);
             },
         )
     })

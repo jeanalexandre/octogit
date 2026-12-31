@@ -2,6 +2,7 @@
 
 use std::path::Path;
 
+use octogit_git::RefsWrite;
 use octogit_store::Store;
 use serde::{Deserialize, Serialize};
 use specta::Type;
@@ -62,6 +63,7 @@ pub fn start_rebase(
     branch: &str,
     entries: &[TodoEntryView],
 ) -> Result<OperationOutcomeView, String> {
+    let _write = RefsWrite::start(path);
     crate::working_tree::ensure_no_operation(path)?;
     let todo: Vec<octogit_git::TodoEntry> = entries
         .iter()

@@ -20,6 +20,7 @@ mod rebase_plan;
 mod rename;
 mod reset;
 mod rewrite;
+mod shown_refs;
 mod stage;
 mod stash;
 mod tag;
@@ -72,6 +73,7 @@ pub use push::{push, push_to, remotes, PushError};
 pub use rebase_plan::{read_rebase_plan, RebasePlan, RebasePlanCommit};
 pub use reset::{reset_branch, reset_hard, reset_hard_loss, LostCommit, ResetLoss, ResetMode};
 pub use rewrite::{rewrite_identity, RewriteError, RewriteTarget};
+pub use shown_refs::RefsWrite;
 pub use stage::{discard_all, discard_file, stage_file, stage_lines, unstage_file, unstage_lines};
 pub use stash::{
     stash_apply, stash_conflict_abort, stash_conflict_done, stash_drop, stash_pop, stash_push,
@@ -276,6 +278,22 @@ fn collect_refs(repo: &gix::Repository) -> Result<Vec<(RefInfo, gix::ObjectId)>,
 pub fn read_refs(path: &Path) -> Result<Vec<RefInfo>, GitError> {
     let repo = gix::open(path).map_err(|_| GitError::NotARepository)?;
     let found = collect_refs(&repo)?;
+    with_counters(&repo, &found)
+}
+
+/// Comme `read_refs`, pour les refs montrées à l'interface : elles sont retenues, et un `WorkingTreeWatcher` ne rapporte
+/// que ce qui en diffère. À lire avant les commits : une ref déplacée entre les deux lectures est alors rapportée.
+pub fn read_refs_shown(path: &Path) -> Result<Vec<RefInfo>, GitError> {
+    let repo = gix::open(path).map_err(|_| GitError::NotARepository)?;
+    let found = collect_refs(&repo)?;
+    shown_refs::remember(path, &found);
+    with_counters(&repo, &found)
+}
+
+fn with_counters(
+    repo: &gix::Repository,
+    found: &[(RefInfo, gix::ObjectId)],
+) -> Result<Vec<RefInfo>, GitError> {
     let config = repo.config_snapshot();
     let remotes: std::collections::HashMap<&str, gix::ObjectId> = found
         .iter()
@@ -294,8 +312,8 @@ pub fn read_refs(path: &Path) -> Result<Vec<RefInfo>, GitError> {
                 let branch = merge.strip_prefix("refs/heads/").unwrap_or(&merge);
                 let upstream = format!("{remote}/{branch}");
                 if let Some(&upstream_id) = remotes.get(upstream.as_str()) {
-                    info.ahead = count_only_in(&repo, id, upstream_id)?;
-                    info.behind = count_only_in(&repo, upstream_id, id)?;
+                    info.ahead = count_only_in(repo, id, upstream_id)?;
+                    info.behind = count_only_in(repo, upstream_id, id)?;
                     info.upstream = Some(upstream);
                 }
             }

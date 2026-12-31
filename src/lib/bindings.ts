@@ -492,9 +492,9 @@ export const events = {
 	cloneProgress: makeEvent<CloneProgress, CloneProgress>("clone-progress"),
 	repoConfigChanged: makeEvent<RepoConfigChanged, RepoConfigChanged>("repo-config-changed"),
 	reportBugRequested: makeEvent<ReportBugRequested, ReportBugRequested>("report-bug-requested"),
+	repositoryChanged: makeEvent<RepositoryChanged, RepositoryChanged>("repository-changed"),
 	updateAvailable: makeEvent<UpdateAvailable, UpdateAvailable>("update-available"),
 	workingTreeChanged: makeEvent<WorkingTreeChanged_Serialize, WorkingTreeChanged_Deserialize>("working-tree-changed"),
-	worktreesChanged: makeEvent<WorktreesChanged, WorktreesChanged>("worktrees-changed"),
 };
 
 /* Types */
@@ -1335,6 +1335,14 @@ export type RepoConfigChanged = {
 /**  Événement `report-bug-requested` (typé par tauri-specta) : l'utilisateur a choisi « Report a Bug… ». */
 export type ReportBugRequested = null;
 
+/**
+ *  Événement `repository-changed` (typé par tauri-specta) : une branche, un tag, une `origin/…` ou un worktree du dépôt
+ *  surveillé a changé hors d'Octogit, le dépôt est à relire.
+ */
+export type RepositoryChanged = {
+	path: string,
+};
+
 export type RepositoryView = RepositoryView_Serialize | RepositoryView_Deserialize;
 
 export type RepositoryView_Deserialize = {
@@ -1609,14 +1617,6 @@ export type WorktreeView_Serialize = {
 	locked: boolean,
 	/**  Merge, rebase, cherry-pick ou revert en cours dans son dossier : il ne se supprime pas. */
 	operation: boolean,
-};
-
-/**
- *  Événement `worktrees-changed` (typé par tauri-specta) : les worktrees du dépôt surveillé ont changé au terminal, le
- *  dépôt est à relire.
- */
-export type WorktreesChanged = {
-	path: string,
 };
 
 /* Tauri Specta runtime */

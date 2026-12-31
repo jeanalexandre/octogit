@@ -10,6 +10,7 @@ Ce qu'Octogit ne fait pas, ou fait imparfaitement, en connaissance de cause. Une
 - À 1280 px de large, avec `BranchSidebar` et le panneau de droite ouverts, la colonne des refs descend sous ses 180 px par défaut pour laisser 200 px au message.
 - Après le premier stash d'un dépôt ouvert sans stash, la section Stashes de `BranchSidebar` reste à hauteur nulle : son en-tête compte le stash, mais la ligne ne se voit qu'après un redimensionnement ou une réouverture du dépôt.
 - `RefContextMenu` peut dépasser de la fenêtre à 1280×720.
+- Show diff sur un diff de plus de 5 000 lignes bloque l'écran le temps de créer toutes les lignes : 0,3 à 0,6 s vers 6 000 lignes, 0,8 à 1,8 s à 13 500 (mesuré sous Chromium, dans le conteneur de l'agent). Accepté : un fichier de cette taille gagne plutôt à être découpé.
 
 ## Préparer un commit
 

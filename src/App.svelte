@@ -114,8 +114,6 @@
     files: FileChangeView[];
     /** Rang du fichier affiché. */
     index: number;
-    /** Le fichier a quitté son groupe par un geste de `DiffView` : il reste affiché, sans changement à montrer. */
-    emptied: boolean;
   } | null = $state.raw(null);
 
   /** Affichage du diff d'un commit (unifié ou côte à côte), commun à tous les dépôts. */
@@ -126,35 +124,28 @@
     await commands.setDiffLayout(layout);
   }
 
+  /** Fichier dont un geste de `DiffView` (Stage, Unstage) attend la réponse de Git. */
+  let moving: { mode: "work" | "staged"; file: string } | null = null;
+
   /**
-   * L'arbre de travail a changé : le diff ouvert suit la liste de son groupe. Son fichier l'a quittée : le diff se
-   * ferme, sauf si c'est par un geste de `DiffView` (`byDiff`), qui reste alors sur « No more changes in this file ».
+   * L'arbre de travail a changé : le diff ouvert suit la liste de son groupe. Si son fichier l'a quittée par un geste
+   * de `DiffView` (`byDiff`), le fichier qui prend sa place s'affiche, à défaut celui juste au-dessus ; sinon, ou si la
+   * liste est vide, le diff se ferme. La surveillance peut publier l'arbre avant la réponse du geste : on attend celle-ci.
    */
   function followTree(tree: WorkingTreeView | null, byDiff = false) {
     if (diff === null || diff.mode === "commit" || tree === null) return;
     const live = diff.mode === "work" ? tree.unstaged : tree.staged;
-    const file = diff.files[diff.index];
-    const at = live.findIndex((f) => f.path === file.path);
+    const { path } = diff.files[diff.index];
+    const at = live.findIndex((f) => f.path === path);
     if (at >= 0) {
-      diff = { ...diff, files: live, index: at, emptied: false };
-    } else if (byDiff || diff.emptied) {
-      const index = Math.min(diff.index, live.length);
-      const files = [...live.slice(0, index), file, ...live.slice(index)];
-      diff = { ...diff, files, index, emptied: true };
-    } else {
+      diff = { ...diff, files: live, index: at };
+    } else if (byDiff && live.length > 0) {
+      diff = { ...diff, files: live, index: Math.min(diff.index, live.length - 1) };
+    } else if (byDiff) {
+      void closeDiff();
+    } else if (moving?.mode !== diff.mode || moving.file !== path) {
       diff = null;
     }
-  }
-
-  /** Previous file ou Next file. Un fichier vidé par `DiffView` sort de la liste dès qu'on le quitte. */
-  function stepDiff(index: number) {
-    if (diff === null) return;
-    const path = diff.files[index].path;
-    diff = { ...diff, index };
-    if (!diff.emptied) return;
-    const files = diff.mode === "work" ? workingTree?.unstaged : workingTree?.staged;
-    const at = files?.findIndex((f) => f.path === path) ?? -1;
-    if (files !== undefined && at >= 0) diff = { ...diff, files, index: at, emptied: false };
   }
 
   /**
@@ -420,9 +411,12 @@
     const group = diff?.mode === "work" ? "unstaged" : diff?.mode === "staged" ? "staged" : null;
     diff = null;
     await tick();
-    // Le focus revient au fichier d'où l'on était parti.
+    // Le focus revient au fichier d'où l'on était parti, même si un geste de `DiffView` l'a passé dans l'autre liste.
     const where = group === null ? "" : `[data-group="${group}"]`;
-    document.querySelector<HTMLElement>(`${where}[data-file="${CSS.escape(file ?? "")}"]`)?.focus();
+    const row = `[data-file="${CSS.escape(file ?? "")}"]`;
+    (
+      document.querySelector<HTMLElement>(where + row) ?? document.querySelector<HTMLElement>(row)
+    )?.focus();
   }
 
   async function loadFileDiff(file: string) {
@@ -452,13 +446,19 @@
     const mode = diff?.mode;
     if (path === null || (mode !== "work" && mode !== "staged")) throw "No file is open.";
     const stage = mode === "work";
-    const result =
+    moving = { mode, file: change.file };
+    const result = await (
       change.lines === null
-        ? await commands.moveFile(path, change.file, stage)
-        : await commands.moveLines(path, change.file, change.lines, stage);
-    if (result.status !== "ok") throw result.error;
+        ? commands.moveFile(path, change.file, stage)
+        : commands.moveLines(path, change.file, change.lines, stage)
+    ).finally(() => (moving = null));
+    if (result.status !== "ok") {
+      // Refusé : si le fichier a quitté sa liste entre-temps, ce n'est pas par ce geste.
+      followTree(workingTree);
+      throw result.error;
+    }
     if (openPath !== path) return;
-    // Un autre fichier ouvert pendant l'écriture : ce n'est pas lui que ce geste a vidé.
+    // Un autre fichier ouvert pendant l'écriture : ce n'est pas lui que ce geste a sorti de sa liste.
     if (diff?.mode === mode && diff.files[diff.index].path === change.file)
       followTree(result.data, true);
     workingTree = result.data;
@@ -3235,8 +3235,7 @@
         ? null
         : { mode: diff.mode, commit: diff.commit, path: diff.files[diff.index].path }}
       onclosediff={() => (diff = null)}
-      onopendiff={({ start, ...open }) =>
-        (diff = { mode: "commit", ...open, index: start, emptied: false })}
+      onopendiff={({ start, ...open }) => (diff = { mode: "commit", ...open, index: start })}
       onopenworking={({ group, files, start }) =>
         (diff = {
           mode: group === "unstaged" ? "work" : "staged",
@@ -3245,7 +3244,6 @@
           summary: "",
           files,
           index: start,
-          emptied: false,
         })}
       onfilecontextmenu={openFileMenu}
       onstash={stashStart}
@@ -3263,7 +3261,7 @@
             summary={diff.summary}
             files={diff.files}
             start={diff.index}
-            onindex={stepDiff}
+            onindex={(index) => diff !== null && (diff = { ...diff, index })}
             revision={diff.mode === "commit" ? null : workingTree}
             layout={diffLayout}
             onlayout={chooseDiffLayout}

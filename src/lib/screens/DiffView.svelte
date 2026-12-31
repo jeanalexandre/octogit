@@ -70,7 +70,8 @@
     loadDiff: (file: string) => Promise<FileDiffView>;
     /**
      * Modes travail et indexé : Stage ou Unstage du fichier (`lines` à `null`) ou des lignes de ce rang dans le
-     * diff (un bloc : toutes ses lignes) ; rejette avec un message si Git refuse. Le diff est relu ensuite.
+     * diff (un bloc : toutes ses lignes) ; rejette avec un message si Git refuse. Le diff est relu ensuite, ou le parent
+     * en ouvre un autre si le fichier a quitté sa liste.
      */
     apply?: (change: { file: string; lines: number[] | null }) => Promise<void>;
     /** Échap ou « Back to graph » : retour au graphe. */
@@ -458,15 +459,22 @@
   }
 
   /** Stage ou Unstage du bloc de ce rang : ses lignes sont toutes modifiées et se suivent. */
-  function runBlock(i: number) {
+  function runBlock(i: number, event: MouseEvent) {
     const { start, end } = map.blocks[i];
     void run(
       Array.from({ length: end - start }, (_, k) => start + k),
+      event,
       i,
     );
   }
 
-  async function run(lines: number[] | null, block: number | null = null) {
+  /** Diff affiché au premier clic de la série en cours (double-clic). */
+  let clicked = "";
+
+  async function run(lines: number[] | null, event: MouseEvent, block: number | null = null) {
+    // La suite d'un double-clic tombe sur le fichier qui a pris la place du premier : elle ne le vise pas.
+    if (event.detail <= 1) clicked = opened;
+    else if (clicked !== opened) return;
     if (!apply || busy) return;
     busy = true;
     treated = block;
@@ -475,14 +483,20 @@
     const before = revision;
     try {
       await apply({ file: file.path, lines });
-      // Un autre fichier a été ouvert pendant l'écriture : rien à relire ni à dire ici.
-      if (opened !== key) return;
+      // Liste vide : le diff s'est fermé.
+      if (!section) return;
+      if (opened !== key) {
+        // Un autre fichier est ouvert : rien à relire ni à dire ici. Le bouton pressé disparaît le temps de sa lecture.
+        await tick();
+        if (document.activeElement === document.body) focusDiff();
+        return;
+      }
       selected = [];
       anchor = null;
       // Le parent a déjà publié le nouvel arbre : la relecture est lancée par `revision`.
       if (revision === before) reloads++;
     } catch (e) {
-      if (opened !== key) return;
+      if (!section || opened !== key) return;
       treated = null;
       actionError = typeof e === "string" ? e : "Git refused this change.";
     } finally {
@@ -593,12 +607,12 @@
             type="button"
             class="control"
             disabled={selected.length === 0 || busy || wholeFileOnly}
-            onclick={() => run(selected)}
+            onclick={(e) => run(selected, e)}
           >
             {@render verbIcon()}{verb} selected lines
           </button>
         {/if}
-        <button type="button" class="control primary" disabled={busy} onclick={() => run(null)}>
+        <button type="button" class="control primary" disabled={busy} onclick={(e) => run(null, e)}>
           {@render verbIcon()}{verb} file
         </button>
       {/if}
@@ -675,7 +689,7 @@
                       type="button"
                       class="control"
                       disabled={busy || wholeFileOnly}
-                      onclick={() => runBlock(block)}
+                      onclick={(e) => runBlock(block, e)}
                     >
                       {@render verbIcon()}{verb} hunk
                     </button>

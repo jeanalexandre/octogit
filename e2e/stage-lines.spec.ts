@@ -198,14 +198,62 @@ test("preparer-un-commit CA-24 : un fichier indexé s'ouvre en mode indexé, Uns
   expect(changes(repo, "staged.txt", true)).toEqual(["-s15"]);
 
   await view.getByRole("button", { name: "Unstage file" }).click();
-  // Dernier bloc retiré : la vue reste ouverte sur l'état vide, rien ne bouge sans geste.
-  await expect(view).toContainText("No more changes in this file");
-  await expect(view.getByRole("button", { name: "Previous file" })).toBeVisible();
+  // Le fichier a quitté « Staged », dont il était le dernier : celui juste au-dessus s'affiche (CA-52).
+  await expect(view).toContainText("both.txt");
+  await expect(view).toContainText("File 1 / 1");
   expect(changes(repo, "staged.txt", true)).toEqual([]);
   expect(git(repo, "diff", "--cached", "--", "both.txt")).toBe(bothBefore);
   await page.keyboard.press("Escape");
   await expect(wip(page)).toHaveAttribute("aria-current", "true");
   await expect(fileRow(page, "Unstaged", /staged\.txt/)).toBeVisible();
+});
+
+/** Double-clic dont le second clic n'arrive qu'une fois `between` tenu, comme à la main. */
+async function slowDoubleClick(page: Page, name: string, between: () => Promise<void>) {
+  const box = (await diffView(page).getByRole("button", { name }).boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down({ clickCount: 1 });
+  await page.mouse.up({ clickCount: 1 });
+  await between();
+  await page.mouse.down({ clickCount: 2 });
+  await page.mouse.up({ clickCount: 2 });
+}
+
+test("preparer-un-commit CA-52, CA-55 et CA-56 : Stage file passe au fichier suivant, un double-clic n'en traite qu'un, le focus reste dans le diff, puis le graphe revient", async ({
+  page,
+}) => {
+  const repo = await openUnstaged(page, /ProfileBadge\.svelte/);
+  const view = diffView(page);
+  const stageFile = view.getByRole("button", { name: "Stage file" });
+  const staged = () => git(repo, "diff", "--cached", "--name-only").trim().split("\n");
+  await expect(view).toContainText("File 2 / 4");
+
+  await slowDoubleClick(page, "Stage file", async () => {
+    await expect(view).toContainText("File 2 / 3");
+    await expect(stageFile).toBeEnabled();
+  });
+  await expect(view).toContainText("lines.txt");
+  await expect(fileRow(page, "Unstaged", /lines\.txt/)).toHaveAttribute("aria-current", "true");
+  await expect(group(page, "Unstaged").getByRole("button")).toHaveCount(3);
+  expect(staged()).toEqual(["both.txt", "lib/ProfileBadge.svelte", "staged.txt"]);
+
+  await stageFile.focus();
+  await page.keyboard.press("Enter");
+  await expect(view).toContainText("logo.bin");
+  await expect(view).toContainText("File 2 / 2");
+  await expect(view).toBeFocused();
+
+  // Dernier de la liste : celui juste au-dessus.
+  await stageFile.click();
+  await expect(view).toContainText("both.txt");
+  await expect(view).toContainText("File 1 / 1");
+
+  // Liste vide : le graphe revient, et la fin du double-clic, qui tombe sur lui, n'y sélectionne rien.
+  await slowDoubleClick(page, "Stage file", () => expect(view).toHaveCount(0));
+  await expect(group(page, "Unstaged").getByRole("button")).toHaveCount(0);
+  await expect(wip(page)).toHaveAttribute("aria-current", "true");
+  await expect(panel(page)).toBeVisible();
+  expect(staged()).toHaveLength(5);
 });
 
 async function discardMenu(page: Page, file: RegExp) {

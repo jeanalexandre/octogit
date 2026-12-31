@@ -278,7 +278,8 @@ This page describes the `History` screen: the commit graph, its columns, the WIP
   - Lines are chosen in the margin (checkbox to the left of the numbers): click or drag, Shift+click to extend from the last chosen line, and from the keyboard (Enter or Space toggles the focused line, Shift+Enter extends).
   - A binary has only Stage file / Unstage file.
   - After each gesture, the core returns the re-read state: `WorkingChanges`, the WIP row and the diff update without waiting for the watching.
-  - Once the last block has been passed, `DiffView` stays open on "No more changes in this file" (Previous / Next file and Esc remain available).
+  - When a gesture takes the open file out of its list, the file that takes its place is shown, or the one just above if it was the last; the focus stays in `DiffView`. If the list is empty, the graph comes back with the WIP row selected and the focus goes to the file in the other list. "No more changes in this file" only remains for a file still listed without any changed line (pure rename).
+  - The rest of a double-click never applies to the file shown after the first click, nor selects a row of the graph that came back.
   - If the open file leaves its list through a gesture made outside `DiffView` (Commit, Stage all, Unstage all, Discard, terminal), the diff closes. If it stays in the list, its diff is read again and "File i / n" follows the list.
   - Esc (or "Back to graph") returns to the graph with the WIP row selected.
 - Rust side: `crates/git/src/diff.rs` (`read_working_diff`) and `crates/git/src/stage.rs` (`stage_file`, `unstage_file`, `stage_lines`, `unstage_lines`: the index's new content is computed line by line then written by `git hash-object -w` and `git update-index --cacheinfo`, without a patch; `discard_file`), commands `working_file_diff`, `move_file`, `move_lines` (lines are designated by their rank in the diff; a block is the set of its lines) and `discard_file`.

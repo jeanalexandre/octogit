@@ -600,9 +600,11 @@
   /**
    * Clic sur le résumé d'une ligne : une ligne non sélectionnée l'est tout de suite ; un clic simple
    * (`detail` 1) sur la ligne sélectionnée la désélectionne après la fenêtre de double-clic, sauf si
-   * un autre clic ou un `dblclick` arrive entre-temps. Le clavier (`detail` 0) ne désélectionne pas.
+   * un autre clic ou un `dblclick` arrive entre-temps. Le clavier (`detail` 0) ne désélectionne pas. La suite d'un
+   * double-clic ne fait rien : elle a pu commencer sur `DiffView`, dont le graphe vient de reprendre la place.
    */
   function clickRow(event: MouseEvent, still: () => boolean, select: () => void) {
+    if (event.detail > 1) return;
     if (!still()) {
       select();
       return;

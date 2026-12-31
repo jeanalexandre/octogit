@@ -84,10 +84,9 @@ test("explorer-l-historique CA-63 à CA-67 : mêmes mots surlignés en modes tra
   await expect(diffView(page).locator(".word")).toHaveCount(3);
   expect(await marked(page)).toEqual(EXPECTED);
   await diffView(page).getByRole("button", { name: "Stage hunk" }).click();
-  await expect(diffView(page)).toContainText("No more changes in this file");
+  await expect(diffView(page)).toHaveCount(0);
   // `ws.git` ôte le dernier saut de ligne.
   expect(ws.git(repo, "show", ":user.ts")).toBe(AFTER.join("\n"));
-  await page.keyboard.press("Escape");
 
   await file(page, "Staged").click();
   await expect(diffView(page).locator(".word")).toHaveCount(3);

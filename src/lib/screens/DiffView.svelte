@@ -7,7 +7,7 @@
   import Minus from "@lucide/svelte/icons/minus";
   import Plus from "@lucide/svelte/icons/plus";
   import Rows2 from "@lucide/svelte/icons/rows-2";
-  import { untrack } from "svelte";
+  import { tick, untrack } from "svelte";
   import type {
     DiffLayout,
     DiffLineView_Serialize as DiffLineView,
@@ -223,7 +223,7 @@
   function onkeydown(event: KeyboardEvent) {
     if (event.key !== "Escape" || event.defaultPrevented || overlayOpen) return;
     if (event.target instanceof Element && event.target.closest(TEXT_FIELDS)) {
-      section?.focus();
+      focusDiff();
       return;
     }
     event.preventDefault();
@@ -239,6 +239,27 @@
   function focusOnMount(node: HTMLElement) {
     node.focus();
   }
+
+  /** La zone qui défile, sinon la section : le clavier ne fait défiler que l'élément qui a le focus, ou un de ses parents. */
+  function focusDiff() {
+    (section?.querySelector<HTMLElement>(".scroller") ?? section)?.focus();
+  }
+
+  /** La zone qui défile n'arrive qu'avec le diff lu : elle reprend le focus de la section, jamais celui d'un autre élément. */
+  function takeFocus(node: HTMLElement) {
+    if (document.activeElement === section) node.focus();
+  }
+
+  // Un autre diff peut remplacer la zone qui défile, ou la retirer : si elle avait le focus, il reste dans le diff.
+  $effect.pre(() => {
+    void loaded;
+    void folded;
+    const focused = document.activeElement;
+    if (!focused?.matches(".scroller") || !section?.contains(focused)) return;
+    void tick().then(() => {
+      if (!focused.isConnected) focusDiff();
+    });
+  });
 
   /** « c41d8e0 (before) » ; sans identifiant (commit racine, pas de parent) : le mot seul. */
   function side(id: string | null, word: "before" | "after"): string {
@@ -473,7 +494,8 @@
       {#if blocks.length === 0}
         <p class="notice">No more changes in this file</p>
       {:else}
-        <div class="scroller">
+        <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+        <div class="scroller" role="group" aria-label="Diff content" tabindex="0" use:takeFocus>
           <div class="pane" data-layout="unified">
             {#each all as line, i (i)}
               {#if line.kind !== "context" && !changed(all, i - 1)}
@@ -522,7 +544,8 @@
         </div>
       {/if}
     {:else}
-      <div class="scroller">
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+      <div class="scroller" role="group" aria-label="Diff content" tabindex="0" use:takeFocus>
         {#if layout === "unified"}
           <div class="pane" data-layout="unified">
             {#each diff.lines as line, i (i)}
@@ -721,6 +744,18 @@
     /* Une ligne trop longue défile ici, dans les deux sens ; la largeur de la zone ne dépend jamais de son contenu. */
     overflow: auto;
     container-type: inline-size;
+  }
+
+  /* À l'intérieur : la zone touche les panneaux voisins et le bas de la fenêtre. */
+  .scroller:focus-visible {
+    outline-offset: -2px;
+  }
+
+  /* La barre d'un bloc, positionnée, se peint sur ce contour : elle en porte sa part. */
+  .scroller:focus-visible .hunk.bar {
+    box-shadow:
+      inset 2px 0 var(--focus),
+      inset -2px 0 var(--focus);
   }
 
   .split {

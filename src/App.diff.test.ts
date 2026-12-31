@@ -258,7 +258,7 @@ describe("App, DiffView à la place du graphe", () => {
     search.focus();
     await escape(search);
     expect(diffView()).not.toBeNull();
-    expect(diffView()).toHaveFocus();
+    expect(within(diffView()!).getByRole("group", { name: "Diff content" })).toHaveFocus();
 
     await escape();
     expect(diffView()).toBeNull();

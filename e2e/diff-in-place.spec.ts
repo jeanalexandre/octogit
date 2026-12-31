@@ -190,6 +190,95 @@ test("explorer-l-historique CA-57 : la barre et les panneaux restent utilisables
   await expect(view).toBeVisible();
 });
 
+for (const mode of ["commit", "work", "staged"] as const) {
+  for (const layout of mode === "commit"
+    ? (["unified", "split"] as const)
+    : (["unified"] as const)) {
+    test(`explorer-l-historique CA-92, CA-37, CA-29 : en mode ${mode} (${layout}), Page suivante et Page précédente défilent le diff dès son ouverture, ↑ et ↓ gardent la sélection, Échap ferme`, async ({
+      page,
+    }) => {
+      const repo = ws.repo("simple");
+      const write = (word: string) =>
+        writeFileSync(
+          join(repo, "tall.txt"),
+          Array.from({ length: 300 }, (_, i) => (i % 50 ? `row ${i}\n` : `${word} ${i}\n`)).join(
+            "",
+          ),
+        );
+      const alice = ["-c", "user.name=Alice Martin", "-c", "user.email=alice@example.com"];
+      for (const word of ["first", "second"]) {
+        write(word);
+        ws.stage(repo, "tall.txt");
+        ws.git(repo, ...alice, "commit", "-q", "-m", `Write ${word}`);
+      }
+      write("third");
+      ws.stage(repo, "tall.txt");
+      write("fourth");
+      ws.rememberDiffLayout(layout);
+      ws.rememberRecent([repo]);
+      await page.goto(ws.urlWithFetchInterval(3_600_000));
+      const commit = page.locator("[data-commit]", { hasText: "Write second" });
+      if (mode === "commit") {
+        await commit.click();
+        await commitPanel(page)
+          .getByRole("button", { name: /tall\.txt/ })
+          .click();
+      } else {
+        await fileRow(page, mode === "work" ? "Unstaged" : "Staged", /tall\.txt/).click();
+      }
+      const view = diffView(page);
+      await expect(view.locator("[data-kind=added]").first()).toBeVisible();
+
+      const top = () => view.locator(".scroller").evaluate((el) => el.scrollTop);
+      const opened = await top();
+      await page.keyboard.press("PageDown");
+      await expect.poll(top).toBeGreaterThan(opened + 300);
+      await page.keyboard.press("PageUp");
+      await expect.poll(top).toBeLessThanOrEqual(opened);
+
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("ArrowUp");
+      await expect(view).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(view).toHaveCount(0);
+      await expect(mode === "commit" ? commit : wip(page)).toHaveAttribute("aria-current", "true");
+    });
+  }
+}
+
+test("explorer-l-historique CA-92, choisir-l-apparence CA-8 : en sombre, la zone du diff qui a le focus porte son contour et la lueur de focus avec Halo ; Halo décoché, le contour seul", async ({
+  page,
+}) => {
+  for (const halo of [true, false]) {
+    ws.rememberAppearance({ theme: "dark", palette: "neon", halo });
+    ws.rememberRecent([ws.repo("stage", `glow-${halo}`)]);
+    await page.goto(ws.urlWithFetchInterval(3_600_000));
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.dataset.halo))
+      .toBe(halo ? "on" : "off");
+    await working(page)
+      .getByRole("list", { name: "Unstaged", exact: true })
+      .getByRole("button")
+      .first()
+      .press("Enter");
+    const content = diffView(page).getByRole("group", { name: "Diff content" });
+    await expect(content).toBeFocused();
+    const { outline, shadow, glow } = await content.evaluate((el) => {
+      const probe = document.createElement("span");
+      probe.style.boxShadow = "var(--halo-focus)";
+      document.body.append(probe);
+      const glow = getComputedStyle(probe).boxShadow;
+      probe.remove();
+      const style = getComputedStyle(el);
+      return { outline: style.outlineStyle, shadow: style.boxShadow, glow };
+    });
+    expect(outline).toBe("solid");
+    expect(shadow).toBe(glow);
+    if (halo) expect(shadow).not.toBe("none");
+    else expect(shadow).toBe("none");
+  }
+});
+
 test("explorer-l-historique CA-29 : Échap ferme d'abord chaque menu ou saisie ouvert, puis le diff", async ({
   page,
 }) => {

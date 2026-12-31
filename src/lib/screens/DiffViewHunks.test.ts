@@ -167,6 +167,15 @@ describe("explorer-l-historique CA-85 and CA-86: Previous hunk, Next hunk and Hu
     expect(button("Next hunk")).toBeEnabled();
   });
 
+  it("announces the rank of the hunk it went to", async () => {
+    await open("commit", diffOf(200, [40, 80]));
+    const live = document.querySelector("header [aria-live=polite]");
+    expect(live).toHaveTextContent("Hunk 1 / 2");
+    await fireEvent.click(button("Next hunk"));
+    expect(live).toBeInTheDocument();
+    expect(live).toHaveTextContent("Hunk 2 / 2");
+  });
+
   it("counts the hunk it went to, even when the end of the file keeps it from being aligned", async () => {
     await open("commit", diffOf(100, [40, 93, 97]));
     await fireEvent.click(button("Next hunk"));
@@ -352,6 +361,25 @@ describe("explorer-l-historique CA-90: nothing to look for", () => {
       expect(button("Next hunk")).toBeDisabled();
       const marks = band()!.querySelectorAll("[data-mark]");
       expect(marks).toHaveLength(1);
+      expect([px(marks[0], "top"), px(marks[0], "height")]).toEqual([0, BAND]);
+      cleanup();
+    }
+  });
+
+  it("a file only deleted opens on line 1, with one hunk and a band marked all along", async () => {
+    const lines = Array.from({ length: 50 }, (_, i) => ({
+      kind: "removed" as const,
+      oldNumber: i + 1,
+      newNumber: null,
+      text: `row ${i}`,
+    }));
+    for (const layout of ["unified", "split"]) {
+      await open("commit", { ...diffOf(0, []), status: "deleted", lines }, { layout });
+      expect(top()).toBe(0);
+      expect(counter()).toBe("Hunk 1 / 1");
+      const marks = band()!.querySelectorAll("[data-mark]");
+      expect(marks).toHaveLength(1);
+      expect(marks[0]).toHaveAttribute("data-mark", "removed");
       expect([px(marks[0], "top"), px(marks[0], "height")]).toEqual([0, BAND]);
       cleanup();
     }

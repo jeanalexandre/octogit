@@ -613,7 +613,9 @@
           >
             <ChevronUp size={16} strokeWidth={1.8} />
           </button>
-          <span class="position">Hunk {around.current + 1} / {map.blocks.length}</span>
+          <span class="position" aria-live="polite">
+            Hunk {around.current + 1} / {map.blocks.length}
+          </span>
           <button
             type="button"
             class="control icon"
@@ -869,9 +871,9 @@
     gap: 6px;
   }
 
-  /* « File i / n » et « Hunk i / n » l'un sous l'autre : même largeur, et à gauche du choix d'affichage (mode commit). */
+  /* « File i / n » et « Hunk i / n » l'un sous l'autre : même largeur, jusqu'à « Hunk 9999 / 9999 », et à gauche du choix d'affichage (mode commit). */
   .position {
-    min-width: 88px;
+    min-width: 96px;
     text-align: center;
     font-variant-numeric: tabular-nums;
   }

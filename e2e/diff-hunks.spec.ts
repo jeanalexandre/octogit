@@ -11,7 +11,17 @@ test.beforeEach(() => {
 });
 test.afterEach(() => ws.dispose());
 
-test.use({ viewport: { width: 1280, height: 720 }, timezoneId: "UTC" });
+test.use({
+  viewport: { width: 1280, height: 720 },
+  timezoneId: "UTC",
+  // Playwright cache toutes les barres de défilement : sans elles, rien ne prouverait que la bande remplace la verticale (CA-88).
+  launchOptions: [
+    async ({ launchOptions }, use) => {
+      await use({ ...launchOptions, ignoreDefaultArgs: ["--hide-scrollbars"] });
+    },
+    { scope: "worker" },
+  ],
+});
 
 const diffView = (page: Page) => page.getByRole("region", { name: "File diff" });
 const scroller = (page: Page) => diffView(page).locator(".scroller");
@@ -59,6 +69,22 @@ const firstLine = (page: Page) =>
     );
     return row?.querySelector(".t")?.textContent;
   });
+
+/** Previous hunk et Next hunk sont juste sous Previous file et Next file. */
+async function expectChevronsAligned(page: Page) {
+  for (const [above, below] of [
+    ["Previous file", "Previous hunk"],
+    ["Next file", "Next hunk"],
+  ]) {
+    const [a, b] = [
+      (await button(page, above).boundingBox())!,
+      (await button(page, below).boundingBox())!,
+    ];
+    expect(b.x).toBeCloseTo(a.x, 0);
+    expect(b.width).toBeCloseTo(a.width, 0);
+    expect(b.y).toBeGreaterThan(a.y + a.height);
+  }
+}
 
 const scrollTop = (page: Page) => scroller(page).evaluate((el) => el.scrollTop);
 
@@ -144,18 +170,7 @@ test("explorer-l-historique CA-85, CA-86 : les boutons de bloc sont sous ceux de
   await page.goto(ws.urlWithFetchInterval(3_600_000));
 
   const expectAligned = async () => {
-    for (const [above, below] of [
-      ["Previous file", "Previous hunk"],
-      ["Next file", "Next hunk"],
-    ]) {
-      const [a, b] = [
-        (await button(page, above).boundingBox())!,
-        (await button(page, below).boundingBox())!,
-      ];
-      expect(b.x).toBeCloseTo(a.x, 0);
-      expect(b.width).toBeCloseTo(a.width, 0);
-      expect(b.y).toBeGreaterThan(a.y + a.height);
-    }
+    await expectChevronsAligned(page);
     const items = await diffView(page)
       .locator("header .line")
       .nth(1)
@@ -219,7 +234,12 @@ test("explorer-l-historique CA-85, CA-86 : les boutons de bloc sont sous ceux de
 test("explorer-l-historique CA-87, CA-88 : la bande marque une ligne parmi 5 000, un clic y mène, un glissé fait défiler, la molette aussi, sans barre verticale", async ({
   page,
 }) => {
-  repoWith(4990, [2500]);
+  const repo = repoWith(4990, [2500]);
+  // Une ligne qui déborde : la barre horizontale, elle, reste.
+  writeFileSync(
+    join(repo, "long.txt"),
+    text(4990).replace("row 2500\n", `row 2500 ${"x".repeat(400)}\n`),
+  );
   await page.goto(ws.urlWithFetchInterval(3_600_000));
   await file(page, "Unstaged", "long.txt").click();
   await expect(counter(page)).toHaveText("Hunk 1 / 1");
@@ -230,8 +250,11 @@ test("explorer-l-historique CA-87, CA-88 : la bande marque une ligne parmi 5 000
   const zone = (await scroller(page).boundingBox())!;
   expect(area.x).toBeCloseTo(zone.x + zone.width, 0);
   expect(
-    await scroller(page).evaluate((el) => (el as HTMLElement).offsetWidth - el.clientWidth),
-  ).toBe(0);
+    await scroller(page).evaluate((el) => ({
+      vertical: (el as HTMLElement).offsetWidth - el.clientWidth,
+      horizontal: (el as HTMLElement).offsetHeight - el.clientHeight,
+    })),
+  ).toEqual({ vertical: 0, horizontal: 12 });
   for (const [kind, x] of [
     ["removed", area.x],
     ["added", area.x + area.width / 2],
@@ -328,6 +351,9 @@ test("explorer-l-historique CA-91 : un diff de plus de 5 000 lignes aux nombreux
   await page.mouse.move(area.x + 8, area.y + area.height + 10, { steps: 30 });
   await page.mouse.up();
   await expect(diffView(page).getByText("row 11997 edited")).toBeInViewport();
+  // Un rang à 4 chiffres tient dans la largeur réservée (CA-85).
+  await expect(counter(page)).toHaveText(/^Hunk 1\d{3} \/ 1500$/);
+  await expectChevronsAligned(page);
   const longest = await page.evaluate(
     () => (window as unknown as { longest: { ms: number } }).longest.ms,
   );

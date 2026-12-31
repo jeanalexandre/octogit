@@ -246,6 +246,39 @@ for (const mode of ["commit", "work", "staged"] as const) {
   }
 }
 
+test("explorer-l-historique CA-92, choisir-l-apparence CA-8 : en sombre, la zone du diff qui a le focus porte son contour et la lueur de focus avec Halo ; Halo décoché, le contour seul", async ({
+  page,
+}) => {
+  for (const halo of [true, false]) {
+    ws.rememberAppearance({ theme: "dark", palette: "neon", halo });
+    ws.rememberRecent([ws.repo("stage", `glow-${halo}`)]);
+    await page.goto(ws.urlWithFetchInterval(3_600_000));
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.dataset.halo))
+      .toBe(halo ? "on" : "off");
+    await working(page)
+      .getByRole("list", { name: "Unstaged", exact: true })
+      .getByRole("button")
+      .first()
+      .press("Enter");
+    const content = diffView(page).getByRole("group", { name: "Diff content" });
+    await expect(content).toBeFocused();
+    const { outline, shadow, glow } = await content.evaluate((el) => {
+      const probe = document.createElement("span");
+      probe.style.boxShadow = "var(--halo-focus)";
+      document.body.append(probe);
+      const glow = getComputedStyle(probe).boxShadow;
+      probe.remove();
+      const style = getComputedStyle(el);
+      return { outline: style.outlineStyle, shadow: style.boxShadow, glow };
+    });
+    expect(outline).toBe("solid");
+    expect(shadow).toBe(glow);
+    if (halo) expect(shadow).not.toBe("none");
+    else expect(shadow).toBe("none");
+  }
+});
+
 test("explorer-l-historique CA-29 : Échap ferme d'abord chaque menu ou saisie ouvert, puis le diff", async ({
   page,
 }) => {

@@ -746,10 +746,9 @@
     container-type: inline-size;
   }
 
-  /* À l'intérieur : la zone touche les panneaux voisins, qui couperaient un contour extérieur. */
+  /* À l'intérieur : la zone touche les panneaux voisins et le bas de la fenêtre. */
   .scroller:focus-visible {
     outline-offset: -2px;
-    box-shadow: none;
   }
 
   /* La barre d'un bloc, positionnée, se peint sur ce contour : elle en porte sa part. */

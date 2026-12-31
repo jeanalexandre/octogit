@@ -127,6 +127,9 @@ async function topicDisappears() {
   await waitFor(() => expect(sidebarRow("topic")).toBeNull());
   await waitFor(() => expect(graphLabel("topic")).toBeNull());
   await delivered();
+  // Une réponse arrivée après la disparition ne doit pas ramener l'étiquette.
+  expect(sidebarRow("topic")).toBeNull();
+  expect(graphLabel("topic")).toBeNull();
   expect(sidebarRow("other")).toBeInTheDocument();
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(texts()).toEqual([]);

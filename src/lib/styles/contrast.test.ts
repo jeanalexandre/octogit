@@ -77,6 +77,13 @@ const GUARANTEED: [string, string[], string[], number][] = [
     ["surface", "added line", "removed line"],
     4.5,
   ],
+  ["choisir-l-apparence CA-13, line numbers of an added line", ["muted"], ["added line"], 4.5],
+  [
+    "choisir-l-apparence CA-13, focus ring and selected line in a diff",
+    ["focus"],
+    ["added line", "removed line"],
+    3,
+  ],
   [
     "resoudre-les-conflits CA-29, conflict",
     [...SYNTAX, "ink"],

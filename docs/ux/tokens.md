@@ -51,10 +51,12 @@
   | `focus` | résultat de recherche | 3:1 |
   | `ink`, `success` | bandeau conforme : `success` à 12 % sur `surface-raised` | 4,5:1 |
   | `ink`, `syntax-*` | ligne ajoutée ou supprimée d'un diff : `success` ou `danger` à 18 % sur `surface` | 4,5:1 |
+  | `muted` (numéros de ligne) | ligne ajoutée d'un diff | 4,5:1 |
+  | `focus` (focus clavier, ligne choisie) | ligne ajoutée ou supprimée d'un diff | 3:1 |
   | `ink` | mot modifié : la même couleur à 30 % par-dessus le fond de la ligne | 4,5:1 |
   | `ink`, `syntax-*` | bloc d'un conflit : chaque lane à 18 % sur `surface-raised` | 4,5:1 |
 
-  Hors de la liste, car Neon ou Kraken ne tiennent pas 4,5:1 : les textes en `muted` et en `danger` sur une ligne survolée ou un résultat de recherche, et les numéros de ligne en `muted` sur une ligne supprimée d'un diff.
+  Hors de la liste, car Neon ou Kraken ne tiennent pas le seuil : les textes en `muted` et en `danger` sur une ligne survolée ou un résultat de recherche, les numéros de ligne en `muted` sur une ligne supprimée d'un diff (4,5:1), et la case de sélection en `border-strong` sur une ligne ajoutée ou supprimée d'un diff (3:1).
 
 - **Mot modifié dans un diff** : aucun token nouveau. Fond de la ligne = `success` (ajoutée) ou `danger` (supprimée) à 18 % sur `surface` ; fond du mot = la même couleur à 30 % par-dessus le fond de la ligne. Contrastes vérifiés dans les quatre combinaisons : `ink` sur le mot de 5,3:1 à 8,5:1 (4,5:1 requis) ; fond du mot sur fond de la ligne de 1,5:1 à 2:1. À 40 %, `ink` passerait sous 4,5:1 en sombre sur `success`.
 - **Coloration syntaxique d'un diff** : `syntax-*` sur le fond de la ligne (`surface`, ou `success` / `danger` à 18 % sur `surface`). Contrastes vérifiés dans les quatre combinaisons (4,5:1 requis) : de 6,6:1 à 12,4:1 sur une ligne inchangée, de 5:1 à 8,5:1 sur une ligne ajoutée, de 4,9:1 à 9,5:1 sur une ligne supprimée. Un mot modifié s'écrit en `ink`, jamais dans une couleur de syntaxe : son fond plus soutenu n'est vérifié que pour `ink`.

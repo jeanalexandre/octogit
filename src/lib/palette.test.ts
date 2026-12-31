@@ -94,6 +94,17 @@ describe("palette", () => {
     );
   });
 
+  it("personnaliser-les-palettes CA-5: line numbers that would be hard to read on an added line of a diff are refused", () => {
+    const low = (changed: Colors, from: Colors) =>
+      failures({ ...from, ...changed }).map(contrastText);
+    expect(low({ muted: "#8f929a" }, neonDark.colors)).toEqual([
+      "muted on added line: 4.0:1, 4.5:1 required",
+    ]);
+    expect(low({ muted: "#646b78", success: "#003000" }, neonLight.colors)).toEqual([
+      "muted on added line: 3.7:1, 4.5:1 required",
+    ]);
+  });
+
   describe("personnaliser-les-palettes CA-5: blocker", () => {
     const others = [custom("custom-1", "Ocean"), custom("custom-2", "Été")];
     const colors = neonDark.colors;

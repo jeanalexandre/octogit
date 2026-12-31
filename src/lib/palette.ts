@@ -141,7 +141,10 @@ export function contrasts(colors: Colors): Contrast[] {
     ["removed", "danger"],
   ]) {
     const line = mix(color(token), TINTS.line, surface);
-    add(TEXT, ["ink", ...SYNTAX_TOKENS], `${kind} line`, line);
+    // Numéros de ligne en `muted` : Neon clair ne tient pas 4,5:1 sur une ligne supprimée, seule l'ajoutée est exigée.
+    const numbers = kind === "added" ? ["muted"] : [];
+    add(TEXT, ["ink", ...numbers, ...SYNTAX_TOKENS], `${kind} line`, line);
+    add(GRAPHIC, ["focus"], `${kind} line`, line);
     // Un mot modifié s'écrit en `ink`, jamais dans une couleur de syntaxe.
     add(TEXT, ["ink"], `${kind} word`, mix(color(token), TINTS.word, line));
   }

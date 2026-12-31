@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CustomPaletteView } from "./bindings";
 import {
+  type Colors,
   blocker,
   BUILT_IN,
   contrasts,
@@ -10,6 +11,7 @@ import {
   isDark,
   readable,
   SYNTAX_TOKENS,
+  TOKENS,
   usable,
 } from "./palette";
 
@@ -75,6 +77,23 @@ describe("palette", () => {
     expect(row("#767676")).toBeCloseTo(3.89, 2);
   });
 
+  it("personnaliser-les-palettes CA-5: a summary that would be hard to read on a hovered row or a search result is refused", () => {
+    const gray = Object.fromEntries(TOKENS.map((token) => [token, "#a0a0a0"]));
+    const black = { surface: "#000000", "surface-raised": "#000000", selection: "#000000" };
+    const colors = {
+      ...gray,
+      ...black,
+      ...{ "on-label": "#000000", "on-brand": "#ffffff", brand: "#6a6a6a", focus: "#ffffff" },
+      ...{ success: "#009000", warning: "#b08000", danger: "#e03838" },
+    };
+    const low = (c: Colors) => failures(c).map(contrastText);
+    expect(low(colors)).toContain("ink on search result row: 3.5:1, 4.5:1 required");
+    const lanes = Object.fromEntries([1, 2, 3, 4, 5, 6].map((n) => [`lane-${n}`, "#ffffff"]));
+    expect(low({ ...colors, ...lanes })).toContain(
+      "ink on lane-6 hovered row: 4.1:1, 4.5:1 required",
+    );
+  });
+
   describe("personnaliser-les-palettes CA-5: blocker", () => {
     const others = [custom("custom-1", "Ocean"), custom("custom-2", "Été")];
     const colors = neonDark.colors;
@@ -88,7 +107,7 @@ describe("palette", () => {
       expect(blocker({ id: "", name: "  ", colors: { ...colors, ink: "x" } }, others)).toBe(
         "Name is required.",
       );
-      for (const name of ["ocean", " Ocean ", "éTÉ", "NEON", "kraken"])
+      for (const name of ["ocean", " Ocean ", "éTÉ", "NEON", "kraken", "neon DARK", "Kraken light"])
         expect(blocker({ id: "", name, colors: { ...colors, ink: "x" } }, others)).toBe(
           `A palette named “${name.trim()}” already exists.`,
         );

@@ -1,5 +1,5 @@
 //! Palettes personnelles vues par l'interface. Aucune dépendance au runtime Tauri. Les contrastes, le côté sombre ou
-//! clair et la liste des tokens sont ceux de `src/lib/palette.ts` : rien n'en est recopié ici.
+//! clair et la liste des tokens sont ceux de `src/lib/palette.ts` : seuls les noms réservés en sont recopiés ici.
 
 use octogit_store::{CustomPalette, Store};
 use serde::{Deserialize, Serialize};
@@ -24,8 +24,16 @@ impl From<CustomPalette> for CustomPaletteView {
     }
 }
 
-/// Noms des palettes livrées, qu'une palette personnelle ne prend pas.
-const BUILT_IN: [&str; 2] = ["neon", "kraken"];
+/// Noms des palettes livrées et de leurs entrées dans l'éditeur (`BUILT_IN` de `src/lib/palette.ts`), qu'une palette
+/// personnelle ne prend pas.
+const RESERVED: [&str; 6] = [
+    "neon",
+    "kraken",
+    "neon dark",
+    "neon light",
+    "kraken dark",
+    "kraken light",
+];
 
 /// Palettes personnelles ; un fichier illisible n'en donne aucune.
 pub fn list(store: &Store) -> Vec<CustomPaletteView> {
@@ -55,7 +63,7 @@ pub fn save(store: &Store, view: CustomPaletteView) -> Result<CustomPaletteView,
     if name.is_empty() {
         return Err("A palette needs a name.".into());
     }
-    if BUILT_IN.contains(&name.as_str())
+    if RESERVED.contains(&name.as_str())
         || palettes
             .iter()
             .any(|p| p.id != palette.id && p.name.to_lowercase() == name)
@@ -139,6 +147,10 @@ mod tests {
             view("", "éTÉ", "#101418"),
             view("", "neon", "#101418"),
             view("", "KRAKEN", "#101418"),
+            view("", "Neon dark", "#101418"),
+            view("", "NEON LIGHT", "#101418"),
+            view("", "kraken dark", "#101418"),
+            view("", "Kraken light", "#101418"),
             view("", "Sand", "#10141"),
             view("", "Sand", "red"),
             view("", "Sand", "#10141g"),

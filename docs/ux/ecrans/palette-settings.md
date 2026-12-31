@@ -8,7 +8,7 @@
   - lecture seule (Neon, Kraken) : aucun champ modifiable, ni Save ni « Copy from… » ; Delete palette désactivé (« Neon and Kraken cannot be deleted. »)
   - nouvelle palette : toutes les couleurs de départ, nom vide ; Delete palette désactivé (« This palette is not saved yet. »)
   - Save désactivé, une seule raison en infobulle, dans cet ordre : « Name is required. », « A palette named “Ocean” already exists. », « ink is not a valid #rrggbb color. », « 3 contrasts are too low. »
-  - contrastes insuffisants : une ligne par paire, « muted on selection: 3.9:1, 4.5:1 required » ; aucun : « Every contrast is high enough. »
+  - contrastes insuffisants : leur nombre, « 3 contrasts are too low. », annoncé quand il change, puis une ligne par paire, « muted on selection: 3.9:1, 4.5:1 required » ; aucun : « Every contrast is high enough. »
   - passage de sombre à clair, ou l'inverse : « After Save, this palette moves to “Light palette” and the dark theme goes back to Neon. » (sans la fin si aucun thème ne l'utilise)
   - modifications non enregistrées, en quittant l'écran ou en changeant de palette : « Discard changes to palette Ocean? » (Cancel, Discard, Save)
   - suppression : « Delete palette Ocean? », avec le thème qui revient à Neon

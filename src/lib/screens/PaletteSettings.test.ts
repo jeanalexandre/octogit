@@ -223,9 +223,21 @@ describe("PaletteSettings", () => {
     expect(save()).toHaveAttribute("aria-disabled", "false");
   });
 
+  it("personnaliser-les-palettes CA-4: the number of low contrasts is announced as it changes", async () => {
+    open({ chosen: { dark: "custom-1", light: "neon" } });
+    const contrasts = within(screen.getByRole("region", { name: "Contrasts" }));
+    const announced = contrasts.getByText("Every contrast is high enough.");
+    expect(announced).toHaveAttribute("aria-live", "polite");
+    await type(field("on-brand"), night.colors.brand);
+    // Le même élément change de texte : une région ajoutée avec son texte ne serait pas lue.
+    expect(announced).toHaveTextContent("1 contrast is too low.");
+    await type(field("muted"), "#83868f");
+    expect(announced).toHaveTextContent(`${lowContrasts().length} contrasts are too low.`);
+  });
+
   it("personnaliser-les-palettes CA-5: a name taken by another palette, Neon and Kraken included, disables Save", async () => {
     const { onsave } = open({ chosen: { dark: "custom-1", light: "neon" } });
-    for (const name of ["day", "NEON", "Kraken"]) {
+    for (const name of ["day", "NEON", "Kraken", "Neon dark"]) {
       await type(nameField(), name);
       expect(save()).toHaveAttribute("aria-disabled", "true");
       expect(await reasonOf(save())).toBe(`A palette named “${name}” already exists.`);

@@ -18,6 +18,7 @@
     failures,
     INTERFACE_TOKENS,
     isHexColor,
+    lowText,
     modeOf,
     SYNTAX_TOKENS,
     TOKENS,
@@ -332,9 +333,9 @@
       <PalettePreview {colors} {halo} />
       <section aria-label="Contrasts">
         <h2>Contrasts</h2>
-        {#if low.length === 0}
-          <p class="muted">Every contrast is high enough.</p>
-        {:else}
+        <!-- Toujours là : un lecteur d'écran lit le nombre quand il change, pas la liste entière. -->
+        <p class="muted" aria-live="polite">{lowText(low.length)}</p>
+        {#if low.length > 0}
           <ul>
             {#each low as contrast (`${contrast.front} on ${contrast.on}`)}
               <li>{contrastText(contrast)}</li>

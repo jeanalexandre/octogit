@@ -36,6 +36,31 @@ const GUARANTEED: [string, string[], string[], number][] = [
     LANES.map((lane) => `${lane} row`),
     4.5,
   ],
+  [
+    "choisir-l-apparence CA-13, conflicting identity on a lane row or a selected row",
+    ["danger"],
+    [...LANES.map((lane) => `${lane} row`), "selection"],
+    4.5,
+  ],
+  [
+    "choisir-l-apparence CA-13, explorer-l-historique CA-50, hovered rows",
+    ["ink"],
+    LANES.map((lane) => `${lane} hovered row`),
+    4.5,
+  ],
+  ["choisir-l-apparence CA-13, search result", ["ink"], ["search result row"], 4.5],
+  [
+    "choisir-l-apparence CA-13, focus ring in a row",
+    ["focus"],
+    [...LANES.flatMap((lane) => [`${lane} row`, `${lane} hovered row`]), "search result row"],
+    3,
+  ],
+  [
+    "choisir-l-apparence CA-18, file status icons of the WIP row",
+    ["warning", "success", "danger", "link", "muted"],
+    LANES.flatMap((lane) => [`${lane} row`, `${lane} hovered row`]),
+    3,
+  ],
   ["identity banner", ["ink", "success"], ["matching identity banner"], 4.5],
   ["choisir-l-apparence CA-13, selection", ["ink", "muted", "link"], ["selection"], 4.5],
   [
@@ -103,6 +128,15 @@ describe("WCAG AA contrast of Neon and Kraken", () => {
     expect(percent(graph, /data-theme="light"\]\) \.row \{[^}]*--band-message: (\d+)%/)).toBe(
       TINTS.row.light,
     );
+    expect(percent(graph, /\n {2}\.row:hover \{[^}]*--band-message: (\d+)%/)).toBe(
+      TINTS.hover.dark,
+    );
+    expect(percent(graph, /data-theme="light"\]\) \.row:hover \{[^}]*--band-message: (\d+)%/)).toBe(
+      TINTS.hover.light,
+    );
+    expect(
+      percent(graph, /\.row\.match \.band \{[^}]*var\(--focus\) (\d+)%, var\(--surface\)/),
+    ).toBe(TINTS.match);
     const pane = "src/lib/components/ConflictPane.svelte";
     expect(percent(pane, /\.ln\.hl \{[^}]*var\(--tint\) (\d+)%, transparent/)).toBe(TINTS.conflict);
     const diff = "src/lib/screens/DiffView.svelte";

@@ -81,13 +81,22 @@ export const cssVariables = (colors: Colors) =>
   TOKENS.map((token) => `--${token}: ${colors[token]}`).join("; ");
 
 /** Opacités des teintes dérivées, celles des composants (`docs/ux/tokens.md`, « Dérivés »). */
-export const TINTS = { row: { dark: 0.14, light: 0.1 }, line: 0.18, word: 0.3, conflict: 0.18 };
+export const TINTS = {
+  row: { dark: 0.14, light: 0.1 },
+  hover: { dark: 0.24, light: 0.18 },
+  match: 0.28,
+  line: 0.18,
+  word: 0.3,
+  conflict: 0.18,
+};
 
 /** Contraste mesuré de la couleur `front` sur le fond `on`, et contraste requis. */
 export type Contrast = { front: string; on: string; ratio: number; min: number };
 
 const TEXT = 4.5;
 const GRAPHIC = 3;
+/** Icônes de statut de fichier (`FileStatusIcon`). */
+const STATUSES = ["success", "warning", "danger", "link", "muted"];
 const LANES = [1, 2, 3, 4, 5, 6].map((n) => `lane-${n}`);
 
 /** Toutes les paires exigées d'une palette, mesurées sur `colors` (des `#rrggbb` valides). */
@@ -99,6 +108,7 @@ export function contrasts(colors: Colors): Contrast[] {
   };
   const surface = color("surface");
   const raised = color("surface-raised");
+  const mode = modeOf(colors);
 
   for (const on of ["surface", "surface-raised"]) {
     add(TEXT, ["ink", "muted", "link", "success", "warning", "danger", "rebase-squash"], on);
@@ -106,19 +116,26 @@ export function contrasts(colors: Colors): Contrast[] {
     add(GRAPHIC, [...LANES, "border-strong", "focus"], on);
   }
   add(GRAPHIC, ["brand"], "surface-raised");
-  add(TEXT, ["ink", "muted", "link", "rebase-squash"], "selection");
-  add(GRAPHIC, ["success", "warning", "danger", ...LANES, "border-strong", "focus"], "selection");
+  add(TEXT, ["ink", "muted", "link", "danger", "rebase-squash"], "selection");
+  add(GRAPHIC, ["success", "warning", ...LANES, "border-strong", "focus"], "selection");
   add(TEXT, ["on-brand"], "brand");
   add(TEXT, ["on-label"], "danger");
   add(TEXT, ["ink", "success"], "matching identity banner", mix(color("success"), 0.12, raised));
   for (const lane of LANES) {
     add(TEXT, ["on-label"], lane);
-    const row = mix(color(lane), TINTS.row[modeOf(colors)], surface);
-    add(TEXT, ["ink", "muted"], `${lane} row`, row);
-    add(GRAPHIC, [lane], `${lane} row`, row);
+    const row = mix(color(lane), TINTS.row[mode], surface);
+    add(TEXT, ["ink", "muted", "danger"], `${lane} row`, row);
+    add(GRAPHIC, [lane, "focus", "success", "warning", "link"], `${lane} row`, row);
+    // Survol : Neon et Kraken n'y tiennent 4,5:1 que pour `ink` ; `muted` et `danger` n'y sont exigés qu'en icônes.
+    const hovered = mix(color(lane), TINTS.hover[mode], surface);
+    add(TEXT, ["ink"], `${lane} hovered row`, hovered);
+    add(GRAPHIC, ["focus", ...STATUSES], `${lane} hovered row`, hovered);
     const block = mix(color(lane), TINTS.conflict, raised);
     add(TEXT, ["ink", ...SYNTAX_TOKENS], `${lane} conflict block`, block);
   }
+  const match = mix(color("focus"), TINTS.match, surface);
+  add(TEXT, ["ink"], "search result row", match);
+  add(GRAPHIC, ["focus"], "search result row", match);
   for (const [kind, token] of [
     ["added", "success"],
     ["removed", "danger"],
@@ -137,18 +154,26 @@ export const failures = (colors: Colors) => contrasts(colors).filter((c) => c.ra
 export const contrastText = ({ front, on, ratio, min }: Contrast) =>
   `${front} on ${on}: ${(Math.floor(ratio * 10) / 10).toFixed(1)}:1, ${min}:1 required`;
 
+/** Nombre de contrastes insuffisants, en toutes lettres. */
+export function lowText(count: number): string {
+  if (count === 0) return "Every contrast is high enough.";
+  return count === 1 ? "1 contrast is too low." : `${count} contrasts are too low.`;
+}
+
+/** Noms qu'une palette personnelle ne prend pas, comme dans `src-tauri/src/palettes.rs`. */
+const RESERVED = ["neon", "kraken", ...BUILT_IN.map((p) => p.name.toLowerCase())];
+
 /** Raison, une seule, pour laquelle `draft` ne s'enregistre pas ; `null` : Save est possible. */
 export function blocker(draft: CustomPaletteView, customs: CustomPaletteView[]): string | null {
   const name = draft.name.trim();
   if (name === "") return "Name is required.";
   const taken = customs.filter((p) => p.id !== draft.id).map((p) => p.name.toLowerCase());
-  if (["neon", "kraken", ...taken].includes(name.toLowerCase()))
+  if ([...RESERVED, ...taken].includes(name.toLowerCase()))
     return `A palette named “${name}” already exists.`;
   const invalid = TOKENS.find((token) => !isHexColor(draft.colors[token]));
   if (invalid !== undefined) return `${invalid} is not a valid #rrggbb color.`;
   const low = failures(draft.colors).length;
-  if (low === 0) return null;
-  return low === 1 ? "1 contrast is too low." : `${low} contrasts are too low.`;
+  return low === 0 ? null : lowText(low);
 }
 
 /** Palettes personnelles complètes, par ordre alphabétique : une palette illisible dans les données est ignorée. */

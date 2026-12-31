@@ -2,8 +2,9 @@
 //! Usage : `octogit-bridge <commande>` ; arguments en JSON sur l'entrée standard,
 //! résultat en JSON sur la sortie standard. Données dans `OCTOGIT_DATA_DIR`.
 //! Code de sortie 3 : la commande a rendu une erreur métier (JSON sur la sortie standard).
-//! `choose_folder`, `choose_ssh_key` (fenêtres natives) et `copy_public_key` (presse-papiers) n'existent
-//! pas ici : l'interface de test répond à leur place. Dossier SSH : `OCTOGIT_SSH_DIR`, sinon `<données>/ssh`.
+//! `choose_folder`, `choose_ssh_key`, `export_palette`, `import_palette` (fenêtres natives) et `copy_public_key`
+//! (presse-papiers) n'existent pas ici : l'interface de test répond à leur place.
+//! Dossier SSH : `OCTOGIT_SSH_DIR`, sinon `<données>/ssh`.
 
 use std::io::Read;
 
@@ -188,6 +189,12 @@ struct PalettesArgs {
 #[derive(Deserialize)]
 struct CustomPaletteArgs {
     palette: octogit_app::palettes::CustomPaletteView,
+}
+
+#[derive(Deserialize)]
+struct PaletteFileArgs {
+    path: std::path::PathBuf,
+    text: String,
 }
 
 #[derive(Deserialize)]
@@ -1552,6 +1559,22 @@ fn main() {
             let args: IdArgs = serde_json::from_str(&input).expect("arguments { id }");
             match octogit_app::commands::delete_custom_palette(args.id) {
                 Ok(()) => (serde_json::to_string(&()), 0),
+                Err(error) => (serde_json::to_string(&error), 3),
+            }
+        }
+        // Suite de `export_palette` et d'`import_palette`, une fois le fichier choisi.
+        "write_palette_file" => {
+            let args: PaletteFileArgs =
+                serde_json::from_str(&input).expect("arguments { path, text }");
+            match octogit_app::palettes::write_file(&args.path, &args.text) {
+                Ok(()) => (serde_json::to_string(&()), 0),
+                Err(error) => (serde_json::to_string(&error), 3),
+            }
+        }
+        "read_palette_file" => {
+            let args: KeyPathArgs = serde_json::from_str(&input).expect("arguments { path }");
+            match octogit_app::palettes::read_file(std::path::Path::new(&args.path)) {
+                Ok(text) => (serde_json::to_string(&text), 0),
                 Err(error) => (serde_json::to_string(&error), 3),
             }
         }

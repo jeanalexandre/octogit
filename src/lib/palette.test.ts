@@ -7,6 +7,7 @@ import {
   contrasts,
   contrastText,
   failures,
+  freeName,
   INTERFACE_TOKENS,
   isDark,
   readable,
@@ -133,6 +134,20 @@ describe("palette", () => {
         blocker({ id: "", name: "Sand", colors: { ...colors, ink: colors.surface } }, others),
       ).toMatch(/^\d+ contrasts are too low\.$/);
     });
+  });
+
+  it("personnaliser-les-palettes CA-16: a taken name gets the first free number, case ignored, Neon and Kraken included", () => {
+    const others = [
+      custom("custom-1", "ocean"),
+      custom("custom-2", "Sand"),
+      custom("custom-3", "SAND 2"),
+    ];
+    expect(freeName("Mist", others)).toBe("Mist");
+    expect(freeName("Ocean", others)).toBe("Ocean 2");
+    expect(freeName("Sand", others)).toBe("Sand 3");
+    expect(freeName("Neon", others)).toBe("Neon 2");
+    expect(freeName("KRAKEN", [])).toBe("KRAKEN 2");
+    expect(freeName("Kraken light", [])).toBe("Kraken light 2");
   });
 
   it("personnaliser-les-palettes CA-1, CA-10: readable keeps complete palettes only, in alphabetical order", () => {

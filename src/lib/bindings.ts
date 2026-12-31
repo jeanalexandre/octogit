@@ -443,6 +443,16 @@ export const commands = {
 	saveCustomPalette: (palette: CustomPaletteView) => typedError<CustomPaletteView, string>(__TAURI_INVOKE("save_custom_palette", { palette })),
 	/**  Supprime une palette personnelle. */
 	deleteCustomPalette: (id: string) => typedError<null, string>(__TAURI_INVOKE("delete_custom_palette", { id })),
+	/**
+	 *  Écrit `text` dans le fichier choisi au sélecteur natif, `name` proposé ; annulé, n'écrit rien. En mode test, le pont
+	 *  écrit dans le fichier donné par le test.
+	 */
+	exportPalette: (name: string, text: string) => typedError<null, string>(__TAURI_INVOKE("export_palette", { name, text })),
+	/**
+	 *  Texte du fichier choisi au sélecteur natif, au plus 1 Mo ; `None` si annulé. En mode test, le pont lit le fichier donné
+	 *  par le test.
+	 */
+	importPalette: () => typedError<string | null, string>(__TAURI_INVOKE("import_palette")),
 	/**  Case Halo (lueur du thème sombre), commune à tous les dépôts (cochée au premier lancement). */
 	getHalo: () => __TAURI_INVOKE<boolean>("get_halo"),
 	/**  Mémorise l'état de la case Halo. Un échec d'écriture est ignoré. */

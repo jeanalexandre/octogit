@@ -1,9 +1,11 @@
 <script lang="ts">
   import ChevronLeft from "@lucide/svelte/icons/chevron-left";
   import Copy from "@lucide/svelte/icons/copy";
+  import Download from "@lucide/svelte/icons/download";
   import Plus from "@lucide/svelte/icons/plus";
   import Save from "@lucide/svelte/icons/save";
   import Trash2 from "@lucide/svelte/icons/trash-2";
+  import Upload from "@lucide/svelte/icons/upload";
   import X from "@lucide/svelte/icons/x";
   import { onMount, tick, untrack } from "svelte";
   import type { CustomPaletteView, Palettes } from "../bindings";
@@ -16,6 +18,7 @@
     BUILT_IN,
     contrastText,
     failures,
+    freeName,
     INTERFACE_TOKENS,
     isHexColor,
     lowText,
@@ -24,6 +27,7 @@
     TOKENS,
     type Mode,
   } from "../palette";
+  import { exportText, fileName, parseFile } from "../paletteFile";
   import { restoreFocus } from "../restoreFocus";
   import { emit } from "../toasts.svelte";
 
@@ -38,6 +42,8 @@
     halo,
     onsave,
     ondelete,
+    onexport,
+    onimport,
     onclose,
   }: {
     /** Palettes personnelles, par ordre alphabétique. */
@@ -52,6 +58,10 @@
     onsave: (palette: CustomPaletteView) => Promise<CustomPaletteView>;
     /** Supprime la palette `id`, ou rejette avec un message. */
     ondelete: (id: string) => Promise<void>;
+    /** Fait choisir où écrire `text`, `name` proposé ; rejette avec un message si l'écriture échoue. */
+    onexport: (name: string, text: string) => Promise<unknown>;
+    /** Fait choisir un fichier et rend son texte (`null` : annulé), ou rejette avec un message. */
+    onimport: () => Promise<string | null>;
     onclose: () => void;
   } = $props();
 
@@ -96,6 +106,14 @@
         : null,
   );
 
+  const exportReason = $derived(
+    readOnly
+      ? "Built-in palettes cannot be exported."
+      : draft.id === "" || dirty
+        ? "Save changes first."
+        : null,
+  );
+
   const PARTS = [
     { name: "Interface", tokens: INTERFACE_TOKENS },
     { name: "Syntax", tokens: SYNTAX_TOKENS },
@@ -107,6 +125,8 @@
   let nameField: HTMLInputElement | undefined = $state();
   let list: HTMLElement | undefined = $state();
   let saving = false;
+  /** Sélecteur de fichier du système ouvert : il ne bloque pas la fenêtre partout, l'écran attend donc sa réponse. */
+  let choosing = $state(false);
 
   onMount(() => list?.querySelector<HTMLElement>('[aria-current="true"]')?.focus());
 
@@ -174,6 +194,30 @@
     asking = null;
   }
 
+  /** Fait `work`, qui ouvre le sélecteur de fichier ; un refus s'affiche, le focus revient sur `button`. */
+  async function withFile(button: HTMLElement, work: () => Promise<unknown>) {
+    choosing = true;
+    try {
+      await work();
+    } catch (failure) {
+      emit({ variant: "error", text: String(failure) });
+    }
+    choosing = false;
+    await tick();
+    button.focus();
+  }
+
+  /** Une palette importée s'ouvre en brouillon, enregistré aussitôt si rien ne s'y oppose. */
+  async function importFile() {
+    const text = await onimport();
+    if (text === null) return;
+    const { name, colors } = parseFile(text);
+    show({ id: "", name: freeName(name, palettes), colors });
+    // Rien de ce brouillon n'est enregistré : même sans nom, il ne se quitte pas sans confirmation.
+    opened = { id: "", name: "", colors: {} };
+    await save();
+  }
+
   function focusOnMount(node: HTMLElement) {
     node.focus();
   }
@@ -186,7 +230,7 @@
       const step = event.shiftKey ? -1 : 1;
       buttons[at === -1 ? 0 : (at + step + buttons.length) % buttons.length].focus();
     }
-    if (event.key !== "Escape" || event.defaultPrevented) return;
+    if (event.key !== "Escape" || event.defaultPrevented || choosing) return;
     if (asking !== null) {
       event.preventDefault();
       asking = null;
@@ -200,12 +244,38 @@
 <svelte:window {onkeydown} />
 
 <main class="palettes" use:restoreFocus>
-  <div class="page" inert={asking !== null}>
+  <div class="page" inert={asking !== null || choosing}>
     <header>
       <button type="button" class="control" onclick={() => leave(onclose)}>
         <ChevronLeft size={16} strokeWidth={1.8} aria-hidden="true" />History <kbd>Esc</kbd>
       </button>
       <h1>Settings / Palettes</h1>
+      <!-- En haut : un `Toast` d'erreur, en bas à gauche, cacherait Import… juste après un refus. -->
+      <button
+        type="button"
+        class="control"
+        onclick={({ currentTarget }) => leave(() => void withFile(currentTarget, importFile))}
+      >
+        <Download size={16} strokeWidth={1.8} aria-hidden="true" />Import…
+      </button>
+      <ReasonTip reason={exportReason} placement="below" align="end">
+        {#snippet children(tip)}
+          <button
+            type="button"
+            class="control"
+            aria-disabled={exportReason !== null}
+            {...tip}
+            onclick={({ currentTarget }) => {
+              if (exportReason === null)
+                void withFile(currentTarget, () =>
+                  onexport(fileName(draft.name), exportText(draft)),
+                );
+            }}
+          >
+            <Upload size={16} strokeWidth={1.8} aria-hidden="true" />Export…
+          </button>
+        {/snippet}
+      </ReasonTip>
     </header>
 
     <nav>
@@ -437,6 +507,10 @@
     margin: 0;
     font-size: 13px;
     font-weight: 600;
+  }
+
+  h1 {
+    margin-right: auto;
   }
 
   p {

@@ -255,9 +255,7 @@ test("synchroniser CA-30 : un fetch entre les deux clics annule la confirmation,
   const theirs = ws.pushCommitOnDevelopFromOther(repo);
   ws.git(repo, "fetch", "-q", "origin");
 
-  await pastDoubleClick(page);
-  await armedButton(page).click();
-
+  // Sans second clic : la branche distante a bougé, la surveillance l'annonce.
   await expect(armedButton(page)).toHaveCount(0);
   await expect(forcePushWarning(page)).toHaveCount(0);
   await expect(toasts(page)).toHaveCount(0);

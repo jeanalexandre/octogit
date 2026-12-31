@@ -2,6 +2,7 @@
 
 use std::path::Path;
 
+use octogit_git::RefsWrite;
 use octogit_store::Store;
 
 use crate::launch::{repository_view, RepositoryView};
@@ -71,6 +72,7 @@ pub struct PullView {
 /// (`octogit_git::failure_text`, « Details ») ; son `kind` dit si c'est le réseau coupé (`Toast` hors ligne) ou un
 /// autre échec, refus d'Octogit compris (`Toast` d'erreur).
 pub fn pull_repository(path: &Path, rebase: bool) -> Result<PullView, FetchFailureView> {
+    let _write = RefsWrite::start(path);
     crate::working_tree::ensure_no_operation(path)?;
     crate::working_tree::ensure_clean(path, crate::working_tree::DIRTY_PULLING)?;
     let mode = if rebase {
@@ -106,6 +108,7 @@ pub fn pull_repository(path: &Path, rebase: bool) -> Result<PullView, FetchFailu
 /// locale de même nom sur un autre commit que l'`origin/…` y est remise sans confirmation. L'erreur est un message
 /// d'une ligne (modifications écrasées : « Commit or stash… », S-53 « Details »).
 pub fn checkout_repository(path: &Path, name: &str) -> Result<RepositoryView, String> {
+    let _write = RefsWrite::start(path);
     crate::working_tree::ensure_no_operation(path)?;
     octogit_git::checkout(path, name, octogit_git::FETCH_TIMEOUT).map_err(
         |error| match &error {
@@ -164,6 +167,7 @@ pub fn create_branch_repository(
     name: &str,
     commit: &str,
 ) -> Result<RepositoryView, String> {
+    let _write = RefsWrite::start(path);
     crate::working_tree::ensure_no_operation(path)?;
     octogit_git::create_branch(path, name, commit, octogit_git::FETCH_TIMEOUT).map_err(
         |error| match &error {
@@ -217,6 +221,7 @@ pub fn plan_delete_branch(path: &Path, name: &str) -> Result<DeletePlanView, Str
 
 /// Supprime la branche locale `name` (confirmée au besoin par l'interface) puis relit le dépôt.
 pub fn delete_branch_repository(path: &Path, name: &str) -> Result<RepositoryView, String> {
+    let _write = RefsWrite::start(path);
     crate::working_tree::ensure_no_operation(path)?;
     octogit_git::delete_branch(path, name, octogit_git::FETCH_TIMEOUT).map_err(branch_message)?;
     repository_view(path).ok_or_else(|| "Could not read the repository.".to_string())
@@ -228,6 +233,7 @@ pub fn rename_branch_repository(
     old: &str,
     new: &str,
 ) -> Result<RepositoryView, String> {
+    let _write = RefsWrite::start(path);
     crate::working_tree::ensure_no_operation(path)?;
     octogit_git::rename_branch(path, old, new, octogit_git::FETCH_TIMEOUT)
         .map_err(branch_message)?;
@@ -248,6 +254,7 @@ pub fn delete_remote_branch_repository(
     path: &Path,
     branch: &str,
 ) -> Result<RepositoryView, String> {
+    let _write = RefsWrite::remote(path);
     crate::working_tree::ensure_no_operation(path)?;
     crate::attach::ensure_conform(store, path, home)?;
     octogit_git::delete_remote_branch(path, branch, octogit_git::FETCH_TIMEOUT)
@@ -284,6 +291,7 @@ pub fn create_tag_repository(
     commit: &str,
     message: Option<&str>,
 ) -> Result<RepositoryView, String> {
+    let _write = RefsWrite::start(path);
     octogit_git::create_tag(path, name, commit, message, octogit_git::FETCH_TIMEOUT)
         .map_err(|e| tag_message(e, "Tag creation"))?;
     repository_view(path).ok_or_else(|| "Could not read the repository.".to_string())
@@ -324,6 +332,7 @@ pub fn delete_tag_repository(
     path: &Path,
     name: &str,
 ) -> Result<RepositoryView, String> {
+    let _write = RefsWrite::start(path);
     if tag_on_origin(path, name)? {
         crate::attach::ensure_conform(store, path, home)?;
     }
@@ -375,6 +384,7 @@ pub fn push_repository(
     home: &Path,
     path: &Path,
 ) -> Result<RepositoryView, FetchFailureView> {
+    let _write = RefsWrite::remote(path);
     // Garde d'identité refait ici, avant tout `git push` (publication comprise) : un refus ne lance rien.
     // Puis garde des commits à pousser : un fautif (auteur ou committer) refuse aussi, avec sa raison.
     crate::working_tree::ensure_no_operation(path)?;
@@ -423,6 +433,7 @@ pub fn push_repository_to(
     path: &Path,
     remote: &str,
 ) -> Result<RepositoryView, FetchFailureView> {
+    let _write = RefsWrite::remote(path);
     crate::working_tree::ensure_no_operation(path)?;
     // Comme `push_remote_choices` : une branche déjà suivie ou un dépôt avec `origin` n'a rien à choisir ;
     // `--set-upstream` remplacerait le suivi existant.
@@ -494,6 +505,7 @@ pub fn force_push_repository(
     path: &Path,
     expected: &str,
 ) -> Result<ForcePushOutcomeView, FetchFailureView> {
+    let _write = RefsWrite::remote(path);
     crate::working_tree::ensure_no_operation(path)?;
     crate::attach::ensure_pushable(store, path, home)?;
     match octogit_git::force_push(path, expected, octogit_git::FETCH_TIMEOUT) {
@@ -544,6 +556,7 @@ pub fn fix_commit_identity(
     home: &Path,
     path: &Path,
 ) -> Result<FixCommitIdentityView, String> {
+    let _write = RefsWrite::start(path);
     crate::attach::ensure_conform(store, path, home)?;
     let (profile, targets) = crate::attach::rewrite_targets(store, path, home)
         .ok_or_else(|| "The commits to push could not be read.".to_string())?;
@@ -571,6 +584,7 @@ fn run_and_reread(
     path: &Path,
     fetch: fn(&Path, std::time::Duration) -> Result<String, octogit_git::FetchError>,
 ) -> Result<Option<RepositoryView>, FetchFailureView> {
+    let _write = RefsWrite::remote(path);
     let before = octogit_git::read_refs(path).ok();
     fetch(path, octogit_git::FETCH_TIMEOUT).map_err(|e| {
         let offline = e.is_offline();

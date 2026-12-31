@@ -975,8 +975,8 @@
   }
 
   /**
-   * Relit le dépôt (refs, `ahead` / `behind`) au retour dans la fenêtre : un commit fait au terminal change le
-   * compteur de `PushButton`, un worktree ajouté ou retiré la section Worktrees (relu aussi dès l'événement du cœur).
+   * Relit le dépôt (refs, `ahead` / `behind`) dès qu'une branche, un tag ou un worktree change hors d'Octogit
+   * (événement du cœur), et au retour dans la fenêtre pour le reste.
    * L'affichage n'est remplacé que si les commits, les refs ou les worktrees ont changé ; profil et écart
    * sont gardés. Un worktree lié est relu sans rien écrire : il n'entre pas dans les dépôts récents ; retiré ou
    * supprimé, il laisse la place au principal.
@@ -1061,7 +1061,7 @@
     if (path === null) return;
     let stale = false;
     let unlisten: (() => void) | undefined;
-    let unlistenWorktrees: (() => void) | undefined;
+    let unlistenRepository: (() => void) | undefined;
     const refresh = () => {
       if (stale) return;
       void refreshIdentity(path);
@@ -1084,19 +1084,19 @@
       unlisten = off;
       refresh();
     })();
-    void events.worktreesChanged
+    void events.repositoryChanged
       .listen((event) => {
         if (!stale && event.payload.path === path) void refreshRepository(path);
       })
       .then((off) => {
         if (stale) off();
-        else unlistenWorktrees = off;
+        else unlistenRepository = off;
       });
     window.addEventListener("focus", onFocus);
     return () => {
       stale = true;
       unlisten?.();
-      unlistenWorktrees?.();
+      unlistenRepository?.();
       window.removeEventListener("focus", onFocus);
     };
   });

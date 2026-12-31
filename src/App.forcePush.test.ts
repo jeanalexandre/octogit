@@ -367,6 +367,14 @@ describe("App, force push en deux clics", () => {
     });
   }
 
+  it("synchroniser CA-30 : la branche change au terminal, fenêtre au premier plan : la confirmation est annulée", async () => {
+    await arm();
+    const refs = [{ ...branch, target: "c".repeat(40) }, tracking];
+    commandMock.defaults.openRepository = { status: "ok", data: { ...repository, refs } };
+    commandMock.listeners.repositoryChanged({ payload: { path: repository.path } });
+    await expectCancelled();
+  });
+
   it("synchroniser CA-30 : un autre dépôt s'affiche sans clic (worktree ouvert retiré au terminal) : la confirmation est annulée", async () => {
     const worktree = { branch: "feature/profiles", head: LOCAL, missing: false };
     const main = { ...worktree, name: "my-repo", path: repository.path, main: true };

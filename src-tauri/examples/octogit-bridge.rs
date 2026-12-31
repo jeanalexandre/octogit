@@ -450,7 +450,7 @@ fn watch_working_tree(path: &str) -> ! {
         // Charge sans `tree` : l'interface y reconnaît `repo-config-changed`.
         |event| print(serde_json::to_string(&event).expect("serializable event")),
         // Marque ajoutée par le pont : sans elle, la charge serait celle de `repo-config-changed`.
-        |event| print(serde_json::json!({ "path": event.path, "worktrees": true }).to_string()),
+        |event| print(serde_json::json!({ "path": event.path, "repository": true }).to_string()),
     );
     match watcher {
         Ok(watcher) => {

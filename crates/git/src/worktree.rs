@@ -426,7 +426,10 @@ pub(crate) fn outside_dirs(path: &Path, dirs: &GitDirs) -> Vec<(PathBuf, bool)> 
         return Vec::new();
     }
     let worktrees = dirs.common.join("worktrees");
-    let mut out = vec![(dirs.common.clone(), false)];
+    let mut out = vec![
+        (dirs.common.clone(), false),
+        (dirs.common.join("refs"), true),
+    ];
     if worktrees.is_dir() {
         out.push((worktrees.clone(), true));
     }

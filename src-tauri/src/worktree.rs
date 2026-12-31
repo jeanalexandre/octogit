@@ -3,9 +3,9 @@
 
 use std::path::{Path, PathBuf};
 
-use octogit_git::DeleteWorktreeError;
+use octogit_git::{DeleteWorktreeError, RefsWrite};
 use octogit_store::Store;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use specta::Type;
 
 use crate::launch::{repository_view, RepositoryView};
@@ -31,14 +31,6 @@ pub struct WorktreeView {
     pub locked: bool,
     /// Merge, rebase, cherry-pick ou revert en cours dans son dossier : il ne se supprime pas.
     pub operation: bool,
-}
-
-/// Événement `worktrees-changed` (typé par tauri-specta) : les worktrees du dépôt surveillé ont changé au terminal, le
-/// dépôt est à relire.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type, tauri_specta::Event)]
-#[serde(rename_all = "camelCase")]
-pub struct WorktreesChanged {
-    pub path: String,
 }
 
 /// Worktrees du dépôt de `path`, le principal d'abord. Une lecture impossible rend une liste vide : elle n'empêche pas
@@ -184,6 +176,7 @@ pub fn delete_worktree(
     branch: Option<&str>,
     delete_branch: bool,
 ) -> Result<DeletedWorktreeView, String> {
+    let _write = RefsWrite::start(path);
     if branch.is_some() {
         remember_choice(store, home, path, delete_branch);
     }

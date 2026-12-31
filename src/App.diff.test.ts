@@ -407,6 +407,41 @@ describe("App, DiffView à la place du graphe", () => {
     await waitFor(() => expect(diffView()).toBeNull());
   });
 
+  it("explorer-l-historique CA-93: refs changed in a terminal show without a focus event; profile, selection and open diff stay", async () => {
+    await openApp();
+    await openCommit("Second change", "one.txt");
+    const labels = (name: string) => document.querySelectorAll(`[data-ref-name="${name}"]`).length;
+    const graphLabels = () =>
+      [...graph().querySelectorAll("[data-ref]")].map((el) => el.textContent.trim());
+    expect(labels("develop")).toBe(1);
+    expect(graphLabels()).toContain("develop");
+
+    // `develop` supprimée, un tag créé ; la relecture ne rattache aucun profil.
+    const next = view("my-repo");
+    mocks.defaults.openRepository = ok({
+      ...next,
+      refs: [next.refs[0], ref("v9", "tag", B)],
+      profile: null,
+    });
+    mocks.listeners.repositoryChanged({ payload: { path: "/work/my-repo" } });
+    await waitFor(() => expect(labels("develop")).toBe(0));
+    expect(graphLabels()).toEqual(["main", "v9"]);
+    expect(diffView()).not.toBeNull();
+    expect(marked()).toEqual(["one.txt"]);
+    expect(current()).toHaveTextContent("Second change");
+    expect(screen.queryByText("No profile")).toBeNull();
+  });
+
+  it("explorer-l-historique CA-93: a file modified in a terminal does not read the repository again", async () => {
+    await openApp();
+    mocks.listeners.workingTreeChanged({
+      payload: { path: "/work/my-repo", tree: tree(["one.txt", "new.txt"], []) },
+    });
+    await waitFor(() => expect(row("Unstaged", "new.txt")).toBeInTheDocument());
+    expect(mocks.commands.openRepository).not.toHaveBeenCalled();
+    expect(mocks.commands.readRepository).not.toHaveBeenCalled();
+  });
+
   it("explorer-l-historique CA-59: a commit amended in a terminal closes the diff even when an automatic fetch is the first to see it", async () => {
     let answer: (value: unknown) => void = () => undefined;
     mocks.fns.fetchRepository = vi.fn(() => new Promise((resolve) => (answer = resolve)));

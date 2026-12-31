@@ -244,15 +244,15 @@ describe("App, worktrees", () => {
 
   it("utiliser-les-worktrees CA-10 : un worktree retiré au terminal disparaît sans rouvrir le dépôt", async () => {
     await start();
-    await waitFor(() => expect(bindings.listeners.worktreesChanged).toBeDefined());
+    await waitFor(() => expect(bindings.listeners.repositoryChanged).toBeDefined());
     const next = view("my-repo");
     bindings.defaults.openRepository = {
       status: "ok",
       data: { ...next, worktrees: next.worktrees.filter((w) => w.name !== "slot-2") },
     };
-    bindings.listeners.worktreesChanged({ payload: { path: "/work/other" } });
+    bindings.listeners.repositoryChanged({ payload: { path: "/work/other" } });
     expect(bindings.commands.openRepository).not.toHaveBeenCalled();
-    bindings.listeners.worktreesChanged({ payload: { path: "/work/my-repo" } });
+    bindings.listeners.repositoryChanged({ payload: { path: "/work/my-repo" } });
     await waitFor(() =>
       expect(within(sidebar()).queryByRole("button", { name: /^slot-2/ })).toBeNull(),
     );
@@ -263,7 +263,7 @@ describe("App, worktrees", () => {
   async function openThenLose(after: ReturnType<typeof view>, before = view("slot-1")) {
     bindings.defaults.getLaunchState = { screen: "history", repository: before };
     await start();
-    await waitFor(() => expect(bindings.listeners.worktreesChanged).toBeDefined());
+    await waitFor(() => expect(bindings.listeners.repositoryChanged).toBeDefined());
     bindings.defaults.readRepository = {
       status: "error",
       error: { kind: "repositoryNotFound", path: "/work/slot-1" },
@@ -279,7 +279,7 @@ describe("App, worktrees", () => {
 
   it("utiliser-les-worktrees CA-10 : le worktree affiché, retiré au terminal, laisse la place au principal", async () => {
     await openThenLose(withoutSlot1());
-    bindings.listeners.worktreesChanged({ payload: { path: "/work/slot-1" } });
+    bindings.listeners.repositoryChanged({ payload: { path: "/work/slot-1" } });
     await shows("my-repo");
     expect(bindings.commands.openWorktree).toHaveBeenCalledWith("/work/my-repo");
     expect(within(sidebar()).queryByRole("button", { name: /^slot-1/ })).toBeNull();
@@ -289,7 +289,7 @@ describe("App, worktrees", () => {
 
   it("utiliser-les-worktrees CA-9, CA-10 : son dossier supprimé à la main, il reste listé, atténué ; l'événement et le retour dans la fenêtre ne l'annoncent qu'une fois", async () => {
     await openThenLose(view("my-repo", ["slot-1"]));
-    bindings.listeners.worktreesChanged({ payload: { path: "/work/slot-1" } });
+    bindings.listeners.repositoryChanged({ payload: { path: "/work/slot-1" } });
     await fireEvent(window, new Event("focus"));
     await shows("my-repo");
     expect(section(/^slot-1/)).toHaveAttribute("aria-disabled", "true");
@@ -304,7 +304,7 @@ describe("App, worktrees", () => {
     await openThenLose(withoutSlot1());
     await screen.findByRole("region", { name: "Operation in progress" });
     bindings.defaults.readOperation = { status: "ok", data: null };
-    bindings.listeners.worktreesChanged({ payload: { path: "/work/slot-1" } });
+    bindings.listeners.repositoryChanged({ payload: { path: "/work/slot-1" } });
     await shows("my-repo");
     expect(screen.queryByRole("region", { name: "Operation in progress" })).toBeNull();
   });
@@ -313,7 +313,7 @@ describe("App, worktrees", () => {
     await openThenLose(withoutSlot1());
     await fireEvent.keyDown(window, { key: ",", metaKey: true });
     const settings = await screen.findByRole("heading", { name: "Settings / Profiles" });
-    bindings.listeners.worktreesChanged({ payload: { path: "/work/slot-1" } });
+    bindings.listeners.repositoryChanged({ payload: { path: "/work/slot-1" } });
     await waitFor(() => expect(texts()).toEqual(["Folder not found: /work/slot-1"]));
     expect(settings).toBeInTheDocument();
   });
@@ -324,7 +324,7 @@ describe("App, worktrees", () => {
       return { ...next, worktrees: next.worktrees.filter((w) => !w.main) };
     };
     await openThenLose(bare("slot-2", ["slot-1"]), bare("slot-1"));
-    bindings.listeners.worktreesChanged({ payload: { path: "/work/slot-1" } });
+    bindings.listeners.repositoryChanged({ payload: { path: "/work/slot-1" } });
     await shows("slot-2");
     expect(bindings.commands.openWorktree).toHaveBeenCalledWith("/work/slot-2");
   });
@@ -459,7 +459,7 @@ describe("App, worktrees", () => {
       // L'échec du fetch arrive avant l'événement de la surveillance : c'est l'ordre qui donnait deux Toasts.
       fetching.fail(message);
       await waitFor(() => expect(texts()).not.toEqual([]));
-      bindings.listeners.worktreesChanged({ payload: { path: "/work/slot-1" } });
+      bindings.listeners.repositoryChanged({ payload: { path: "/work/slot-1" } });
       await shows("my-repo");
       expect(toastState.items.map((t) => [t.text, t.count])).toEqual([
         ["Folder not found: /work/slot-1", 1],
@@ -470,7 +470,7 @@ describe("App, worktrees", () => {
   it("utiliser-les-worktrees CA-10 : le fetch automatique et la surveillance voient la disparition en même temps, elle n'est annoncée qu'une fois", async () => {
     const fetching = pendingFetch();
     await openThenLose(withoutSlot1());
-    bindings.listeners.worktreesChanged({ payload: { path: "/work/slot-1" } });
+    bindings.listeners.repositoryChanged({ payload: { path: "/work/slot-1" } });
     fetching.fail("Could not read the repository.");
     await shows("my-repo");
     // Le fetch d'ouverture du principal part une fois l'affichage remplacé : les deux retours sont alors finis.
@@ -578,7 +578,7 @@ describe("App, worktrees", () => {
       await failingRead(command, withoutSlot1());
       await gesture();
       await waitFor(() => expect(texts()).not.toEqual([]));
-      bindings.listeners.worktreesChanged({ payload: { path: "/work/slot-1" } });
+      bindings.listeners.repositoryChanged({ payload: { path: "/work/slot-1" } });
       await shows("my-repo");
       await delivered();
       expect(bindings.commands[command]).toHaveBeenCalledOnce();

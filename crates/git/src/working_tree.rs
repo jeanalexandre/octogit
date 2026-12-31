@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 
 use notify::{RecursiveMode, Watcher};
 
+use crate::shown_refs;
 use crate::worktree::{git_dirs, is_gone, outside_dirs, snapshot};
 use crate::{read_error, read_operation, ChangeStatus, FileChange, GitError};
 
@@ -157,7 +158,7 @@ fn known() -> &'static Mutex<HashMap<PathBuf, WorkingTree>> {
     KNOWN.get_or_init(Mutex::default)
 }
 
-fn key(path: &Path) -> PathBuf {
+pub(crate) fn key(path: &Path) -> PathBuf {
     std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
 }
 
@@ -184,7 +185,7 @@ fn writes() -> &'static Mutex<HashMap<PathBuf, (usize, u64)>> {
 }
 
 /// Verrou qui survit à un fil paniqué : les compteurs restent justes, la surveillance continue.
-fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+pub(crate) fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -447,15 +448,16 @@ impl WorkingTreeWatcher {
         Self::start_with_events(path, on_change, on_config, || {})
     }
 
-    /// Comme `start_with_config`, et `on_worktrees` est appelé quand la liste des worktrees du dépôt a changé : un
-    /// worktree ajouté ou retiré (`path` lui-même, s'il est lié, compris), ou un autre que `path` qui change de branche ou
+    /// Comme `start_with_config`, et `on_repository` est appelé quand le dépôt est à relire : une branche, un tag ou une
+    /// `origin/…` créé, déplacé ou supprimé hors d'Octogit, ou la liste des worktrees changée, c'est-à-dire un worktree
+    /// ajouté ou retiré (`path` lui-même, s'il est lié, compris), ou un autre que `path` qui change de branche ou
     /// de commit détaché. Un worktree lié a son index, sa HEAD et le `.git/config` partagé hors de son dossier : ces
     /// dossiers sont surveillés aussi.
     pub fn start_with_events(
         path: &Path,
         on_change: impl Fn(WorkingTree) + Send + 'static,
         on_config: impl Fn() + Send + 'static,
-        on_worktrees: impl Fn() + Send + 'static,
+        on_repository: impl Fn() + Send + 'static,
     ) -> Result<Self, GitError> {
         let dirs = git_dirs(path)?;
         // Surveillance d'abord, lecture ensuite : un changement fait pendant la mise en place n'est jamais
@@ -483,6 +485,8 @@ impl WorkingTreeWatcher {
         let linked = dirs.own != dirs.common;
         let mut last_config = std::fs::read(&config_file).ok();
         let mut last_worktrees = snapshot(path);
+        // Les refs aussi ont été montrées avant la surveillance.
+        let refs_since_read = shown_refs::changed(path);
         // Lue avant le fil : une opération commencée juste après `start` est ainsi toujours rapportée.
         let initial_operation = read_operation(path).ok().flatten();
         let stop = Arc::new(AtomicBool::new(false));
@@ -497,6 +501,20 @@ impl WorkingTreeWatcher {
                 if changed_since_read {
                     on_change(initial);
                 }
+                if refs_since_read == Some(true) {
+                    on_repository();
+                }
+                let report_refs = || match shown_refs::changed(&path) {
+                    Some(changed) => {
+                        if changed {
+                            on_repository();
+                        }
+                        None
+                    }
+                    None => Some(Instant::now() + QUIET),
+                };
+                // Quand comparer de nouveau les refs, retenues par un geste d'Octogit en cours.
+                let mut refs_due = refs_since_read.is_none().then(Instant::now);
                 let mut burst: Option<(Instant, Instant)> = None;
                 while !stop.load(Ordering::SeqCst) {
                     match rx.recv_timeout(Duration::from_millis(25)) {
@@ -511,6 +529,9 @@ impl WorkingTreeWatcher {
                         Ok(Err(_)) => {}
                         Err(RecvTimeoutError::Timeout) => {}
                         Err(RecvTimeoutError::Disconnected) => break,
+                    }
+                    if refs_due.is_some_and(|at| Instant::now() >= at) {
+                        refs_due = report_refs();
                     }
                     let Some((first, last)) = burst else { continue };
                     if last.elapsed() < QUIET && first.elapsed() < LONGEST_BURST {
@@ -529,7 +550,7 @@ impl WorkingTreeWatcher {
                     // Le worktree ouvert a disparu : annoncé une fois, il n'a plus d'arbre à lire.
                     if linked && is_gone(&path) {
                         if !std::mem::replace(&mut gone, true) {
-                            on_worktrees();
+                            on_repository();
                         }
                         continue;
                     }
@@ -537,8 +558,9 @@ impl WorkingTreeWatcher {
                     let worktrees = snapshot(&path);
                     if worktrees.is_some() && worktrees != last_worktrees {
                         last_worktrees = worktrees;
-                        on_worktrees();
+                        on_repository();
                     }
+                    refs_due = report_refs();
                     let Ok(tree) = read_working_tree(&path) else {
                         continue;
                     };

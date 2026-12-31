@@ -67,7 +67,7 @@ pub fn builder() -> Builder<tauri::Wry> {
             report_bug::ReportBugRequested,
             update::UpdateAvailable,
             working_tree::RepoConfigChanged,
-            worktree::WorktreesChanged,
+            working_tree::RepositoryChanged,
             clone::CloneProgress
         ])
         .commands(collect_commands![

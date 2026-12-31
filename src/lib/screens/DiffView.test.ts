@@ -91,6 +91,10 @@ const marked = () =>
     words: [...row.querySelectorAll(".word")].map((w) => w.textContent),
   }));
 
+const region = () => screen.getByRole("region", { name: "File diff" });
+/** La zone qui défile : le navigateur n'y fait agir Page suivante que si elle a le focus. */
+const content = () => within(region()).getByRole("group", { name: "Diff content" });
+
 const rows = (container: Element) =>
   [...container.querySelectorAll("[data-kind]")].map((r) => ({
     kind: r.getAttribute("data-kind"),
@@ -309,7 +313,7 @@ describe("DiffView", () => {
     await fireEvent.keyDown(field, { key: "Escape" });
     field.remove();
     expect(onclose).not.toHaveBeenCalled();
-    expect(screen.getByRole("region", { name: "File diff" })).toHaveFocus();
+    expect(content()).toHaveFocus();
     await fireEvent.keyDown(document.activeElement!, { key: "Escape" });
     expect(onclose).toHaveBeenCalledTimes(1);
   });
@@ -368,7 +372,7 @@ describe("DiffView", () => {
       field.focus();
       await fireEvent.keyDown(field, { key: "Escape" });
       expect(screen.queryByRole("tooltip")).toBeNull();
-      expect(screen.getByRole("region", { name: "File diff" })).toHaveFocus();
+      expect(content()).toHaveFocus();
       expect(onclose).toHaveBeenCalledTimes(1);
     } finally {
       field.remove();
@@ -383,6 +387,66 @@ describe("DiffView", () => {
     expect(shown).not.toHaveAttribute("tabindex");
     await fireEvent.mouseEnter(shown.parentElement!);
     expect(screen.queryByRole("tooltip")).toBeNull();
+  });
+
+  for (const mode of ["commit", "work", "staged"] as const) {
+    it(`explorer-l-historique CA-92: in ${mode} mode the area that scrolls has the focus once the diff is read`, async () => {
+      open(3, { mode });
+      expect(region()).toHaveFocus();
+      await screen.findByText("TWO");
+      expect(content()).toHaveFocus();
+    });
+  }
+
+  it("explorer-l-historique CA-92: a diff that opens does not take back a focus moved elsewhere while it was read", async () => {
+    const field = document.createElement("textarea");
+    document.body.appendChild(field);
+    try {
+      open(3);
+      field.focus();
+      await screen.findByText("TWO");
+      expect(field).toHaveFocus();
+    } finally {
+      field.remove();
+    }
+  });
+
+  it("explorer-l-historique CA-92: another file or another reading leaves the focus where it is, in the diff or elsewhere", async () => {
+    const button = document.createElement("button");
+    document.body.appendChild(button);
+    try {
+      let read = diffs;
+      const props = { mode: "work" as const, files, loadDiff: async (f: string) => read[f] };
+      const { rerender } = render(DiffView, { ...props, start: 3, revision: 1, onclose: vi.fn() });
+      await screen.findByText("TWO");
+
+      await rerender({ start: 0 });
+      await screen.findByText("beta");
+      expect(content()).toHaveFocus();
+      // Sans zone qui défile, le focus reste dans le diff, et la zone suivante le reprend.
+      await rerender({ start: 2 });
+      await screen.findByText(/^Binary file/);
+      expect(region()).toHaveFocus();
+      await rerender({ start: 3 });
+      await screen.findByText("TWO");
+      expect(content()).toHaveFocus();
+
+      read = { ...diffs, "notes.txt": reworded };
+      await rerender({ revision: 2 });
+      await screen.findByText("top");
+      expect(content()).toHaveFocus();
+
+      button.focus();
+      await rerender({ start: 0 });
+      await screen.findByText("beta");
+      expect(button).toHaveFocus();
+      read = { ...diffs, "added.txt": { ...reworded, path: "added.txt" } };
+      await rerender({ revision: 3 });
+      await screen.findByText("top");
+      expect(button).toHaveFocus();
+    } finally {
+      button.remove();
+    }
   });
 
   it("a diff that cannot be read says so", async () => {

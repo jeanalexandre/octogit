@@ -776,6 +776,27 @@ pub fn pick_file<R: Runtime>(app: &AppHandle<R>, start_dir: &Path) -> Option<Pat
         .and_then(|path| path.into_path().ok())
 }
 
+/// Sélecteur natif d'un fichier JSON à lire ; `None` si l'utilisateur annule.
+/// Même contrainte que `pick_folder` : hors du fil principal.
+pub fn pick_json_file<R: Runtime>(app: &AppHandle<R>) -> Option<PathBuf> {
+    app.dialog()
+        .file()
+        .add_filter("JSON", &["json"])
+        .blocking_pick_file()
+        .and_then(|path| path.into_path().ok())
+}
+
+/// Sélecteur natif de l'endroit où écrire un fichier JSON, `name` proposé ; `None` si l'utilisateur annule. Le système
+/// demande lui-même s'il faut remplacer un fichier existant. Même contrainte que `pick_folder` : hors du fil principal.
+pub fn pick_json_destination<R: Runtime>(app: &AppHandle<R>, name: &str) -> Option<PathBuf> {
+    app.dialog()
+        .file()
+        .add_filter("JSON", &["json"])
+        .set_file_name(name)
+        .blocking_save_file()
+        .and_then(|path| path.into_path().ok())
+}
+
 /// Remplace le contenu du presse-papiers par `text`.
 pub fn write_clipboard<R: Runtime>(app: &AppHandle<R>, text: &str) -> Result<(), String> {
     app.clipboard()

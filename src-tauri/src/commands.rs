@@ -1629,6 +1629,31 @@ pub fn save_custom_palette(palette: CustomPaletteView) -> Result<CustomPaletteVi
     palettes::save(&Store::new(data_dir()), palette)
 }
 
+/// Écrit `text` dans le fichier choisi au sélecteur natif, `name` proposé ; annulé, n'écrit rien. En mode test, le pont
+/// écrit dans le fichier donné par le test.
+#[tauri::command]
+#[specta::specta]
+pub async fn export_palette(
+    app: tauri::AppHandle,
+    name: String,
+    text: String,
+) -> Result<(), String> {
+    match octogit_platform::pick_json_destination(&app, &name) {
+        Some(path) => palettes::write_file(&path, &text),
+        None => Ok(()),
+    }
+}
+
+/// Texte du fichier choisi au sélecteur natif, au plus 1 Mo ; `None` si annulé. En mode test, le pont lit le fichier donné
+/// par le test.
+#[tauri::command]
+#[specta::specta]
+pub async fn import_palette(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    octogit_platform::pick_json_file(&app)
+        .map(|path| palettes::read_file(&path))
+        .transpose()
+}
+
 /// Supprime une palette personnelle.
 #[tauri::command]
 #[specta::specta]

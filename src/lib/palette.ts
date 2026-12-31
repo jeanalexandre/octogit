@@ -166,13 +166,23 @@ export function lowText(count: number): string {
 /** Noms qu'une palette personnelle ne prend pas, comme dans `src-tauri/src/palettes.rs`. */
 const RESERVED = ["neon", "kraken", ...BUILT_IN.map((p) => p.name.toLowerCase())];
 
+/** `name` est pris par Neon, Kraken ou une des palettes `customs`, casse ignorée. */
+const taken = (name: string, customs: CustomPaletteView[]) =>
+  [...RESERVED, ...customs.map((p) => p.name.toLowerCase())].includes(name.toLowerCase());
+
+/** `name`, ou le premier nom libre : « Ocean 2 », « Ocean 3 ». */
+export function freeName(name: string, customs: CustomPaletteView[]): string {
+  let free = name;
+  for (let n = 2; taken(free, customs); n++) free = `${name} ${n}`;
+  return free;
+}
+
 /** Raison, une seule, pour laquelle `draft` ne s'enregistre pas ; `null` : Save est possible. */
 export function blocker(draft: CustomPaletteView, customs: CustomPaletteView[]): string | null {
   const name = draft.name.trim();
   if (name === "") return "Name is required.";
-  const taken = customs.filter((p) => p.id !== draft.id).map((p) => p.name.toLowerCase());
-  if ([...RESERVED, ...taken].includes(name.toLowerCase()))
-    return `A palette named “${name}” already exists.`;
+  const others = customs.filter((p) => p.id !== draft.id);
+  if (taken(name, others)) return `A palette named “${name}” already exists.`;
   const invalid = TOKENS.find((token) => !isHexColor(draft.colors[token]));
   if (invalid !== undefined) return `${invalid} is not a valid #rrggbb color.`;
   const low = failures(draft.colors).length;

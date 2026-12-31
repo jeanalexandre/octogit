@@ -196,6 +196,8 @@ pub fn builder() -> Builder<tauri::Wry> {
             commands::list_custom_palettes,
             commands::save_custom_palette,
             commands::delete_custom_palette,
+            commands::export_palette,
+            commands::import_palette,
             commands::get_halo,
             commands::set_halo,
             commands::list_profiles,

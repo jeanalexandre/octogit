@@ -5,6 +5,7 @@ use octogit_store::{CustomPalette, Store};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use std::collections::BTreeMap;
+use std::path::Path;
 
 /// Palette personnelle : une couleur `#rrggbb` par token. `id` vide : palette pas encore créée.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
@@ -101,6 +102,23 @@ pub fn delete(store: &Store, id: &str) -> Result<(), String> {
     store.set_custom_palettes(&palettes).map_err(not_saved)
 }
 
+/// Taille maximale d'un fichier de palette, en octets : bien au-delà d'une palette, qui en fait moins de 2 000.
+const MAX_FILE_SIZE: u64 = 1_000_000;
+
+/// Écrit le fichier d'une palette exportée. Son contenu est celui de `src/lib/paletteFile.ts`.
+pub fn write_file(path: &Path, text: &str) -> Result<(), String> {
+    std::fs::write(path, text).map_err(|e| format!("The palette could not be exported: {e}"))
+}
+
+/// Texte d'un fichier à importer, jugé ensuite par `src/lib/paletteFile.ts`. Trop gros, il n'est pas lu.
+pub fn read_file(path: &Path) -> Result<String, String> {
+    let unreadable = |e: std::io::Error| format!("This file could not be read: {e}");
+    if std::fs::metadata(path).map_err(unreadable)?.len() > MAX_FILE_SIZE {
+        return Err("This file is larger than 1 MB.".into());
+    }
+    std::fs::read_to_string(path).map_err(unreadable)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -159,6 +177,39 @@ mod tests {
             assert!(save(&store, refused.clone()).is_err(), "{refused:?}");
         }
         assert_eq!(list(&store).len(), 1);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn personnaliser_les_palettes_ca_12_an_exported_file_is_written_where_chosen_and_a_failure_is_told(
+    ) {
+        let (_, dir) = store("export");
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("Ocean.json");
+        write_file(&file, "{}\n").unwrap();
+        assert_eq!(read_file(&file).unwrap(), "{}\n");
+        let error = write_file(&dir.join("missing").join("Ocean.json"), "{}").unwrap_err();
+        assert!(error.starts_with("The palette could not be exported: "));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn personnaliser_les_palettes_ca_17_an_unreadable_or_too_large_file_is_refused() {
+        let (_, dir) = store("import");
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("Ocean.json");
+        let unreadable = "This file could not be read: ";
+        assert!(read_file(&file).unwrap_err().starts_with(unreadable));
+        std::fs::write(&file, "a".repeat(1_000_000)).unwrap();
+        assert_eq!(read_file(&file).unwrap().len(), 1_000_000);
+        // Pas de l'UTF-8 : lu, il donnerait l'autre erreur.
+        std::fs::write(&file, vec![0xff; 1_000_001]).unwrap();
+        assert_eq!(
+            read_file(&file).unwrap_err(),
+            "This file is larger than 1 MB."
+        );
+        std::fs::write(&file, [0xff]).unwrap();
+        assert!(read_file(&file).unwrap_err().starts_with(unreadable));
         let _ = std::fs::remove_dir_all(dir);
     }
 

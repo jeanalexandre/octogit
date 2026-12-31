@@ -8,6 +8,8 @@
  * Le sélecteur de dossier natif n'existe pas dans le navigateur : `choose_folder` rend le dossier
  * posé par le test dans `window.__octogitChosenFolder` (`null` : sélecteur annulé) ; de même
  * `choose_ssh_key` rend le fichier posé dans `window.__octogitChosenFile`.
+ * `export_palette` et `import_palette` écrivent et lisent ce même fichier ; le nom proposé à l'export est rangé dans
+ * `window.__octogitProposedName`.
  * `copy_public_key` range la clé publique dans `window.__octogitClipboard` au lieu du presse-papiers, comme
  * `copy_install_command` (`xcode-select --install`) ;
  * `quit_app` (Quit de `DataVersionError`) incrémente `window.__octogitQuitCount` au lieu de fermer une fenêtre ;
@@ -70,6 +72,7 @@ declare global {
     __octogitUpdateIntervalMs?: number;
     __octogitChosenFolder?: string | null;
     __octogitChosenFile?: string | null;
+    __octogitProposedName?: string;
     __octogitClipboard?: string;
     __octogitOpened?: string[];
     __octogitOpenAbout?: () => void;
@@ -227,6 +230,16 @@ async function call(command: string, args?: unknown): Promise<unknown> {
     if (command === "clone_repository") return cloneWithProgress(args);
     if (command === "choose_folder") return window.__octogitChosenFolder ?? null;
     if (command === "choose_ssh_key") return window.__octogitChosenFile ?? null;
+    if (command === "export_palette") {
+      const { name, text } = args as { name: string; text: string };
+      window.__octogitProposedName = name;
+      const path = window.__octogitChosenFile ?? null;
+      return path === null ? null : call("write_palette_file", { path, text });
+    }
+    if (command === "import_palette") {
+      const path = window.__octogitChosenFile ?? null;
+      return path === null ? null : call("read_palette_file", { path });
+    }
     if (command === "copy_public_key") {
       window.__octogitClipboard = (await call("read_public_key", args)) as string;
       return null;

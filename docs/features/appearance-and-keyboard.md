@@ -20,8 +20,9 @@
 - Only the preview (`PalettePreview`) takes the colors of the draft, so the editor stays readable whatever they are. A color being typed is ignored by the preview until it is a valid `#rrggbb`.
 - Save needs a free name, valid colors and every contrast of the list in [tokens.md](../ux/tokens.md); otherwise it is disabled, with one reason in its tooltip. The check happens here only, never at launch.
 - A palette is dark or light according to its `surface`, and is offered for that theme only. When a palette in use is deleted or changes side, its theme goes back to Neon.
+- "Export…" writes a saved palette to a JSON file, "Import…" adds the palette of such a file, through the system's file picker. An imported palette goes through the same check as Save: it is saved and selected at once, or opens as an unsaved draft when a contrast is too low. A taken name gets a number ("Ocean 2"); nothing is replaced and no theme changes palette. A refused file (over 1 MB, not an Octogit palette, newer format, missing color…) shows the first cause in an error `Toast`. File format: [the spec](../specs/personnaliser-les-palettes.md), "Fichier d'une palette".
 - Data: `palettes.json` (`version` 1, field `palettes`, each with `id`, `name` and `colors` by token name). A palette with a missing or invalid color is ignored but kept in the file; a file that cannot be read gives no palette and is never overwritten (Save then shows the error). How the colors are applied: "Palettes" in [architecture.md](../architecture.md).
-- Tests: `src/lib/palette.test.ts`, `src/lib/screens/PaletteSettings.test.ts`, `src/App.palettes.test.ts`, `e2e/palettes.spec.ts`.
+- Tests: `src/lib/palette.test.ts`, `src/lib/paletteFile.test.ts`, `src/lib/screens/PaletteSettings.test.ts`, `src/App.palettes.test.ts`, `src-tauri/src/palettes.rs`, `e2e/palettes.spec.ts` (the system's file picker is replaced there: only a manual check covers it).
 
 ## Keyboard and contrast
 

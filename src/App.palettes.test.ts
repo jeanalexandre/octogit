@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/sve
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CustomPaletteView } from "./lib/bindings";
 import { BUILT_IN } from "./lib/palette";
+import { exportText } from "./lib/paletteFile";
 import { resetToasts, toastState } from "./lib/toasts.svelte";
 
 const [neonDark, neonLight] = BUILT_IN;
@@ -208,6 +209,59 @@ describe("App, personal palettes", () => {
       dark: "neon",
       light: "custom-2",
     });
+  });
+
+  it("personnaliser-les-palettes CA-12: a palette is exported through the system's file picker, a failure shows an error Toast", async () => {
+    mocks.defaults.exportPalette = { status: "ok", data: null };
+    await launch();
+    await openEditor();
+    const button = screen.getByRole("button", { name: "Export…" });
+    await fireEvent.click(button);
+    expect(mocks.fns.exportPalette).toHaveBeenCalledExactlyOnceWith(
+      "Night.json",
+      exportText(night),
+    );
+    await waitFor(() => expect(button).toHaveFocus());
+    expect(toastState.items).toEqual([]);
+    mocks.defaults.exportPalette = {
+      status: "error",
+      error: "The palette could not be exported: disk full",
+    };
+    await fireEvent.click(button);
+    await waitFor(() =>
+      expect(toastState.items.map((t) => [t.variant, t.text])).toEqual([
+        ["error", "The palette could not be exported: disk full"],
+      ]),
+    );
+  });
+
+  it("personnaliser-les-palettes CA-14: an imported palette is offered under the theme of its surface, and no theme changes palette", async () => {
+    mocks.commands.saveCustomPalette.mockImplementation(async (data: CustomPaletteView) => ({
+      status: "ok",
+      data: { ...data, id: "custom-3" },
+    }));
+    mocks.defaults.importPalette = {
+      status: "ok",
+      data: exportText({ id: "", name: "Sand", colors: neonLight.colors }),
+    };
+    await launch();
+    await openEditor();
+    await fireEvent.click(screen.getByRole("button", { name: "Import…" }));
+    await waitFor(() => expect(entry("Sand")).toHaveAttribute("aria-current", "true"));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Import…" })).toHaveFocus());
+    expect(ink()).toBe("#fafafa");
+    expect(mocks.fns.setPalettes).toBeUndefined();
+    await fireEvent.keyDown(window, { key: "Escape" });
+    await fireEvent.click(screen.getByRole("button", { name: "Appearance" }));
+    const light = screen.getByRole("group", { name: "Light palette" });
+    expect(within(light).getByRole("menuitemradio", { name: "Sand" })).toHaveAttribute(
+      "aria-checked",
+      "false",
+    );
+    expect(within(light).getByRole("menuitemradio", { name: "Day" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
   });
 
   it("personnaliser-les-palettes CA-10: a refused write of the choice shows an error Toast", async () => {

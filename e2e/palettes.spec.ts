@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { focusRingProblem, toasts, Workspace } from "./helpers";
 
@@ -267,4 +267,108 @@ test("personnaliser-les-palettes CA-10 : un échec d'écriture garde le brouillo
   await expect(toasts(page)).toContainText("Palettes could not be saved:");
   await expect(field(page, "Name")).toHaveValue("Ocean");
   await expect(field(page, "ink")).toHaveValue("#ffffff");
+});
+
+/** Réponse des sélecteurs de fichier du système, qui n'existent pas dans le navigateur ; `null` : annulé. */
+const chooseFile = (page: Page, path: string | null) =>
+  page.evaluate((p) => {
+    window.__octogitChosenFile = p;
+  }, path);
+const importFile = async (page: Page, path: string) => {
+  await chooseFile(page, path);
+  await page.getByRole("button", { name: "Import…" }).click();
+};
+
+test("personnaliser-les-palettes CA-12, CA-13, CA-14, CA-16 : une palette exportée se réimporte, numérotée, sans changer les palettes utilisées", async ({
+  page,
+}) => {
+  await openHistory(page);
+  await openEditor(page);
+  const exporting = page.getByRole("button", { name: "Export…" });
+  await exporting.hover();
+  await expect(page.getByRole("tooltip")).toHaveText("Built-in palettes cannot be exported.");
+  await startFrom(page, "Neon light");
+  await field(page, "Name").fill("Sand: day");
+  await exporting.hover();
+  await expect(page.getByRole("tooltip")).toHaveText("Save changes first.");
+  await field(page, "ink").fill("#101010");
+  await save(page).click();
+  await expect(exporting).toHaveAttribute("aria-disabled", "false");
+
+  const path = join(ws.root, "shared.json");
+  await chooseFile(page, null);
+  await exporting.click();
+  await expect(exporting).toBeFocused();
+  expect(await page.evaluate(() => window.__octogitProposedName)).toBe("Sand day.json");
+  expect(existsSync(path)).toBe(false);
+  await chooseFile(page, path);
+  await exporting.click();
+  await expect.poll(() => existsSync(path)).toBe(true);
+  await expect(exporting).toBeFocused();
+  expect(JSON.parse(readFileSync(path, "utf8"))).toMatchObject({
+    format: "octogit-palette",
+    version: 1,
+    name: "Sand: day",
+    interface: { ink: "#101010" },
+  });
+
+  await importFile(page, path);
+  await expect(palettes(page).getByRole("button", { name: "Sand: day 2" })).toHaveAttribute(
+    "aria-current",
+    "true",
+  );
+  const [first, second] = stored().palettes;
+  expect(second.name).toBe("Sand: day 2");
+  expect(second.colors).toEqual(first.colors);
+  expect(await root(page, "--surface")).toBe("#141518");
+  await expect(page.getByRole("button", { name: "Import…" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await choose(page, "Light palette", "Sand: day 2");
+
+  await openEditor(page);
+  await palettes(page).getByRole("button", { name: "Sand: day", exact: true }).click();
+  await chooseFile(page, join(ws.root, "missing", "sand.json"));
+  await exporting.click();
+  await expect(toasts(page)).toContainText("The palette could not be exported:");
+});
+
+test("personnaliser-les-palettes CA-15, CA-17, CA-18 : un contraste insuffisant s'importe en brouillon, un fichier refusé dit pourquoi", async ({
+  page,
+}) => {
+  await openHistory(page);
+  await openEditor(page);
+  await startFrom(page, "Neon dark");
+  await field(page, "Name").fill("Ocean");
+  await save(page).click();
+  const path = join(ws.root, "ocean.json");
+  await chooseFile(page, path);
+  await page.getByRole("button", { name: "Export…" }).click();
+  await expect.poll(() => existsSync(path)).toBe(true);
+  const ocean = JSON.parse(readFileSync(path, "utf8"));
+
+  const { muted, ...others } = ocean.interface;
+  writeFileSync(path, JSON.stringify({ ...ocean, interface: others }));
+  await importFile(page, path);
+  await expect(toasts(page)).toContainText("Missing color: interface.muted.");
+  writeFileSync(path, "a".repeat(1_000_001));
+  await importFile(page, path);
+  await expect(toasts(page).last()).toContainText("This file is larger than 1 MB.");
+  await expect(palettes(page).getByRole("listitem")).toHaveCount(5);
+
+  writeFileSync(
+    path,
+    JSON.stringify({ ...ocean, name: "Fog", interface: { ...others, muted: "#83868f" } }),
+  );
+  expect(muted).not.toBe("#83868f");
+  await importFile(page, path);
+  await expect(field(page, "Name")).toHaveValue("Fog");
+  await expect(page.getByRole("region", { name: "Contrasts" })).toContainText(
+    "muted on selection: 3.8:1, 4.5:1 required",
+  );
+  await expect(save(page)).toHaveAttribute("aria-disabled", "true");
+  await page.getByRole("button", { name: "Import…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Discard changes to the new palette?" });
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(field(page, "Name")).toHaveValue("Fog");
+  expect(stored().palettes).toHaveLength(1);
 });

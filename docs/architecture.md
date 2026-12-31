@@ -86,6 +86,12 @@ Neon et Kraken sont des blocs de `src/lib/styles/tokens.css`, choisis par `data-
 
 `store` rend une erreur, et non une liste vide, quand `palettes.json` est illisible : une écriture effacerait sinon les palettes qu'il contient.
 
+Le fichier d'Export… et d'Import… se partage entre deux côtés :
+
+- **Rust ouvre le sélecteur, puis lit ou écrit** (`export_palette`, `import_palette`) : le chemin choisi ne passe pas par l'interface, qui ne peut donc ni lire ni écrire un fichier de son choix. Il refuse un fichier de plus de 1 Mo et n'en juge pas le contenu.
+- **`src/lib/paletteFile.ts` tient le format** et refuse ce qui n'en est pas. La palette lue devient un brouillon de `PaletteSettings`, enregistré par le même Save, donc sous les mêmes contrôles que celui d'une palette créée à la main.
+- **Un token ajouté, retiré ou renommé change ce format** : il demande une nouvelle `version` et la reprise des fichiers de la précédente, sinon les palettes déjà partagées sont refusées (« Missing color »).
+
 L'aperçu (`PalettePreview`) porte ses propres variables, `data-theme` et `data-halo`. Les règles de lueur visent donc `[data-halo="on"][data-theme="dark"]` sans exiger la racine, et le bloc sans lueur remet `--halo-blur` à zéro pour un aperçu clair sous une racine sombre.
 
 ### Coloration syntaxique

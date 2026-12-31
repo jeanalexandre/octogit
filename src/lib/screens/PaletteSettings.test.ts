@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/sve
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CustomPaletteView, Palettes } from "../bindings";
 import { BUILT_IN, INTERFACE_TOKENS, SYNTAX_TOKENS, TOKENS } from "../palette";
+import { exportText } from "../paletteFile";
 import { resetToasts, toastState } from "../toasts.svelte";
 import PaletteSettings from "./PaletteSettings.svelte";
 
@@ -29,6 +30,8 @@ function open(options: Options = {}) {
     palettes = palettes.filter((p) => p.id !== id);
     await view.rerender({ palettes });
   });
+  const onexport = vi.fn(async () => undefined);
+  const onimport = vi.fn(async (): Promise<string | null> => null);
   const onclose = vi.fn();
   const view = render(PaletteSettings, {
     palettes,
@@ -37,9 +40,11 @@ function open(options: Options = {}) {
     halo: options.halo ?? true,
     onsave,
     ondelete,
+    onexport,
+    onimport,
     onclose,
   });
-  return { onsave, ondelete, onclose };
+  return { onsave, ondelete, onexport, onimport, onclose };
 }
 
 const list = () => screen.getByRole("list", { name: "Palettes" });
@@ -63,6 +68,10 @@ const lowContrasts = () =>
     .queryAllByRole("listitem")
     .map((li) => li.textContent?.trim());
 const escape = () => fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+
+const exportButton = () => screen.getByRole("button", { name: "Export…" });
+const importButton = () => screen.getByRole("button", { name: "Import…" });
+const file = (name: string, colors = krakenDark.colors) => exportText({ id: "", name, colors });
 
 async function start(from: string) {
   await fireEvent.click(screen.getByRole("button", { name: "New palette" }));
@@ -412,6 +421,166 @@ describe("PaletteSettings", () => {
     void fireEvent.click(save());
     await waitFor(() => expect(current()).toBe("Ocean"));
     expect(onsave).toHaveBeenCalledOnce();
+  });
+
+  it("personnaliser-les-palettes CA-12: Export… gives the name and the content of the file of a saved palette", async () => {
+    const slashed = { ...night, name: "Night/2" };
+    const { onexport } = open({
+      palettes: [slashed],
+      chosen: { dark: "custom-1", light: "neon" },
+    });
+    expect(exportButton()).toHaveAttribute("aria-disabled", "false");
+    expect(await reasonOf(exportButton())).toBeUndefined();
+    await fireEvent.click(exportButton());
+    expect(onexport).toHaveBeenCalledExactlyOnceWith("Night2.json", exportText(slashed));
+    expect(toastState.items).toEqual([]);
+  });
+
+  it("personnaliser-les-palettes CA-12: Export… is disabled on Neon and Kraken and on an unsaved draft, with its reason", async () => {
+    const { onexport } = open();
+    const disabled = async (reason: string) => {
+      expect(exportButton()).toHaveAttribute("aria-disabled", "true");
+      expect(await reasonOf(exportButton())).toBe(reason);
+      await fireEvent.click(exportButton());
+    };
+    await disabled("Built-in palettes cannot be exported.");
+    await start("Neon dark");
+    await disabled("Save changes first.");
+    await fireEvent.click(entry("Night"));
+    expect(exportButton()).toHaveAttribute("aria-disabled", "false");
+    await type(field("ink"), "#ffffff");
+    await disabled("Save changes first.");
+    await fireEvent.click(save());
+    await waitFor(() => expect(exportButton()).toHaveAttribute("aria-disabled", "false"));
+    expect(onexport).not.toHaveBeenCalled();
+  });
+
+  it("personnaliser-les-palettes CA-12: a refused export shows an error Toast", async () => {
+    const { onexport } = open({ chosen: { dark: "custom-1", light: "neon" } });
+    onexport.mockRejectedValue("The palette could not be exported: disk full");
+    await fireEvent.click(exportButton());
+    await waitFor(() =>
+      expect(toastState.items.map((t) => [t.variant, t.text])).toEqual([
+        ["error", "The palette could not be exported: disk full"],
+      ]),
+    );
+  });
+
+  it("personnaliser-les-palettes CA-14: a valid file is saved at once and selected, a cancelled choice changes nothing", async () => {
+    const { onsave, onimport } = open();
+    await fireEvent.click(importButton());
+    await waitFor(() => expect(importButton()).toHaveFocus());
+    expect(current()).toBe("Neon dark");
+    onimport.mockResolvedValue(file("Ocean"));
+    await fireEvent.click(importButton());
+    await waitFor(() => expect(current()).toBe("Ocean"));
+    expect(onsave).toHaveBeenCalledExactlyOnceWith({
+      id: "",
+      name: "Ocean",
+      colors: krakenDark.colors,
+    });
+    expect(save()).toBeInTheDocument();
+    await waitFor(() => expect(importButton()).toHaveFocus());
+    await fireEvent.click(entry("Neon dark"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("personnaliser-les-palettes CA-15: a file with a low contrast opens as a draft, which is only left after a confirmation", async () => {
+    const { onsave, onimport } = open();
+    onimport.mockResolvedValue(file("Fog", { ...neonDark.colors, "on-brand": "#2563eb" }));
+    await fireEvent.click(importButton());
+    await waitFor(() => expect(nameField()).toHaveValue("Fog"));
+    expect(current()).toBeUndefined();
+    expect(lowContrasts()).toEqual(["on-brand on brand: 1.0:1, 4.5:1 required"]);
+    expect(save()).toHaveAttribute("aria-disabled", "true");
+    expect(await reasonOf(save())).toBe("1 contrast is too low.");
+    // Même sans nom, les couleurs importées ne se perdent pas sans confirmation.
+    await type(nameField(), "");
+    await fireEvent.click(entry("Night"));
+    const dialog = screen.getByRole("dialog", { name: "Discard changes to the new palette?" });
+    await fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(onsave).not.toHaveBeenCalled();
+
+    await type(nameField(), "Fog");
+    await type(field("on-brand"), "#ffffff");
+    await fireEvent.click(save());
+    await waitFor(() => expect(current()).toBe("Fog"));
+  });
+
+  it("personnaliser-les-palettes CA-16: a taken name gets a number and replaces nothing", async () => {
+    const { onsave, onimport } = open();
+    onimport.mockResolvedValue(file("NIGHT"));
+    await fireEvent.click(importButton());
+    await waitFor(() => expect(current()).toBe("NIGHT 2"));
+    expect(onsave.mock.calls[0][0]).toMatchObject({ id: "", name: "NIGHT 2" });
+    expect(entry("Night")).toBeInTheDocument();
+  });
+
+  it("personnaliser-les-palettes CA-17: a refused file shows its cause in an error Toast, and nothing else changes", async () => {
+    const { onsave, onimport } = open({ chosen: { dark: "custom-1", light: "neon" } });
+    const { muted, ...rest } = krakenDark.colors;
+    expect(muted).toBeDefined();
+    onimport.mockResolvedValueOnce(file("Ocean", rest));
+    await fireEvent.click(importButton());
+    await waitFor(() => expect(toastState.items).toHaveLength(1));
+    onimport.mockRejectedValueOnce("This file is larger than 1 MB.");
+    await waitFor(() => expect(importButton()).toHaveFocus());
+    await fireEvent.click(importButton());
+    await waitFor(() => expect(toastState.items).toHaveLength(2));
+    expect(toastState.items.map((t) => [t.variant, t.text])).toEqual([
+      ["error", "Missing color: interface.muted."],
+      ["error", "This file is larger than 1 MB."],
+    ]);
+    expect(onsave).not.toHaveBeenCalled();
+    expect(current()).toBe("Night");
+  });
+
+  it("personnaliser-les-palettes CA-17: a name written like HTML is shown as text", async () => {
+    const { onimport } = open();
+    onimport.mockResolvedValue(file("<img src=x>"));
+    await fireEvent.click(importButton());
+    await waitFor(() => expect(current()).toBe("<img src=x>"));
+    expect(document.querySelector("img")).toBeNull();
+  });
+
+  it("personnaliser-les-palettes CA-18: Import… on an unsaved draft first proposes Save, Discard and Cancel", async () => {
+    const { onsave, onimport } = open({ chosen: { dark: "custom-1", light: "neon" } });
+    onimport.mockResolvedValue(file("Ocean"));
+    const ask = async (answer: string) => {
+      await fireEvent.click(importButton());
+      const dialog = screen.getByRole("dialog", { name: "Discard changes to palette Night?" });
+      expect(onimport).not.toHaveBeenCalled();
+      await fireEvent.click(within(dialog).getByRole("button", { name: answer }));
+    };
+    await type(field("ink"), "#ffffff");
+    await ask("Cancel");
+    expect(field("ink")).toHaveValue("#ffffff");
+    await ask("Save");
+    await waitFor(() => expect(current()).toBe("Ocean"));
+    expect(onsave.mock.calls.map(([p]) => p.name)).toEqual(["Night", "Ocean"]);
+
+    onimport.mockClear();
+    await fireEvent.click(entry("Night"));
+    expect(field("ink")).toHaveValue("#ffffff");
+    await type(field("ink"), "#eeeeee");
+    await ask("Discard");
+    await waitFor(() => expect(current()).toBe("Ocean 2"));
+    await fireEvent.click(entry("Night"));
+    expect(field("ink")).toHaveValue("#ffffff");
+  });
+
+  it("personnaliser-les-palettes CA-18: the screen waits while the file is being chosen", async () => {
+    const { onimport, onclose } = open();
+    let choose: (text: string | null) => void = () => undefined;
+    onimport.mockReturnValue(new Promise((resolve) => (choose = resolve)));
+    await fireEvent.click(importButton());
+    const page = list().closest<HTMLElement>(".page")!;
+    expect(page.inert).toBe(true);
+    await escape();
+    expect(onclose).not.toHaveBeenCalled();
+    choose(null);
+    await waitFor(() => expect(importButton()).toHaveFocus());
+    expect(page.inert).toBe(false);
   });
 
   it("personnaliser-les-palettes CA-11: a menu opens on its first entry, takes the arrows, and Escape closes it alone", async () => {

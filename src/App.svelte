@@ -3369,6 +3369,8 @@
       {halo}
       onsave={savePalette}
       ondelete={deletePalette}
+      onexport={async (name, text) => unwrap(await commands.exportPalette(name, text))}
+      onimport={async () => unwrap(await commands.importPalette())}
       onclose={() => (paletteSettingsOpen = false)}
     />
   </div>

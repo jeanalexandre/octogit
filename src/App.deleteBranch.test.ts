@@ -201,4 +201,17 @@ describe("App, « Delete local » d'une branche déjà disparue", () => {
       expect(graphLabel("topic")).not.toBeNull();
     },
   );
+
+  it("explorer-l-historique CA-93 : un refus montre aussi ce que sa relecture a vu changer au terminal", async () => {
+    // Le cœur tient toute relecture pour montrée : jetée, le changement ne serait plus rapporté.
+    const read = view(true);
+    read.refs.push(ref("fresh", "c"));
+    mock.defaults.readRepository = { status: "ok", data: { ...read, profile: null } };
+    mock.defaults.planDeleteBranch = { status: "error", error: "The read failed." };
+    await deleteTopic();
+    await waitFor(() => expect(texts()).toEqual(["The read failed."]));
+    await waitFor(() => expect(sidebarRow("fresh")).toBeInTheDocument());
+    expect(graphLabel("topic")).not.toBeNull();
+    expect(screen.queryByText("No profile")).toBeNull();
+  });
 });

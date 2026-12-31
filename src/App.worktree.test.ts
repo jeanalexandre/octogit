@@ -625,6 +625,19 @@ describe("App, worktrees", () => {
     }
   });
 
+  it("explorer-l-historique CA-93 : l'échec du fetch automatique d'un worktree montre aussi ce que sa relecture a vu changer", async () => {
+    // Le cœur tient toute relecture pour montrée : jetée, le changement ne serait plus rapporté.
+    const fetching = pendingFetch();
+    await openThenLose(view("my-repo"));
+    const read = view("slot-1");
+    read.refs.push(ref("fresh", "branch", "a"));
+    bindings.defaults.readRepository = { status: "ok", data: read };
+    fetching.fail("Could not read the repository.");
+    await waitFor(() => expect(texts()).toEqual(["Could not read the repository."]));
+    await waitFor(() => expect(branchRow("fresh")).toBeInTheDocument());
+    await shows("slot-1");
+  });
+
   // En dernier : son merge ne finit jamais et garde `/work/my-repo` occupé pour les tests suivants.
   it("utiliser-les-worktrees CA-6 : la branche courante, aussi dans un second worktree, reçoit un merge sans refus", async () => {
     const doubled = view("my-repo");

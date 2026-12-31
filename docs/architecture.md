@@ -63,9 +63,10 @@ Un profil qui signe écrit `commit.gpgsign`, `gpg.format` et `user.signingkey` d
 
 ### Surveiller les refs
 
-Après chaque rafale, `WorkingTreeWatcher` compare aussi les refs (branches, `origin/…`, tags, stashes, branche courante) à celles montrées à l'interface, et émet `repository-changed` si elles diffèrent ; l'interface relit alors le dépôt (`refreshRepository`). `crates/git/src/shown_refs.rs` retient les refs montrées. Trois règles :
+Après chaque rafale, `WorkingTreeWatcher` compare aussi les refs (branches, `origin/…`, tags, stashes, branche courante) à celles montrées à l'interface, et émet `repository-changed` si elles diffèrent ; l'interface relit alors le dépôt (`refreshRepository`). `crates/git/src/shown_refs.rs` retient les refs montrées. Quatre règles :
 
 - Une lecture du dépôt pour l'interface passe par `repository_view` (`src-tauri/src/launch.rs`), qui lit les refs par `read_refs_shown`, avant les commits : dans l'ordre inverse, une ref déplacée entre les deux lectures serait retenue sans que ses commits soient affichés.
+- L'interface affiche toute relecture qu'elle demande, même après un échec (`showRereadAfterFailure`, `src/App.svelte`) : jetée, elle serait quand même retenue comme montrée, et le changement ne serait plus rapporté.
 - Un geste d'Octogit qui écrit des refs prend un `RefsWrite` dès son début et le garde jusqu'à la relecture qu'il rend : ses états passagers (HEAD détachée d'un rebase, branches retirées par `--prune` avant la fin du fetch) et son résultat ne sont pas rapportés. En échec, le watcher rapporte ce que le geste a laissé.
 - Un geste réseau qui n'écrit que des branches distantes (fetch, push) prend `RefsWrite::remote` : tant qu'aucune branche distante n'a bougé, un changement fait au terminal est rapporté quand même. Avec `start`, un réseau qui ne répond pas masquerait tout changement à chaque fetch automatique.
 

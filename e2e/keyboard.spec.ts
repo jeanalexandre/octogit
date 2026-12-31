@@ -1098,6 +1098,9 @@ test("resoudre-les-conflits CA-18 : fichier, Take this block, blocs suivant et p
   await expect(resolver(page).getByText("Conflict 1 / 2")).toBeVisible();
   await activate(page, resolverButton(page, "Next conflict"));
   await expect(resolver(page).getByText("Conflict 2 / 2")).toBeVisible();
+  // Arrêtée à l'extrémité, la flèche garde le focus.
+  await expect(resolverButton(page, "Next conflict")).toBeDisabled();
+  await expect(resolverButton(page, "Next conflict")).toBeFocused();
   await activate(page, resolverButton(page, "Previous conflict"));
   await expect(resolver(page).getByText("Conflict 1 / 2")).toBeVisible();
 

@@ -42,7 +42,10 @@ function open(extra: Record<string, unknown> = {}) {
 
 const resultBox = () => screen.getByRole("textbox", { name: "Result" }) as HTMLTextAreaElement;
 const arrow = (name: "Previous" | "Next") =>
-  screen.getByRole("button", { name: `${name} conflict` }) as HTMLButtonElement;
+  screen.getByRole("button", { name: `${name} conflict` });
+/** Une flèche arrêtée garde le focus : `aria-disabled`, pas `disabled`. */
+const stopped = () =>
+  [arrow("Previous"), arrow("Next")].map((el) => el.getAttribute("aria-disabled"));
 const takeButton = (side: "ours" | "theirs" | "both") =>
   screen.getByRole("button", { name: `Take ${side}` });
 /** « ✓ Conflict 1 / 2 » : la coche est une image nommée « resolved ». */
@@ -79,10 +82,13 @@ describe("resoudre-les-conflits CA-2 : Ours, Theirs, Result", () => {
     open();
 
     expect(position()).toBe("Conflict 1 / 2");
-    expect([arrow("Previous").disabled, arrow("Next").disabled]).toEqual([true, false]);
+    expect(stopped()).toEqual(["true", "false"]);
     await fireEvent.click(arrow("Next"));
     expect(position()).toBe("Conflict 2 / 2");
-    expect([arrow("Previous").disabled, arrow("Next").disabled]).toEqual([false, true]);
+    expect(stopped()).toEqual(["false", "true"]);
+    expect(arrow("Next")).not.toHaveAttribute("disabled");
+    await fireEvent.click(arrow("Next"));
+    expect(position()).toBe("Conflict 2 / 2");
     await fireEvent.click(takeButton("ours"));
     expect(position()).toBe("Conflict 1 / 2");
     await fireEvent.click(arrow("Next"));
@@ -291,7 +297,7 @@ describe("resoudre-les-conflits CA-34 : avancement", () => {
     open({ content: doc([5]) });
 
     expect(position()).toBe("Conflict 1 / 1");
-    expect([arrow("Previous").disabled, arrow("Next").disabled]).toEqual([true, true]);
+    expect(stopped()).toEqual(["true", "true"]);
     expect(screen.getByText("0 / 1 resolved")).toBeTruthy();
     expect(document.querySelector(".overview")).not.toBeNull();
   });
@@ -339,6 +345,23 @@ describe("resoudre-les-conflits CA-35 : ne pas perdre une saisie", () => {
     expect(closed()).toEqual(["true", "true", "true"]);
     await fireEvent.click(screen.getByRole("button", { name: "Take all theirs" }));
     expect(resultBox().value).toBe("top\ntyped\nmiddle\nsecond theirs\nbottom\n");
+  });
+
+  it("undoing a deletion over two blocks gives back the count, the check, Take and Take all", async () => {
+    open();
+    const at = result.lastIndexOf("<<<<<<<") + 3;
+    await typeOver(result.slice(0, at), "");
+    expect(screen.getByText("1 / 2 resolved")).toBeTruthy();
+    await typeOver("", result.slice(0, at));
+
+    expect(resultBox().value).toBe(result);
+    expect(screen.getByText("0 / 2 resolved")).toBeTruthy();
+    expect(closed()).toEqual(["false", "false", "false"]);
+    await fireEvent.click(arrow("Next"));
+    expect(position()).toBe("Conflict 2 / 2");
+    expect(closed()).toEqual(["false", "false", "false"]);
+    await fireEvent.click(screen.getByRole("button", { name: "Take all ours" }));
+    expect(resultBox().value).toBe("top\nfirst ours\nmiddle\nsecond ours\nbottom\n");
   });
 
   it("Take all leaves the choices already made", async () => {

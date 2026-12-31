@@ -60,6 +60,64 @@ async function resolveAll(page: Page) {
 
 const sha7 = (repo: string, ref: string) => ws.git(repo, "rev-parse", "--short=7", ref).trim();
 
+/** Sélectionne dans Result du rang `from` au rang `to`, comme à la souris. */
+const select = (page: Page, from: number, to: number) =>
+  resultBox(page).evaluate(
+    (el: HTMLTextAreaElement, [from, to]) => {
+      el.focus();
+      el.setSelectionRange(from, to);
+    },
+    [from, to],
+  );
+
+test("resoudre-les-conflits CA-34, CA-35 : annuler une saisie au bord d'un bloc ou à cheval sur plusieurs rend l'état d'avant", async ({
+  page,
+}) => {
+  await openAndMerge(page);
+  await fileButton(page, "settings.txt").click();
+  await expect(resolver(page).getByText("Conflict 1 / 2")).toBeVisible();
+  const opened = await resultBox(page).inputValue();
+  const takes = async (state: "true" | "false") => {
+    for (const name of ["Take ours", "Take theirs", "Take both"])
+      await expect(button(page, name)).toHaveAttribute("aria-disabled", state);
+  };
+  const undo = async (text: string) => {
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(resultBox(page)).toHaveValue(text);
+  };
+
+  // Entrée au bout de la dernière ligne du premier bloc.
+  const last = opened.indexOf(">>>>>>> develop") + ">>>>>>> develop".length;
+  await select(page, last, last);
+  await page.keyboard.press("Enter");
+  await takes("true");
+  await undo(opened);
+  await takes("false");
+
+  // Du début de Result jusque dans l'ouverture du second bloc.
+  await select(page, 0, opened.lastIndexOf("<<<<<<<") + 3);
+  await page.keyboard.press("Backspace");
+  await expect(resolver(page).getByText("1 / 2 resolved")).toBeVisible();
+  await undo(opened);
+  await expect(resolver(page).getByText("0 / 2 resolved")).toBeVisible();
+  await button(page, "Next conflict").click();
+  await expect(resolver(page).getByText("Conflict 2 / 2")).toBeVisible();
+  await expect(resolver(page).getByRole("img", { name: "resolved", exact: true })).toHaveCount(0);
+  await takes("false");
+  await button(page, "Take all ours").click();
+  await expect(resolver(page).getByText("2 / 2 resolved")).toBeVisible();
+  await expect(button(page, "Mark as resolved")).toBeEnabled();
+
+  // Du début de Result jusque dans le choix du premier bloc.
+  await button(page, "Previous conflict").click();
+  const taken = await resultBox(page).inputValue();
+  await select(page, 0, taken.indexOf("first profiles") + 2);
+  await page.keyboard.press("Backspace");
+  await takes("true");
+  await undo(taken);
+  await takes("false");
+});
+
 for (const size of sizes) {
   test(`resoudre-les-conflits CA-1, CA-2, integrer-une-branche CA-13 : un merge en conflit ouvre ConflictResolver, le merge reste en cours (${size.width}x${size.height})`, async ({
     page,

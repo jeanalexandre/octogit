@@ -211,6 +211,7 @@
 
   /** Une flèche, ou un clic sur la marque du bloc dans la bande. */
   function go(i: number) {
+    if (!draft.blocks[i]) return;
     current = i;
     const { from } = draft.blocks[i];
     box?.setSelectionRange(from, from);
@@ -316,17 +317,18 @@
     <div class="bar">
       <span class="file"><FilePath path={file} /></span>
       {#if total > 0}
+        <!-- `aria-disabled` : la flèche qui atteint une extrémité garde le focus. -->
         <span class="pager">
           <button
             type="button"
             class="control icon"
             aria-label="Previous conflict"
-            disabled={current === 0}
+            aria-disabled={current === 0}
             onclick={() => go(current - 1)}
           >
             <ChevronUp size={16} strokeWidth={1.8} aria-hidden="true" />
           </button>
-          <span class="position" aria-live="polite">
+          <span class="position" aria-live="polite" aria-atomic="true">
             {#if resolved}<Check
                 class="check"
                 size={14}
@@ -340,7 +342,7 @@
             type="button"
             class="control icon"
             aria-label="Next conflict"
-            disabled={current === total - 1}
+            aria-disabled={current === total - 1}
             onclick={() => go(current + 1)}
           >
             <ChevronDown size={16} strokeWidth={1.8} aria-hidden="true" />

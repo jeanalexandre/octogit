@@ -240,6 +240,88 @@ describe("resoudre-les-conflits CA-3, CA-35 : blocs suivis pendant une édition 
     expect(states(editDraft(draft, two, two.length))).toBe("todo todo");
   });
 
+  it("undoing any deletion or any Enter gives every block its state back", () => {
+    const small = [
+      ...["t", "<<<<<<< H", "a", "=======", "b", ">>>>>>> d"],
+      ...["m", "<<<<<<< H", "c", "=======", ">>>>>>> d", "z", ""],
+    ].join("\n");
+    const opened = openDraft(small);
+    for (const draft of [opened, takeAll(opened, "ours"), takeBlock(opened, 1, "theirs")]) {
+      const { text, blocks } = draft;
+      const back = (edited: Draft, caret: number) =>
+        expect(editDraft(edited, text, caret).blocks).toEqual(blocks);
+      for (let from = 0; from <= text.length; from++) {
+        const enter = text.slice(0, from) + "\n" + text.slice(from);
+        back(editDraft(draft, enter, from + 1), from);
+        for (let to = from + 1; to <= text.length; to++)
+          back(editDraft(draft, text.slice(0, from) + text.slice(to), from), to);
+      }
+    }
+  });
+
+  it("undoing several edits at once, or a Take, gives the blocks their state back", () => {
+    const draft = openDraft(two);
+    // Frappe hors des blocs, puis suppression à cheval sur le premier, annulées d'un coup.
+    const typed = type(draft, "middle", "xmiddle");
+    const cut = type(typed, "feature/profiles\nxmid", "");
+    expect(states(cut)).toBe("todo by hand todo");
+    expect(editDraft(cut, two, 0).blocks).toEqual(draft.blocks);
+    expect(editDraft(takeBlock(draft, 0, "both"), two, 0).blocks).toEqual(draft.blocks);
+  });
+
+  it("a block is never resolved while one of its marker lines is in Result", () => {
+    const lines = two.split("\n");
+    const starts = lines.map((_, i) => lines.slice(0, i).join("\n").length + (i > 0 ? 1 : 0));
+    const owned = [
+      [1, 3, 5],
+      [7, 10, 12],
+    ];
+    for (let from = 0; from <= two.length; from += 3) {
+      for (let to = from + 1; to <= two.length; to++) {
+        const draft = editDraft(openDraft(two), two.slice(0, from) + two.slice(to), from);
+        owned.forEach((markers, block) => {
+          const left = markers.some((i) => starts[i + 1] <= from || starts[i] > to);
+          if (left) expect(isResolved(draft.text, draft.blocks[block])).toBe(false);
+        });
+      }
+    }
+  });
+
+  it("Enter at the end of a block to do edits it, like on a taken one", () => {
+    const last = ">>>>>>> feature/profiles";
+    expect(states(type(openDraft(two), last, last + "\n"))).toBe("todo by hand todo");
+    expect(states(type(taken(), "first ours", "first ours\n"))).toBe("resolved by hand todo");
+  });
+
+  it("finds a block cut then pasted elsewhere, even past another one", () => {
+    const first = two.slice(two.indexOf("<<<"), two.indexOf("middle"));
+    for (const [before, text] of [
+      ["ddle", `top\nmi${first}ddle\n`],
+      ["bottom", `middle\n`],
+    ]) {
+      const cut = type(openDraft(two), first, "");
+      expect(states(cut)).toBe("resolved by hand todo");
+      const pasted = type(cut, before, first + before);
+      expect(states(pasted)).toBe(before === "ddle" ? "todo by hand todo" : "todo todo");
+      expect(pasted.text).toContain(text);
+    }
+    const moved = type(type(openDraft(two), first, ""), "bottom", first + "bottom");
+    expect(blockLines(moved)).toEqual([
+      { start: 8, end: 13 },
+      { start: 2, end: 8 },
+    ]);
+    expect(takeBlock(moved, 1, "theirs").text).toBe(`top\nmiddle\nsecond theirs\n${first}bottom\n`);
+    expect(takeAll(moved, "ours").text).toBe(
+      "top\nmiddle\nsecond ours 1\nsecond ours 2\nfirst ours\nbottom\n",
+    );
+  });
+
+  it("does not take the markers of an identical block for those of a deleted one", () => {
+    const block = "<<<<<<< HEAD\na\n=======\nb\n>>>>>>> x\n";
+    const draft = openDraft(`top\n${block}middle\n${block}end\n`);
+    expect(states(editDraft(draft, `top\nmiddle\n${block}end\n`, 4))).toBe("resolved by hand todo");
+  });
+
   it("text typed on the edges of a block, on its own lines, is outside", () => {
     const draft = takeBlock(openDraft(two), 0, "ours");
     // Entrée au bout de la ligne d'avant, collage au début du bloc, frappe au début de la ligne d'après.

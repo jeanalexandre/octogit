@@ -96,7 +96,10 @@ Se repérer dans le diff : `src/lib/diffMap.ts` calcule la place de chaque ligne
 
 - Tout changement de Result passe par `takeBlock`, `takeAll` ou `editDraft`, qui décalent les blocs. Un texte posé autrement ferait agir Take au mauvais endroit.
 - `editDraft` reçoit le texte d'avant et le curseur d'après la saisie : sans le curseur, supprimer l'une de deux lignes identiques ne dit pas laquelle est au bloc.
-- « Retouché à la main » se déduit en comparant le texte du bloc à celui que Git ou le dernier Take y a mis, sans indicateur à tenir : une saisie annulée rouvre d'elle-même les boutons Take.
+- « Retouché à la main » se déduit en comparant le texte du bloc à celui que Git ou le dernier Take y a mis, sans indicateur à tenir.
+- Le `Draft` garde les blocs de chaque texte déjà passé dans Result (`past`), retrouvés par une empreinte du texte. Une annulation remet le texte sans dire à quel bloc il revient : un texte déjà vu reprend donc les blocs qu'il avait, sans rien déduire.
+- Après une suppression à cheval sur plusieurs blocs, chacun garde les lignes qui lui restent : un bloc dont un marqueur est encore là n'est pas résolu.
+- L'ordre de `blocks` est celui de l'ouverture. Un bloc coupé puis collé plus loin garde son rang : ne pas supposer que les places se suivent.
 
 Échap : `DiffView` regarde en phase de capture si un élément de `OVERLAYS` (`src/lib/overlays.ts`) est ouvert, et ne se ferme pas dans ce cas. Un nouveau menu, sélecteur ou dialogue porte donc un des rôles de cette liste.
 

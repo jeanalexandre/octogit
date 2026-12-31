@@ -201,6 +201,7 @@ This page describes the `History` screen: the commit graph, its columns, the WIP
   - if all the branch's commits are in the current one, deletion happens without confirmation;
   - otherwise a confirmation "feature/graph has 3 commits not merged anywhere. Delete anyway?" (commits carried by no other local or remote branch; tags and stashes do not count) or "feature/graph is not merged into feature/profiles (merged into origin/develop). Delete anyway?" (the first ref that carries all the commits: local ones first, then remote ones, in alphabetical order; the upstream counts like the others), with Cancel (focus, Esc) and "Delete local".
   - The deletion is `git branch -D`; `origin/…` is never touched.
+  - If the plan or the deletion fails, the repository is read again: a branch already deleted outside Octogit leaves the graph and the sidebar without a `Toast`; if it is still there, the refusal is shown.
 - Rust side: `crates/git/src/branch.rs` (`rename_branch`, `plan_delete_branch`, `delete_branch`), commands `rename_branch_repository`, `plan_delete_branch` and `delete_branch_repository`, tests in `crates/git/tests/branch.rs`.
 - Fixture `fixtures/branch-delete.sh <folder>`: starts from `refs.sh`, `feature/profiles` tracks `origin/feature/profiles`, `wip/lanes` (3 commits with no other carrier) and `topic/remote-work` (on `origin/develop`); e2e in `e2e/branch-manage.spec.ts`.
 

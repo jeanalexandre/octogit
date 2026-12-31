@@ -1725,6 +1725,32 @@
     return openPath !== path;
   }
 
+  /**
+   * « Delete local » de `name` a échoué : le dépôt est relu, sans rien écrire. Si la branche n'y est plus (supprimée
+   * hors d'Octogit), le dépôt relu remplace l'affichage. `true` : l'échec ne s'annonce pas, la branche ou le worktree
+   * affiché a disparu.
+   */
+  async function branchGoneAfterReread(path: string, name: string): Promise<boolean> {
+    const seq = repositorySeq;
+    const read = await commands.readRepository(path);
+    if (read.status !== "ok") return goneAfterReread(path);
+    if (openPath !== path || screen?.screen !== "history") return true;
+    if (read.data.refs.some((r) => r.kind === "branch" && r.name === name)) return false;
+    // Une relecture lancée depuis a vu la même disparition, et l'emporte ; une plus ancienne montrerait encore la branche.
+    if (seq === repositorySeq) {
+      repositorySeq++;
+      screen = {
+        screen: "history",
+        repository: {
+          ...read.data,
+          profile: screen.repository.profile,
+          mismatch: screen.repository.mismatch,
+        } satisfies RepositoryView,
+      };
+    }
+    return true;
+  }
+
   /** Dépôt dont un checkout est en cours (`null` : aucun) : un seul à la fois. */
   let checkoutPath: string | null = $state(null);
   /** Nombre de checkouts lancés : `BranchSidebar` s'en sert pour fermer son volet flottant. */
@@ -2394,11 +2420,13 @@
   /**
    * Écriture sur les branches (renommer, supprimer) sous la même garde que le checkout : jamais en même temps qu'un
    * fetch du même dépôt, un seul geste à la fois. Le dépôt relu remplace l'affichage (profil et écart gardés),
-   * l'arbre de travail est relu ; un refus laisse l'affichage tel quel et montre un message d'une ligne.
+   * l'arbre de travail est relu ; un refus laisse l'affichage tel quel et montre un message d'une ligne, sauf si
+   * `gone` rend `true` : ce que le geste visait a déjà disparu.
    */
   async function writeBranches(
     write: (path: string) => ReturnType<typeof commands.renameBranchRepository>,
     toast = true,
+    gone: (path: string) => Promise<boolean> = async () => false,
   ) {
     const path = openPath;
     if (path === null || checkoutPath !== null || screen?.screen !== "history") return;
@@ -2409,6 +2437,7 @@
         const result = await write(path);
         if (screen?.screen !== "history" || screen.repository.path !== path) return;
         if (result.status !== "ok") {
+          if (await gone(path)) return;
           if (toast) emitGitError(result.error);
           else checkoutNotice = { path, text: result.error };
           return;
@@ -2442,12 +2471,17 @@
 
   const deleteBranch = async (name: string) => {
     if (!operationBlocked)
-      await writeBranches((path) => commands.deleteBranchRepository(path, name));
+      await writeBranches(
+        (path) => commands.deleteBranchRepository(path, name),
+        true,
+        (path) => branchGoneAfterReread(path, name),
+      );
   };
 
   /**
    * « Delete local » : le plan est lu d'abord (lecture seule). Fusionnée dans la courante : supprimée sans
    * confirmation ; sinon la confirmation nomme ce qui serait perdu et rien n'est écrit avant d'être confirmée.
+   * Déjà supprimée hors d'Octogit : elle disparaît de l'affichage, sans `Toast`.
    */
   async function askDeleteBranch(name: string) {
     const path = openPath;
@@ -2458,7 +2492,7 @@
       const plan = await commands.planDeleteBranch(path, name);
       if (openPath !== path) return;
       if (plan.status !== "ok") {
-        if (!(await goneAfterReread(path))) emitGitError(plan.error);
+        if (!(await branchGoneAfterReread(path, name))) emitGitError(plan.error);
         return;
       }
       if (plan.data.kind === "direct") {

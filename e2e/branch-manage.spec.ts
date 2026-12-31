@@ -266,6 +266,24 @@ test("gerer-les-branches CA-15 : des commits portés par aucune autre branche de
   expect(originRefs(repo)).toBe(before.origin);
 });
 
+test("gerer-les-branches CA-27 : une branche supprimée au terminal pendant la confirmation disparaît à la confirmation, sans Toast", async ({
+  page,
+}) => {
+  const repo = ws.repo("branch-delete");
+  await open(page, repo);
+  const dialog = page.getByRole("dialog");
+
+  await menuOf(page, "lanes");
+  await page.getByRole("menuitem", { name: /Delete local/ }).click();
+  await expect(dialog).toBeVisible();
+  ws.git(repo, "branch", "-D", "wip/lanes");
+  await dialog.getByRole("button", { name: "Delete local" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(localRow(page, "lanes")).toHaveCount(0);
+  await expect(page.locator("[data-ref][title='wip/lanes']")).toHaveCount(0);
+  await expect(toasts(page)).toHaveCount(0);
+});
+
 test("gerer-les-branches CA-16 : des commits dans origin/develop seulement nomment la courante et origin/develop, confirmer supprime", async ({
   page,
 }) => {

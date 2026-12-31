@@ -598,6 +598,20 @@ describe("App, worktrees", () => {
     },
   );
 
+  it("utiliser-les-worktrees CA-10 : le worktree affiché, disparu pendant la confirmation de « Delete local », n'annonce que sa disparition", async () => {
+    await failingRead("deleteBranchRepository", withoutSlot1());
+    bindings.defaults.planDeleteBranch = {
+      status: "ok",
+      data: { kind: "confirm", branch: "topic", current: "feature", unmerged: 1, mergedInto: null },
+    };
+    await menuEntry(branchRow("topic"), "Delete local");
+    const dialog = await screen.findByRole("dialog");
+    await fireEvent.click(within(dialog).getByRole("button", { name: "Delete local" }));
+    await shows("my-repo");
+    await delivered();
+    expect(texts()).toEqual(["Folder not found: /work/slot-1"]);
+  });
+
   it("utiliser-les-worktrees CA-10 : l'échec du fetch automatique d'un worktree toujours là, lisible ou non, est annoncé", async () => {
     for (const readable of [true, false]) {
       resetToasts();

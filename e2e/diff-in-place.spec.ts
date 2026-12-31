@@ -150,7 +150,7 @@ for (const mode of ["commit", "work", "staged"] as const) {
     }
     if (mode !== "commit") {
       // Le bouton du bloc reste à l'écran quand le code défile.
-      await expect(view.getByRole("button", { name: /hunk$/ }).first()).toBeInViewport();
+      await expect(view.getByRole("button", { name: /tage hunk$/ }).first()).toBeInViewport();
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(1280);
   });

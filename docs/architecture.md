@@ -72,6 +72,13 @@ L'état du diff (`diff`) vit dans `App.svelte`. Un nouveau geste n'a pas à ferm
 
 `DiffView` indexe par rang de ligne : il relit le diff à chaque nouvel arbre (`revision`) et oublie les lignes choisies si le contenu a changé, sinon les rangs viseraient d'autres lignes.
 
+Se repérer dans le diff : `src/lib/diffMap.ts` calcule la place de chaque ligne et de chaque bloc sans rien mesurer dans la page, ce qui tient sur des dizaines de milliers de lignes. Règles à garder :
+
+- Toutes les lignes ont la hauteur `LINE` et toutes les barres la hauteur `BAR`, que `DiffView` donne à son CSS. Une ligne qui passerait à la ligne, ou un élément ajouté entre deux lignes, doit entrer dans `diffMap` : sinon l'alignement, « Hunk i / n » et la bande se décalent.
+- Tout défilement décidé par le code passe par `place`. Un événement `scroll` à une autre position est un geste de la personne : le compteur suit alors la zone affichée (`aimed` à `null`).
+- L'alignement à l'ouverture se fait quand la zone apparaît (`openScroller`), avant que le navigateur ne la peigne.
+- La bande (`DiffOverview`) compte en rangs de lignes, pas en pixels du contenu : les barres « Hunk » n'y laissent pas de trou.
+
 Échap : `DiffView` regarde en phase de capture si un élément de `OVERLAYS` (`src/lib/overlays.ts`) est ouvert, et ne se ferme pas dans ce cas. Un nouveau menu, sélecteur ou dialogue porte donc un des rôles de cette liste.
 
 ### Palettes

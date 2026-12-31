@@ -1,6 +1,8 @@
 <script lang="ts">
+  import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import ChevronLeft from "@lucide/svelte/icons/chevron-left";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
+  import ChevronUp from "@lucide/svelte/icons/chevron-up";
   import Check from "@lucide/svelte/icons/check";
   import Columns2 from "@lucide/svelte/icons/columns-2";
   import Eye from "@lucide/svelte/icons/eye";
@@ -15,9 +17,11 @@
     FileDiffView_Serialize as FileDiffView,
   } from "../bindings";
   import { pairLines, wordSegments } from "../changedWords";
+  import DiffOverview from "../components/DiffOverview.svelte";
   import FileStatusIcon from "../components/FileStatusIcon.svelte";
   import FilePath from "../components/FilePath.svelte";
   import TruncatedText from "../components/TruncatedText.svelte";
+  import { BAR, LINE, blockAround, diffMap, type Row } from "../diffMap";
   import { keepTextSelection } from "../keepTextSelection";
   import { nearRows } from "../nearRows.svelte";
   import { OVERLAYS, TEXT_FIELDS } from "../overlays";
@@ -176,6 +180,7 @@
       loaded = { kind: "loading" };
       selected = [];
       anchor = null;
+      treated = null;
       actionError = null;
       loadedKey = key;
     }
@@ -187,7 +192,10 @@
         // Les lignes choisies sont des rangs : dans un autre diff du même fichier, elles en désigneraient d'autres.
         selected = [];
         anchor = null;
+        const reread = loaded.kind === "ready";
         loaded = { kind: "ready", diff };
+        // Un diff qui apparaît s'aligne seul (`openScroller`).
+        if (reread) void settle();
       })
       .catch((e: unknown) => {
         if (!stale)
@@ -206,6 +214,115 @@
     if (next < 0 || next >= files.length) return;
     index = next;
     onindex?.(next);
+  }
+
+  /** Le diff affiché ligne par ligne ; `null` : en lecture, en erreur, binaire ou replié. */
+  const shown = $derived.by(() => {
+    const read = loaded as Loaded;
+    return read.kind === "ready" && !read.diff.binary && !folded ? read.diff : null;
+  });
+  /** Rangées côte à côte ; `null` en unifié. */
+  const pairs = $derived(shown && !working && layout === "split" ? pairLines(shown.lines) : null);
+  const rows: Row[] = $derived(
+    pairs
+      ? pairs.map(({ before, after }) => ({
+          removed: before?.kind === "removed",
+          added: after?.kind === "added",
+        }))
+      : (shown?.lines ?? []).map(({ kind }) => ({
+          removed: kind === "removed",
+          added: kind === "added",
+        })),
+  );
+  const map = $derived(diffMap(rows, pairs ? "header" : working ? "hunks" : "none"));
+  /** Bloc qui commence à chaque rang. */
+  const starts = $derived(new Map(map.blocks.map((block, i) => [block.start, i])));
+
+  let scroller: HTMLElement | undefined;
+  let scrollTop = $state(0);
+  let viewHeight = $state(0);
+  /** Bloc visé par l'ouverture, un bouton ou un Stage hunk ; `null` après un défilement à la main. */
+  let aimed: number | null = $state(null);
+  /** Défilement posé par le code : l'événement `scroll` qui le suit n'est pas un geste. */
+  let placed = 0;
+  /** Rang du bloc en cours de Stage ou d'Unstage : le diff relu s'aligne sur celui qui prend sa place. */
+  let treated: number | null = null;
+
+  const around = $derived(
+    aimed === null
+      ? blockAround(map, scrollTop, viewHeight)
+      : { current: aimed, previous: aimed - 1, next: aimed + 1 },
+  );
+
+  function place(top: number) {
+    if (!scroller) return;
+    scroller.scrollTop = top;
+    placed = scrollTop = scroller.scrollTop;
+  }
+
+  function align(block: number) {
+    if (!map.blocks[block]) return;
+    aimed = block;
+    place(map.alignTop(block));
+  }
+
+  /** La zone apparaît avec son diff : alignée avant d'être peinte, elle ne montre jamais d'abord le haut du fichier. */
+  function openScroller(node: HTMLElement) {
+    scroller = node;
+    aimed = null;
+    viewHeight = node.clientHeight;
+    place(0);
+    align(0);
+    const observer =
+      typeof ResizeObserver === "undefined"
+        ? null
+        : new ResizeObserver(() => (viewHeight = node.clientHeight));
+    observer?.observe(node);
+    return {
+      destroy() {
+        observer?.disconnect();
+        scroller = undefined;
+      },
+    };
+  }
+
+  function onscroll() {
+    if (!scroller) return;
+    scrollTop = scroller.scrollTop;
+    // Un contenu plus court ou une zone plus haute ramène le défilement à sa limite : ce n'est pas un geste non plus.
+    placed = Math.min(placed, scroller.scrollHeight - scroller.clientHeight);
+    if (Math.abs(scrollTop - placed) >= 1) aimed = null;
+  }
+
+  /** Un autre diff du même fichier est affiché : aligné après un Stage hunk, sinon au même défilement. */
+  async function settle() {
+    const next = treated;
+    treated = null;
+    if (next === null) aimed = null;
+    await tick();
+    if (next !== null) align(next < map.blocks.length ? next : 0);
+    else if (scroller) scrollTop = scroller.scrollTop;
+  }
+
+  /** Point de la zone, depuis son haut, où reste le rang saisi dans la bande. */
+  let held = 0;
+
+  function grab(row: number) {
+    held = map.topOf(row) - scrollTop;
+    if (held >= 0 && held <= viewHeight) return;
+    held = viewHeight / 2;
+    drag(row);
+  }
+
+  function drag(row: number) {
+    if (!scroller) return;
+    scroller.scrollTop = map.topOf(row) - held;
+    onscroll();
+  }
+
+  function wheel(event: WheelEvent) {
+    const unit = [1, LINE, viewHeight][event.deltaMode];
+    if (scroller) scroller.scrollTop += event.deltaY * unit;
   }
 
   let section: HTMLElement | undefined = $state();
@@ -232,8 +349,19 @@
 
   function chooseLayout(next: DiffLayout) {
     if (next === layout) return;
+    // La ligne en haut de la zone, et ce qui en est déjà passé.
+    const row = Math.min(Math.floor(map.rowAt(scrollTop)), rows.length - 1);
+    const line = pairs ? (pairs[row]?.before ?? pairs[row]?.after) : shown?.lines[row];
+    const passed = scrollTop - map.topOf(row);
     layout = next;
     onlayout?.(next);
+    if (!line) return;
+    void tick().then(() => {
+      const at = pairs
+        ? pairs.findIndex(({ before, after }) => before === line || after === line)
+        : (shown?.lines.indexOf(line) ?? 0);
+      place(at <= 0 ? 0 : map.topOf(at) + passed);
+    });
   }
 
   function focusOnMount(node: HTMLElement) {
@@ -291,17 +419,6 @@
 
   const changed = (lines: DiffLineView[], i: number) => lines[i]?.kind !== "context";
 
-  /** Un bloc : des lignes modifiées consécutives. Rang de ses lignes, dans l'ordre du diff. */
-  function hunks(lines: DiffLineView[]): number[][] {
-    const out: number[][] = [];
-    lines.forEach((line, i) => {
-      if (line.kind === "context") return;
-      if (i > 0 && changed(lines, i - 1)) out[out.length - 1].push(i);
-      else out.push([i]);
-    });
-    return out;
-  }
-
   /** Les lignes modifiées entre deux rangs inclus. */
   function between(lines: DiffLineView[], a: number, b: number): number[] {
     const out: number[] = [];
@@ -340,9 +457,19 @@
     }
   }
 
-  async function run(lines: number[] | null) {
+  /** Stage ou Unstage du bloc de ce rang : ses lignes sont toutes modifiées et se suivent. */
+  function runBlock(i: number) {
+    const { start, end } = map.blocks[i];
+    void run(
+      Array.from({ length: end - start }, (_, k) => start + k),
+      i,
+    );
+  }
+
+  async function run(lines: number[] | null, block: number | null = null) {
     if (!apply || busy) return;
     busy = true;
+    treated = block;
     actionError = null;
     const key = opened;
     const before = revision;
@@ -356,6 +483,7 @@
       if (revision === before) reloads++;
     } catch (e) {
       if (opened !== key) return;
+      treated = null;
       actionError = typeof e === "string" ? e : "Git refused this change.";
     } finally {
       busy = false;
@@ -381,7 +509,15 @@
   <span class="t">{#if parts}{#each parts as part, i (i)}{#if part.changed}<span class="word">{part.text}</span>{:else if part.syntax}<span data-syntax={part.syntax}>{part.text}</span>{:else}{part.text}{/if}{/each}{:else}{line.text}{/if}</span>
 {/snippet}
 
-<section class="diff" aria-label="File diff" tabindex="-1" bind:this={section} use:focusOnMount>
+<section
+  class="diff"
+  aria-label="File diff"
+  tabindex="-1"
+  style:--line="{LINE}px"
+  style:--bar="{BAR}px"
+  bind:this={section}
+  use:focusOnMount
+>
   <!-- Deux lignes, quelle que soit la largeur : à 1 280 px, la zone du graphe n'a qu'environ 710 px. -->
   <header>
     <div class="line">
@@ -466,6 +602,31 @@
           {@render verbIcon()}{verb} file
         </button>
       {/if}
+      {#if map.blocks.length > 0}
+        <span class={["pager", { beside: !working }]}>
+          <button
+            type="button"
+            class="control icon"
+            aria-label="Previous hunk"
+            disabled={around.previous < 0}
+            onclick={() => align(around.previous)}
+          >
+            <ChevronUp size={16} strokeWidth={1.8} />
+          </button>
+          <span class="position" aria-live="polite">
+            Hunk {around.current + 1} / {map.blocks.length}
+          </span>
+          <button
+            type="button"
+            class="control icon"
+            aria-label="Next hunk"
+            disabled={around.next >= map.blocks.length}
+            onclick={() => align(around.next)}
+          >
+            <ChevronDown size={16} strokeWidth={1.8} />
+          </button>
+        </span>
+      {/if}
     </div>
   </header>
 
@@ -488,119 +649,132 @@
           Show diff
         </button>
       </div>
-    {:else if working}
+    {:else if working && map.blocks.length === 0}
+      <p class="notice">No more changes in this file</p>
+    {:else}
       {@const all = diff.lines}
-      {@const blocks = hunks(all)}
-      {#if blocks.length === 0}
-        <p class="notice">No more changes in this file</p>
-      {:else}
+      <div class="body">
         <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-        <div class="scroller" role="group" aria-label="Diff content" tabindex="0" use:takeFocus>
-          <div class="pane" data-layout="unified">
-            {#each all as line, i (i)}
-              {#if line.kind !== "context" && !changed(all, i - 1)}
-                {@const block = blocks.find((b) => b[0] === i)!}
-                <div class="hunk bar">
-                  <span>Hunk {blocks.indexOf(block) + 1} / {blocks.length}</span>
-                  <button
-                    type="button"
-                    class="control"
-                    disabled={busy || wholeFileOnly}
-                    onclick={() => run(block)}
-                  >
-                    {@render verbIcon()}{verb} hunk
-                  </button>
+        <div
+          class="scroller"
+          role="group"
+          aria-label="Diff content"
+          tabindex="0"
+          use:openScroller
+          use:takeFocus
+          {onscroll}
+        >
+          {#if working}
+            <div class="pane" data-layout="unified">
+              {#each all as line, i (i)}
+                {@const block = starts.get(i)}
+                {#if block !== undefined}
+                  <div class="hunk bar">
+                    <span>Hunk {block + 1} / {map.blocks.length}</span>
+                    <button
+                      type="button"
+                      class="control"
+                      disabled={busy || wholeFileOnly}
+                      onclick={() => runBlock(block)}
+                    >
+                      {@render verbIcon()}{verb} hunk
+                    </button>
+                  </div>
+                {/if}
+                <div
+                  class="ln unified work"
+                  use:watchRow={i}
+                  data-kind={line.kind}
+                  data-selected={selected.includes(i) ? "true" : undefined}
+                >
+                  {#if line.kind !== "context"}
+                    <button
+                      type="button"
+                      class="sel"
+                      data-line={i}
+                      aria-label="Select {line.kind} line {line.newNumber ?? line.oldNumber}"
+                      aria-pressed={selected.includes(i)}
+                      onpointerdown={(e) => pressLine(all, i, e)}
+                      onpointerenter={() => dragOver(all, i)}
+                      onclick={(e) => clickLine(all, i, e)}
+                    >
+                      {#if selected.includes(i)}<Check size={12} strokeWidth={2} />{/if}
+                    </button>
+                  {:else}
+                    <span></span>
+                  {/if}
+                  <span class="n">{line.oldNumber ?? ""}</span>
+                  <span class="n">{line.newNumber ?? ""}</span>
+                  <span class="mark">{MARKS[line.kind]}</span>
+                  {@render text(line, i, line.kind === "removed" ? "before" : "after")}
+                </div>
+              {/each}
+            </div>
+          {:else if !pairs}
+            <div class="pane" data-layout="unified">
+              {#each all as line, i (i)}
+                <div class="ln unified" data-kind={line.kind} use:watchRow={i}>
+                  <span class="n">{line.oldNumber ?? ""}</span>
+                  <span class="n">{line.newNumber ?? ""}</span>
+                  <span class="mark">{MARKS[line.kind]}</span>
+                  {@render text(line, i, line.kind === "removed" ? "before" : "after")}
+                </div>
+              {/each}
+            </div>
+          {:else}
+            <div class="split">
+              {#if diff.status !== "added"}
+                <div class="pane" data-side="before">
+                  <div class="lines">
+                    <div class="hunk">
+                      {diff.status === "deleted" ? "deleted" : side(parent, "before")}
+                    </div>
+                    {#each pairs as row, i (i)}
+                      {#if row.before}
+                        <div class="ln" data-kind={row.before.kind} use:watchRow={i}>
+                          <span class="n">{row.before.oldNumber ?? ""}</span>
+                          <span class="mark">{MARKS[row.before.kind]}</span>
+                          {@render text(row.before, i, "before")}
+                        </div>
+                      {:else}
+                        <div class="ln filler" aria-hidden="true" use:watchRow={i}></div>
+                      {/if}
+                    {/each}
+                  </div>
                 </div>
               {/if}
-              <div
-                class="ln unified work"
-                use:watchRow={i}
-                data-kind={line.kind}
-                data-selected={selected.includes(i) ? "true" : undefined}
-              >
-                {#if line.kind !== "context"}
-                  <button
-                    type="button"
-                    class="sel"
-                    data-line={i}
-                    aria-label="Select {line.kind} line {line.newNumber ?? line.oldNumber}"
-                    aria-pressed={selected.includes(i)}
-                    onpointerdown={(e) => pressLine(all, i, e)}
-                    onpointerenter={() => dragOver(all, i)}
-                    onclick={(e) => clickLine(all, i, e)}
-                  >
-                    {#if selected.includes(i)}<Check size={12} strokeWidth={2} />{/if}
-                  </button>
-                {:else}
-                  <span></span>
-                {/if}
-                <span class="n">{line.oldNumber ?? ""}</span>
-                <span class="n">{line.newNumber ?? ""}</span>
-                <span class="mark">{MARKS[line.kind]}</span>
-                {@render text(line, i, line.kind === "removed" ? "before" : "after")}
-              </div>
-            {/each}
-          </div>
+              {#if diff.status !== "deleted"}
+                <div class="pane" data-side="after">
+                  <div class="lines">
+                    <div class="hunk">
+                      {diff.status === "added" ? "new" : side(commit, "after")}
+                    </div>
+                    {#each pairs as row, i (i)}
+                      {#if row.after}
+                        <div class="ln" data-kind={row.after.kind} use:watchRow={i}>
+                          <span class="n">{row.after.newNumber ?? ""}</span>
+                          <span class="mark">{MARKS[row.after.kind]}</span>
+                          {@render text(row.after, i, "after")}
+                        </div>
+                      {:else}
+                        <div class="ln filler" aria-hidden="true" use:watchRow={i}></div>
+                      {/if}
+                    {/each}
+                  </div>
+                </div>
+              {/if}
+            </div>
+          {/if}
         </div>
-      {/if}
-    {:else}
-      <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-      <div class="scroller" role="group" aria-label="Diff content" tabindex="0" use:takeFocus>
-        {#if layout === "unified"}
-          <div class="pane" data-layout="unified">
-            {#each diff.lines as line, i (i)}
-              <div class="ln unified" data-kind={line.kind} use:watchRow={i}>
-                <span class="n">{line.oldNumber ?? ""}</span>
-                <span class="n">{line.newNumber ?? ""}</span>
-                <span class="mark">{MARKS[line.kind]}</span>
-                {@render text(line, i, line.kind === "removed" ? "before" : "after")}
-              </div>
-            {/each}
-          </div>
-        {:else}
-          {@const rows = pairLines(diff.lines)}
-          <div class="split">
-            {#if diff.status !== "added"}
-              <div class="pane" data-side="before">
-                <div class="lines">
-                  <div class="hunk">
-                    {diff.status === "deleted" ? "deleted" : side(parent, "before")}
-                  </div>
-                  {#each rows as row, i (i)}
-                    {#if row.before}
-                      <div class="ln" data-kind={row.before.kind} use:watchRow={i}>
-                        <span class="n">{row.before.oldNumber ?? ""}</span>
-                        <span class="mark">{MARKS[row.before.kind]}</span>
-                        {@render text(row.before, i, "before")}
-                      </div>
-                    {:else}
-                      <div class="ln filler" aria-hidden="true" use:watchRow={i}></div>
-                    {/if}
-                  {/each}
-                </div>
-              </div>
-            {/if}
-            {#if diff.status !== "deleted"}
-              <div class="pane" data-side="after">
-                <div class="lines">
-                  <div class="hunk">
-                    {diff.status === "added" ? "new" : side(commit, "after")}
-                  </div>
-                  {#each rows as row, i (i)}
-                    {#if row.after}
-                      <div class="ln" data-kind={row.after.kind} use:watchRow={i}>
-                        <span class="n">{row.after.newNumber ?? ""}</span>
-                        <span class="mark">{MARKS[row.after.kind]}</span>
-                        {@render text(row.after, i, "after")}
-                      </div>
-                    {:else}
-                      <div class="ln filler" aria-hidden="true" use:watchRow={i}></div>
-                    {/if}
-                  {/each}
-                </div>
-              </div>
-            {/if}
-          </div>
+        {#if rows.length > 0}
+          <DiffOverview
+            {rows}
+            from={map.rowAt(scrollTop)}
+            to={map.rowAt(scrollTop + viewHeight)}
+            ongrab={grab}
+            ondrag={drag}
+            onwheel={wheel}
+          />
         {/if}
       </div>
     {/if}
@@ -697,6 +871,17 @@
     gap: 6px;
   }
 
+  /* « File i / n » et « Hunk i / n » l'un sous l'autre : même largeur, jusqu'à « Hunk 9999 / 9999 », et à gauche du choix d'affichage (mode commit). */
+  .position {
+    min-width: 96px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pager.beside {
+    margin-right: 72px;
+  }
+
   kbd {
     color: var(--muted);
     font: inherit;
@@ -738,9 +923,17 @@
     margin: 0 0 8px;
   }
 
-  .scroller {
+  .body {
+    display: flex;
     flex: 1;
     min-height: 0;
+  }
+
+  .scroller {
+    flex: 1;
+    min-width: 0;
+    /* Un Stage hunk retire des barres au-dessus : le navigateur ne doit pas déplacer le défilement pour les compenser. */
+    overflow-anchor: none;
     /* Une ligne trop longue défile ici, dans les deux sens ; la largeur de la zone ne dépend jamais de son contenu. */
     overflow: auto;
     container-type: inline-size;
@@ -756,6 +949,18 @@
     box-shadow:
       inset 2px 0 var(--focus),
       inset -2px 0 var(--focus);
+  }
+
+  /* La bande d'aperçu remplace la barre verticale ; la barre horizontale reste, dessinée ici puisque l'autre l'est. */
+  .scroller::-webkit-scrollbar {
+    width: 0;
+    height: 12px;
+  }
+
+  .scroller::-webkit-scrollbar-thumb {
+    border: 3px solid transparent;
+    border-radius: 6px;
+    background: var(--border-strong) content-box;
   }
 
   .split {
@@ -785,8 +990,13 @@
     min-width: 100%;
   }
 
+  /* Hauteurs fixes : `diffMap` calcule avec elles la place de chaque ligne. */
   .hunk {
-    padding: 4px 12px;
+    display: flex;
+    align-items: center;
+    box-sizing: border-box;
+    height: var(--bar);
+    padding: 0 12px;
     background: var(--surface-raised);
     border-bottom: 1px solid var(--border);
     color: var(--muted);
@@ -795,8 +1005,8 @@
   .ln {
     display: grid;
     grid-template-columns: 48px 16px 1fr;
-    min-height: 18px;
-    line-height: 18px;
+    height: var(--line);
+    line-height: var(--line);
     white-space: pre;
   }
 
@@ -812,10 +1022,7 @@
   .hunk.bar {
     position: sticky;
     left: 0;
-    box-sizing: border-box;
     width: 100cqi;
-    display: flex;
-    align-items: center;
     justify-content: space-between;
   }
 

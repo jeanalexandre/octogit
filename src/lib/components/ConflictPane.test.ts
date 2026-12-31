@@ -347,6 +347,34 @@ describe("resoudre-les-conflits CA-35 : ne pas perdre une saisie", () => {
     expect(resultBox().value).toBe("top\ntyped\nmiddle\nsecond theirs\nbottom\n");
   });
 
+  it("keeps them open when the empty line after the block goes, even next to an identical block", async () => {
+    const block = "<<<<<<< HEAD\nmine\n=======\nyours\n>>>>>>> develop\n";
+    open({
+      content: {
+        mergeable: true,
+        ours: "top\nmine\nmiddle\nmine\n\nbottom\n",
+        theirs: "top\nyours\nmiddle\nyours\n\nbottom\n",
+        result: `top\n${block}middle\n${block}\nbottom\n`,
+      },
+    });
+    await typeOver(block, "mine\n");
+    expect(position()).toBe("✓ Conflict 1 / 2");
+    await fireEvent.click(arrow("Next"));
+    const text = `top\nmine\nmiddle\n${block}bottom\n`;
+    await fireEvent.input(resultBox(), {
+      target: { value: text, selectionEnd: text.indexOf("\nbottom") },
+    });
+
+    expect(position()).toBe("Conflict 2 / 2");
+    expect(closed()).toEqual(["false", "false", "false"]);
+    await fireEvent.click(arrow("Previous"));
+    expect(position()).toBe("✓ Conflict 1 / 2");
+    expect(closed()).toEqual(["true", "true", "true"]);
+    await fireEvent.click(arrow("Next"));
+    await fireEvent.click(takeButton("theirs"));
+    expect(resultBox().value).toBe("top\nmine\nmiddle\nyours\nbottom\n");
+  });
+
   it("undoing a deletion over two blocks gives back the count, the check, Take and Take all", async () => {
     open();
     const at = result.lastIndexOf("<<<<<<<") + 3;

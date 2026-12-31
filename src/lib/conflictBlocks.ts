@@ -157,7 +157,7 @@ function put({ text, blocks, past }: Draft, index: number, content: string, take
     text: text.slice(0, from) + content + text.slice(to),
     blocks: blocks.map((block, i) => {
       if (i === index) return { ...block, to: to + shift, taken };
-      const after = block.from >= to && (i > index || block.from > from);
+      const after = block.from >= to && (i > index || block.to > from);
       return after ? { ...block, from: block.from + shift, to: block.to + shift } : block;
     }),
     past,
@@ -196,23 +196,33 @@ function intact(text: string, block: TrackedBlock): { from: number; to: number }
   return { from: block.from + at, to: block.from + at + block.source.length };
 }
 
-/** Un bloc sans marqueur à sa place, dont le texte d'origine est ailleurs (coupé puis collé), s'y retrouve. */
-function findMoved(text: string, blocks: TrackedBlock[]): TrackedBlock[] {
+/**
+ * Un bloc sans marqueur à sa place, dont le texte d'origine vient d'être collé ailleurs, s'y retrouve. `head` à `added` :
+ * le texte ajouté. Hors de lui, un texte semblable est celui d'un autre bloc ; seul le retour à la ligne final peut avoir
+ * déjà été là.
+ */
+function findMoved(
+  text: string,
+  blocks: TrackedBlock[],
+  head: number,
+  added: number,
+): TrackedBlock[] {
   return blocks.reduce((done, _, i) => {
     const block = done[i];
     if (isKept(text, block) || !isResolved(text, block)) return done;
     const { length } = block.source;
     const others = done.map((other, k) => (k === i ? null : intact(text, other)));
-    let at = text.indexOf(block.source);
+    let at = text.indexOf(block.source, head);
     while (at >= 0 && others.some((o) => o && o.from < at + length && o.to > at))
       at = text.indexOf(block.source, at + 1);
-    if (at < 0) return done;
+    if (at < 0 || at + length > added + 1) return done;
     const [from, to] = [at, at + length];
     return done.map((other, k) => {
       if (k === i) return { ...block, from, to };
       if (other.from >= to || other.to <= from) return other;
       // Le bloc où il a été collé lui laisse la place.
-      return { ...other, ...(others[k] ?? (other.from < from ? { to: from } : { from: to })) };
+      const rest = other.from < from ? { to: from } : { from: to, to: Math.max(to, other.to) };
+      return { ...other, ...(others[k] ?? rest) };
     });
   }, blocks);
 }
@@ -240,9 +250,17 @@ export function editDraft(draft: Draft, text: string, caret: number): Draft {
   let head = 0;
   while (head < most - tail && old[head] === text[head]) head++;
   growTail(most - head);
-  const end = old.length - tail;
-  const added = text.length - tail;
+  let end = old.length - tail;
+  let added = text.length - tail;
   const shift = added - end;
+  // Suppression depuis le bout d'un bloc, avec un retour à la ligne juste après : le même texte que sans la ligne vide,
+  // ou les lignes, qui suivent le bloc. Il garde donc son propre retour à la ligne.
+  const removed = added === head && end > head;
+  if (removed && old[head] === "\n" && old[end] === "\n" && blocks.some((b) => b.to === head + 1)) {
+    head++;
+    end++;
+    added++;
+  }
 
   const hit = blocks
     .filter(
@@ -253,7 +271,7 @@ export function editDraft(draft: Draft, text: string, caret: number): Draft {
     .sort((a, b) => a.from - b.from);
   const moved = blocks.map((block) => {
     if (!hit.includes(block))
-      return block.from >= end && block.to > head
+      return block.from >= end && (block.to > head || hit.some(({ from }) => from < head))
         ? { ...block, from: block.from + shift, to: block.to + shift }
         : block;
     // Chacun garde ce qui lui reste ; le texte ajouté va au premier.
@@ -266,7 +284,7 @@ export function editDraft(draft: Draft, text: string, caret: number): Draft {
     const over = head < block.from || end > block.to;
     return over ? { ...place, ...intact(text, place) } : place;
   });
-  return { text, blocks: findMoved(text, moved), past };
+  return { text, blocks: findMoved(text, moved, head, added), past };
 }
 
 /** Lignes de Result (rangs depuis 0) où commence et finit chaque bloc, `end` non compris. */

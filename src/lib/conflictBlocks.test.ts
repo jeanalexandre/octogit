@@ -322,6 +322,111 @@ describe("resoudre-les-conflits CA-3, CA-35 : blocs suivis pendant une édition 
     expect(states(editDraft(draft, `top\nmiddle\n${block}end\n`, 4))).toBe("resolved by hand todo");
   });
 
+  /** Deux conflits identiques ; une ligne vide suit le second. */
+  const twin = "<<<<<<< HEAD\na\n=======\nb\n>>>>>>> x\n";
+  const twins = `top\n${twin}middle\n${twin}\nbottom\nend\n`;
+
+  it("deleting the empty line, or whole lines, right after a block leaves it open to Take", () => {
+    const sides = { ours: "a\n", theirs: "b\n", both: "a\nb\n" };
+    const emptied = "top\n<<<<<<< HEAD\n=======\nb\n>>>>>>> x\n\nbottom\nend\n";
+    for (const [draft, state] of [
+      [openDraft(twins), "todo todo"],
+      [takeBlock(openDraft(twins), 1, "both"), "todo resolved"],
+      [takeBlock(openDraft(emptied), 0, "ours"), "resolved"],
+    ] as const) {
+      const last = draft.blocks.length - 1;
+      const { from, to } = draft.blocks[last];
+      // Retour arrière sur la ligne vide ; la ligne vide et la suivante, depuis le bout du bloc.
+      for (const cut of ["\n", "\n\nbottom"]) {
+        const text = draft.text.slice(0, to - 1) + draft.text.slice(to - 1 + cut.length);
+        const edited = editDraft(draft, text, to - 1);
+        expect(states(edited)).toBe(state);
+        expect(edited.blocks[last]).toMatchObject({ from, to });
+        for (const side of ["theirs", "both"] as const) {
+          const own = draft.blocks[last].ours.length === 0 ? "b\n" : sides[side];
+          expect(takeBlock(edited, last, side).text).toBe(
+            text.slice(0, from) + own + text.slice(to),
+          );
+        }
+      }
+    }
+  });
+
+  it("joining the last line of a block to the text below still edits it", () => {
+    const last = ">>>>>>> feature/profiles\n";
+    expect(states(type(openDraft(two), last, last.trimEnd()))).toBe("todo by hand todo");
+  });
+
+  /** Aucune place à l'envers, aucun chevauchement. */
+  const expectPlaces = ({ text, blocks }: Draft) => {
+    const places = blocks
+      .map(({ from, to }) => [from, to])
+      .sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    places.forEach(([from, to], i) => {
+      expect(from).toBeLessThanOrEqual(to);
+      expect(to).toBeLessThanOrEqual(places[i + 1]?.[0] ?? text.length);
+    });
+  };
+
+  it("a block resolved by hand never takes the place of an identical one left where it was", () => {
+    const draft = type(openDraft(twins), twin, "a\n");
+    const [first, second] = draft.blocks;
+    for (let from = first.to; from <= draft.text.length; from++) {
+      for (let to = from + 1; to <= draft.text.length; to++) {
+        const text = draft.text.slice(0, from) + draft.text.slice(to);
+        const edited = editDraft(draft, text, from);
+        expect(edited.blocks[0]).toEqual(first);
+        expectPlaces(edited);
+        if (from >= second.to) expect(edited.blocks[1]).toEqual(second);
+      }
+    }
+  });
+
+  it("a block resolved by hand does not take the markers left by two others, once typed whole", () => {
+    let draft = openDraft(`${twin}middle\n${twin}${twin}end\n`);
+    draft = type(draft, twin, "a\n");
+    const [first, second] = draft.blocks;
+    // Les restes des deux derniers forment un bloc d'apparence complète, à une lettre près, tapée ensuite.
+    const at = second.from + "<<<<<<< HE".length;
+    draft = editDraft(draft, draft.text.slice(0, at) + draft.text.slice(at + 1 + twin.length), at);
+    draft = editDraft(draft, draft.text.slice(0, at) + "A" + draft.text.slice(at), at + 1);
+    expect(draft.text).toBe(`a\nmiddle\n${twin}end\n`);
+    expect(draft.blocks[0]).toEqual(first);
+    expectPlaces(draft);
+  });
+
+  it("text added at the end of a block edited by hand stays before the empty block that follows", () => {
+    const empty = "<<<<<<< HEAD\n=======\nb\n>>>>>>> x\n";
+    let draft = takeBlock(openDraft(`${twin}${empty}end\n`), 1, "ours");
+    draft = type(draft, twin, "typed\n");
+    draft = type(draft, "end", "more\nend");
+    expectPlaces(draft);
+    expect(takeBlock(draft, 1, "theirs").text).toBe("typed\nmore\nb\nend\n");
+  });
+
+  it("a choice on an empty block moves the block pasted right after it", () => {
+    const empty = "<<<<<<< HEAD\n=======\nb\n>>>>>>> x\n";
+    let draft = takeBlock(openDraft(`${twin}middle\n${empty}end\n`), 1, "ours");
+    draft = type(type(draft, twin, ""), "end", `${twin}end`);
+    draft = takeBlock(draft, 1, "theirs");
+    expectPlaces(draft);
+    expect(takeBlock(draft, 0, "ours").text).toBe("middle\nb\na\nend\n");
+  });
+
+  it("finds a block pasted without its line break in the place of a deleted one", () => {
+    let draft = openDraft(`top\n${twin}middle\n${twin}\nbottom\n`);
+    draft = type(type(draft, twin, ""), twin, "");
+    const at = draft.text.indexOf("\nbottom");
+    const pasted = twin.trimEnd();
+    draft = editDraft(
+      draft,
+      draft.text.slice(0, at) + pasted + draft.text.slice(at),
+      at + pasted.length,
+    );
+    expect(states(draft)).toBe("todo resolved by hand");
+    expectPlaces(draft);
+  });
+
   it("text typed on the edges of a block, on its own lines, is outside", () => {
     const draft = takeBlock(openDraft(two), 0, "ours");
     // Entrée au bout de la ligne d'avant, collage au début du bloc, frappe au début de la ligne d'après.

@@ -95,7 +95,8 @@ Se repérer dans le diff : `src/lib/diffMap.ts` calcule la place de chaque ligne
 `ConflictPane` garde Result et ses blocs dans un `Draft` (`src/lib/conflictBlocks.ts`) : pour chaque bloc d'origine, sa place dans le texte, ses lignes Ours et Theirs, et le texte posé par le dernier Take. Un bloc résolu n'a plus de marqueurs : seule cette place permet d'y revenir et de changer son choix. Règles à garder :
 
 - Tout changement de Result passe par `takeBlock`, `takeAll` ou `editDraft`, qui décalent les blocs. Un texte posé autrement ferait agir Take au mauvais endroit.
-- `editDraft` reçoit le texte d'avant et le curseur d'après la saisie : sans le curseur, supprimer l'une de deux lignes identiques ne dit pas laquelle est au bloc.
+- `editDraft` reçoit le texte d'avant et le curseur d'après la saisie : sans le curseur, supprimer l'une de deux lignes identiques ne dit pas laquelle est au bloc. Une exception : supprimer la ligne vide qui suit un bloc donne le même texte et le même curseur que supprimer le retour à la ligne final du bloc ; le bloc garde alors le sien, et reste ouvert à Take.
+- Un bloc sans marqueur à sa place n'est retrouvé ailleurs (coupé puis collé) que dans le texte que l'édition vient d'ajouter. Le chercher dans tout Result lui donnerait les marqueurs d'un bloc identique resté à sa place.
 - « Retouché à la main » se déduit en comparant le texte du bloc à celui que Git ou le dernier Take y a mis, sans indicateur à tenir.
 - Le `Draft` garde les blocs de chaque texte déjà passé dans Result (`past`), retrouvés par une empreinte du texte. Une annulation remet le texte sans dire à quel bloc il revient : un texte déjà vu reprend donc les blocs qu'il avait, sans rien déduire.
 - Après une suppression à cheval sur plusieurs blocs, chacun garde les lignes qui lui restent : un bloc dont un marqueur est encore là n'est pas résolu.

@@ -118,6 +118,38 @@ test("resoudre-les-conflits CA-34, CA-35 : annuler une saisie au bord d'un bloc 
   await takes("false");
 });
 
+test("resoudre-les-conflits CA-35 : supprimer la ligne vide qui suit un bloc laisse les boutons Take actifs", async ({
+  page,
+}) => {
+  const repo = await openAndMerge(page);
+  const file = join(repo, "settings.txt");
+  const last = ">>>>>>> develop\n";
+  writeFileSync(file, readFileSync(file, "utf8").replace(last, last + "\n"));
+  await fileButton(page, "settings.txt").click();
+  await expect(resolver(page).getByText("Conflict 1 / 2")).toBeVisible();
+  await expect(resultBox(page)).toHaveValue(/>>>>>>> develop\n\nline 1\n/);
+
+  // À résoudre : Retour arrière depuis la ligne vide.
+  const opened = await resultBox(page).inputValue();
+  const blank = opened.indexOf(last) + last.length;
+  await select(page, blank, blank);
+  await page.keyboard.press("Backspace");
+  await expect(resultBox(page)).toHaveValue(/>>>>>>> develop\nline 1\n/);
+  await expect(button(page, "Take ours")).toHaveAttribute("aria-disabled", "false");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(resultBox(page)).toHaveValue(opened);
+
+  // Après un Take : Suppr au bout de la dernière ligne du bloc, puis un autre choix.
+  await button(page, "Take ours").click();
+  await button(page, "Previous conflict").click();
+  const end = (await resultBox(page).inputValue()).indexOf("first profiles") + 14;
+  await select(page, end, end);
+  await page.keyboard.press("Delete");
+  await expect(resultBox(page)).toHaveValue(/^header\nfirst profiles\nline 1\n/);
+  await button(page, "Take theirs").click();
+  await expect(resultBox(page)).toHaveValue(/^header\nfirst develop\nline 1\n/);
+});
+
 for (const size of sizes) {
   test(`resoudre-les-conflits CA-1, CA-2, integrer-une-branche CA-13 : un merge en conflit ouvre ConflictResolver, le merge reste en cours (${size.width}x${size.height})`, async ({
     page,

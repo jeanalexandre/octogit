@@ -1,0 +1,22 @@
+# PaletteSettings
+
+- **Accès** : « Edit palettes… », en fin de menu de `ThemeSwitch` ; Échap ou History revient à `History`, avec la même sélection et le même défilement
+- **À gauche** : Neon et Kraken, sombre et clair, en lecture seule, puis les palettes personnelles par ordre alphabétique ; New palette (choix d'une palette de départ), Delete palette. L'écran s'ouvre sur la palette du thème affiché
+- **À droite** : Name et Save ; « Dark palette » ou « Light palette », selon `surface` ; deux groupes de couleurs, Interface (22 tokens) et Syntax (6), chacun avec « Copy from… » ; une couleur par ligne, sélecteur et champ `#rrggbb` ; aperçu et contrastes insuffisants, toujours visibles à côté des couleurs
+- **Couleurs** : seul l'aperçu prend celles du brouillon ; le reste de l'écran garde la palette active, donc reste lisible
+- **États** :
+  - lecture seule (Neon, Kraken) : aucun champ modifiable, ni Save ni « Copy from… » ; Delete palette désactivé (« Neon and Kraken cannot be deleted. »)
+  - nouvelle palette : toutes les couleurs de départ, nom vide ; Delete palette désactivé (« This palette is not saved yet. »)
+  - Save désactivé, une seule raison en infobulle, dans cet ordre : « Name is required. », « A palette named “Ocean” already exists. », « ink is not a valid #rrggbb color. », « 3 contrasts are too low. »
+  - contrastes insuffisants : une ligne par paire, « muted on selection: 3.9:1, 4.5:1 required » ; aucun : « Every contrast is high enough. »
+  - passage de sombre à clair, ou l'inverse : « After Save, this palette moves to “Light palette” and the dark theme goes back to Neon. » (sans la fin si aucun thème ne l'utilise)
+  - modifications non enregistrées, en quittant l'écran ou en changeant de palette : « Discard changes to palette Ocean? » (Cancel, Discard, Save)
+  - suppression : « Delete palette Ocean? », avec le thème qui revient à Neon
+  - échec d'écriture : `Toast` d'erreur, brouillon gardé
+- **Maquette** : aucune
+
+## Composants
+| Composant | Rôle | Écrans | Variantes et états |
+|---|---|---|---|
+| `PaletteMenu` | Bouton qui ouvre la liste des palettes à reprendre (New palette, « Copy from… ») | PaletteSettings | fermé · ouvert |
+| `PalettePreview` | Lignes du graphe avec étiquettes et nœuds, boutons, statuts de fichier et extrait de diff coloré, dans les couleurs du brouillon ; rien d'interactif | PaletteSettings | sombre · sombre avec Halo · clair (jamais de lueur) |

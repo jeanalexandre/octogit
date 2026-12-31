@@ -149,5 +149,7 @@ export default defineConfig(({ mode }) => ({
     environment: "jsdom",
     setupFiles: ["src/test-setup.ts"],
     include: ["src/**/*.test.ts"],
+    // Vitest vide les fichiers CSS : pas celui dont `src/lib/palette.ts` lit le texte.
+    css: { include: /tokens\.css\?raw/ },
   },
 }));

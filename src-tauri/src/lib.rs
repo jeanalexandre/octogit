@@ -11,6 +11,7 @@ pub mod detail;
 pub mod fetch;
 pub mod launch;
 pub mod open;
+pub mod palettes;
 pub mod preferences;
 pub mod profiles;
 pub mod propagate;
@@ -192,6 +193,9 @@ pub fn builder() -> Builder<tauri::Wry> {
             commands::set_theme,
             commands::get_palettes,
             commands::set_palettes,
+            commands::list_custom_palettes,
+            commands::save_custom_palette,
+            commands::delete_custom_palette,
             commands::get_halo,
             commands::set_halo,
             commands::list_profiles,

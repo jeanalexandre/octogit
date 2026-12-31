@@ -170,52 +170,26 @@ pub fn set_theme(store: &Store, theme: Theme) {
     let _ = store.set_theme(theme.name());
 }
 
-/// Palette de l'interface : Neon (défaut) ou Kraken.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
-#[serde(rename_all = "camelCase")]
-pub enum Palette {
-    Neon,
-    Kraken,
-}
-
-impl Palette {
-    fn name(self) -> &'static str {
-        match self {
-            Palette::Neon => "neon",
-            Palette::Kraken => "kraken",
-        }
-    }
-
-    fn from_name(name: &str) -> Self {
-        match name {
-            "kraken" => Palette::Kraken,
-            _ => Palette::Neon,
-        }
-    }
-}
-
-/// Palette de chaque thème effectif.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+/// Palette de chaque thème effectif : `neon`, `kraken` ou l'identifiant d'une palette personnelle.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 pub struct Palettes {
-    pub dark: Palette,
-    pub light: Palette,
+    pub dark: String,
+    pub light: String,
 }
 
-/// Palettes, communes à tous les dépôts ; une valeur absente ou inconnue du fichier donne Neon.
+/// Palettes choisies, communes à tous les dépôts, telles qu'enregistrées (Neon au premier lancement). L'interface
+/// remplace par Neon une palette inconnue ou qui n'est pas du bon côté (`usable` de `src/lib/palette.ts`).
 pub fn palettes(store: &Store) -> Palettes {
-    let stored = store.palettes();
-    Palettes {
-        dark: Palette::from_name(&stored.dark),
-        light: Palette::from_name(&stored.light),
-    }
+    let octogit_store::Palettes { dark, light } = store.palettes();
+    Palettes { dark, light }
 }
 
-/// Mémorise les palettes. Un échec d'écriture est ignoré.
-pub fn set_palettes(store: &Store, palettes: Palettes) {
-    let _ = store.set_palettes(octogit_store::Palettes {
-        dark: palettes.dark.name().to_string(),
-        light: palettes.light.name().to_string(),
-    });
+/// Mémorise les palettes choisies.
+pub fn set_palettes(store: &Store, palettes: Palettes) -> Result<(), String> {
+    let Palettes { dark, light } = palettes;
+    store
+        .set_palettes(octogit_store::Palettes { dark, light })
+        .map_err(|e| format!("The palette choice could not be saved: {e}"))
 }
 
 /// Halo coché ? Absent du fichier : coché.
@@ -351,36 +325,34 @@ mod tests {
     }
 
     #[test]
-    fn choisir_l_apparence_ca_5_ca_10_palettes_are_neon_and_halo_checked_then_remembered_and_an_unknown_palette_means_neon(
-    ) {
+    fn choisir_l_apparence_ca_5_ca_10_palettes_are_neon_and_halo_checked_then_remembered() {
         let (store, dir) = store("palette");
-        let both_neon = Palettes {
-            dark: Palette::Neon,
-            light: Palette::Neon,
+        let choice = |dark: &str, light: &str| Palettes {
+            dark: dark.into(),
+            light: light.into(),
         };
-        assert_eq!(palettes(&store), both_neon);
+        assert_eq!(palettes(&store), choice("neon", "neon"));
         assert!(halo(&store));
-        let chosen = Palettes {
-            dark: Palette::Neon,
-            light: Palette::Kraken,
-        };
-        set_palettes(&store, chosen);
+        set_palettes(&store, choice("custom-1", "kraken")).unwrap();
         set_halo(&store, false);
-        assert_eq!(palettes(&Store::new(store.dir())), chosen);
-        assert!(!halo(&Store::new(store.dir())));
-        store
-            .set_palettes(octogit_store::Palettes {
-                dark: "kraken".into(),
-                light: "sepia".into(),
-            })
-            .unwrap();
         assert_eq!(
-            palettes(&store),
-            Palettes {
-                dark: Palette::Kraken,
-                light: Palette::Neon,
-            }
+            palettes(&Store::new(store.dir())),
+            choice("custom-1", "kraken")
         );
+        assert!(!halo(&Store::new(store.dir())));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn personnaliser_les_palettes_ca_10_a_refused_write_of_the_chosen_palettes_is_reported() {
+        let (store, dir) = store("palette-refused");
+        std::fs::create_dir_all(store.dir().join(octogit_store::PREFERENCES_FILE)).unwrap();
+        let chosen = Palettes {
+            dark: "kraken".into(),
+            light: "neon".into(),
+        };
+        let error = set_palettes(&store, chosen).unwrap_err();
+        assert!(error.starts_with("The palette choice could not be saved: "));
         let _ = std::fs::remove_dir_all(dir);
     }
 

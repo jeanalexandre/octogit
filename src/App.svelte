@@ -8,6 +8,7 @@
     type DeleteWorktreePlanView,
     type CommitView,
     type Column,
+    type CustomPaletteView,
     type DiffLayout,
     type ChangeStatusView,
     type FileChangeView,
@@ -35,6 +36,7 @@
     type WorkingTreeView,
   } from "./lib/bindings";
   import { widthsFromList, widthsToList, type ColumnWidths } from "./lib/columnWidths";
+  import { readable, TOKENS, usable } from "./lib/palette";
   import { applyWindowTheme, effectiveTheme, systemIsDark, watchSystem } from "./lib/theme";
   import type { BranchInput, BranchNameVerdict, TagNameVerdict } from "./lib/branchInput";
   import { createFetchFailureGate, runFetchNow, scheduleFetch } from "./lib/fetchScheduler";
@@ -81,6 +83,7 @@
   import ChangelogDialog from "./lib/components/ChangelogDialog.svelte";
   import DiffView from "./lib/screens/DiffView.svelte";
   import History from "./lib/screens/History.svelte";
+  import PaletteSettings from "./lib/screens/PaletteSettings.svelte";
   import ProfileSettings from "./lib/screens/ProfileSettings.svelte";
   import Welcome from "./lib/screens/Welcome.svelte";
 
@@ -94,6 +97,8 @@
   let profiles: ProfileView[] = $state([]);
   /** `ProfileSettings` ouvert (Cmd+,) par-dessus l'écran d'origine, où Échap ramène. */
   let settingsOpen = $state(false);
+  /** `PaletteSettings` ouvert par-dessus `History` qui reste monté dessous (inerte). */
+  let paletteSettingsOpen = $state(false);
   /**
    * `DiffView` ouvert dans `History`, à la place du graphe qui reste monté dessous (sélection et défilement intacts) :
    * Échap le ferme et rend le même écran. `null` : fermé. `History` le ferme aussi quand une autre ligne est
@@ -407,7 +412,7 @@
 
   // Un autre écran prend la place de `History` ou le couvre : le diff se ferme, on revient au graphe.
   $effect(() => {
-    if (settingsOpen || resolverShown || rebaseShown || openPath === null) diff = null;
+    if (settingsOpen || covered || openPath === null) diff = null;
   });
 
   async function closeDiff() {
@@ -904,7 +909,7 @@
    */
   const operationBlocked = $derived(merging);
   /** `ConflictResolver` est l'écran visible (pas de `ProfileSettings` par-dessus). */
-  const resolverShown = $derived(merging && resolverOpen && !settingsOpen);
+  const resolverShown = $derived(merging && resolverOpen && !settingsOpen && !paletteSettingsOpen);
 
   /** Hauteur mesurée d'`UpdateBanner`. */
   let updateBannerHeight = $state(0);
@@ -1183,21 +1188,49 @@
   /** Palette de chaque thème et Halo choisis, globaux : lus au lancement ; Neon et coché tant que rien n'est lu. */
   let palettes: Palettes = $state({ dark: "neon", light: "neon" });
   let halo = $state(true);
+  /** Palettes personnelles lisibles, par ordre alphabétique. */
+  let customPalettes: CustomPaletteView[] = $state.raw([]);
 
   /**
    * Le thème effectif, sa palette et le Halo sont posés sur la racine du document, au-dessus de tous les écrans et
-   * dialogues. Simples attributs : ni le dépôt ni l'écran ne sont remontés, sélection et défilement restent.
+   * dialogues : attributs, et variables CSS pour une palette personnelle, qui l'emportent sur `tokens.css`. Ni le dépôt
+   * ni l'écran ne sont remontés, sélection et défilement restent.
    */
   $effect(() => {
-    const { dataset } = document.documentElement;
+    const { dataset, style } = document.documentElement;
     dataset.theme = shownTheme;
     dataset.palette = palettes[shownTheme];
     dataset.halo = halo ? "on" : "off";
+    const custom = customPalettes.find((p) => p.id === palettes[shownTheme]);
+    for (const token of TOKENS) {
+      if (custom) style.setProperty(`--${token}`, custom.colors[token]);
+      else style.removeProperty(`--${token}`);
+    }
   });
 
   async function choosePalettes(next: Palettes) {
     palettes = next;
-    await commands.setPalettes(next);
+    const result = await commands.setPalettes(next);
+    if (result.status !== "ok") emit({ variant: "error", text: result.error });
+  }
+
+  /** Palettes personnelles changées : l'interface les prend, et un thème qui a perdu la sienne revient à Neon. */
+  async function applyCustomPalettes(next: CustomPaletteView[]) {
+    customPalettes = readable(next);
+    const chosen = usable(palettes, customPalettes);
+    if (chosen.dark !== palettes.dark || chosen.light !== palettes.light)
+      await choosePalettes(chosen);
+  }
+
+  async function savePalette(palette: CustomPaletteView) {
+    const saved = unwrap(await commands.saveCustomPalette(palette));
+    await applyCustomPalettes([...customPalettes.filter((p) => p.id !== saved.id), saved]);
+    return saved;
+  }
+
+  async function deletePalette(id: string) {
+    unwrap(await commands.deleteCustomPalette(id));
+    await applyCustomPalettes(customPalettes.filter((p) => p.id !== id));
   }
 
   async function chooseHalo(next: boolean) {
@@ -1387,7 +1420,7 @@
    */
   const forceKey = $derived.by(() => {
     if (screen?.screen !== "history" || dataError !== null || settingsOpen) return null;
-    if (resolverShown || rebaseShown) return null;
+    if (covered) return null;
     const { path, profile, refs } = screen.repository;
     if (operationBlocked || blocked !== null || !profile || pushCheck?.reason) return null;
     const branch = refs.find((r) => r.kind === "branch" && r.current);
@@ -2185,6 +2218,8 @@
     pushed: PushedRangeView | null;
   } | null = $state.raw(null);
   const rebaseShown = $derived.by(() => rebase !== null && rebase.path === openPath);
+  /** Un écran plein couvre `History`, qui reste monté dessous. */
+  const covered = $derived(resolverShown || rebaseShown || paletteSettingsOpen);
   const menuOnCurrentBranch = $derived.by(
     () =>
       refMenu?.kind === "commit" &&
@@ -2577,7 +2612,8 @@
     theme = await commands.getTheme();
     await applyWindowTheme(theme);
     systemDark = await systemIsDark();
-    palettes = await commands.getPalettes();
+    customPalettes = readable(await commands.listCustomPalettes());
+    palettes = usable(await commands.getPalettes(), customPalettes);
     halo = await commands.getHalo();
     recent = await commands.listRecentRepositories();
     hiddenColumns = await commands.getHiddenColumns();
@@ -2597,7 +2633,8 @@
 
   const mismatch = $derived.by(() => {
     const current = screen as LaunchState | null;
-    if (settingsOpen || mismatchHidden || current?.screen !== "history") return null;
+    if (settingsOpen || paletteSettingsOpen || mismatchHidden || current?.screen !== "history")
+      return null;
     return current.repository.mismatch;
   });
 
@@ -3025,6 +3062,8 @@
   function onkeydown(event: KeyboardEvent) {
     // `DataVersionError` : aucun raccourci de l'application (ouvrir, cloner, réglages) n'a d'effet.
     if (dataError !== null) return;
+    // `PaletteSettings` : ouvrir, cloner ou régler les profils quitterait l'écran sans demander quoi faire du brouillon.
+    if (paletteSettingsOpen) return;
     // Git absent : ⌘O, ⌘⇧C et ⌘, sont sans effet (les gestes d'`Welcome` n'y sont pas affichés).
     const gitMissing = screen?.screen === "gitMissing";
     // Cmd sous macOS, Ctrl sous Windows et Linux.
@@ -3063,7 +3102,7 @@
     reason={isStashOperation(operation.kind) ? null : continueReason}
     busy={operationBusy}
     bind:height={bannerHeight}
-    onresolve={resolverShown || rebaseRunning ? undefined : resolveAgain}
+    onresolve={resolverShown || rebaseRunning || paletteSettingsOpen ? undefined : resolveAgain}
     onback={resolverShown ? backToGraph : undefined}
     oncontinue={continueOperation}
     onabort={abortOperation}
@@ -3098,8 +3137,9 @@
   />
 {:else if screen?.screen === "history"}
   <!-- `inert` sous un écran plein : rien de History ne prend le focus, mais son état reste. -->
-  <div class="stage" inert={resolverShown || rebaseShown}>
+  <div class="stage" inert={covered}>
     <History
+      {covered}
       repository={screen.repository}
       {recent}
       {error}
@@ -3150,6 +3190,8 @@
       onthemechange={chooseTheme}
       {palettes}
       onpaletteschange={choosePalettes}
+      {customPalettes}
+      oneditpalettes={() => (paletteSettingsOpen = true)}
       {halo}
       onhalochange={chooseHalo}
       onreportbug={openReportBug}
@@ -3232,7 +3274,7 @@
       {/snippet}
     </History>
   </div>
-  {#if merging && resolverOpen && operation !== null}
+  {#if resolverShown && operation !== null}
     {@const op = operation}
     <div class="full-layer">
       <!-- Une nouvelle étape de rebase a de nouveaux fichiers : l'écran est relu de zéro. -->
@@ -3316,6 +3358,20 @@
     onprofiles={() => (settingsOpen = true)}
     noProfile={profiles.length === 0}
   />
+{/if}
+
+{#if paletteSettingsOpen && dataError === null}
+  <div class="full-layer">
+    <PaletteSettings
+      palettes={customPalettes}
+      chosen={palettes}
+      theme={shownTheme}
+      {halo}
+      onsave={savePalette}
+      ondelete={deletePalette}
+      onclose={() => (paletteSettingsOpen = false)}
+    />
+  </div>
 {/if}
 
 {#if abortAsk && operation !== null}
@@ -3505,7 +3561,7 @@
     display: contents;
   }
 
-  /* Écran plein par-dessus `History` : `ConflictResolver`, `InteractiveRebase`. */
+  /* Écran plein par-dessus `History` : `ConflictResolver`, `InteractiveRebase`, `PaletteSettings`. */
   .full-layer {
     position: fixed;
     inset: var(--banner-h, 0px) 0 0 0;

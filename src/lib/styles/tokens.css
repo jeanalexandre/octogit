@@ -2,6 +2,7 @@
  * Tokens de couleur d'Octogit : palette Neon, sombre ou claire selon l'attribut `data-theme` de la racine
  * (posé par `App` : le thème effectif, jamais « system »). Sans attribut (avant le premier rendu), sombre.
  * Écrit à partir de `docs/ux/tokens.md`, seule source des couleurs. Aucune couleur brute ailleurs.
+ * Une palette personnelle pose ses couleurs en variables sur la racine (`App`), par-dessus celles d'ici.
  * La palette Kraken (`data-palette="kraken"`, Neon sans attribut) et le Halo (`data-halo`) s'y ajoutent plus bas.
  */
 :root,
@@ -134,8 +135,13 @@
 /*
  * Halo : lueur du thème sombre, posée par `data-halo="on"` sur la racine et active seulement avec le thème
  * effectif sombre. Clair, ou Halo décoché : `none`, aucune lueur. Les composants n'utilisent que ces variables.
+ * L'aperçu d'une palette (`PalettePreview`) porte ses propres `data-halo` et `data-theme` : il a sa lueur, ou son
+ * absence de lueur, dans ses couleurs, quoi que montre la racine. Un flou nul reste caché sous l'élément.
  */
+[data-halo],
 :root {
+  --halo-blur: 0px;
+  --halo-soft: 0%;
   --halo-brand: none;
   --halo-danger: none;
   --halo-focus: none;
@@ -153,7 +159,7 @@
  * Éléments du graphe : `currentColor` est la couleur de la lane, posée par le composant (`color: var(--lane)`).
  * Étiquettes : la lane n'est pas une couleur de texte, le composant compose la lueur avec ces trois valeurs.
  */
-:root[data-halo="on"][data-theme="dark"] {
+[data-halo="on"][data-theme="dark"] {
   --halo-blur: 8px;
   --halo-soft: 40%;
   --halo-brand: 0 0 8px var(--brand), 0 0 8px color-mix(in srgb, var(--brand) 40%, transparent);

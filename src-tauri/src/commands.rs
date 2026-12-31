@@ -14,6 +14,7 @@ use crate::detail::{self, CommitDetailView};
 use crate::fetch;
 use crate::launch::{self, GitInstallRefusal, LaunchState, RepositoryView};
 use crate::open::{self, OpenError, RecentView};
+use crate::palettes::{self, CustomPaletteView};
 use crate::preferences::{
     self, Column, ColumnWidth, DiffLayout, Palettes, SectionLayoutView, SyncAction, Theme,
 };
@@ -1607,11 +1608,32 @@ pub fn get_palettes() -> Palettes {
     preferences::palettes(&Store::new(data_dir()))
 }
 
-/// Mémorise les palettes des deux thèmes. Un échec d'écriture est ignoré.
+/// Mémorise les palettes des deux thèmes.
 #[tauri::command]
 #[specta::specta]
-pub fn set_palettes(palettes: Palettes) {
-    preferences::set_palettes(&Store::new(data_dir()), palettes);
+pub fn set_palettes(palettes: Palettes) -> Result<(), String> {
+    preferences::set_palettes(&Store::new(data_dir()), palettes)
+}
+
+/// Palettes personnelles, dans l'ordre de leur création.
+#[tauri::command]
+#[specta::specta]
+pub fn list_custom_palettes() -> Vec<CustomPaletteView> {
+    palettes::list(&Store::new(data_dir()))
+}
+
+/// Crée (`id` vide) ou met à jour une palette personnelle ; rend la palette enregistrée.
+#[tauri::command]
+#[specta::specta]
+pub fn save_custom_palette(palette: CustomPaletteView) -> Result<CustomPaletteView, String> {
+    palettes::save(&Store::new(data_dir()), palette)
+}
+
+/// Supprime une palette personnelle.
+#[tauri::command]
+#[specta::specta]
+pub fn delete_custom_palette(id: String) -> Result<(), String> {
+    palettes::delete(&Store::new(data_dir()), &id)
 }
 
 /// Case Halo (lueur du thème sombre), commune à tous les dépôts (cochée au premier lancement).

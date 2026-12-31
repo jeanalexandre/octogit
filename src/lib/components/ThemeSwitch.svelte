@@ -3,26 +3,31 @@
   import Monitor from "@lucide/svelte/icons/monitor";
   import Moon from "@lucide/svelte/icons/moon";
   import Sun from "@lucide/svelte/icons/sun";
-  import type { Palette, Palettes, Theme } from "../bindings";
+  import type { CustomPaletteView, Palettes, Theme } from "../bindings";
+  import { ofMode, type Mode } from "../palette";
 
   /**
    * Choix du thème de l'interface en un clic : trois icônes seules (soleil, lune, écran) exclusives, le thème actif
    * en `brand`, son nom en infobulle au survol et au focus. La flèche
-   * ouvre le menu d'apparence : Theme, Dark palette et Light palette (Neon, Kraken) et la case Halo (thème sombre
-   * seulement).
+   * ouvre le menu d'apparence : Theme, Dark palette et Light palette (Neon, Kraken, puis les palettes personnelles
+   * de ce côté), la case Halo (thème sombre seulement) et « Edit palettes… ».
    */
   let {
     theme,
     palettes = { dark: "neon", light: "neon" },
+    customPalettes = [],
     halo = true,
     onchange,
     onpaletteschange,
     onhalochange,
+    oneditpalettes,
   }: {
     /** Thème choisi (System : l'apparence de macOS). */
     theme: Theme;
     /** Palette choisie pour chaque thème effectif. */
     palettes?: Palettes;
+    /** Palettes personnelles, par ordre alphabétique. */
+    customPalettes?: CustomPaletteView[];
     /** Case Halo cochée (la lueur ne s'affiche qu'en thème effectif sombre, mais la case reste modifiable). */
     halo?: boolean;
     /** Clic sur un segment ou une entrée Theme du menu : le thème demandé. */
@@ -31,6 +36,8 @@
     onpaletteschange?: (palettes: Palettes) => void;
     /** La case Halo change d'état : la valeur demandée. */
     onhalochange?: (halo: boolean) => void;
+    /** « Edit palettes… » : ouvre `PaletteSettings`. */
+    oneditpalettes?: () => void;
   } = $props();
 
   const themes: { theme: Theme; label: string }[] = [
@@ -51,12 +58,11 @@
   let focused: Theme | null = $state(null);
   const tipFor = $derived(hovered ?? focused);
 
-  const paletteChoices: { palette: Palette; label: string }[] = [
-    { palette: "neon", label: "Neon" },
-    { palette: "kraken", label: "Kraken" },
+  const builtIn = [
+    { id: "neon", name: "Neon" },
+    { id: "kraken", name: "Kraken" },
   ];
-
-  const paletteGroups: { mode: keyof Palettes; label: string }[] = [
+  const paletteGroups: { mode: Mode; label: string }[] = [
     { mode: "dark", label: "Dark palette" },
     { mode: "light", label: "Light palette" },
   ];
@@ -65,10 +71,7 @@
   let root: HTMLElement | undefined = $state();
   let arrow: HTMLButtonElement | undefined = $state();
 
-  const items = () => [
-    ...(root?.querySelectorAll<HTMLElement>('[role="menuitemradio"], [role="menuitemcheckbox"]') ??
-      []),
-  ];
+  const items = () => [...(root?.querySelectorAll<HTMLElement>('[role="menu"] button') ?? [])];
 
   function onmenukeydown(event: KeyboardEvent) {
     if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
@@ -160,16 +163,15 @@
       {#each paletteGroups as { mode, label } (mode)}
         <div role="group" aria-label={label}>
           <p class="hint" aria-hidden="true">{label}</p>
-          {#each paletteChoices as entry (entry.palette)}
+          {#each [...builtIn, ...ofMode(customPalettes, mode)] as { id, name } (id)}
             <button
               type="button"
               role="menuitemradio"
-              aria-checked={entry.palette === palettes[mode]}
-              onclick={() => onpaletteschange?.({ ...palettes, [mode]: entry.palette })}
+              aria-checked={id === palettes[mode]}
+              onclick={() => onpaletteschange?.({ ...palettes, [mode]: id })}
             >
-              <span class="radio" class:on={entry.palette === palettes[mode]} aria-hidden="true"
-              ></span>
-              {entry.label}
+              <span class="radio" class:on={id === palettes[mode]} aria-hidden="true"></span>
+              <span class="palette" title={name}>{name}</span>
             </button>
           {/each}
         </div>
@@ -183,6 +185,17 @@
       >
         <span class="box" aria-hidden="true">{halo ? "✓" : ""}</span>
         Halo (dark theme only)
+      </button>
+      <hr />
+      <button
+        type="button"
+        role="menuitem"
+        onclick={() => {
+          open = false;
+          oneditpalettes?.();
+        }}
+      >
+        Edit palettes…
       </button>
     </div>
   {/if}
@@ -271,6 +284,9 @@
     top: calc(100% + 4px);
     right: 0;
     min-width: 220px;
+    max-width: 320px;
+    max-height: calc(100vh - 80px);
+    overflow-y: auto;
     padding: 4px 0;
     background: var(--surface-raised);
     border: 1px solid var(--border-strong);
@@ -287,6 +303,11 @@
 
   .menu button:hover {
     background: var(--selection);
+  }
+
+  .palette {
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .hint {

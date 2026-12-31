@@ -93,6 +93,7 @@ beforeEach(() => {
   Object.assign(commandMock.defaults, {
     getTheme: "dark",
     getPalettes: { dark: "neon", light: "neon" },
+    listCustomPalettes: [],
     getHalo: "off",
     listRecentRepositories: [],
     getHiddenColumns: [],

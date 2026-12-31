@@ -435,8 +435,14 @@ export const commands = {
 	setTheme: (theme: Theme) => __TAURI_INVOKE<void>("set_theme", { theme }),
 	/**  Palettes du thème sombre et du thème clair, communes à tous les dépôts (Neon au premier lancement). */
 	getPalettes: () => __TAURI_INVOKE<Palettes>("get_palettes"),
-	/**  Mémorise les palettes des deux thèmes. Un échec d'écriture est ignoré. */
-	setPalettes: (palettes: Palettes) => __TAURI_INVOKE<void>("set_palettes", { palettes }),
+	/**  Mémorise les palettes des deux thèmes. */
+	setPalettes: (palettes: Palettes) => typedError<null, string>(__TAURI_INVOKE("set_palettes", { palettes })),
+	/**  Palettes personnelles, dans l'ordre de leur création. */
+	listCustomPalettes: () => __TAURI_INVOKE<CustomPaletteView[]>("list_custom_palettes"),
+	/**  Crée (`id` vide) ou met à jour une palette personnelle ; rend la palette enregistrée. */
+	saveCustomPalette: (palette: CustomPaletteView) => typedError<CustomPaletteView, string>(__TAURI_INVOKE("save_custom_palette", { palette })),
+	/**  Supprime une palette personnelle. */
+	deleteCustomPalette: (id: string) => typedError<null, string>(__TAURI_INVOKE("delete_custom_palette", { id })),
 	/**  Case Halo (lueur du thème sombre), commune à tous les dépôts (cochée au premier lancement). */
 	getHalo: () => __TAURI_INVOKE<boolean>("get_halo"),
 	/**  Mémorise l'état de la case Halo. Un échec d'écriture est ignoré. */
@@ -695,6 +701,13 @@ export type ConnectionStatus = "authenticated" | "failed" | "timedOut";
 export type ConnectionTestView = {
 	status: ConnectionStatus,
 	message: string,
+};
+
+/**  Palette personnelle : une couleur `#rrggbb` par token. `id` vide : palette pas encore créée. */
+export type CustomPaletteView = {
+	id: string,
+	name: string,
+	colors: { [key in string]: string },
 };
 
 /**
@@ -1086,13 +1099,10 @@ export type OperationStepView = {
 /**  Qui a désigné le profil : la règle (son motif), ou un choix manuel mémorisé. */
 export type OriginView = { kind: "rule"; pattern: string } | { kind: "manual" };
 
-/**  Palette de l'interface : Neon (défaut) ou Kraken. */
-export type Palette = "neon" | "kraken";
-
-/**  Palette de chaque thème effectif. */
+/**  Palette de chaque thème effectif : `neon`, `kraken` ou l'identifiant d'une palette personnelle. */
 export type Palettes = {
-	dark: Palette,
-	light: Palette,
+	dark: string,
+	light: string,
 };
 
 /**  Profil rattaché à un dépôt, tel que `ProfileBadge` l'affiche. */

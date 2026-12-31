@@ -120,6 +120,7 @@ beforeEach(() => {
   Object.assign(mocks.defaults, {
     getTheme: "dark",
     getPalettes: { dark: "neon", light: "neon" },
+    listCustomPalettes: [],
     getHalo: "off",
     getDiffLayout: "unified",
     listRecentRepositories: [

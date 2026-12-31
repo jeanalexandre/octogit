@@ -66,7 +66,7 @@ Octogit writes its JSON files to `OCTOGIT_DATA_DIR`.
   - `OCTOGIT_PORT` only affects `pnpm dev:web`: `pnpm tauri dev` always serves on port 1420, so two parallel `pnpm tauri dev` block each other.
 - See `.env.example`.
 
-Each file (`repositories.json`, `preferences.json`, `profiles.json`) carries a `version` field, which only changes if its format changes. Migrations go forward only:
+Each file (`repositories.json`, `preferences.json`, `profiles.json`, `palettes.json`) carries a `version` field, which only changes if its format changes. Migrations go forward only:
 
 - **Newer format**: a file whose `version` exceeds the one the installed version knows is refused (`DataTooNew` in `crates/store`). Octogit shows only the `DataVersionError` screen ("Data written by a newer version.", installed version, data format and format read, `Open release page`, Quit), opens neither `Welcome` nor `History`, and writes nothing: the files stay identical byte for byte. Any write to such a file is refused too.
 - **Copy before migration**: before writing a file whose `version` `n` is lower than the current one, `store` copies it to `<name>.v<n>.bak` in the same folder (for example `profiles.v1.bak`), then keeps only the 4 copies with the highest `n` per file. A copy already present is replaced by the state about to be migrated. If the copy fails, nothing is written. A file already at the current version is not copied.

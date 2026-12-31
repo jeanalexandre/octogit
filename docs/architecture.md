@@ -63,7 +63,7 @@ Un profil qui signe écrit `commit.gpgsign`, `gpg.format` et `user.signingkey` d
 
 ### Diff ouvert dans `History`
 
-`DiffView` n'est pas un écran plein : `History` le rend (snippet `diffView`) dans la zone du graphe, et `CommitGraph` reste monté dessous, `inert` et en `visibility: hidden`. Pas `display: none` : il perdrait son défilement et les largeurs qu'il mesure. `ConflictResolver` et `InteractiveRebase` restent des écrans pleins (`.full-layer`), qui ferment le diff.
+`DiffView` n'est pas un écran plein : `History` le rend (snippet `diffView`) dans la zone du graphe, et `CommitGraph` reste monté dessous, `inert` et en `visibility: hidden`. Pas `display: none` : il perdrait son défilement et les largeurs qu'il mesure. `ConflictResolver`, `InteractiveRebase` et `PaletteSettings` restent des écrans pleins (`.full-layer`), qui ferment le diff ; `History` reste monté dessous, `inert`, ses raccourcis coupés (`covered`).
 
 L'état du diff (`diff`) vit dans `App.svelte`. Un nouveau geste n'a pas à fermer le diff lui-même, deux règles s'en chargent :
 
@@ -73,6 +73,20 @@ L'état du diff (`diff`) vit dans `App.svelte`. Un nouveau geste n'a pas à ferm
 `DiffView` indexe par rang de ligne : il relit le diff à chaque nouvel arbre (`revision`) et oublie les lignes choisies si le contenu a changé, sinon les rangs viseraient d'autres lignes.
 
 Échap : `DiffView` regarde en phase de capture si un élément de `OVERLAYS` (`src/lib/overlays.ts`) est ouvert, et ne se ferme pas dans ce cas. Un nouveau menu, sélecteur ou dialogue porte donc un des rôles de cette liste.
+
+### Palettes
+
+Neon et Kraken sont des blocs de `src/lib/styles/tokens.css`, choisis par `data-theme` et `data-palette` sur la racine. Une palette personnelle (`palettes.json`, crate `store`) n'a qu'un jeu de couleurs : `App` les pose en variables CSS sur la racine, où elles l'emportent sur `tokens.css`.
+
+`src/lib/palette.ts` tient tout ce qu'une palette doit respecter :
+
+- **`contrasts` est la seule liste de paires et de seuils.** Elle valide une palette personnelle avant Save, et `contrast.test.ts` la passe à Neon et Kraken. Un nouveau texte ou un nouveau fond coloré ajoute sa paire là (et dans le tableau de `docs/ux/tokens.md`), pas dans un test à part. Une palette déjà enregistrée n'est pas contrôlée de nouveau.
+- **La liste des tokens vient de `tokens.css`,** lu comme texte. Une palette à laquelle il manque un token est ignorée : un token ajouté demande donc une migration de `palettes.json`, sinon toutes les palettes personnelles disparaissent du menu.
+- **`usable` décide de la palette d'un thème** : une palette inconnue, supprimée ou passée de l'autre côté laisse la place à Neon. Rust garde l'identifiant tel quel et ne juge ni le côté ni les contrastes.
+
+`store` rend une erreur, et non une liste vide, quand `palettes.json` est illisible : une écriture effacerait sinon les palettes qu'il contient.
+
+L'aperçu (`PalettePreview`) porte ses propres variables, `data-theme` et `data-halo`. Les règles de lueur visent donc `[data-halo="on"][data-theme="dark"]` sans exiger la racine, et le bloc sans lueur remet `--halo-blur` à zéro pour un aperçu clair sous une racine sombre.
 
 ### Coloration syntaxique
 

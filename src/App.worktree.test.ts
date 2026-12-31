@@ -107,6 +107,7 @@ beforeEach(() => {
   Object.assign(bindings.defaults, {
     getTheme: "dark",
     getPalettes: { dark: "neon", light: "neon" },
+    listCustomPalettes: [],
     getHalo: "off",
     listRecentRepositories: [],
     getHiddenColumns: [],

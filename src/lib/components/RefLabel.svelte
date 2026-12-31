@@ -347,13 +347,13 @@
   }
 
   /* Lueur du Halo (thème sombre, case cochée) : étiquettes pleines, l'anneau « en avance » est conservé. */
-  :global(:root[data-halo="on"][data-theme="dark"]) .synced {
+  :global([data-halo="on"][data-theme="dark"]) .synced {
     box-shadow:
       0 0 var(--halo-blur) var(--lane),
       0 0 var(--halo-blur) color-mix(in srgb, var(--lane) var(--halo-soft), transparent);
   }
 
-  :global(:root[data-halo="on"][data-theme="dark"]) .ahead {
+  :global([data-halo="on"][data-theme="dark"]) .ahead {
     box-shadow:
       0 0 0 2px var(--surface),
       0 0 0 3.5px var(--lane),

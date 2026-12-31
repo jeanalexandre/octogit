@@ -1,6 +1,6 @@
 # Tokens : Octogit
 
-> Extrait de `docs/ux.md` (« Direction visuelle ») le 06/11/2026, amendé le 28/11/2026 (`Toast`) et le 30/11/2026 (`rebase-squash`). Seule source des couleurs du code. Maquettes : `docs/ux/direction/neon.html`, `docs/ux/direction/neon-kraken.html`.
+> Extrait de `docs/ux.md` (« Direction visuelle ») le 06/11/2026, amendé le 28/11/2026 (`Toast`) et le 30/11/2026 (`rebase-squash`). Seule source des couleurs du code, palettes personnelles mises à part : ce sont des données de l'utilisateur (`docs/specs/personnaliser-les-palettes.md`). Maquettes : `docs/ux/direction/neon.html`, `docs/ux/direction/neon-kraken.html`.
 
 | Token | Neon sombre | Neon clair | Kraken sombre | Kraken clair | Rôle |
 |---|---|---|---|---|---|
@@ -29,6 +29,26 @@
 | `syntax-comment` | `#a2a5ad` | `#565d69` | `#a3acba` | `#505a69` | commentaires |
 
 - **Dérivés** : teinte de ligne = lane à 10 % (clair) ou 14 % (sombre) sur `surface` ; remplissage de nœud (commit et stash) = couleur de la lane, sans mélange ; bandeau conforme = `success` à 12 % sur `surface-raised`. Toutes les paires vérifiées en AA, teintes comprises. `border-strong` et `focus` atteignent 3:1 sur `surface`, `surface-raised` et `selection` ; `ink`, `muted` et `link` atteignent 4,5:1 sur `selection` (révision du 26/11/2026).
+- **Palette sombre ou claire** : une palette est sombre quand le blanc contraste plus que le noir avec sa couleur `surface`, claire sinon. Ce côté décide du thème où elle se choisit, de l'opacité des teintes de ligne et du Halo.
+- **Contrastes exigés d'une palette** : la même liste vaut pour Neon, Kraken et les palettes personnelles, qui ne s'enregistrent pas sans la tenir. Dans le code, elle n'est écrite qu'une fois : `contrasts` de `src/lib/palette.ts`.
+
+  | Couleur | Sur | Requis |
+  |---|---|---|
+  | `ink`, `muted`, `link`, `rebase-squash` | `surface`, `surface-raised`, `selection` | 4,5:1 |
+  | `success`, `warning`, `danger` | `surface`, `surface-raised` | 4,5:1 |
+  | `success`, `warning`, `danger` (icônes) | `selection` | 3:1 |
+  | `syntax-*` | `surface`, `surface-raised` | 4,5:1 |
+  | `on-brand` | `brand` | 4,5:1 |
+  | `on-label` | `lane-1`…`lane-6`, `danger` | 4,5:1 |
+  | `lane-1`…`lane-6`, `border-strong`, `focus` | `surface`, `surface-raised`, `selection` | 3:1 |
+  | `brand` (icône du thème actif) | `surface-raised` | 3:1 |
+  | `ink`, `muted` | ligne de chaque lane : lane à 14 % (sombre) ou 10 % (clair) sur `surface` | 4,5:1 |
+  | chaque lane | sa propre ligne | 3:1 |
+  | `ink`, `success` | bandeau conforme : `success` à 12 % sur `surface-raised` | 4,5:1 |
+  | `ink`, `syntax-*` | ligne ajoutée ou supprimée d'un diff : `success` ou `danger` à 18 % sur `surface` | 4,5:1 |
+  | `ink` | mot modifié : la même couleur à 30 % par-dessus le fond de la ligne | 4,5:1 |
+  | `ink`, `syntax-*` | bloc d'un conflit : chaque lane à 18 % sur `surface-raised` | 4,5:1 |
+
 - **Mot modifié dans un diff** : aucun token nouveau. Fond de la ligne = `success` (ajoutée) ou `danger` (supprimée) à 18 % sur `surface` ; fond du mot = la même couleur à 30 % par-dessus le fond de la ligne. Contrastes vérifiés dans les quatre combinaisons : `ink` sur le mot de 5,3:1 à 8,5:1 (4,5:1 requis) ; fond du mot sur fond de la ligne de 1,5:1 à 2:1. À 40 %, `ink` passerait sous 4,5:1 en sombre sur `success`.
 - **Coloration syntaxique d'un diff** : `syntax-*` sur le fond de la ligne (`surface`, ou `success` / `danger` à 18 % sur `surface`). Contrastes vérifiés dans les quatre combinaisons (4,5:1 requis) : de 6,6:1 à 12,4:1 sur une ligne inchangée, de 5:1 à 8,5:1 sur une ligne ajoutée, de 4,9:1 à 9,5:1 sur une ligne supprimée. Un mot modifié s'écrit en `ink`, jamais dans une couleur de syntaxe : son fond plus soutenu n'est vérifié que pour `ink`.
 - **`Toast`** (28/11/2026, couleurs par type le 07/12/2026) : aucun token nouveau. Fond `surface-raised`, texte du message `ink`, lien « Details » `link`, bouton de fermeture `muted`. Barre de 4 px sur le bord gauche et icône de 16 px de la même couleur : `success` pour Fetch, Pull, Push réussis, `danger` pour un refus ou une erreur, `warning` pour hors ligne ; « Already up to date. » : icône `muted`, sans barre. La couleur n'est jamais le seul signal (l'icône porte le sens). Contrastes vérifiés sur `surface-raised` dans les quatre combinaisons (Neon sombre, Neon clair, Kraken sombre, Kraken clair) : `ink` de 13,6:1 à 15,7:1 et `link` de 5,6:1 à 11,2:1 (4,5:1 requis) ; `muted` de 5,7:1 à 6,9:1 (3:1 requis pour les icônes) ; `success` de 6,1:1 à 9,8:1, `warning` de 5,7:1 à 9,9:1, `danger` de 5,4:1 à 6,2:1 (3:1 requis pour la barre et l'icône) ; le Halo ne change aucun fond.

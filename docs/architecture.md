@@ -88,7 +88,19 @@ Se repérer dans le diff : `src/lib/diffMap.ts` calcule la place de chaque ligne
 - Toutes les lignes ont la hauteur `LINE` et toutes les barres la hauteur `BAR`, que `DiffView` donne à son CSS. Une ligne qui passerait à la ligne, ou un élément ajouté entre deux lignes, doit entrer dans `diffMap` : sinon l'alignement, « Hunk i / n » et la bande se décalent.
 - Tout défilement décidé par le code passe par `place`. Un événement `scroll` à une autre position est un geste de la personne : le compteur suit alors la zone affichée (`aimed` à `null`).
 - L'alignement à l'ouverture se fait quand la zone apparaît (`openScroller`), avant que le navigateur ne la peigne.
-- La bande (`DiffOverview`) compte en rangs de lignes, pas en pixels du contenu : les barres « Hunk » n'y laissent pas de trou.
+- La bande (`DiffOverview`) compte en rangs de lignes, pas en pixels du contenu : les barres « Hunk » n'y laissent pas de trou. `ConflictPane` s'en sert aussi : elle ne connaît que des rangs et des marques, le défilement reste à l'appelant.
+
+### Blocs de conflit suivis dans Result
+
+`ConflictPane` garde Result et ses blocs dans un `Draft` (`src/lib/conflictBlocks.ts`) : pour chaque bloc d'origine, sa place dans le texte, ses lignes Ours et Theirs, et le texte posé par le dernier Take. Un bloc résolu n'a plus de marqueurs : seule cette place permet d'y revenir et de changer son choix. Règles à garder :
+
+- Tout changement de Result passe par `takeBlock`, `takeAll` ou `editDraft`, qui décalent les blocs. Un texte posé autrement ferait agir Take au mauvais endroit.
+- `editDraft` reçoit le texte d'avant et le curseur d'après la saisie : sans le curseur, supprimer l'une de deux lignes identiques ne dit pas laquelle est au bloc. Une exception : supprimer la ligne vide qui suit un bloc donne le même texte et le même curseur que supprimer le retour à la ligne final du bloc ; le bloc garde alors le sien, et reste ouvert à Take.
+- Un bloc sans marqueur à sa place n'est retrouvé ailleurs (coupé puis collé) que dans le texte que l'édition vient d'ajouter. Le chercher dans tout Result lui donnerait les marqueurs d'un bloc identique resté à sa place.
+- « Retouché à la main » se déduit en comparant le texte du bloc à celui que Git ou le dernier Take y a mis, sans indicateur à tenir.
+- Le `Draft` garde les blocs de chaque texte déjà passé dans Result (`past`), retrouvés par une empreinte du texte. Une annulation remet le texte sans dire à quel bloc il revient : un texte déjà vu reprend donc les blocs qu'il avait, sans rien déduire.
+- Après une suppression à cheval sur plusieurs blocs, chacun garde les lignes qui lui restent : un bloc dont un marqueur est encore là n'est pas résolu.
+- L'ordre de `blocks` est celui de l'ouverture. Un bloc coupé puis collé plus loin garde son rang : ne pas supposer que les places se suivent.
 
 Échap : `DiffView` regarde en phase de capture si un élément de `OVERLAYS` (`src/lib/overlays.ts`) est ouvert, et ne se ferme pas dans ce cas. Un nouveau menu, sélecteur ou dialogue porte donc un des rôles de cette liste.
 

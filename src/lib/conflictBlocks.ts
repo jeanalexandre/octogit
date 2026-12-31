@@ -1,7 +1,7 @@
 /**
- * Blocs de conflit d'un fichier en cours de résolution (`ConflictPane`) : repérage des marqueurs, Take this block,
- * Take all, décompte. Fonctions pures sur le texte de Result ; les fins de ligne (`\r\n`, absence de retour final)
- * sont gardées telles quelles.
+ * Blocs de conflit d'un fichier en cours de résolution (`ConflictPane`) : repérage des marqueurs, suivi de chaque bloc
+ * dans Result, Take this block, Take all. Fonctions pures ; les fins de ligne (`\r\n`, absence de retour final) sont
+ * gardées telles quelles.
  */
 
 export type Side = "ours" | "theirs" | "both";
@@ -54,7 +54,7 @@ export function parseBlocks(text: string): Block[] {
   return blocks;
 }
 
-function pick(block: Block, side: Side): string[] {
+function pick(block: Pick<Block, "ours" | "theirs">, side: Side): string[] {
   return side === "ours"
     ? block.ours
     : side === "theirs"
@@ -62,20 +62,241 @@ function pick(block: Block, side: Side): string[] {
       : [...block.ours, ...block.theirs];
 }
 
-/** Take this block : le bloc `index` est remplacé par Ours, Theirs ou les deux (Ours puis Theirs). */
-export function takeBlock(text: string, index: number, side: Side): string {
-  const block = parseBlocks(text)[index];
-  if (!block) return text;
-  const lines = text.split("\n");
-  lines.splice(block.start, block.end - block.start + 1, ...pick(block, side));
-  return lines.join("\n");
+/** Un bloc d'origine, suivi dans le texte de Result même une fois résolu. */
+export type TrackedBlock = {
+  /** Place dans le texte, retour à la ligne final compris ; `from` = `to` si le bloc n'a plus aucune ligne. */
+  from: number;
+  to: number;
+  /** Lignes de chaque côté à l'ouverture. */
+  ours: string[];
+  theirs: string[];
+  /** Texte du bloc à l'ouverture, marqueurs compris. */
+  source: string;
+  /** Texte posé par le dernier Take ; `null` : aucun Take. */
+  taken: string | null;
+};
+
+/**
+ * Result et ses blocs, dans l'ordre du fichier à l'ouverture et sans chevauchement. Un bloc coupé puis collé plus loin
+ * garde son rang.
+ */
+export type Draft = { text: string; blocks: TrackedBlock[]; past: Past | null };
+
+/** Blocs de chaque texte déjà passé dans Result, du plus récent au plus ancien ; du texte, l'empreinte seule. */
+type Past = { print: string; blocks: TrackedBlock[]; before: Past | null };
+
+/** Empreinte de 64 bits et longueur : garder chaque texte entier coûterait sa taille à chaque frappe. */
+function fingerprint(text: string): string {
+  let a = 0xdeadbeef;
+  let b = 0x41c6ce57;
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    a = Math.imul(a ^ code, 0x9e3779b1);
+    b = Math.imul(b ^ code, 0x5f356495);
+  }
+  return `${text.length}:${a}:${b}`;
 }
 
-/** Take all ours / Take all theirs : tous les blocs du fichier. */
-export function takeAll(text: string, side: "ours" | "theirs"): string {
-  let result = text;
-  while (parseBlocks(result).length > 0) result = takeBlock(result, 0, side);
-  return result;
+const remember = ({ text, blocks, past }: Draft): Past => ({
+  print: fingerprint(text),
+  blocks,
+  before: past,
+});
+
+const isLineStart = (text: string, at: number) => at === 0 || text[at - 1] === "\n";
+
+export function openDraft(text: string): Draft {
+  const offsets = [0];
+  for (const line of text.split("\n")) offsets.push(offsets[offsets.length - 1] + line.length + 1);
+  const blocks = parseBlocks(text).map(({ start, end, ours, theirs }) => {
+    const from = offsets[start];
+    const to = Math.min(offsets[end + 1], text.length);
+    return { from, to, ours, theirs, source: text.slice(from, to), taken: null };
+  });
+  return { text, blocks, past: null };
+}
+
+/** Plus aucune ligne de marqueur du bloc ne reste ; une ligne semblable venue du côté choisi n'en est pas une. */
+export function isResolved(text: string, { from, to, taken }: TrackedBlock): boolean {
+  const start = text.slice(0, from).lastIndexOf("\n") + 1;
+  const next = isLineStart(text, to) ? to : text.indexOf("\n", to);
+  const chosen = taken?.split("\n") ?? [];
+  return !text
+    .slice(start, next < 0 ? text.length : next)
+    .split("\n")
+    .some((line) => MARKER.test(line) && !chosen.includes(line));
+}
+
+/** Le bloc contient toujours ce que Git ou le dernier Take y a mis. */
+function isKept(text: string, { from, to, source, taken }: TrackedBlock): boolean {
+  const own = text.slice(from, to);
+  return own === source || own === taken;
+}
+
+/** Le bloc a été touché dans Result, ou collé à une ligne voisine : un Take effacerait une saisie. */
+export function isByHand(text: string, block: TrackedBlock): boolean {
+  return (
+    !isKept(text, block) ||
+    !isLineStart(text, block.from) ||
+    !(isLineStart(text, block.to) || block.to === text.length)
+  );
+}
+
+/** Texte posé par un Take ; un bloc qui finit le fichier sans retour à la ligne n'en gagne pas. */
+function choice(block: TrackedBlock, side: Side): string {
+  const lines = pick(block, side)
+    .map((line) => line + "\n")
+    .join("");
+  return block.source.endsWith("\n") ? lines : lines.slice(0, -1);
+}
+
+function put({ text, blocks, past }: Draft, index: number, content: string, taken: string): Draft {
+  const { from, to } = blocks[index];
+  const shift = content.length - (to - from);
+  return {
+    text: text.slice(0, from) + content + text.slice(to),
+    blocks: blocks.map((block, i) => {
+      if (i === index) return { ...block, to: to + shift, taken };
+      const after = block.from >= to && (i > index || block.to > from);
+      return after ? { ...block, from: block.from + shift, to: block.to + shift } : block;
+    }),
+    past,
+  };
+}
+
+/** Take this block : Ours, Theirs ou les deux (Ours puis Theirs), à la place du bloc `index` ou de son choix précédent. */
+export function takeBlock(draft: Draft, index: number, side: Side): Draft {
+  const block = draft.blocks[index];
+  if (!block) return draft;
+  const taken = choice(block, side);
+  return put({ ...draft, past: remember(draft) }, index, taken, taken);
+}
+
+/** Take all ours / Take all theirs : tous les blocs encore à résoudre, avec leurs lignes telles qu'elles sont dans Result. */
+export function takeAll(draft: Draft, side: "ours" | "theirs"): Draft {
+  const remembered: Draft = { ...draft, past: remember(draft) };
+  return draft.blocks.reduce((done, _, i) => {
+    const block = done.blocks[i];
+    if (isResolved(done.text, block) || !isLineStart(done.text, block.from)) return done;
+    const own = done.text.slice(block.from, block.to);
+    const found = parseBlocks(own);
+    if (found.length === 0) return done;
+    const lines = own.split("\n");
+    for (const { start, end, ...sides } of found.reverse())
+      lines.splice(start, end - start + 1, ...pick(sides, side));
+    return put(done, i, lines.join("\n"), choice(block, side));
+  }, remembered);
+}
+
+/** Place de ce que Git ou le dernier Take a mis dans le bloc ; `null` s'il n'y est plus en entier. */
+function intact(text: string, block: TrackedBlock): { from: number; to: number } | null {
+  if (isKept(text, block)) return { from: block.from, to: block.to };
+  const at = text.slice(block.from, block.to).indexOf(block.source);
+  if (at < 0) return null;
+  return { from: block.from + at, to: block.from + at + block.source.length };
+}
+
+/**
+ * Un bloc sans marqueur à sa place, dont le texte d'origine vient d'être collé ailleurs, s'y retrouve. `head` à `added` :
+ * le texte ajouté. Hors de lui, un texte semblable est celui d'un autre bloc ; seul le retour à la ligne final peut avoir
+ * déjà été là.
+ */
+function findMoved(
+  text: string,
+  blocks: TrackedBlock[],
+  head: number,
+  added: number,
+): TrackedBlock[] {
+  return blocks.reduce((done, _, i) => {
+    const block = done[i];
+    if (isKept(text, block) || !isResolved(text, block)) return done;
+    const { length } = block.source;
+    const others = done.map((other, k) => (k === i ? null : intact(text, other)));
+    let at = text.indexOf(block.source, head);
+    while (at >= 0 && others.some((o) => o && o.from < at + length && o.to > at))
+      at = text.indexOf(block.source, at + 1);
+    if (at < 0 || at + length > added + 1) return done;
+    const [from, to] = [at, at + length];
+    return done.map((other, k) => {
+      if (k === i) return { ...block, from, to };
+      if (other.from >= to || other.to <= from) return other;
+      // Le bloc où il a été collé lui laisse la place.
+      const rest = other.from < from ? { to: from } : { from: to, to: Math.max(to, other.to) };
+      return { ...other, ...(others[k] ?? rest) };
+    });
+  }, blocks);
+}
+
+/**
+ * Result édité à la main : chaque bloc garde sa place dans le nouveau texte. Un texte déjà vu rend ses blocs tels qu'ils
+ * étaient : une annulation ne dit pas à quel bloc revient ce qu'elle remet. `caret` : curseur après l'édition, qui dit
+ * où elle finit quand plusieurs endroits donneraient le même texte. Un ajout au bord d'un bloc est hors de lui, sauf si le
+ * bloc est déjà touché : c'est alors peut-être sa suite.
+ */
+export function editDraft(draft: Draft, text: string, caret: number): Draft {
+  const past = remember(draft);
+  const print = fingerprint(text);
+  for (let seen: Past | null = past; seen; seen = seen.before)
+    if (seen.print === print) return { text, blocks: seen.blocks, past };
+
+  const { text: old, blocks } = draft;
+  // Une seule plage change : `old` de `head` à `end`, remplacé par `text` de `head` à `added`.
+  const most = Math.min(old.length, text.length);
+  let tail = 0;
+  const growTail = (limit: number) => {
+    while (tail < limit && old[old.length - 1 - tail] === text[text.length - 1 - tail]) tail++;
+  };
+  growTail(Math.min(most, text.length - caret));
+  let head = 0;
+  while (head < most - tail && old[head] === text[head]) head++;
+  growTail(most - head);
+  let end = old.length - tail;
+  let added = text.length - tail;
+  const shift = added - end;
+  // Suppression depuis le bout d'un bloc, avec un retour à la ligne juste après : le même texte que sans la ligne vide,
+  // ou les lignes, qui suivent le bloc. Il garde donc son propre retour à la ligne.
+  const removed = added === head && end > head;
+  if (removed && old[head] === "\n" && old[end] === "\n" && blocks.some((b) => b.to === head + 1)) {
+    head++;
+    end++;
+    added++;
+  }
+
+  const hit = blocks
+    .filter(
+      (block) =>
+        (block.to > head && block.from < end) ||
+        (head === end && block.from <= head && block.to >= head && !isKept(old, block)),
+    )
+    .sort((a, b) => a.from - b.from);
+  const moved = blocks.map((block) => {
+    if (!hit.includes(block))
+      return block.from >= end && (block.to > head || hit.some(({ from }) => from < head))
+        ? { ...block, from: block.from + shift, to: block.to + shift }
+        : block;
+    // Chacun garde ce qui lui reste ; le texte ajouté va au premier.
+    const place = {
+      ...block,
+      from: block === hit[0] ? Math.min(block.from, head) : added,
+      to: block.to >= end ? block.to + shift : added,
+    };
+    // Un texte recollé par-dessus le bloc et ses alentours : seul le bloc est à lui.
+    const over = head < block.from || end > block.to;
+    return over ? { ...place, ...intact(text, place) } : place;
+  });
+  return { text, blocks: findMoved(text, moved, head, added), past };
+}
+
+/** Lignes de Result (rangs depuis 0) où commence et finit chaque bloc, `end` non compris. */
+export function blockLines({ text, blocks }: Draft): { start: number; end: number }[] {
+  let at = 0;
+  let line = 0;
+  const lineAt = (offset: number) => {
+    if (offset < at) at = line = 0;
+    for (; at < offset; at++) if (text[at] === "\n") line++;
+    return line;
+  };
+  return blocks.map(({ from, to }) => ({ start: lineAt(from), end: lineAt(to) }));
 }
 
 /**
@@ -106,9 +327,9 @@ export function conflictLines(
 }
 
 /**
- * Ligne (rang depuis 0) où commence, dans Ours ou Theirs, chaque bloc d'origine de `result` (même mise en
- * correspondance que `conflictLines`). Un bloc sans ligne de ce côté se place là où il s'insérerait ; un bloc
- * introuvable donne `null`. Les deux textes sont en `\n`.
+ * Ligne (rang depuis 0) où commence, dans Ours ou Theirs, chaque bloc d'origine de `result`. Un bloc sans ligne de ce
+ * côté se place entre les lignes qui l'entourent dans `result` ; un bloc introuvable donne `null`. Les deux textes sont
+ * en `\n`.
  */
 export function sideStarts(
   side: string,
@@ -116,43 +337,31 @@ export function sideStarts(
   which: "ours" | "theirs",
 ): (number | null)[] {
   const lines = side.split("\n");
+  const around = result.split("\n");
   let cursor = 0;
+  /** Ligne de `result` qui suit le bloc précédent, en face de `cursor`. */
+  let after = 0;
   return parseBlocks(result).map((block) => {
     const wanted = block[which];
-    if (wanted.length === 0) return cursor;
+    const expected = Math.min(cursor + block.start - after, lines.length);
+    const fits = (at: number) =>
+      wanted.length > 0
+        ? wanted.every((line, k) => lines[at + k] === line)
+        : lines[at - 1] === around[block.start - 1] && lines[at] === around[block.end + 1];
+    let found: number | null = null;
     for (let at = cursor; at + wanted.length <= lines.length; at++) {
-      if (wanted.every((line, k) => lines[at + k] === line)) {
-        cursor = at + wanted.length;
-        return at;
-      }
+      if (!fits(at)) continue;
+      // Avec des lignes, la première place ; sans ligne, la plus proche de celle attendue.
+      if (found === null || Math.abs(at - expected) < Math.abs(found - expected)) found = at;
+      if (wanted.length > 0) break;
     }
-    return null;
+    if (wanted.length === 0) found ??= expected;
+    if (found !== null) {
+      cursor = found + wanted.length;
+      after = block.end + 1;
+    }
+    return found;
   });
-}
-
-/**
- * Après une édition à la main : rangs d'origine des blocs encore présents dans `text`. Chaque bloc restant est associé,
- * dans l'ordre, au bloc d'origine à faire (`pending`) qui a les mêmes lignes Ours et Theirs ; à défaut, au suivant.
- * `original` et `text` sont en `\n`.
- */
-export function remainingRanks(text: string, original: string, pending: number[]): number[] {
-  const source = parseBlocks(original);
-  const same = (a: string[], b: string[]) => a.length === b.length && a.every((l, i) => l === b[i]);
-  const ranks: number[] = [];
-  let cursor = 0;
-  for (const block of parseBlocks(text)) {
-    let at = pending.findIndex(
-      (rank, k) =>
-        k >= cursor &&
-        same(source[rank]?.ours ?? [], block.ours) &&
-        same(source[rank]?.theirs ?? [], block.theirs),
-    );
-    if (at === -1) at = cursor;
-    if (at >= pending.length) break;
-    ranks.push(pending[at]);
-    cursor = at + 1;
-  }
-  return ranks;
 }
 
 const eol = (line: string) => line.endsWith("\r");
@@ -183,21 +392,4 @@ export function restoreEndings(text: string, original: string): string {
       return line + (isCrlf ? "\r\n" : "\n");
     })
     .join("");
-}
-
-function label(indexes: number[]): string {
-  const numbers = indexes.map((i) => i + 1).join(", ");
-  return indexes.length === 1 ? `Block ${numbers}` : `Blocks ${numbers}`;
-}
-
-/**
- * Décompte « Block 1 resolved · Block 2 to do ». `total` : blocs du fichier à l'ouverture ; `pending` : rangs (depuis 0)
- * de ceux qui restent à faire.
- */
-export function blockCounter(total: number, pending: number[]): string {
-  const resolved = Array.from({ length: total }, (_, i) => i).filter((i) => !pending.includes(i));
-  const parts: string[] = [];
-  if (resolved.length > 0) parts.push(`${label(resolved)} resolved`);
-  if (pending.length > 0) parts.push(`${label(pending)} to do`);
-  return parts.join(" · ");
 }

@@ -1098,15 +1098,26 @@ test("resoudre-les-conflits CA-18 : fichier, Take this block, blocs suivant et p
   await expect(resolver(page).getByText("Conflict 1 / 2")).toBeVisible();
   await activate(page, resolverButton(page, "Next conflict"));
   await expect(resolver(page).getByText("Conflict 2 / 2")).toBeVisible();
+  // Arrêtée à l'extrémité, la flèche garde le focus.
+  await expect(resolverButton(page, "Next conflict")).toBeDisabled();
+  await expect(resolverButton(page, "Next conflict")).toBeFocused();
   await activate(page, resolverButton(page, "Previous conflict"));
   await expect(resolver(page).getByText("Conflict 1 / 2")).toBeVisible();
 
   await activate(page, resolverButton(page, "Take ours"));
-  await expect(resolver(page).getByText("Block 1 resolved · Block 2 to do")).toBeVisible();
+  await expect(resolver(page).getByText("1 / 2 resolved")).toBeVisible();
   await expect(resolverButton(page, "Mark as resolved")).toBeDisabled();
   await expect(resolver(page).getByText("Conflict 2 / 2")).toBeVisible();
   await activate(page, resolverButton(page, "Take theirs"));
   await expect(resolverButton(page, "Mark as resolved")).toBeEnabled();
+
+  // Tout est résolu : les flèches mènent encore au bloc 1, dont le choix se change.
+  await activate(page, resolverButton(page, "Previous conflict"));
+  await expect(resolver(page).getByText("Conflict 1 / 2")).toBeVisible();
+  await activate(page, resolverButton(page, "Take both"));
+  await expect(resolver(page).getByRole("textbox", { name: "Result" })).toHaveValue(
+    /^header\nfirst profiles\nfirst develop\nline 1\n/,
+  );
   await activate(page, resolverButton(page, "Mark as resolved"));
   await expect(resolver(page).getByText("Resolved · 1")).toBeVisible();
 

@@ -70,6 +70,12 @@
   .panes { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid #bbb; }
   .pane { padding: 6px 0; } .pane + .pane { border-left: 1px solid #bbb; }
   .pane .band { margin: 0 6px 6px; }
+  /* Overview band: warning (to do, full width), success (resolved, right half), docs/ux/tokens.md. */
+  .zones { display: flex; flex: 1; } .texts { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .overview { position: relative; width: 16px; flex: none; border-left: 1px solid #bbb; }
+  .overview i { position: absolute; right: 0; height: 12px; }
+  .overview .todo { width: 100%; background: #9a4708; } .overview .done { width: 50%; background: #126b31; }
+  .overview .view { left: 0; width: 100%; height: 40%; border: 1px solid #222; border-radius: 3px; background: rgba(0,0,0,.14); }
   .result { flex: 1; } .pfoot { display: flex; gap: 8px; justify-content: flex-end; padding: 8px 10px; }
   /* 28/11/2026 : raison d'un bouton désactivé en infobulle, erreurs en Toast (aucune couleur nouvelle) */
   .tip { position: absolute; background: #333; color: #fff; padding: 4px 8px; border-radius: 4px; font-size: 12px; white-space: nowrap; z-index: 2; }
@@ -89,7 +95,7 @@
 </head>
 <body>
 <h1>ConflictResolver</h1>
-<p class="note">Low fidelity (colours: <code>docs/ux/direction/neon.html</code>). Opened by a merge, rebase, cherry-pick or pull in conflict. Ours / theirs headers carry the lane of their branch. The banner stays on every screen until Continue or Abort. Update of 28/11/2026: a disabled button (Continue, Done, Mark as resolved) is dimmed with no text added, its reason is a tooltip on hover and keyboard focus; refusals and errors of Continue, Abort, Done, Mark as resolved, Keep ours, Keep theirs and Delete are an error Toast (bottom left, stays until closed, « Details » = raw output of Git), not a message in the screen. Ours and Theirs are coloured by the language of the file (keywords, strings, numbers, functions, types, comments), each from its own version, with the colours of DiffView; Result stays plain text.</p>
+<p class="note">Low fidelity (colours: <code>docs/ux/direction/neon.html</code>). Opened by a merge, rebase, cherry-pick or pull in conflict. Ours / theirs headers carry the lane of their branch. The banner stays on every screen until Continue or Abort. Update of 28/11/2026: a disabled button (Continue, Done, Mark as resolved) is dimmed with no text added, its reason is a tooltip on hover and keyboard focus; refusals and errors of Continue, Abort, Done, Mark as resolved, Keep ours, Keep theirs and Delete are an error Toast (bottom left, stays until closed, « Details » = raw output of Git), not a message in the screen. Ours and Theirs are coloured by the language of the file (keywords, strings, numbers, functions, types, comments), each from its own version, with the colours of DiffView; Result stays plain text. One overview band runs along the three areas, in place of their vertical scrollbars: every block of the file, to do (full width) or resolved (right half), and a frame for the visible part of Result; a click on a mark goes to its block, a drag scrolls.</p>
 
 <h2>1 · Conflicts remaining</h2>
 <div class="frame">
@@ -123,9 +129,10 @@
       <div class="bar">
         <span class="mono"><span class="muted">src-tauri/src/profile/</span>inject.rs</span>
         <span class="grow"></span>
-        <span class="btn sm"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></span><span class="muted">Conflict 1 / 2</span><span class="btn sm"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></span>
+        <span class="btn sm"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg></span><span class="muted">Conflict 2 / 2</span><span class="btn sm disabled"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></span><span class="muted">1 / 2 resolved</span>
         <span class="btn">Take all ours</span><span class="btn">Take all theirs</span>
       </div>
+      <div class="zones"><div class="texts">
       <div class="panes">
         <div class="pane">
           <div class="band"><span class="node">VO</span><strong>Ours</strong><span class="muted">feature/profils · a3f9c21</span><span class="grow"></span><label class="check"><input type="checkbox"> Take this block</label></div>
@@ -150,7 +157,7 @@
         </div>
       </div>
       <div class="pane result">
-        <div class="band l3"><strong>Result</strong><span class="muted">editable · written to the file and staged on “Mark as resolved”</span><span class="grow"></span><span>Block 1 resolved · Block 2 to do</span></div>
+        <div class="band l3"><strong>Result</strong><span class="muted">editable · written to the file and staged on “Mark as resolved”</span></div>
         <div class="code">
 <div class="ln"><span class="n">12</span>pub fn git_args(p: &amp;Profile) -&gt; Vec&lt;String&gt; {</div>
 <div class="ln"><span class="n">13</span>    let mut args = vec![];</div>
@@ -162,8 +169,9 @@
           <div class="ln"><span class="n">19</span></div>
           <div class="ln conf"><span class="n">20</span>&lt;&lt;&lt;&lt;&lt;&lt;&lt; block 2 · fn ssh_cmd — choose ours or theirs</div>
         </div>
-        <div class="pfoot"><span class="btn"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/></svg>Open in external editor</span><span class="btn disabled"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>Mark as resolved</span></div>
       </div>
+      </div><div class="overview" title="Overview band"><i class="done" style="top:22%"></i><i class="todo" style="top:48%"></i><i class="view" style="top:16%"></i></div></div>
+        <div class="pfoot"><span class="btn"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/></svg>Open in external editor</span><span class="btn disabled"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>Mark as resolved</span></div>
     </div>
   </div>
 </div>
@@ -175,6 +183,14 @@
       <div class="banner" style="margin:-12px -12px 0"><strong>Merge in progress</strong> · 0 files left<span class="grow"></span><span class="btn"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg>Abort</span><span class="btn primary"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 5l12 7-12 7z"/></svg>Continue merge</span></div>
       <div>✓ 2 resolved · 3 auto-merged</div>
       <div class="muted small">Continue creates the merge commit with profile Pro identity.</div>
+    </div></div>
+  <div class="state"><div class="label">Back on a resolved block</div>
+    <div class="card">
+      <div class="bar" style="border:0;padding:0"><span class="btn sm disabled"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg></span><span class="muted">✓ Conflict 1 / 2</span><span class="btn sm"><svg class="ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></span><span class="muted">1 / 2 resolved</span></div>
+      <div class="muted small">The arrows walk every block, resolved or not, and stop at both ends. Take ours, Take theirs and Take both replace the previous choice, then go to the next block to do.</div>
+      <div class="bar" style="border:0;padding:0"><span class="btn disabled">Take ours</span><span class="btn disabled">Take theirs</span><span class="btn disabled">Take both</span></div>
+      <span class="tip flow">Edited by hand in Result.</span>
+      <div class="muted small">Block resolved or edited by hand in Result: the three buttons are dimmed, tooltip on hover and keyboard focus.</div>
     </div></div>
   <div class="state"><div class="label">Git refuses (raw message)</div>
     <div class="card">
@@ -197,7 +213,7 @@
     <div class="card">
       <div class="banner" style="margin:-12px -12px 0"><strong>Stash pop in progress</strong> · 2 conflicts<span class="grow"></span><span class="btn">Abort</span><span class="btn disabled">Done</span></div>
       <span class="tip flow">2 files still conflicted.</span>
-      <div class="muted small">Tooltip on hover and keyboard focus. « Mark as resolved » is dimmed with no tooltip; its count « Block 1 resolved · Block 2 to do » stays in the Result band.</div>
+      <div class="muted small">Tooltip on hover and keyboard focus. « Mark as resolved » is dimmed with no tooltip; the progress « 1 / 2 resolved » stays next to « Conflict i / n ».</div>
     </div></div>
   <div class="state"><div class="label">Errors of Abort, Done, Mark as resolved, Keep ours, Keep theirs, Delete → error Toast with Details</div>
     <div class="stage tall"><div class="toasts">

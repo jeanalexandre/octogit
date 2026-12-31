@@ -400,13 +400,20 @@ This page describes the `History` screen: the commit graph, its columns, the WIP
 - **Merge in conflict** (S-38): it stays in progress (`MERGE_HEAD`, no merge commit, `git status` in the terminal indicates the merge) and `ConflictResolver` opens over `History` (which stays mounted underneath). `merge_branch` returns an `OperationOutcomeView` outcome (`conflict` true) and no longer a refusal.
 - The files are in three groups ("Conflicted · n", "Resolved · n", "Auto-merged · n", each file with a 16 px status icon and its tooltip: ⚠ "Conflict", ✓ "Resolved", and for an Auto-merged file its git status (pencil "Modified", + "Added", − "Deleted", → "Renamed"), read by `git diff --cached --name-status`).
 - A selected conflicted file shows Ours and Theirs ("branch · sha7", tinted with their lane) and Result, an editable `textarea`:
-  - "Take this block" (Take ours, Take theirs, Take both), "Take all ours / theirs";
+  - "Take this block" (Take ours, Take theirs, Take both), "Take all ours / theirs" (only the blocks still to do);
   - the file path at the top of the bar;
-  - "Conflict i / n" between two arrows (n = blocks of the file at opening, i = original number of the current block);
+  - "Conflict i / n" between an up and a down arrow (n = blocks of the file at opening, i = rank of the current block, the one Take acts on). The arrows walk every block, resolved or not, and stop at both ends, where the arrow is dimmed (`aria-disabled`) and keeps the focus. A ✓, read as "resolved", precedes the text when the current block is resolved;
+  - next to it, the progress "2 / 3 resolved". A block is resolved when none of its marker lines is left in Result, by a Take or by hand;
   - lines of the blocks still to do highlighted in Ours and Theirs;
-  - in Result's band the mention "editable · written to the file and staged on “Mark as resolved”" and the count "Block 1 resolved · Block 2 to do".
+  - in Result's band the mention "editable · written to the file and staged on “Mark as resolved”", and "Marker lines remain" when only isolated marker lines are left.
+- **Changing a choice**: on a block resolved by a Take, the Take buttons replace the previous choice and nothing else, even after an edit elsewhere in Result, then go to the next block to do (nowhere if none is left).
+  - On a block resolved or edited by hand, they are dimmed (`aria-disabled`) with the tooltip "Edited by hand in Result."; undoing the edit opens them again: each block gets back the state it had, even after a deletion over several blocks. A block cut and pasted elsewhere in Result is still to do, with the same rank.
+- **Overview band** (`DiffOverview`, shared with `DiffView`): one 16 px strip at the right edge, along Ours / Theirs and Result, stands for all the lines of Result. A block to do is marked in `warning` on the full width, a resolved one in `success` on the right half, at least 2 px high even without a line; a frame shows the visible part of Result.
+  - A click on a mark makes its block the current one, like the arrows. A click elsewhere brings that place on screen and a drag scrolls the three areas, without changing the current block.
+  - It replaces the three vertical scrollbars; the horizontal ones stay. It is hidden from the keyboard and from screen readers, which have the arrows.
+  - Tests: `src/lib/components/ConflictPaneOverview.test.ts`, `e2e/conflict-overview.spec.ts`.
 - **Scroll position** (S-105): when a conflicted text file is displayed (selection, or next file after Mark as resolved), Ours, Theirs and Result are scrolled so that their first visible line is the 3rd above the first line of the first conflict block (line 1 if the block starts before line 4) and "Conflict 1 / n" is displayed.
-  - Scrolling one area (wheel, bar, keyboard) scrolls the other two by the same offset (common line height `--line` read by `getComputedStyle`, no wrapping).
+  - Scrolling one area (wheel, trackpad, keyboard, overview band) scrolls the other two by the same offset (common line height `--line` read by `getComputedStyle`, no wrapping).
   - The arrows of "Conflict i / n" align the three areas on the targeted block, even after keyboard input in Result.
   - After Take this block, the three areas jump to the next block still in conflict (further down, otherwise the first remaining above) and "Conflict i / n" takes its rank; if Result was edited by keyboard since the last Take (or since opening), nothing moves but the displayed rank is that of the next block, and the next Take re-aligns.
   - No jump when no block remains, after Take all ours / theirs, nor for a non-mergeable file.

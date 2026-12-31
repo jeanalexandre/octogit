@@ -60,6 +60,96 @@ async function resolveAll(page: Page) {
 
 const sha7 = (repo: string, ref: string) => ws.git(repo, "rev-parse", "--short=7", ref).trim();
 
+/** Sélectionne dans Result du rang `from` au rang `to`, comme à la souris. */
+const select = (page: Page, from: number, to: number) =>
+  resultBox(page).evaluate(
+    (el: HTMLTextAreaElement, [from, to]) => {
+      el.focus();
+      el.setSelectionRange(from, to);
+    },
+    [from, to],
+  );
+
+test("resoudre-les-conflits CA-34, CA-35 : annuler une saisie au bord d'un bloc ou à cheval sur plusieurs rend l'état d'avant", async ({
+  page,
+}) => {
+  await openAndMerge(page);
+  await fileButton(page, "settings.txt").click();
+  await expect(resolver(page).getByText("Conflict 1 / 2")).toBeVisible();
+  const opened = await resultBox(page).inputValue();
+  const takes = async (state: "true" | "false") => {
+    for (const name of ["Take ours", "Take theirs", "Take both"])
+      await expect(button(page, name)).toHaveAttribute("aria-disabled", state);
+  };
+  const undo = async (text: string) => {
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(resultBox(page)).toHaveValue(text);
+  };
+
+  // Entrée au bout de la dernière ligne du premier bloc.
+  const last = opened.indexOf(">>>>>>> develop") + ">>>>>>> develop".length;
+  await select(page, last, last);
+  await page.keyboard.press("Enter");
+  await takes("true");
+  await undo(opened);
+  await takes("false");
+
+  // Du début de Result jusque dans l'ouverture du second bloc.
+  await select(page, 0, opened.lastIndexOf("<<<<<<<") + 3);
+  await page.keyboard.press("Backspace");
+  await expect(resolver(page).getByText("1 / 2 resolved")).toBeVisible();
+  await undo(opened);
+  await expect(resolver(page).getByText("0 / 2 resolved")).toBeVisible();
+  await button(page, "Next conflict").click();
+  await expect(resolver(page).getByText("Conflict 2 / 2")).toBeVisible();
+  await expect(resolver(page).getByRole("img", { name: "resolved", exact: true })).toHaveCount(0);
+  await takes("false");
+  await button(page, "Take all ours").click();
+  await expect(resolver(page).getByText("2 / 2 resolved")).toBeVisible();
+  await expect(button(page, "Mark as resolved")).toBeEnabled();
+
+  // Du début de Result jusque dans le choix du premier bloc.
+  await button(page, "Previous conflict").click();
+  const taken = await resultBox(page).inputValue();
+  await select(page, 0, taken.indexOf("first profiles") + 2);
+  await page.keyboard.press("Backspace");
+  await takes("true");
+  await undo(taken);
+  await takes("false");
+});
+
+test("resoudre-les-conflits CA-35 : supprimer la ligne vide qui suit un bloc laisse les boutons Take actifs", async ({
+  page,
+}) => {
+  const repo = await openAndMerge(page);
+  const file = join(repo, "settings.txt");
+  const last = ">>>>>>> develop\n";
+  writeFileSync(file, readFileSync(file, "utf8").replace(last, last + "\n"));
+  await fileButton(page, "settings.txt").click();
+  await expect(resolver(page).getByText("Conflict 1 / 2")).toBeVisible();
+  await expect(resultBox(page)).toHaveValue(/>>>>>>> develop\n\nline 1\n/);
+
+  // À résoudre : Retour arrière depuis la ligne vide.
+  const opened = await resultBox(page).inputValue();
+  const blank = opened.indexOf(last) + last.length;
+  await select(page, blank, blank);
+  await page.keyboard.press("Backspace");
+  await expect(resultBox(page)).toHaveValue(/>>>>>>> develop\nline 1\n/);
+  await expect(button(page, "Take ours")).toHaveAttribute("aria-disabled", "false");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(resultBox(page)).toHaveValue(opened);
+
+  // Après un Take : Suppr au bout de la dernière ligne du bloc, puis un autre choix.
+  await button(page, "Take ours").click();
+  await button(page, "Previous conflict").click();
+  const end = (await resultBox(page).inputValue()).indexOf("first profiles") + 14;
+  await select(page, end, end);
+  await page.keyboard.press("Delete");
+  await expect(resultBox(page)).toHaveValue(/^header\nfirst profiles\nline 1\n/);
+  await button(page, "Take theirs").click();
+  await expect(resultBox(page)).toHaveValue(/^header\nfirst develop\nline 1\n/);
+});
+
 for (const size of sizes) {
   test(`resoudre-les-conflits CA-1, CA-2, integrer-une-branche CA-13 : un merge en conflit ouvre ConflictResolver, le merge reste en cours (${size.width}x${size.height})`, async ({
     page,
@@ -119,9 +209,9 @@ for (const size of sizes) {
     const mark = button(page, "Mark as resolved");
 
     await expect(mark).toBeDisabled();
-    await expect(resolver(page).getByText("Blocks 1, 2 to do")).toBeVisible();
+    await expect(resolver(page).getByText("0 / 2 resolved")).toBeVisible();
     await button(page, "Take ours").click();
-    await expect(resolver(page).getByText("Block 1 resolved · Block 2 to do")).toBeVisible();
+    await expect(resolver(page).getByText("1 / 2 resolved")).toBeVisible();
     await expect(mark).toBeDisabled();
     await button(page, "Take theirs").click();
     await expect(mark).toBeEnabled();
@@ -209,10 +299,76 @@ for (const size of sizes) {
 
     // Le dernier Take (sans édition entre les deux), puis Take all : aucun saut.
     await button(page, "Take ours").click();
-    await expect(button(page, "Take ours")).toBeDisabled();
+    await expect(resolver(page).getByText("3 / 3 resolved")).toBeVisible();
     const last = await firstLines();
     await button(page, "Take all ours").click();
     expect(await firstLines()).toEqual(last);
+  });
+
+  test(`resoudre-les-conflits CA-3, CA-34, CA-35 : un choix se change, une saisie ferme les boutons Take, les commandes ne se chevauchent pas (${size.width}x${size.height})`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(size);
+    await openAndMerge(page);
+    await fileButton(page, "settings.txt").click();
+
+    await button(page, "Take ours").click();
+    await button(page, "Previous conflict").click();
+    await expect(resolver(page).getByRole("img", { name: "resolved", exact: true })).toBeVisible();
+    await button(page, "Take theirs").click();
+    await expect(resultBox(page)).toHaveValue(/^header\nfirst develop\nline 1\n/);
+    await expect(resolver(page).getByText("Conflict 2 / 2")).toBeVisible();
+
+    // Une frappe au-dessus du bloc 1 ne le ferme pas ; une frappe dans le bloc, oui.
+    await resultBox(page).press("ControlOrMeta+Home");
+    await page.keyboard.type("new\n");
+    await button(page, "Previous conflict").click();
+    await button(page, "Take both").click();
+    await expect(resultBox(page)).toHaveValue(
+      /^new\nheader\nfirst profiles\nfirst develop\nline 1\n/,
+    );
+    await button(page, "Previous conflict").click();
+    await resultBox(page).focus();
+    await page.keyboard.type("my ");
+    await expect(resultBox(page)).toHaveValue(/^new\nheader\nmy first profiles\n/);
+    for (const name of ["Take ours", "Take theirs", "Take both"])
+      await expect(button(page, name)).toHaveAttribute("aria-disabled", "true");
+    await button(page, "Take theirs").hover();
+    await expect(resolver(page).getByRole("tooltip")).toHaveText("Edited by hand in Result.");
+    await expect(resolver(page).getByText("1 / 2 resolved")).toBeVisible();
+
+    // Annuler la frappe rouvre les boutons.
+    await resultBox(page).focus();
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(resultBox(page)).toHaveValue(/^new\nheader\nfirst profiles\n/);
+    await expect(button(page, "Take ours")).toHaveAttribute("aria-disabled", "false");
+
+    const boxes = await Promise.all(
+      [
+        ...["Previous conflict", "Next conflict", "Take ours", "Take theirs", "Take both"],
+        ...["Take all ours", "Take all theirs", "Mark as resolved"],
+      ]
+        .map((name) => button(page, name))
+        .concat(
+          resolver(page).getByText("Conflict 1 / 2"),
+          resolver(page).getByText("1 / 2 resolved"),
+          resultBox(page),
+        )
+        .map(async (target) => {
+          await expect(target).toBeInViewport({ ratio: 1 });
+          return (await target.boundingBox())!;
+        }),
+    );
+    boxes.forEach((a, i) =>
+      boxes.slice(i + 1).forEach((b) => {
+        const apart =
+          a.x + a.width <= b.x ||
+          b.x + b.width <= a.x ||
+          a.y + a.height <= b.y ||
+          b.y + b.height <= a.y;
+        expect(apart).toBe(true);
+      }),
+    );
   });
 
   test(`resoudre-les-conflits CA-3, CA-5 : Take all, Result éditable au clavier, tout résolu (${size.width}x${size.height})`, async ({

@@ -65,6 +65,8 @@ for (const size of [
     const box = async (target: Locator) => (await target.boundingBox())!;
     const ours = resolver(page).getByRole("region", { name: "Ours" });
     const theirs = resolver(page).getByRole("region", { name: "Theirs" });
+    // L'écran s'affiche avant le contenu du fichier : sans cette attente, les zones n'existent pas encore.
+    await expect(resolver(page).getByText("Conflict 1 / 3")).toBeVisible();
     await expect.poll(() => firstVisibleLines(page)).toEqual([37, 37, 37]);
 
     // Du haut d'Ours au bas de Result, à droite de Theirs et de Result.

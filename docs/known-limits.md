@@ -61,6 +61,11 @@ Ce qu'Octogit ne fait pas, ou fait imparfaitement, en connaissance de cause. Une
 - Un échec d'écriture de `preferences.json`, ou dans `repositories.json` de Recent, du profil choisi au clone ou de l'état des dossiers de `BranchSidebar`, est ignoré sans message. Deux clics très rapprochés sur des dossiers peuvent perdre l'un des deux états.
 - Une release retirée pendant la session laisse `UpdateBanner` et `ChangelogDialog` inchangés jusqu'au lancement suivant ou jusqu'à une vérification manuelle réussie (« Check for updates » d'`AboutDialog`).
 
+## Mac Intel
+
+- La CI des pull requests ne tourne pas sur Mac Intel, et les e2e n'y tournent jamais : un défaut propre à Intel ne se voit qu'au build de la release, ou à l'usage.
+- GitHub annonce la fin de ses machines macOS Intel pour l'automne 2027. Sans elles, l'installateur Intel ne pourra plus être construit : les versions suivantes ne sont pas garanties sur ces Mac.
+
 ## Windows
 
 - Le `PATH` du processus est recomposé à chaque contrôle de Git, dossiers du registre d'abord : un autre `git` placé en tête dans un terminal peut passer derrière.

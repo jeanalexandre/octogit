@@ -1,6 +1,6 @@
 # Octogit
 
-Client Git de bureau pour macOS (puces Apple), Windows x64 et Linux x64. Cœur en Rust (Tauri 2), interface en Svelte 5 et TypeScript.
+Client Git de bureau pour macOS (puces Apple et Intel), Windows x64 et Linux x64. Cœur en Rust (Tauri 2), interface en Svelte 5 et TypeScript.
 
 ## Où lire
 

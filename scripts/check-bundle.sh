@@ -1,13 +1,22 @@
 #!/usr/bin/env bash
 # Vérifie le .dmg produit par `pnpm tauri build` : il est monté en lecture seule et
-# l'Octogit.app qu'il contient est contrôlée (signature ad hoc, arm64 seulement, macOS 13.0 minimum,
+# l'Octogit.app qu'il contient est contrôlée (signature ad hoc, une seule architecture, macOS 13.0 minimum,
 # icône identique à assets/icons/octogit.icns).
 # Dossier du bundle : OCTOGIT_BUNDLE_DIR, sinon target/release/bundle (workspace Cargo).
+# Architecture attendue : OCTOGIT_BUNDLE_ARCH, arm64 (défaut) ou x86_64 (Mac Intel).
 # Avec un argument, contrôle ce dossier .app tel quel, sans .dmg ni montage (tests de src/livraison.test.ts).
 set -u
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 fail() { echo "ECHEC : $*" >&2; exit 1; }
+
+arch="${OCTOGIT_BUNDLE_ARCH:-arm64}"
+# Suffixe que Tauri donne au .dmg pour cette architecture.
+case "$arch" in
+  arm64) suffix=aarch64 ;;
+  x86_64) suffix=x64 ;;
+  *) fail "OCTOGIT_BUNDLE_ARCH '$arch' (attendu : arm64 ou x86_64)" ;;
+esac
 
 if [ $# -ge 1 ]; then
   app="$1"
@@ -17,7 +26,7 @@ else
   bundle="${OCTOGIT_BUNDLE_DIR:-$root/target/release/bundle}"
   version="$(/usr/bin/plutil -extract version raw -o - "$root/src-tauri/tauri.conf.json" 2>/dev/null)" \
     || fail "version illisible dans src-tauri/tauri.conf.json"
-  dmg="$bundle/dmg/Octogit_${version}_aarch64.dmg"
+  dmg="$bundle/dmg/Octogit_${version}_${suffix}.dmg"
   label="$dmg"
 
   [ -s "$dmg" ] || fail "$dmg absent ou vide : Octogit.app non vérifiable"
@@ -56,7 +65,7 @@ exe="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$plist" 2>&1)" \
 bin="$app/Contents/MacOS/$exe"
 [ -f "$bin" ] || fail "exécutable déclaré absent : $bin"
 archs="$(lipo -archs "$bin" 2>&1)"
-[ "$archs" = "arm64" ] || fail "architectures '$archs' (attendu : arm64)"
+[ "$archs" = "$arch" ] || fail "architectures '$archs' (attendu : $arch)"
 
 min="$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$plist" 2>&1)" \
   || fail "LSMinimumSystemVersion illisible : $min"

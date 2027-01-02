@@ -25,9 +25,14 @@ if (!changelog) {
 
 const body = `${changelog}
 
-## macOS (puces Apple)
+## macOS (puces Apple et Intel)
 
-Installateur \`.dmg\` : l'ouvrir, glisser \`Octogit.app\` dans \`Applications\`. L'application n'est pas notarisée ; au premier lancement :
+Deux installateurs \`.dmg\`, selon le Mac. Menu Pomme › **À propos de ce Mac** indique lequel prendre :
+
+- « Puce » Apple (M1 ou plus récente) : \`Octogit_<version>_aarch64.dmg\`
+- « Processeur » Intel : \`Octogit_<version>_x64.dmg\`
+
+Ouvrir le \`.dmg\`, glisser \`Octogit.app\` dans \`Applications\`. L'application n'est pas notarisée ; au premier lancement :
 
 - macOS 15 et plus récent : lancer l'application une première fois, puis Réglages Système › Confidentialité et sécurité › **Ouvrir quand même**.
 - macOS 13 et 14 : clic droit sur \`Octogit.app\` › **Ouvrir**, puis confirmer.

@@ -215,11 +215,11 @@ function fakeApp(opts: {
  * "real" crée une vraie image du dossier `src` (hdiutil create) ; "stub" écrit un fichier non vide,
  * à monter par le faux hdiutil de `fakeHdiutil` ; "empty" écrit un fichier de 0 octet.
  */
-function fakeBundle(kind: "real" | "stub" | "empty", src?: string) {
+function fakeBundle(kind: "real" | "stub" | "empty", src?: string, suffix = "aarch64") {
   const dir = join(work, `b${n++}`);
   const dmgDir = join(dir, "dmg");
   mkdirSync(dmgDir, { recursive: true });
-  const dmg = join(dmgDir, `Octogit_${conf.version}_aarch64.dmg`);
+  const dmg = join(dmgDir, `Octogit_${conf.version}_${suffix}.dmg`);
   if (kind === "empty") writeFileSync(dmg, "");
   else if (kind === "stub") writeFileSync(dmg, "faux dmg");
   else
@@ -278,10 +278,17 @@ esac
   };
 }
 
-/** Lance check-bundle.sh : sans `app`, sur le .dmg de `bundle` ; avec `app`, sur ce dossier .app seul. */
-const check = (bundle: string, opts: { path?: string; app?: string } = {}) =>
+/**
+ * Lance check-bundle.sh : sans `app`, sur le .dmg de `bundle` ; avec `app`, sur ce dossier .app seul.
+ * `arch` : architecture attendue (OCTOGIT_BUNDLE_ARCH), arm64 par défaut dans le script.
+ */
+const check = (bundle: string, opts: { path?: string; app?: string; arch?: string } = {}) =>
   spawnSync("bash", [join(root, "scripts/check-bundle.sh"), ...(opts.app ? [opts.app] : [])], {
-    env: { PATH: opts.path ?? process.env.PATH, OCTOGIT_BUNDLE_DIR: bundle },
+    env: {
+      PATH: opts.path ?? process.env.PATH,
+      OCTOGIT_BUNDLE_DIR: bundle,
+      ...(opts.arch ? { OCTOGIT_BUNDLE_ARCH: opts.arch } : {}),
+    },
     encoding: "utf8",
   });
 
@@ -297,11 +304,12 @@ describeOnMac(
   { timeout: 60_000 },
   () => {
     /** Contrôle l'app seule, avec un `PATH` où tout montage échoue : le résultat ne doit pas en dépendre. */
-    const checkApp = (opts: Parameters<typeof fakeApp>[0]) => {
+    const checkApp = (opts: Parameters<typeof fakeApp>[0], arch?: string) => {
       const hdiutil = fakeHdiutil({ failures: 99 });
       const run = check(mkdtempSync(join(work, "nobundle-")), {
         app: fakeApp(opts).app,
         path: hdiutil.path,
+        arch,
       });
       expect(hdiutil.attaches()).toBe(0);
       return run;
@@ -361,6 +369,23 @@ describeOnMac(
       expect(run.status).toBe(0);
     });
 
+    it("CA-36 : avec OCTOGIT_BUNDLE_ARCH=x86_64, accepte une app Intel, refuse arm64 et l'universel", () => {
+      const intel = checkApp({ archs: ["x86_64"] }, "x86_64");
+      expect(intel.stderr).toBe("");
+      expect(intel.status).toBe(0);
+      for (const archs of [["arm64"], ["x86_64", "arm64"]]) {
+        const run = checkApp({ archs }, "x86_64");
+        expect(run.status).not.toBe(0);
+        expect(run.stderr).toMatch(/architectures .*attendu : x86_64/);
+      }
+    });
+
+    it("refuse une valeur inconnue de OCTOGIT_BUNDLE_ARCH", () => {
+      const run = checkApp({}, "x64");
+      expect(run.status).not.toBe(0);
+      expect(run.stderr).toMatch(/OCTOGIT_BUNDLE_ARCH 'x64'/);
+    });
+
     it("échoue quand l'icône du bundle est une icône de remplacement", () => {
       const run = checkApp({ icon: "remplacement" });
       expect(run.status).not.toBe(0);
@@ -413,6 +438,16 @@ describeOnMac("livraison : scripts/check-bundle.sh, montage du .dmg", { timeout:
     expect(run.stderr).toBe("");
     expect(run.status).toBe(0);
     expect(run.stdout).toMatch(/^OK : .*\.dmg/);
+  });
+
+  it("CA-36 : avec OCTOGIT_BUNDLE_ARCH=x86_64, contrôle le .dmg x64 et non le .dmg aarch64", () => {
+    const hdiutil = fakeHdiutil({ failures: 0, content: fakeApp({ archs: ["x86_64"] }).src });
+    const opts = { path: hdiutil.path, arch: "x86_64" };
+    const run = check(fakeBundle("stub", undefined, "x64"), opts);
+    expect(run.stderr).toBe("");
+    expect(run.status).toBe(0);
+    expect(run.stdout).toMatch(/_x64\.dmg/);
+    expect(check(fakeBundle("stub"), opts).stderr).toMatch(/_x64\.dmg absent ou vide/);
   });
 
   it("contrôle l'app montée : refuse une app du .dmg qui échoue à un contrôle", () => {

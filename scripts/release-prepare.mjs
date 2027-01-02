@@ -1,8 +1,11 @@
 // Prépare une version : calcule son numéro, réécrit CHANGELOG.md et ouvre la PR vers `main`.
 // La fusion de cette PR publie la pre-release (.github/workflows/release.yml).
 // Le commit est fait depuis origin/main sans checkout : la branche courante, l'index et les
-// fichiers non commités ne bougent pas. Se lance en local, avec le compte `gh` de l'humain.
+// fichiers non commités ne bougent pas. Se lance en local, avec le compte `gh` de l'humain,
+// ou dans GitHub Actions, avec le jeton de la GitHub App de release.
 // Usage : pnpm release:prepare [X.Y.Z]
+//   --auto [X.Y.Z]  (prepare-release.yml) : branche `release/next`, auto-merge activé
+//   --update        (update-release.yml) : refait la PR de `release/next` depuis `main`
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -23,6 +26,20 @@ function run(command, args, { input, env } = {}) {
   return r.stdout;
 }
 const git = (args, options) => run("git", args, options);
+
+/** Branche des PR préparées par GitHub Actions. Fixe, car le numéro peut changer en route. */
+const AUTO_BRANCH = "release/next";
+/** Ligne du commit qui retient une version forcée, pour la garder quand la PR est refaite. */
+const FORCED = "Forced-Version";
+
+/** PR de version ouvertes, sans celles des forks. */
+function openReleasePrs() {
+  const fields = "number,url,headRefName,isCrossRepository";
+  const args = ["pr", "list", "--base", "main", "--state", "open", "--limit", "1000"];
+  return JSON.parse(run("gh", [...args, "--json", fields])).filter(
+    (pr) => !pr.isCrossRepository && pr.headRefName.startsWith("release/"),
+  );
+}
 
 /** Tag suivant selon les Conventional Commits ; undefined sans rupture, feat ni fix. */
 function nextTag(last, messages) {
@@ -72,14 +89,13 @@ function commitChangelog(base, text, message) {
   }
 }
 
-function main() {
-  const [forced, ...extra] = process.argv.slice(2);
-  if (extra.length > 0 || (forced !== undefined && !parseTag(`v${forced}`))) {
-    throw new Error("Usage : pnpm release:prepare [X.Y.Z] (ex. 1.0.0).");
-  }
-
+function fetchMain() {
   git(["fetch", "--quiet", "--tags", "origin", "+refs/heads/main:refs/remotes/origin/main"]);
-  const base = git(["rev-parse", "refs/remotes/origin/main"]).trim();
+  return git(["rev-parse", "refs/remotes/origin/main"]).trim();
+}
+
+/** Calcule la version depuis `base` et crée son commit, sans rien pousser. */
+function build(base, forced) {
   const last = highestTag(git(["tag", "--list"]).split(/\r?\n/));
   const changelog = git(["show", `${base}:CHANGELOG.md`]);
 
@@ -114,10 +130,7 @@ function main() {
   const { text, folded } = rewrite(changelog, tag, stable);
 
   const title = `chore(release): prepare ${tag}`;
-  const commit = commitChangelog(base, text, `${title}\n`);
-  const branch = `release/${tag}`;
-  git(["push", "--quiet", "origin", `${commit}:refs/heads/${branch}`]);
-
+  const message = forced ? `${title}\n\n${FORCED}: ${forced}\n` : `${title}\n`;
   const body = [
     `Version ${tag}, depuis ${last ?? "le premier commit"}.`,
     ...(folded.length > 0
@@ -125,14 +138,71 @@ function main() {
       : []),
     "Fusionner cette PR construit les installateurs et publie la pre-release.",
   ].join("\n\n");
+  return { tag, title, body, commit: commitChangelog(base, text, message) };
+}
+
+function prepare(forced, auto) {
+  const [open] = openReleasePrs();
+  if (open) {
+    throw new Error(`Une PR de version est déjà ouverte : ${open.url}. Fusionne-la ou ferme-la.`);
+  }
+  const { tag, title, body, commit } = build(fetchMain(), forced);
+  const branch = auto ? AUTO_BRANCH : `release/${tag}`;
+  // Sans PR ouverte, `release/next` n'est qu'un reste d'une PR fermée ou fusionnée.
+  const force = auto ? ["--force"] : [];
+  git(["push", "--quiet", ...force, "origin", `${commit}:refs/heads/${branch}`]);
+
   const args = ["pr", "create", "--base", "main", "--head", branch, "--title", title];
+  let url;
   try {
-    console.log(`${tag} : ${run("gh", [...args, "--body", body]).trim()}`);
+    url = run("gh", [...args, "--body", body]).trim();
   } catch (e) {
     throw new Error(`${e.message}\nLa branche ${branch} est poussée : ouvre sa PR à la main.`, {
       cause: e,
     });
   }
+  if (auto) {
+    try {
+      run("gh", ["pr", "merge", "--auto", "--merge", url]);
+    } catch (e) {
+      throw new Error(`${e.message}\nLa PR est ouverte, sans auto-merge : ${url}`, { cause: e });
+    }
+  }
+  console.log(`${tag} : ${url}`);
+}
+
+/** Refait la PR depuis `main` : une fusion de `main` créerait un conflit dans CHANGELOG.md. */
+function update() {
+  const pr = openReleasePrs().find((p) => p.headRefName === AUTO_BRANCH);
+  if (!pr) {
+    console.log("Aucune PR de version à mettre à jour.");
+    return;
+  }
+  const base = fetchMain();
+  const remote = `refs/remotes/origin/${AUTO_BRANCH}`;
+  git(["fetch", "--quiet", "origin", `+refs/heads/${AUTO_BRANCH}:${remote}`]);
+  if (git(["rev-parse", `${remote}^`]).trim() === base) {
+    console.log(`PR de version déjà à jour : ${pr.url}`);
+    return;
+  }
+  const trailer = `--format=%(trailers:key=${FORCED},valueonly)`;
+  const forced = git(["log", "-1", trailer, remote]).trim();
+  const { tag, title, body, commit } = build(base, forced);
+  git(["push", "--quiet", "--force", "origin", `${commit}:refs/heads/${AUTO_BRANCH}`]);
+  const path = `repos/{owner}/{repo}/pulls/${pr.number}`;
+  run("gh", ["api", "--method", "PATCH", path, "-f", `title=${title}`, "-f", `body=${body}`]);
+  console.log(`${tag}, refaite depuis main : ${pr.url}`);
+}
+
+function main() {
+  const args = process.argv.slice(2);
+  if (args.length === 1 && args[0] === "--update") return update();
+  const auto = args[0] === "--auto";
+  const [forced, ...extra] = auto ? args.slice(1) : args;
+  if (extra.length > 0 || (forced !== undefined && !parseTag(`v${forced}`))) {
+    throw new Error("Usage : pnpm release:prepare [X.Y.Z] (ex. 1.0.0).");
+  }
+  prepare(forced, auto);
 }
 
 try {

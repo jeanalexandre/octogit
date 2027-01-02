@@ -1,6 +1,6 @@
 # Octogit
 
-Octogit is a desktop Git client for macOS (Apple silicon), Windows x64 and Linux x64. It shows a repository's history as a lane graph and protects the commit identity according to the profile chosen for each repository.
+Octogit is a desktop Git client for macOS (Apple silicon and Intel), Windows x64 and Linux x64. It shows a repository's history as a lane graph and protects the commit identity according to the profile chosen for each repository.
 
 Built with Tauri 2 (Rust core) and a Svelte 5 interface.
 
@@ -9,10 +9,18 @@ Built with Tauri 2 (Rust core) and a Svelte 5 interface.
 Installers (`.dmg`, `.exe`, `.deb`) are attached to each stable release. Pick yours on the latest release page:
 
 <p align="center">
-  <a href="https://github.com/jeanalexandre/octogit/releases/latest"><img alt="Download for macOS (.dmg)" src="https://img.shields.io/badge/macOS-Download_.dmg-000000?style=for-the-badge&logo=apple&logoColor=white"></a>
+  <a href="https://github.com/jeanalexandre/octogit/releases/latest"><img alt="Download for macOS, Apple silicon (.dmg)" src="https://img.shields.io/badge/macOS_Apple_silicon-Download_.dmg-000000?style=for-the-badge&logo=apple&logoColor=white"></a>
+  <a href="https://github.com/jeanalexandre/octogit/releases/latest"><img alt="Download for macOS, Intel (.dmg)" src="https://img.shields.io/badge/macOS_Intel-Download_.dmg-000000?style=for-the-badge&logo=apple&logoColor=white"></a>
   <a href="https://github.com/jeanalexandre/octogit/releases/latest"><img alt="Download for Windows (.exe)" src="https://img.shields.io/badge/Windows-Download_.exe-0078D4?style=for-the-badge&logo=windows&logoColor=white"></a>
   <a href="https://github.com/jeanalexandre/octogit/releases/latest"><img alt="Download for Ubuntu (.deb)" src="https://img.shields.io/badge/Ubuntu-Download_.deb-E95420?style=for-the-badge&logo=ubuntu&logoColor=white"></a>
 </p>
+
+**Which Mac do I have?** Open the Apple menu › **About This Mac**:
+
+| About This Mac shows        | Installer                       |
+| --------------------------- | ------------------------------- |
+| **Chip**: Apple M1 or later | `Octogit_<version>_aarch64.dmg` |
+| **Processor**: Intel        | `Octogit_<version>_x64.dmg`     |
 
 All releases: [github.com/jeanalexandre/octogit/releases](https://github.com/jeanalexandre/octogit/releases).
 

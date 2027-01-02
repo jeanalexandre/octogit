@@ -1,8 +1,8 @@
 # Building and releasing Octogit
 
-Octogit ships as three unsigned installers:
+Octogit ships as four unsigned installers:
 
-- `.dmg` for macOS on Apple silicon (ad hoc signature, no Apple Developer account, no notarization);
+- `.dmg` for macOS on Apple silicon (`aarch64`) and another one for macOS on Intel (`x64`), both with an ad hoc signature, no Apple Developer account and no notarization;
 - NSIS `.exe` for Windows x64;
 - `.deb` for Ubuntu x64 (22.04 and newer).
 
@@ -15,17 +15,19 @@ For prerequisites and commands, see [local-setup.md](local-setup.md).
 Each operating system builds its own format only (`pnpm tauri build` with no option builds the formats listed in `bundle.targets`, which is handy on macOS):
 
 ```sh
-pnpm tauri build --bundles dmg    # macOS
+pnpm tauri build --bundles dmg    # macOS, for the processor of the Mac that builds
 pnpm tauri build --bundles nsis   # Windows x64
 pnpm tauri build --bundles deb    # Ubuntu x64
 scripts/check-bundle.sh           # macOS only: mounts the .dmg (read-only) and checks Octogit.app: ad hoc signature, arm64, macOS 13 minimum, icon provided
 ```
 
+On an Intel Mac, run `OCTOGIT_BUNDLE_ARCH=x86_64 scripts/check-bundle.sh`: it reads the `x64` `.dmg` and expects an x86_64 application.
+
 With an argument, `scripts/check-bundle.sh <path>/Octogit.app` runs the same checks on that app folder without the `.dmg` or any mount. The tests in `src/livraison.test.ts` use it for the app content checks: `hdiutil` sometimes refuses to mount on the CI runner. Only one test mounts a real `.dmg`.
 
 The installers are under `target/release/bundle/`:
 
-- `dmg/Octogit_<version>_aarch64.dmg`
+- `dmg/Octogit_<version>_aarch64.dmg` (Apple silicon) or `dmg/Octogit_<version>_x64.dmg` (Intel)
 - `nsis/Octogit_<version>_x64-setup.exe`
 - `deb/Octogit_<version>_amd64.deb`
 
@@ -33,7 +35,7 @@ The macOS application is at `target/release/bundle/macos/Octogit.app`. A local b
 
 ## Install
 
-- macOS: open the `.dmg`, drag `Octogit.app` into `Applications`.
+- macOS: take the `.dmg` of your Mac ([which one?](../README.md#download)), open it, drag `Octogit.app` into `Applications`.
 - Windows: run the `.exe`.
 - Ubuntu: `sudo apt install ./<file>.deb`, or double-click it in the software manager.
 
@@ -57,7 +59,7 @@ Releases are published on `jeanalexandre/octogit`. Two gestures are manual: merg
    - A breaking change (`!` or `BREAKING CHANGE:`) gives a major version (a minor one while in 0.x), otherwise `feat` gives a minor one, otherwise `fix` a patch. With none of them, nothing is prepared.
    - `pnpm release:prepare X.Y.Z` forces the version.
    - Entries of previous versions that have no stable release join the new section, because Octogit only shows the changelogs of stable versions.
-2. Merge the pull request. [`release.yml`](../.github/workflows/release.yml) sees a version without a tag, builds the three installers, then creates the `vX.Y.Z` tag and the release in one go, **always as a pre-release**, with the version's changelog and the first-launch steps for each operating system. If a build fails, neither exists: re-run the workflow, or merge a fix.
+2. Merge the pull request. [`release.yml`](../.github/workflows/release.yml) sees a version without a tag, builds the four installers, then creates the `vX.Y.Z` tag and the release in one go, **always as a pre-release**, with the version's changelog and the first-launch steps for each operating system. The Intel job also runs `pnpm test`, checks the `.dmg` and keeps the application open for 20 seconds, because the pull request CI does not run on Intel. If a build or one of these checks fails, neither the tag nor the release exists: re-run the workflow, or merge a fix.
 3. Have colleagues run the [manual verification checklist](#manual-verification-checklist) below on the pre-release.
 4. Once the verification passes, move `production` forward to `main`, fast-forward only (the "Release…" button of the factory). [`promotion.yml`](../.github/workflows/promotion.yml) turns the highest pre-release contained in `production` into the latest stable release, without rebuilding it, then purges the old installers. Commits of `main` newer than the tested tag wait for the next version, unless they contain another version already published as a pre-release: the highest one is promoted, tested or not. So do not merge a version pull request between the verification and this step. With no pre-release to promote, the workflow succeeds and says so.
 
@@ -86,9 +88,9 @@ On `jeanalexandre/octogit`: Releases › the release › **Delete**. The release
 
 ## Manual verification checklist
 
-Checklist (CA-2 and CA-3 of `distribuer-et-mettre-a-jour`), on macOS (Apple silicon), Windows x64 and Ubuntu x64:
+Checklist (CA-2 and CA-3 of `distribuer-et-mettre-a-jour`), on macOS (Apple silicon and Intel), Windows x64 and Ubuntu x64:
 
-- [ ] the pre-release page, opened while not signed in to GitHub, offers exactly three installers (`.dmg`, `.exe`, `.deb`), the changelog and the first-launch steps for the three operating systems;
+- [ ] the pre-release page, opened while not signed in to GitHub, offers exactly four installers (`aarch64` and `x64` `.dmg`, `.exe`, `.deb`), which `.dmg` to take, the changelog and the first-launch steps for the three operating systems;
 - [ ] on a machine with neither Octogit nor build tools, install the installer taken from the release, following only those steps;
 - [ ] Octogit launches and shows `Welcome` (macOS: CA-1 or CA-20 of `docs/specs/demarrer-un-depot.md`; Windows and Linux: CA-1 and CA-31 if Git is installed, CA-27 otherwise);
 - [ ] the end-to-end journeys of the other specs pass, apart from per-system differences.

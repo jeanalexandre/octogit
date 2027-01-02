@@ -4,6 +4,7 @@ Chaque PR ajoute ses changements visibles par l'utilisateur sous « Unreleased �
 
 ## Unreleased
 
+- Octogit s'installe aussi sur les Mac à processeur Intel : chaque version propose un second `.dmg`, `x64`, à côté de celui des puces Apple, `aarch64`. Les notes de la version disent lequel prendre.
 - Dans le diff d'un fichier à commiter, on enchaîne les fichiers sans repasser par la liste : dès que Stage ou Unstage (fichier, bloc ou lignes) fait sortir le fichier de sa liste, le suivant s'affiche, ou celui du dessus s'il était le dernier. Quand la liste est vide, le graphe revient, au lieu d'un diff vide « No more changes in this file ». Un double-clic sur « Stage file » ou « Unstage file » ne traite qu'un seul fichier.
 - « Delete local » sur une branche déjà supprimée hors d'Octogit, au terminal par exemple, retire son étiquette du graphe et du panneau des branches, au lieu d'afficher une erreur et de la laisser. Cela vaut aussi quand la branche disparaît pendant que la confirmation est ouverte.
 - Une branche ou un tag créé, déplacé ou supprimé au terminal, ou une branche distante déplacée par un `git fetch`, se voit tout de suite dans le graphe et le panneau des branches, sans quitter puis reprendre la fenêtre d'Octogit, dans le dépôt principal comme dans un worktree. Le commit sélectionné et le diff ouvert restent en place.

@@ -151,6 +151,10 @@ describe("release : notes de release", () => {
     expect(mac).toMatch(/macOS 15/);
     expect(mac).toMatch(/clic droit/i);
     expect(mac).toMatch(/macOS 13 et 14/);
+    // CA-1 : lequel des deux .dmg prendre
+    expect(mac).toMatch(/À propos de ce Mac/);
+    expect(mac).toMatch(/Puce.*Apple.*aarch64\.dmg/);
+    expect(mac).toMatch(/Processeur.*Intel.*x64\.dmg/);
     const win = body.slice(at("## Windows"), at("## Ubuntu"));
     expect(win).toMatch(/SmartScreen/);
     expect(win).toMatch(/Plus d'infos/);
@@ -205,6 +209,7 @@ function permissionsIn(text: string): { inline: string; entries: Record<string, 
 
 const BUILDS: Record<string, [string, string]> = {
   "build-macos": ["macos-15", "dmg"],
+  "build-macos-intel": ["macos-15-intel", "app,dmg"],
   "build-windows": ["windows-latest", "nsis"],
   "build-linux": ["ubuntu-22.04", "deb"],
 };
@@ -253,7 +258,7 @@ function workflowProblems(yml: string): string[] {
     if (checkouts !== safe) problems.push(`persist-credentials-${name}`);
   }
 
-  // publication : dépend exactement du choix de la version et des trois builds
+  // publication : dépend exactement du choix de la version et de tous les builds
   const publish = jobs.publish ?? "";
   const needs = publish.match(/^ {4}needs:\s*(?:\[([^\]]*)\]|(\S+))\s*$/m);
   const needed = needs
@@ -319,22 +324,24 @@ describe("release : .github/workflows/release.yml", () => {
       expect(mutate("runs-on: windows-latest", "runs-on: windows-2019")).toContain(
         "runner-build-windows",
       );
+      expect(mutate("runs-on: macos-15-intel", "runs-on: macos-15")).toContain(
+        "runner-build-macos-intel",
+      );
     });
 
     it("(a'') mauvais format dans un job de build", () => {
       expect(mutate("--bundles deb", "--bundles appimage")).toContain("bundle-build-linux");
     });
 
-    it("(b) publish sans build-linux", () => {
-      expect(
-        mutate(
-          "needs: [changelog, build-macos, build-windows, build-linux]",
-          "needs: [changelog, build-macos, build-windows]",
-        ),
-      ).toContain("publish-needs");
-      expect(
-        mutate("needs: [changelog, build-macos, build-windows, build-linux]", "needs: build-macos"),
-      ).toContain("publish-needs");
+    it("(b) publish sans build-linux, sans build-macos-intel", () => {
+      const needs =
+        "needs: [changelog, build-macos, build-macos-intel, build-windows, build-linux]";
+      for (const partial of [
+        "needs: [changelog, build-macos, build-macos-intel, build-windows]",
+        "needs: [changelog, build-macos, build-windows, build-linux]",
+        "needs: build-macos",
+      ])
+        expect(mutate(needs, partial)).toContain("publish-needs");
     });
 
     it("(c) permissions: write-all dans publish", () => {
@@ -417,7 +424,7 @@ describe("release : .github/workflows/release.yml", () => {
 
   it("construit dmg, nsis et deb, aucun autre format", () => {
     const bundles = [...yml.matchAll(/--bundles\s+(\S+)/g)].map((m) => m[1]);
-    expect([...bundles].sort()).toEqual(["deb", "dmg", "nsis"]);
+    expect([...bundles].sort()).toEqual(["app,dmg", "deb", "dmg", "nsis"]);
     expect(yml).not.toMatch(/\.msi|\.AppImage|\.rpm|\.sig\b|\.app\.tar\.gz|appimage/i);
   });
 
@@ -432,8 +439,26 @@ describe("release : .github/workflows/release.yml", () => {
     expect(yml.match(/gh release create/g)).toHaveLength(1);
   });
 
-  it("aucune étape e2e, test ou signature", () => {
-    expect(yml).not.toMatch(/e2e|playwright|pnpm test|signing|notariz|APPLE_|TAURI_SIGNING/i);
+  it("CA-33 : teste, contrôle et lance la version Intel avant de la mettre à disposition", () => {
+    const job = jobBlocks(yml)["build-macos-intel"];
+    const steps = [
+      "run: pnpm test",
+      "set-version.mjs",
+      "pnpm tauri build",
+      "OCTOGIT_BUNDLE_ARCH=x86_64 scripts/check-bundle.sh",
+      "sleep 20",
+      'kill -0 "$pid"',
+      "uses: actions/upload-artifact@",
+    ].map((s) => job.indexOf(s));
+    expect(steps).not.toContain(-1);
+    expect(steps).toEqual([...steps].sort((a, b) => a - b));
+    expect(job).not.toMatch(/continue-on-error/);
+  });
+
+  it("aucune étape e2e ni signature, des tests pour la seule version Intel, que la CI ne couvre pas", () => {
+    expect(yml).not.toMatch(/e2e|playwright|signing|notariz|APPLE_|TAURI_SIGNING/i);
+    for (const [name, block] of Object.entries(jobBlocks(yml)))
+      if (name !== "build-macos-intel") expect(block).not.toMatch(/pnpm test/);
     const secrets = [...yml.matchAll(/secrets\.(\w+)/g)].map((m) => m[1]);
     expect(secrets.every((s) => s === "GITHUB_TOKEN")).toBe(true);
   });
@@ -444,13 +469,13 @@ describe("release : .github/workflows/release.yml", () => {
     expect(extract).toBeGreaterThan(0);
     expect(extract).toBeLessThan(firstBuild);
     const builds = yml.match(/needs: changelog/g) ?? [];
-    expect(builds).toHaveLength(3);
+    expect(builds).toHaveLength(4);
     expect(yml).toMatch(/gh release create[^\n]*(\\\n[^\n]*)*--prerelease/);
   });
 
   it("écrit la version à publier avant chaque build", () => {
-    expect(yml.match(/set-version\.mjs/g)).toHaveLength(3);
-    expect(yml.match(/pnpm tauri build/g)).toHaveLength(3);
+    expect(yml.match(/set-version\.mjs/g)).toHaveLength(4);
+    expect(yml.match(/pnpm tauri build/g)).toHaveLength(4);
     expect(yml).not.toMatch(/--locked/);
   });
 

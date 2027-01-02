@@ -24,7 +24,7 @@ Sans dépôt à rouvrir, Octogit m'accueille sur `Welcome`. J'y rouvre un dépô
   - Mise à jour de Git, version minimale exigée, choix entre plusieurs Git installés, installation par Homebrew ou Git embarqué, vérification d'autres outils que Git (non-objectifs).
   - Téléchargement ou lancement de l'installateur de Git par Octogit sous Windows, lancement de la commande d'installation par Octogit sous Linux : l'utilisateur les fait lui-même depuis la page ouverte (décision de l'humain du 18/12/2026).
   - Git désinstallé pendant une session : Git est contrôlé au lancement seulement (`docs/brief.md` J-17 « Quand je lance Octogit », `docs/ux.md` J-17 « Au lancement »).
-  - Mac sur processeur Intel, Linux sur ARM → `docs/specs/distribuer-et-mettre-a-jour.md` (Exclu).
+  - Linux sur ARM → `docs/specs/distribuer-et-mettre-a-jour.md` (Exclu).
   - Écriture du profil dans `.git/config`, mémorisation du profil choisi au clone, rattachement par les règles à l'ouverture, `IdentityMismatch`, état « No profile » et blocage → `docs/specs/proteger-l-identite.md` (CA-12, CA-13)
   - Création et modification des profils, entrée Profiles de `Welcome` → `docs/specs/configurer-les-profils.md` (CA-1, CA-2)
   - Affichage du graphe, changement de dépôt par `RepoPicker`, fetch à l'ouverture → `docs/specs/explorer-l-historique.md`

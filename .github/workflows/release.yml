@@ -1,7 +1,7 @@
 name: release
 
 # Un push sur `main` dont la dernière version de CHANGELOG.md n'a pas encore de tag construit
-# les trois installateurs, puis crée d'un coup le tag vX.Y.Z et la release (toujours en
+# les quatre installateurs, puis crée d'un coup le tag vX.Y.Z et la release (toujours en
 # pré-version). Tout est dans ce workflow : un tag posé avec GITHUB_TOKEN n'en lance pas d'autre.
 # Aucune action tierce : seulement actions/*, du shell et gh.
 on:
@@ -63,6 +63,53 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: installer-macos
+          path: target/release/bundle/dmg/*.dmg
+          if-no-files-found: error
+
+  # La CI des pull requests ne couvre pas les Mac Intel : ce job teste, contrôle et lance lui-même
+  # l'application. Un échec bloque la release, comme celui des autres builds.
+  build-macos-intel:
+    needs: changelog
+    if: needs.changelog.outputs.tag != ''
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: pnpm
+        run: npm i -g pnpm@12
+      - name: Rust
+        run: rustup toolchain install
+      - run: pnpm install
+      # Avant les tests : la compilation de l'application lit l'interface construite.
+      - name: Interface
+        run: pnpm build
+      - name: Tests
+        run: pnpm test
+      - name: Version à publier
+        env:
+          TAG: ${{ needs.changelog.outputs.tag }}
+        run: node scripts/set-version.mjs "$TAG"
+      # `app` garde Octogit.app à côté du .dmg, pour le contrôle de lancement.
+      - name: Installateur
+        run: pnpm tauri build --bundles app,dmg
+      - name: Contrôle du .dmg
+        run: OCTOGIT_BUNDLE_ARCH=x86_64 scripts/check-bundle.sh
+      - name: L'application reste ouverte 20 secondes
+        run: |
+          app=target/release/bundle/macos/Octogit.app
+          exe="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")"
+          "$app/Contents/MacOS/$exe" &
+          pid=$!
+          sleep 20
+          kill -0 "$pid"
+          kill "$pid"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: installer-macos-intel
           path: target/release/bundle/dmg/*.dmg
           if-no-files-found: error
 
@@ -130,7 +177,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    needs: [changelog, build-macos, build-windows, build-linux]
+    needs: [changelog, build-macos, build-macos-intel, build-windows, build-linux]
     runs-on: ubuntu-22.04
     env:
       TAG: ${{ needs.changelog.outputs.tag }}
@@ -151,7 +198,7 @@ jobs:
         run: |
           node scripts/changelog-section.mjs "$TAG" > changelog-section.md
           node scripts/release-notes.mjs --changelog changelog-section.md > release-notes.md
-      - name: Tag et release en pré-version, les trois installateurs d'un coup
+      - name: Tag et release en pré-version, les quatre installateurs d'un coup
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |

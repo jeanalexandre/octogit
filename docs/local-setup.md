@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-- macOS 13 or later, Apple silicon; Windows 10 22H2 or later, x64; Ubuntu 22.04 or later, x64
+- macOS 13 or later, Apple silicon or Intel; Windows 10 22H2 or later, x64; Ubuntu 22.04 or later, x64
 - The OpenSSH client, used for profile keys:
   - macOS: `/usr/bin/ssh` and `ssh-keygen` (provided by the system).
   - Windows: Microsoft's OpenSSH client (`C:\Windows\System32\OpenSSH\ssh.exe`, an optional Windows feature; the `ssh` from Git for Windows is never used).

@@ -53,17 +53,30 @@ These installers are unsigned. Do this once:
 
 ## Publishing a release
 
-Releases are published on `jeanalexandre/octogit`. Two gestures are manual: merging the version pull request, then moving `production` forward. The version comes from `CHANGELOG.md`: there is no manual bump in `tauri.conf.json` or `Cargo.toml` (they are `0.0.0` in the repo; `package.json` is not concerned), and no tag to push.
+Releases are published on `jeanalexandre/octogit`. Two gestures are manual: starting the `prepare-release` workflow, then moving `production` forward. The version comes from `CHANGELOG.md`: there is no manual bump in `tauri.conf.json` or `Cargo.toml` (they are `0.0.0` in the repo; `package.json` is not concerned), and no tag to push.
 
-1. Merge the open pull requests that belong in the version: one that is merged later may add its changelog entry to a section already published. Then run `pnpm release:prepare` (it needs `gh`, signed in to your account). It computes the version from the commits since the last tag, moves the `## Unreleased` entries to `## X.Y.Z` and opens a pull request. Your branch and your uncommitted files are not touched.
+1. Merge the open pull requests that belong in the version: one that is merged later may add its changelog entry to a section already published. Then, on GitHub, open Actions › **prepare-release** › **Run workflow**, on `main` ([`prepare-release.yml`](../.github/workflows/prepare-release.yml)). It computes the version from the commits since the last tag, moves the `## Unreleased` entries to `## X.Y.Z` and opens a pull request from the `release/next` branch, with auto-merge on.
    - A breaking change (`!` or `BREAKING CHANGE:`) gives a major version (a minor one while in 0.x), otherwise `feat` gives a minor one, otherwise `fix` a patch. With none of them, nothing is prepared.
-   - `pnpm release:prepare X.Y.Z` forces the version.
+   - The optional `version` field (`X.Y.Z`) forces the version.
+   - If nothing can be prepared, or if a version pull request is already open, the run fails and its summary gives the reason. To change the version, close the open pull request first.
    - Entries of previous versions that have no stable release join the new section, because Octogit only shows the changelogs of stable versions.
-2. Merge the pull request. [`release.yml`](../.github/workflows/release.yml) sees a version without a tag, builds the four installers, then creates the `vX.Y.Z` tag and the release in one go, **always as a pre-release**, with the version's changelog and the first-launch steps for each operating system. The Intel job also runs `pnpm test`, checks the `.dmg` and keeps the application open for 20 seconds, because the pull request CI does not run on Intel. If a build or one of these checks fails, neither the tag nor the release exists: re-run the workflow, or merge a fix.
+2. GitHub merges the pull request once the `ci` check is green. If it is red, the pull request stays open and nothing is published: merge a fix into `main`. Each time `main` moves, [`update-release.yml`](../.github/workflows/update-release.yml) rebuilds the pull request from it: new "Unreleased" entries join the version, and its number is computed again unless you forced it. After the merge, [`release.yml`](../.github/workflows/release.yml) sees a version without a tag, builds the four installers, then creates the `vX.Y.Z` tag and the release in one go, **always as a pre-release**, with the version's changelog and the first-launch steps for each operating system. The Intel job also runs `pnpm test`, checks the `.dmg` and keeps the application open for 20 seconds, because the pull request CI does not run on Intel. If a build or one of these checks fails, neither the tag nor the release exists: re-run the workflow, or merge a fix.
 3. Have colleagues run the [manual verification checklist](#manual-verification-checklist) below on the pre-release.
-4. Once the verification passes, move `production` forward to `main`, fast-forward only (the "Release…" button of the factory). [`promotion.yml`](../.github/workflows/promotion.yml) turns the highest pre-release contained in `production` into the latest stable release, without rebuilding it, then purges the old installers. Commits of `main` newer than the tested tag wait for the next version, unless they contain another version already published as a pre-release: the highest one is promoted, tested or not. So do not merge a version pull request between the verification and this step. With no pre-release to promote, the workflow succeeds and says so.
+4. Once the verification passes, move `production` forward to `main`, fast-forward only (the "Release…" button of the factory). [`promotion.yml`](../.github/workflows/promotion.yml) turns the highest pre-release contained in `production` into the latest stable release, without rebuilding it, then purges the old installers. Commits of `main` newer than the tested tag wait for the next version, unless they contain another version already published as a pre-release: the highest one is promoted, tested or not. So do not prepare a version between the verification and this step. With no pre-release to promote, the workflow succeeds and says so.
 
 If the verification fails, do not move `production`: fix, then prepare the next version.
+
+### Preparing from your machine
+
+`pnpm release:prepare [X.Y.Z]` does step 1 locally, with `gh` signed in to your account. Your branch and your uncommitted files are not touched. The pull request comes from `release/vX.Y.Z`, without auto-merge, and is not rebuilt when `main` moves: update and merge it yourself.
+
+### GitHub setup
+
+Done once, by the owner of the repository:
+
+- a GitHub App used for nothing else, installed on this repository only, with **Contents** and **Pull requests** in read and write. `GITHUB_TOKEN` does not fit: its pull requests do not start the CI, and its merges do not start `release.yml`;
+- an environment named `release`, limited to the `main` branch, with the variable `RELEASE_APP_CLIENT_ID` (client ID of the App) and the secret `RELEASE_APP_PRIVATE_KEY` (its private key, the whole `.pem` file);
+- **Allow auto-merge**, in the repository settings.
 
 Project rule: each pull request adds its user-visible changes under "Unreleased" in `CHANGELOG.md`.
 

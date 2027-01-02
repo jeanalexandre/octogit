@@ -369,7 +369,7 @@ describeOnMac(
       expect(run.status).toBe(0);
     });
 
-    it("CA-33 : avec OCTOGIT_BUNDLE_ARCH=x86_64, accepte une app Intel, refuse arm64 et l'universel", () => {
+    it("CA-36 : avec OCTOGIT_BUNDLE_ARCH=x86_64, accepte une app Intel, refuse arm64 et l'universel", () => {
       const intel = checkApp({ archs: ["x86_64"] }, "x86_64");
       expect(intel.stderr).toBe("");
       expect(intel.status).toBe(0);
@@ -440,7 +440,7 @@ describeOnMac("livraison : scripts/check-bundle.sh, montage du .dmg", { timeout:
     expect(run.stdout).toMatch(/^OK : .*\.dmg/);
   });
 
-  it("CA-33 : avec OCTOGIT_BUNDLE_ARCH=x86_64, contrôle le .dmg x64 et non le .dmg aarch64", () => {
+  it("CA-36 : avec OCTOGIT_BUNDLE_ARCH=x86_64, contrôle le .dmg x64 et non le .dmg aarch64", () => {
     const hdiutil = fakeHdiutil({ failures: 0, content: fakeApp({ archs: ["x86_64"] }).src });
     const opts = { path: hdiutil.path, arch: "x86_64" };
     const run = check(fakeBundle("stub", undefined, "x64"), opts);

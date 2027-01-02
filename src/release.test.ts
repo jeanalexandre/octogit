@@ -439,7 +439,7 @@ describe("release : .github/workflows/release.yml", () => {
     expect(yml.match(/gh release create/g)).toHaveLength(1);
   });
 
-  it("CA-33 : teste, contrôle et lance la version Intel avant de la mettre à disposition", () => {
+  it("CA-36 : teste, contrôle et lance la version Intel avant de la mettre à disposition", () => {
     const job = jobBlocks(yml)["build-macos-intel"];
     const steps = [
       "run: pnpm test",

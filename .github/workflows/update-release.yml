@@ -1,0 +1,68 @@
+name: update-release
+
+# Un push sur `main` pendant qu'une PR de version est ouverte la refait depuis `main` : numéro,
+# changelog et branche. L'auto-merge reste actif, et la CI repart. Sans PR ouverte par
+# prepare-release.yml (branche `release/next`), rien ne se passe.
+# Aucune action tierce : seulement actions/*, du shell et gh.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+# File partagée avec prepare-release.yml : jamais deux runs à la fois, aucun n'est annulé.
+concurrency:
+  group: prepare-release
+  cancel-in-progress: false
+  queue: max
+
+# `bash` active `pipefail` : un refus du script n'est pas masqué par `tee`.
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  update:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: release
+      deployment: false
+    steps:
+      - name: PR de version ouverte
+        id: open
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          pr=$(gh pr list --repo "$GITHUB_REPOSITORY" --base main --head release/next --state open --json number --jq '.[0].number // empty')
+          echo "pr=$pr" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v7
+        if: steps.open.outputs.pr != ''
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        if: steps.open.outputs.pr != ''
+        with:
+          node-version-file: .nvmrc
+      - name: Jeton de la GitHub App
+        if: steps.open.outputs.pr != ''
+        id: app
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      - name: PR de version refaite depuis main
+        if: steps.open.outputs.pr != ''
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          BOT: ${{ steps.app.outputs.app-slug }}[bot]
+        run: |
+          git config --global user.name "$BOT"
+          git config --global user.email "$BOT@users.noreply.github.com"
+          gh auth setup-git
+          node scripts/release-prepare.mjs --update 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"

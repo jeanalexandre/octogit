@@ -1,0 +1,64 @@
+name: prepare-release
+
+# Lancé à la main depuis `main` : ouvre la PR de version et active son auto-merge. GitHub la
+# fusionne quand le check `ci` est vert, puis release.yml publie la pre-release.
+# La PR est ouverte avec le jeton d'une GitHub App : avec GITHUB_TOKEN, ni ci.yml ni release.yml
+# ne se lanceraient. Si `main` avance entre-temps, update-release.yml refait la PR.
+# Aucune action tierce : seulement actions/*, du shell et gh.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version forcée X.Y.Z (vide = calculée d'après les commits)
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+# File partagée avec update-release.yml : jamais deux runs à la fois, aucun n'est annulé.
+concurrency:
+  group: prepare-release
+  cancel-in-progress: false
+  queue: max
+
+# `bash` active `pipefail` : un refus du script n'est pas masqué par `tee`.
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: release
+      deployment: false
+    steps:
+      # Historique et tags complets : la version se calcule depuis le dernier tag.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Jeton de la GitHub App
+        id: app
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      - name: PR de version
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          BOT: ${{ steps.app.outputs.app-slug }}[bot]
+          VERSION: ${{ inputs.version }}
+        run: |
+          git config --global user.name "$BOT"
+          git config --global user.email "$BOT@users.noreply.github.com"
+          gh auth setup-git
+          node scripts/release-prepare.mjs --auto ${VERSION:+"$VERSION"} 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
